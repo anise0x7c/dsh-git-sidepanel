@@ -12,8 +12,8 @@ already know 😉.
 
 ## Features
 
-- **Polished UI**: a Code OSS Git graph; the Host's file icons and near-native
-  styling, native toasts, and floating panels with frosted-glass backdrops and
+- **Polished UI**: a Code OSS Git graph, the Host's file icons, near-native
+  styling, native toasts, and floating panels with frosted-glass backdrops plus
   enter/leave animations.
 - **Restrained on purpose**: Git runs on the Host's RPC route: no shell, no
   saved credentials. Lean by design — it does the necessary parts well.
@@ -74,8 +74,9 @@ Pending review.
   headers, for viewing, staging, discarding, adding to `.gitignore` and copying
   paths.
 
-The [English guide](<docs/DETAIL.md>) and [Chinese guide](<docs/DETAIL.zh.md>)
-describe every state, shortcut and failure mode.
+The [English detail guide](<docs/DETAIL.md>) and [Chinese detail guide](<docs/DETAIL.zh.md>)
+describe every state, shortcut and failure mode, may helpful to AI Agents(Respect for anyone
+who is capable of reading such a wall of texts without feeling headache 🫡).
 
 ## Under the hood
 
