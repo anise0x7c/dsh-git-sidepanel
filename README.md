@@ -1,14 +1,83 @@
 # dsh-git-sidepanel
 
 [![AI-DECLARATION: copilot](https://img.shields.io/badge/䷼%20AI--DECLARATION-copilot-fee2e2?labelColor=fee2e2)](https://ai-declaration.md)
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
-A Code OSS-style Git source-control sidebar for the DeepSeek Harness Web GUI.
-It adds a **Source control** tab to the right Sidebar: staged/unstaged/merge
-changes as flat, path-sorted lists, a commit box, unified diff tabs, a commit graph
-whose commits expand inline to list the files they changed (with a details view
-one menu item away), branch switching, local/remote branch checkout, fetch,
-pull, push, sync, publish, remote configuration, and right-click menus for every
-row.
+[![License: MIT](https://img.shields.io/badge/license-MIT-3da639?labelColor=555)](LICENSE)
+
+**English** · [中文](README.zh.md)
+
+A Git sidebar in the style of VS Code-family editors, with the workflow you
+already know 😉.
+
+## Features
+
+- **Polished UI**: a Code OSS Git graph; the Host's file icons and near-native
+  styling, native toasts, and floating panels with frosted-glass backdrops and
+  enter/leave animations.
+- **Restrained on purpose**: Git runs on the Host's RPC route: no shell, no
+  saved credentials. Lean by design — it does the necessary parts well.
+
+## Screenshots
+
+![Whole layout](assets/full-ui-preview.png)
+
+*The Source control tab in the right sidebar: workspace changes, the commit box,
+and a commit graph with branch and tag badges.*
+
+![Panel detail](assets/panel-ui-preview.png)
+
+*The panel on its own — branch header, commit box, staged and changes groups,
+and a Code-style commit graph.*
+
+## Install and open
+
+### From a source checkout
+
+Clone this repository, then install that directory through **Plugins → Add
+plugin** in DSH, or `install_bundle` with the directory. The plugin needs DSH
+`>=0.2.2-rc.1 <0.3.0-0`; installing a prepared checkout uses the committed
+artifacts, so no build step is required. Open it from the right Sidebar's guide,
+or with `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and the
+Windows/macOS Web interface; Linux Web browsers have no default shortcut, so
+assign one in DSH's keyboard settings.
+
+After changing sources, rebuild the artifacts. Host changes take effect only
+after a Host restart; browser update behavior depends on the running DSH Web
+development/reload setup. If the open page does not update, refresh it and verify
+the served artifact rather than starting another server.
+
+### DSH Market
+
+Pending review.
+
+## What's in the panel
+
+- **Branch header** — current branch, detached HEAD or no-commit state, upstream
+  tracking and ahead/behind counts. Click it to switch to another local or
+  remote-tracking branch.
+- **Commit box** — a growing multi-line message field, `Ctrl+Enter` to commit,
+  and a menu for **Commit**, **Commit (Amend)**, **Commit and Push** and
+  **Commit and Sync**.
+- **Workspace** — merge, staged and unstaged groups as flat path-sorted lists or
+  folder trees, each with its own counts, bulk actions and context menus, in a
+  pane that splits against the graph at an adjustable ratio.
+- **Commit graph** — recent commits across local branches, tags and
+  remote-tracking branches, 60 at a time with **Load earlier commits**; commits
+  expand in place to list the files they changed.
+- **Commit details and diffs** — a glass details card with the message, author
+  and a folder tree of changed files, plus unified diff tabs in the regular dock
+  area.
+- **Remotes and branches** — fetch, pull, push and an overflow menu for
+  pull (rebase), sync, publish, and adding or removing remotes.
+- **Context menus** — on change rows, commit rows, group headers and diff
+  headers, for viewing, staging, discarding, adding to `.gitignore` and copying
+  paths.
+
+The [English guide](<docs/DETAIL.md>) and [Chinese guide](<docs/DETAIL.zh.md>)
+describe every state, shortcut and failure mode.
+
+## Under the hood
 
 - Host source: `src/host-entry.ts` + `src/host/**`, a guarded local Git RPC route.
 - Browser source: `src/client-entry.ts` + `src/client/**`, the React panel and
@@ -72,21 +141,6 @@ See [Architecture](<docs/ARCHITECTURE.md>) for module boundaries, loader
 contracts and the build and quality gates, [Usage](<docs/DETAIL.md>) /
 [中文说明](<docs/DETAIL.zh.md>) for features and limitations, and
 [Changelog](<CHANGELOG.md>) for released changes.
-
-## Install and open
-
-Clone this repository, then install that directory through **Plugins → Add
-plugin** in DSH, or `install_bundle` with the directory. The bundle needs DSH
-`>=0.2.2-rc.1 <0.3.0-0`; installing a prepared checkout uses the committed
-artifacts, so no build step is required. Open it from the right Sidebar's guide,
-or with `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and the
-Windows/macOS Web interface; Linux Web browsers have no default shortcut, so
-assign one in DSH's keyboard settings.
-
-After changing sources, rebuild the artifacts. Host changes take effect only
-after a Host restart; browser update behavior depends on the running DSH Web
-development/reload setup. If the open page does not update, refresh it and verify
-the served artifact rather than starting another server.
 
 ## License
 

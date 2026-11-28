@@ -1,0 +1,130 @@
+# dsh-git-sidepanel
+
+[![AI-DECLARATION: copilot](https://img.shields.io/badge/䷼%20AI--DECLARATION-copilot-fee2e2?labelColor=fee2e2)](https://ai-declaration.md)
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-3da639?labelColor=555)](LICENSE)
+
+**中文** · [English](README.md)
+
+一个类 VS Code 系编辑器风格的 Git 侧栏，提供你熟悉的工作流 😉。
+
+## Features
+- **打磨过的 UI**: Code OSS 的 Git Graph; 沿用宿主的文件图标和类原生样式，
+  使用原生 Toast，悬浮面板提供磨砂玻璃背景以及出入动画。
+- **保持克制**: Git 在 Host 的 RPC 路由执行：不经过 shell，不保存任何凭据。功能轻量化，
+只做好必要的部分。
+
+## 界面截图
+
+![整体效果](assets/full-ui-preview.png)
+
+*右侧栏中的源代码管理标签页：工作区更改、提交框，以及带分支与标记徽标的
+提交图。*
+
+![面板细节](assets/panel-ui-preview.png)
+
+*面板单独视图——分支标题栏、提交框、已暂存与更改分组，以及 Code 风格的
+提交图。*
+
+## 安装与打开
+
+### 从源码仓库添加
+克隆本仓库，然后在 DSH 的**插件 → 添加插件**中安装该目录，或直接对该目录
+调用 `install_bundle`。插件要求 DSH `>=0.2.2-rc.1 <0.3.0-0`；安装已就绪的
+检出目录会使用仓库中已提交的构建产物，不需要构建步骤。从右侧栏的引导页
+打开，或在桌面应用以及 Windows/macOS 的 Web 界面中按 `Ctrl+Shift+G`
+（macOS 为 `Cmd+Shift+G`）；Linux 浏览器没有默认快捷键，请在 DSH 的快捷键
+设置中自行指定。
+
+修改源码后需要重新构建产物。Host 侧的改动只有在 Host 重启后才会生效；浏览器
+侧的更新行为取决于当前 DSH Web 的开发/重载设置。如果打开的页面没有更新，
+请刷新页面并核对实际提供的产物，而不是另起一个服务器。
+
+### DSH Market
+等待审核中
+
+## 面板包含什么
+
+- **分支标题栏** —— 当前分支、分离头指针或尚无提交状态、上游跟踪以及领先/
+  落后数量。点击它可以切换到其他本地分支或远程跟踪分支。
+- **提交框** —— 随文字换行增高的多行提交信息，`Ctrl+Enter` 提交；菜单提供
+  **提交**、**提交(Amend)**、**提交和推送**与**提交和同步**。
+- **工作区** —— 合并更改、已暂存的更改与更改三个分组，可显示为按路径排序的
+  单层列表或文件夹树；每个分组都有自己的数量、批量操作与右键菜单，整个工作区
+  与提交图按可调比例分栏。
+- **提交图** —— 跨本地分支、标记和远程跟踪分支的近期提交，每次加载 60 个，
+  并提供**加载更早的提交**；提交会在行下就地展开它所改动的文件。
+- **提交详情与差异** —— 一张毛玻璃详情卡片，包含提交信息、作者和按文件夹树
+  呈现的改动文件；差异以统一视图在常规停靠区打开。
+- **远程与分支** —— 获取、拉取、推送，以及提供拉取（变基）、同步、发布和
+  添加/移除远程仓库的溢出菜单。
+- **右键菜单** —— 更改行、提交行、分组标题与差异标题栏均可使用，提供查看
+  更改、暂存、放弃、添加到 `.gitignore` 和复制路径等操作。
+
+[中文细节说明](<docs/DETAIL.zh.md>)与[英文细节说明](<docs/DETAIL.md>)完整描述了每一种
+状态、快捷键和失败方式。
+
+## 实现方式
+
+- Host 源码：`src/host-entry.ts` + `src/host/**`，一条受保护的本地 Git RPC
+  路由。
+- 浏览器源码：`src/client-entry.ts` + `src/client/**`，即 React 面板与右侧栏
+  注册。React 由 DSH 提供，从不打包进本插件。
+- 共享线格式类型：`src/shared/git.ts`，不会出现在运行时输出中。
+- 测试：使用 Node 内置测试运行器的带类型检查 TypeScript，包含真实 Git 与
+  loopback 夹具、纯单元测试、loader 测试以及一个极小的 React 渲染器。
+- 零运行时依赖。客户端包所需的两个宿主模块 `react` 与
+  `@deepseek-ai/dsh-client-ui-primitives` 声明为可选 peer，因为由 DSH 提供。
+  TypeScript、tsx、esbuild 与 Biome 仅在开发期使用。
+
+## 开发
+
+开发时使用 Node ≥ 22.13 以及 `packageManager` 中锁定的 pnpm 版本（12.21.0）。
+生成的插件运行时要求仍是 Node ≥ 22；更高的开发门槛来自 pnpm 本身。若机器上
+还没有 pnpm，先执行一次 `npm i -g pnpm@12.21.0`；`packageManager` 锁定会让
+之后的所有命令都使用 12.21.0。
+
+```bash
+pnpm install --frozen-lockfile  # 严格按提交的依赖图安装
+pnpm build                     # 生成 Host 与浏览器两侧产物
+pnpm test                      # 先构建，再运行全部回归测试
+pnpm check                     # 只读质量门禁：类型、Biome、测试、产物新鲜度
+pnpm lint:fix                  # 应用安全的 Biome lint/导入/格式化修复
+pnpm format                    # 只做格式化
+pnpm dev                       # 同时监视两侧；Host 改动仍需重启
+pnpm verify:contract           # 针对真实 DSH 安装的额外集成门禁
+```
+
+在 DSH 的 `workspace-write` 沙箱下于 Linux 安装会以
+`ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` 失败：pnpm 12 把存储锁放在工作区
+之外的 `$XDG_RUNTIME_DIR`。改用
+
+```bash
+mkdir -p .temp/cache/runtime
+XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime" pnpm install --frozen-lockfile
+```
+
+即可；pnpm 随后把存储放在 `node_modules/` 下。该变通只适用于 Linux——普通
+终端以及 macOS/Windows 使用上面的原命令。项目的所有临时输出（缓存、日志、
+截图、探针 HTML）都放在被忽略的 `.temp/` 下。
+
+`pnpm check` 有意**不**先构建：过期的已提交产物必须失败，而不是悄悄自我修复。
+CI 在 Node 22 和 24 上以冻结安装运行同一套门禁。`pnpm verify:contract` 单独
+运行，因为 CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装
+位置。同一门禁还会检查未使用的声明与运行时导入图：Host/浏览器隔离、仅类型的
+共享契约、纯模块边界、循环依赖和不可达的生产模块。架构测试包含故意违规，以
+确保这些规则不会悄悄变成空操作。
+
+`index.js`、`index.js.map`、`client.js` 与 `client.js.map` 是生成并提交的产物，
+切勿手改。安装已准备好的目录不需要构建、TypeScript loader 或开发依赖。开发
+依赖不会运行安装脚本；平台二进制包直接提供 esbuild 与 Biome。
+
+模块边界、loader 契约与构建及质量门禁见[架构说明](<docs/ARCHITECTURE.md>)
+（英文）；功能与限制见[中文说明](<docs/DETAIL.zh.md>) /
+[Usage](<docs/DETAIL.md>)；已发布的改动见[变更日志](<CHANGELOG.md>)。
+
+## 许可证
+
+MIT——见 [LICENSE](<LICENSE>)。第三方组件及其许可证列在
+[THIRD-PARTY-NOTICES.md](<THIRD-PARTY-NOTICES.md>)。

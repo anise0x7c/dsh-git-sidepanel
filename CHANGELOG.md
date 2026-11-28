@@ -3,6 +3,13 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The README now opens with a concise overview and real screenshots of the panel,
+and a Chinese README (`README.zh.md`) mirrors it. Both end with the official
+powered-by-dsh badge, and the documentation screenshots ship with the package.
+No plugin behavior changed.
+
 ## 1.0.0
 
 First stable release: the panel's visible behavior, its loader exports and its

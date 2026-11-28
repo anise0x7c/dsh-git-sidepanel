@@ -94,6 +94,9 @@ use the linked docs for behavior and implementation details.
 - Update the English and Chinese guides together when behavior changes. Describe
   what users see and do there; put changes to module boundaries and runtime
   contracts in the architecture guide.
+- Keep [README.md](README.md) and [README.zh.md](README.zh.md) in step: the
+  overview, screenshots and install steps exist in both, using the same
+  screenshots under `assets/`.
 - Record notable changes in [CHANGELOG.md](CHANGELOG.md). Do not commit, push,
   or bump versions unless explicitly asked. When requested, use Conventional
   Commits with an imperative subject, and use SemVer for version bumps. Update
