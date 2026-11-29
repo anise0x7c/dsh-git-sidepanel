@@ -333,7 +333,7 @@ test('View Details shows a commit and a file opens the commit diff', async () =>
   mounted.harness.click(fileRows[0])
   const opened = mounted.openedTabs.at(-1)
   assert.ok(opened)
-  assert.equal(opened.kind, 'git-diff')
+  assert.equal(opened.kind, 'dsh-git-sidepanel-diff')
   assert.equal(opened.options.params.path, 'src/app.js')
   assert.equal(opened.options.params.commit, 'a'.repeat(40))
   assert.equal(opened.options.params.shortOid, 'aaaaaaa')

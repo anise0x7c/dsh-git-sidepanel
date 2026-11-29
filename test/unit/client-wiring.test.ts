@@ -54,9 +54,14 @@ describe('constants', () => {
     assert.equal(DIFF_ID, `${PACKAGE_ID}/diff`)
   })
 
-  test('tab kinds, the locale namespace, and the shortcut id stay stable', () => {
-    assert.equal(GIT_KIND, 'git')
-    assert.equal(DIFF_KIND, 'git-diff')
+  test('tab kinds keep the package namespace, the locale namespace, and the shortcut id stable', () => {
+    // The kind is a registry-wide key, not a private label: DSH admits one type
+    // per kind and priority band, so a bare `git` would take the key another
+    // sidebar plugin registers for its own Git tab and fail that plugin's load.
+    assert.equal(GIT_KIND, 'dsh-git-sidepanel')
+    assert.equal(DIFF_KIND, 'dsh-git-sidepanel-diff')
+    assert.ok(GIT_KIND.startsWith(PACKAGE_ID))
+    assert.ok(DIFF_KIND.startsWith(PACKAGE_ID))
     assert.equal(NS, 'gitSidepanel')
     assert.equal(GIT_SHORTCUT, 'workspace.git')
   })

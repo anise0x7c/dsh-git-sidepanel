@@ -9,7 +9,13 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_DSH_ROOT = '/opt/DeepSeek Harness/resources/app/dsh'
 const REGISTRY_PACKAGE = '@deepseek-ai/dsh-client-ui-context-menu'
 const REGISTRY_CLIENT = join('node_modules', REGISTRY_PACKAGE, 'lib', 'client.js')
+const SIDEBAR_PACKAGE = '@deepseek-ai/dsh-client-ui-sidebar-right'
+const SIDEBAR_CLIENT = join('node_modules', SIDEBAR_PACKAGE, 'lib', 'client.js')
 const PLUGIN_CLIENT = resolve(SCRIPT_DIR, '..', 'client.js')
+/** Tab kinds this package owns. A kind is a registry-wide key, so these are the
+ * namespace the Sidebar contract depends on; `git` and `git-diff` stay free for
+ * another plugin's own Git panel (dsh-better-sidebar registers `git`). */
+const TAB_KINDS = ['dsh-git-sidepanel', 'dsh-git-sidepanel-diff']
 
 interface Artifact {
   apply(context: unknown): void
@@ -39,6 +45,16 @@ interface ToastNotice {
 }
 interface PaneInjected {
   notify?: (text: string, success?: boolean) => void
+}
+interface TabTypeDefinition {
+  id: string
+  kind: string
+  priority?: string
+  title: (address: string) => string
+}
+interface TabTypeRegistry {
+  register(definition: TabTypeDefinition): () => void
+  guide(): Array<{ id: string; title: () => string }>
 }
 
 /** Print a concise diagnostic and preserve a failing exit status. */
@@ -119,6 +135,8 @@ function inertReact() {
 function shellStubs() {
   const notices: ToastNotice[] = []
   const store = {
+    /** The Sidebar registry announces every kind change through this export. */
+    notifySubscribers: inert,
     createSnapshotStore(initial: unknown) {
       let value = initial
       return {
@@ -224,15 +242,117 @@ function createRegistry(
   return service as ContextMenus
 }
 
+/**
+ * Chainable stand-in for a shell module the packaged app does not ship, so the
+ * Sidebar artifact can be loaded for its registry alone.
+ */
+function shellModuleStub(): Record<string, unknown> {
+  const callable = (): unknown => undefined
+  return new Proxy(callable as unknown as Record<string, unknown>, {
+    get: (target, key: string) => target[key] ?? callable,
+  })
+}
+
+/**
+ * Instantiate DSH's real right-Sidebar tab registry. Only the shell services
+ * `apply` touches while registering are faked: nothing renders and no Session
+ * opens, so the store, the dock and the focus observer stay inert.
+ */
+function createTabRegistry(
+  root: string,
+  dependencies: Record<string, unknown>,
+  locale: ReturnType<typeof createLocale>,
+): TabTypeRegistry {
+  const provided: Record<string, unknown> = {}
+  const sessions = {
+    retain: () => ({ ready: Promise.resolve(), release: inert }),
+  } as Record<string, unknown>
+  const inertSessions = new Proxy(sessions, {
+    get: (target, key: string) => target[key] ?? (() => inert),
+  })
+  const context = {
+    effect: (callback: () => unknown) => {
+      const dispose = callback()
+      return typeof dispose === 'function' ? dispose : inert
+    },
+    locale,
+    reflect: {
+      provide: (name: string, value: unknown) => {
+        provided[name] = value
+        return inert
+      },
+    },
+    contextMenus: { register: inert, active: () => [] },
+    slots: {
+      inject: (_name: string, callback: () => unknown) => {
+        callback()
+        return inert
+      },
+      register: inert,
+      entriesOfSlot: () => [],
+      subscribe: inert,
+    },
+    layout: {
+      panelInfo: { getSnapshot: () => ({ activePanelId: null }), subscribe: () => inert },
+      openRightbar: inert,
+      closeRightbar: inert,
+    },
+    resources: { pin: inert },
+    sessions: inertSessions,
+    uiSession: {
+      adapter: {
+        current: { getSnapshot: () => ({ key: 'session-verify' }), subscribe: () => inert },
+      },
+    },
+    shortcuts: { catalog: [], register: () => inert, closeWindow: () => Promise.resolve() },
+  }
+  // `apply` watches the document for focus changes; this check never renders.
+  const globals = globalThis as { MutationObserver?: unknown }
+  const observer = globals.MutationObserver
+  globals.MutationObserver = class {
+    observe() {}
+    disconnect() {}
+  }
+  try {
+    loadArtifact(join(root, SIDEBAR_CLIENT), (specifier) => {
+      if (specifier in dependencies) return dependencies[specifier]
+      throw new Error(`unexpected require("${specifier}") from ${SIDEBAR_PACKAGE}`)
+    }).apply(context)
+  } finally {
+    globals.MutationObserver = observer
+  }
+  const registry = provided.sidebarRightTabs
+  if (
+    typeof registry !== 'object' ||
+    registry === null ||
+    !('register' in registry) ||
+    typeof registry.register !== 'function'
+  ) {
+    throw new Error(`${SIDEBAR_PACKAGE} did not provide sidebarRightTabs`)
+  }
+  // An installed JavaScript artifact is the single dynamic boundary of this integration test.
+  return registry as TabTypeRegistry
+}
+
 /** Cover the services used by our plugin's apply without rendering the panel. */
-function createPluginContext(contextMenus: ContextMenus, locale: ReturnType<typeof createLocale>) {
+function createPluginContext(
+  contextMenus: ContextMenus,
+  locale: ReturnType<typeof createLocale>,
+  tabs: TabTypeRegistry,
+) {
   const slotInjections = new Map<string, () => PaneInjected>()
+  const tabTypes: TabTypeDefinition[] = []
   const base = {
     effect: (callback: () => unknown) => callback(),
     locale,
     contextMenus,
     sidebarRight: {},
-    sidebarRightTabs: { register: inert },
+    sidebarRightTabs: {
+      register: (definition: TabTypeDefinition) => {
+        tabTypes.push(definition)
+        return tabs.register(definition)
+      },
+    },
     slots: {
       inject: (_name: string, callback: () => void) => callback(),
       register: (options: { name: string; key: string; inject?: () => PaneInjected }) => {
@@ -245,6 +365,7 @@ function createPluginContext(contextMenus: ContextMenus, locale: ReturnType<type
   return {
     ...base,
     slotInjections,
+    tabTypes,
     inject: (required: string[], callback: (context: object) => unknown) =>
       callback(required.includes('shortcuts') ? { ...base, shortcuts: { register: inert } } : base),
   }
@@ -325,6 +446,7 @@ async function main(): Promise<void> {
   if (!existsSync(root) || !statSync(root).isDirectory())
     fail(`DSH installation not found at ${root}; pass --dsh-root <path> or set DSH_ROOT`)
   if (!existsSync(join(root, REGISTRY_CLIENT))) fail(`context-menu registry not found at ${root}`)
+  if (!existsSync(join(root, SIDEBAR_CLIENT))) fail(`right-Sidebar registry not found at ${root}`)
   if (!existsSync(PLUGIN_CLIENT)) fail(`plugin artifact not found; run pnpm build`)
   const locale = createLocale()
   let react: ReactRuntime | undefined, jsxRuntime: unknown
@@ -339,14 +461,31 @@ async function main(): Promise<void> {
   react ??= inertReact()
   jsxRuntime ??= { Fragment: react.Fragment, jsx: () => null, jsxs: () => null }
   const stubs = shellStubs()
+  const fromRoot = (() => {
+    try {
+      return createRequire(join(root, 'package.json'))
+    } catch {
+      return undefined
+    }
+  })()
   const dependencies = {
     react,
     'react/jsx-runtime': jsxRuntime,
+    'react-dom': { createPortal: (node: unknown) => node },
     '@deepseek-ai/dsh-client-store': stubs.store,
     '@deepseek-ai/dsh-client-ui-primitives': stubs.primitives,
+    '@deepseek-ai/dsh-client-ui-dockkit': shellModuleStub(),
+    zod: (() => {
+      try {
+        return fromRoot?.('zod') ?? shellModuleStub()
+      } catch {
+        return shellModuleStub()
+      }
+    })(),
   }
   const contextMenus = createRegistry(root, dependencies, locale)
-  const pluginContext = createPluginContext(contextMenus, locale)
+  const tabTypes = createTabRegistry(root, dependencies, locale)
+  const pluginContext = createPluginContext(contextMenus, locale, tabTypes)
   loadArtifact(PLUGIN_CLIENT, (specifier) => {
     if (specifier === 'react') return react
     throw new Error(`undeclared plugin external: ${specifier}`)
@@ -384,6 +523,55 @@ async function main(): Promise<void> {
       resolution.dispose()
     }
   }
+  const registered = pluginContext.tabTypes.map((definition) => definition.kind)
+  if (registered.join(',') !== TAB_KINDS.join(',')) {
+    failures.push(
+      `right Sidebar tab kinds are ${registered.join(', ') || 'none'}; this package owns ${TAB_KINDS.join(', ')}`,
+    )
+  }
+  // A second panel registering a generic Git tab must load next to this one, and
+  // the registry must still refuse a real duplicate — the rule that failed
+  // dsh-better-sidebar's `git` type before the kinds were namespaced.
+  for (const kind of ['git', 'git-diff']) {
+    try {
+      tabTypes.register({
+        id: `contract/foreign-${kind}`,
+        kind,
+        priority: 'extension',
+        title: () => kind,
+      })
+    } catch (error) {
+      failures.push(
+        `the panel holds the generic tab kind "${kind}" another sidebar plugin registers: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      )
+    }
+  }
+  for (const kind of TAB_KINDS) {
+    let duplicate = true
+    try {
+      tabTypes.register({
+        id: `contract/duplicate-${kind}`,
+        kind,
+        priority: 'extension',
+        title: () => kind,
+      })
+      duplicate = false
+    } catch {
+      /* The registry is expected to reject the duplicate. */
+    }
+    if (!duplicate) failures.push(`the real registry accepted a second "${kind}" type`)
+  }
+  const guide = tabTypes.guide().map((entry) => entry.id)
+  if (!registered.length) failures.push('no right Sidebar tab type was registered')
+  if (!guide.includes('source-control'))
+    failures.push(
+      `the panel's guide card is missing from the real registry (${guide.join(', ') || 'empty'})`,
+    )
+  console.log(
+    `right Sidebar: tab kinds ${registered.join(', ')}; guide cards ${guide.join(', ')}; a foreign "git" type is admitted and duplicate kinds are rejected`,
+  )
   const face = pluginContext.slotInjections.get('sidebar.right.pane.tab:dsh-git-sidepanel/git')?.()
   if (typeof face?.notify !== 'function') {
     failures.push('Git pane has no injected host notification callback')
@@ -410,7 +598,7 @@ async function main(): Promise<void> {
   }
   if (failures.length) fail(failures.join('\n'))
   console.log(
-    `verify-contract: OK — 5 targets, ${total} commands and shared Toast feedback verified through the real registry`,
+    `verify-contract: OK — 5 targets, ${total} commands, ${registered.length} right-Sidebar tab types and shared Toast feedback verified through the real registries`,
   )
 }
 

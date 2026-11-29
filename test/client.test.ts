@@ -284,7 +284,7 @@ test('the bundle registers its two right-Sidebar types, bodies, titles, and shor
 
   assert.deepEqual(
     records.tabTypes.map((definition) => definition.kind),
-    ['git', 'git-diff'],
+    ['dsh-git-sidepanel', 'dsh-git-sidepanel-diff'],
   )
   const gitType = records.tabTypes[0]
   assert.ok(gitType)
@@ -305,7 +305,7 @@ test('the bundle registers its two right-Sidebar types, bodies, titles, and shor
   assert.ok(diffType)
   assert.deepEqual(diffType, {
     id: 'dsh-git-sidepanel/diff',
-    kind: 'git-diff',
+    kind: 'dsh-git-sidepanel-diff',
     title: diffType.title,
   })
 
@@ -370,7 +370,7 @@ test('the bundle registers its two right-Sidebar types, bodies, titles, and shor
   assert.ok(handled.status === 'handled')
   handled.run()
   assert.ok(opened.value)
-  assert.equal(opened.value.kind, 'git')
+  assert.equal(opened.value.kind, 'dsh-git-sidepanel')
   assert.equal(opened.value.target.sessionId, 's')
 })
 

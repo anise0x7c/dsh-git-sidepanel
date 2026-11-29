@@ -12,6 +12,8 @@ Open the right Sidebar (the expand control at the conversation header's right co
 
 The Git tab and its diff tabs live in the right Sidebar's normal docking surface, so they can be split, floating, or restored with the Sidebar's saved layout.
 
+The two tab types register under kinds of their own (`dsh-git-sidepanel` and `dsh-git-sidepanel-diff`) rather than a generic `git`, so another sidebar plugin that ships a Git tab of its own — `dsh-better-sidebar`, for instance — can be installed alongside: neither panel claims the other's tab, and both stay available in the Sidebar.
+
 When the Session's working directory is not inside a Git repository, the panel names that directory and offers only a refresh. If the Host cannot run Git, it explains how to make Git available and offers retry.
 
 ## What it shows

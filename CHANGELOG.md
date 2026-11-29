@@ -3,6 +3,19 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## 1.0.2
+
+The right Sidebar tab kinds now carry the package id (`dsh-git-sidepanel` and
+`dsh-git-sidepanel-diff`) instead of the bare `git` and `git-diff`. A kind is a
+registry-wide key that admits one tab type per priority band, and every sidebar
+plugin registers at the `extension` band, so the bare key made this plugin and
+any other Git sidebar mutually exclusive: whichever loaded second failed to
+register its type. dsh-better-sidebar, which registers `git` for its Changes tab,
+is one such panel and reported `sidebarRight: tab kind "git" is already
+registered (extension)` on load. With the namespaced kinds both panels load. The
+tab ids are unchanged; a Sidebar layout saved before this update may still name
+the old kinds in its stored tab entry until that tab is reopened.
+
 ## 1.0.1
 
 The plugin now requires DSH `>=0.2.3-0 <0.3.0-0` instead of `>=0.2.2-rc.1`: every

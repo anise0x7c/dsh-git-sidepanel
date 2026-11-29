@@ -34,7 +34,7 @@ test('a changed file opens a diff tab with its addressing parameters', async () 
   mounted.harness.click(rows[rows.length - 1])
   const opened = mounted.openedTabs[0]
   assert.ok(opened, 'no diff tab was opened')
-  assert.equal(opened.kind, 'git-diff')
+  assert.equal(opened.kind, 'dsh-git-sidepanel-diff')
   assert.equal(opened.options.params.path, 'src/app.js')
   assert.equal(opened.options.params.staged, false)
   await mounted.harness.dispose()

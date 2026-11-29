@@ -5,10 +5,18 @@
 export const PACKAGE_ID = 'dsh-git-sidepanel'
 export const NS = 'gitSidepanel'
 export const GIT_ID = 'dsh-git-sidepanel/git'
-export const GIT_KIND = 'git'
+/**
+ * Tab kinds are the right Sidebar registry's shared keys, and a kind holds one
+ * type per priority band: a second registration for the same kind at the same
+ * band is rejected. This plugin and every other sidebar plugin register at that
+ * band, so a bare `git` collides with any other Git panel — dsh-better-sidebar
+ * registers exactly that kind for its Changes tab — and the loser fails to load.
+ * Namespace the kinds with the package id.
+ */
+export const GIT_KIND = 'dsh-git-sidepanel'
 export const GIT_SHORTCUT = 'workspace.git'
 export const DIFF_ID = 'dsh-git-sidepanel/diff'
-export const DIFF_KIND = 'git-diff'
+export const DIFF_KIND = 'dsh-git-sidepanel-diff'
 export const RPC_PATH = 'api/dsh-git-sidepanel/rpc'
 export const POLL_INTERVAL_MS = 5000
 /**

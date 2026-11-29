@@ -330,7 +330,12 @@ is present. Its lower bound is `0.2.3-0` because that is the first line whose Ho
 applies `webServer` route admission itself; both Host routes also declare
 `auth: 'required'`, so an owner Peer is admitted before `http/trust.ts` runs as the
 second fence. CI runs the portable gate on Node 22 and 24. The real installed-DSH
-contract check remains an explicit local integration gate.
+contract check remains an explicit local integration gate: it drives the
+installed context-menu registry and the installed right-Sidebar tab registry, so
+it proves the two tab kinds are admitted next to a foreign `git` type and that a
+duplicate kind is still refused. A tab kind is a registry-wide key that holds one
+type per priority band, and every sidebar plugin registers at the `extension`
+band, which is why the kinds carry the package id rather than a bare `git`.
 
 ## Adding code
 
