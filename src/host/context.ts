@@ -16,12 +16,17 @@ export type RequestHandler = (
   response: ServerResponse,
 ) => void | Promise<void>
 
+/** Access policy the Host applies before a route handler runs. */
+export type WebAuthPolicy = 'anonymous' | 'required' | 'deny'
+
 /** One route registration accepted by the Host web server. */
 export interface WebServerRoute {
   /** Match the path exactly or as a path prefix. */
   kind: 'exact' | 'prefix'
   /** Absolute route path. */
   path: string
+  /** Admitted-Peer policy; the Host defaults an omitted policy to `required`. */
+  auth?: WebAuthPolicy
   /** Handler owned by the registering plugin. */
   handler: RequestHandler
 }

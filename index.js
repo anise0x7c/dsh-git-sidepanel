@@ -1841,6 +1841,7 @@ function apply(ctx) {
     () => ctx.webServer.register({
       kind: "exact",
       path: HEALTH_PATH,
+      auth: "required",
       handler: (request, response) => {
         if (!isTrustedRequest(request)) return refuseUntrusted(response);
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -1857,6 +1858,7 @@ function apply(ctx) {
     () => ctx.webServer.register({
       kind: "exact",
       path: RPC_PATH,
+      auth: "required",
       handler: async (request, response) => {
         if (!isTrustedRequest(request)) return refuseUntrusted(response);
         if (request.method !== "POST") {

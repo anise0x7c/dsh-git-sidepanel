@@ -36,7 +36,7 @@ and a Code-style commit graph.*
 
 Clone this repository, then install that directory through **Plugins → Add
 plugin** in DSH, or `install_bundle` with the directory. The plugin needs DSH
-`>=0.2.2-rc.1 <0.3.0-0`; installing a prepared checkout uses the committed
+`>=0.2.3-0 <0.3.0-0`; installing a prepared checkout uses the committed
 artifacts, so no build step is required. Open it from the right Sidebar's guide,
 or with `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and the
 Windows/macOS Web interface; Linux Web browsers have no default shortcut, so

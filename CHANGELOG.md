@@ -3,7 +3,13 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.0.1
+
+The plugin now requires DSH `>=0.2.3-0 <0.3.0-0` instead of `>=0.2.2-rc.1`: every
+supported Host applies route admission itself, so no supported version can reach
+the Host routes without an owner Peer. Both routes also declare `auth: 'required'`
+explicitly rather than relying on the Host's default policy, and the README notes
+the new range.
 
 The README now opens with a concise overview and real screenshots of the panel,
 and a Chinese README (`README.zh.md`) mirrors it. Both end with the official

@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-sidepanel",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A VS Code(Code OSS) style Git source-control sidebar for the DeepSeek Harness",
   "repository": {
     "type": "git",
@@ -40,7 +40,7 @@
     "icon.svg"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0",
+    "dsh": ">=0.2.3-0 <0.3.0-0",
     "node": ">=22"
   },
   "license": "MIT",

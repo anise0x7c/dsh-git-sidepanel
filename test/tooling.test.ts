@@ -101,6 +101,8 @@ test('the distributed Host entry loads and disposes without a compiler or node_m
       assert.equal(routes.size, 2)
       assert.ok(routes.has('/api/dsh-git-sidepanel/rpc'))
       assert.ok(routes.has('/api/dsh-git-sidepanel/health'))
+      assert.equal(routes.get('/api/dsh-git-sidepanel/rpc').auth, 'required')
+      assert.equal(routes.get('/api/dsh-git-sidepanel/health').auth, 'required')
       cleanup()
       assert.equal(routes.size, 0)
     `
