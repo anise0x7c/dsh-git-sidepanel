@@ -326,16 +326,21 @@ install scripts are added. The client bundle's two host modules, `react` and
 primitives entry optional, since it is not installed as a package of its own — so
 a profile keeps one runtime instead of a second copy. `engines.dsh` stays the
 compatibility gate: DSH checks it before peer ranges and ignores the peers when it
-is present. Its lower bound is `0.2.3-0` because that is the first line whose Host
-applies `webServer` route admission itself; both Host routes also declare
-`auth: 'required'`, so an owner Peer is admitted before `http/trust.ts` runs as the
-second fence. CI runs the portable gate on Node 22 and 24. The real installed-DSH
-contract check remains an explicit local integration gate: it drives the
-installed context-menu registry and the installed right-Sidebar tab registry, so
-it proves the two tab kinds are admitted next to a foreign `git` type and that a
-duplicate kind is still refused. A tab kind is a registry-wide key that holds one
-type per priority band, and every sidebar plugin registers at the `extension`
-band, which is why the kinds carry the package id rather than a bare `git`.
+is present. Its range is `>=0.2.2-rc.5 <0.3.0-0`: 0.2.2-rc.5 is the current stable
+line and already provides every client service, Slot seat and module-table seed the
+bundle uses, so the route-admission difference alone does not justify rejecting it.
+On a 0.2.3-or-newer Host both routes' `auth: 'required'` admits an owner Peer
+before `http/trust.ts` runs as the second fence; a 0.2.2 Host ignores that field
+and dispatches straight to the handler, so there the trust fence is the only gate
+— it still requires the bundle header, an unproxied loopback socket and Host
+header, and same-origin browser markers. CI runs the portable gate on Node 22 and
+24. The real installed-DSH contract check remains an explicit local integration
+gate: it drives the context-menu registry and the right-Sidebar tab registry of
+the installed Host, or of another extracted DSH root, so it proves the two tab
+kinds are admitted next to a foreign `git` type and that a duplicate kind is
+still refused. A tab kind is a registry-wide key that holds one type per priority
+band, and every sidebar plugin registers at the `extension` band, which is why the
+kinds carry the package id rather than a bare `git`.
 
 ## Adding code
 

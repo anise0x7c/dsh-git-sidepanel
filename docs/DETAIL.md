@@ -74,6 +74,8 @@ Menu commands behave like the equivalent hover control: same confirmation, same 
 
 Every Git command runs on the Host in the Session's working directory, through a single local route (`/api/dsh-git-sidepanel/rpc`). The route accepts only unproxied loopback requests with the bundle's own request header and same-origin browser markers; it never runs through a shell and never accepts a repository path from the browser.
 
+On DSH 0.2.3 and newer the Host admits an owner Peer before the route handler runs. A 0.2.2 Host has no such step, so there the request checks above are the whole gate.
+
 File paths are literal names, not Git wildcard or pathspec expressions, so selecting a name containing pattern characters does not select other matching files. Untracked previews and deletion verify the current Git classification rather than trusting an old row's flag. Direct file access refuses symbolic-link parent directories, and an untracked preview also refuses a symbolic link or a non-regular file. Discarding an untracked symbolic link itself removes only that link, not its target.
 
 Remote operations use the same route and argument-vector execution. The browser sends only the operation, a remote name, a branch name, or a remote URL; the Host resolves the repository from the Session and validates those fields before Git sees them. Fetch, Pull, Push, Sync and Publish run with the terminal prompts Git controls disabled and a bounded duration, so a remote that needs input the Host cannot provide ends with Git's message or a timeout. Adding a remote writes repository configuration and authorizes later network operations to that URL.

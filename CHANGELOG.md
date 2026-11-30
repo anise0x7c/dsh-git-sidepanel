@@ -3,6 +3,18 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The DSH range is now `>=0.2.2-rc.5 <0.3.0-0` instead of `>=0.2.3-0`. 0.2.2-rc.5
+is the current stable line and already provides every client service, Slot seat
+and module-table seed this bundle uses, so the route-admission difference alone
+did not justify rejecting it. A 0.2.2 Host ignores the routes' `auth: 'required'`
+field and dispatches straight to the handler, so there the plugin's own trust
+fence — bundle header, unproxied loopback socket and Host header, same-origin
+browser markers — is the only gate; 0.2.3 and newer still apply their own
+owner-Peer admission before it. The optional primitives peer range follows the
+same line.
+
 ## 1.0.2
 
 The right Sidebar tab kinds now carry the package id (`dsh-git-sidepanel` and

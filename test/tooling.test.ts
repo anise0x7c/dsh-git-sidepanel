@@ -10,8 +10,10 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const manifest: {
   packageManager: string
   dependencies?: Record<string, string>
+  engines: Record<string, string>
   exports: Record<string, string>
   files: string[]
+  peerDependencies: Record<string, string>
   scripts: Record<string, string>
 } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const tsconfig: {
@@ -47,6 +49,21 @@ test('the maintenance gate checks without rebuilding or rewriting sources', () =
   assert.equal(manifest.scripts.precheck, undefined)
   assert.equal(manifest.scripts['pretest:run'], undefined)
   assert.deepEqual(manifest.dependencies ?? {}, {})
+})
+
+test('the published DSH range admits the stable 0.2.2 line and matches the READMEs', async () => {
+  // The lower bound is a decision, not a detail: 0.2.2-rc.5 is the stable line
+  // users run, and its Host ignores the routes' `auth` field. Tighten it only
+  // together with the compatibility statement in the changelog and guides.
+  assert.equal(manifest.engines.dsh, '>=0.2.2-rc.5 <0.3.0-0')
+  assert.equal(
+    manifest.peerDependencies['@deepseek-ai/dsh-client-ui-primitives'],
+    manifest.engines.dsh,
+  )
+  for (const name of ['README.md', 'README.zh.md']) {
+    const text = await readFile(path.join(root, name), 'utf8')
+    assert.ok(text.includes(manifest.engines.dsh), `${name} must state the engines.dsh range`)
+  }
 })
 
 test('all authored executable source, test and script files are TypeScript', async () => {

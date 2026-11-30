@@ -83,7 +83,12 @@ const browser = {
   },
   document: {
     querySelector: () => null,
-    createElement: () => ({ textContent: '', setAttribute: inert, appendChild: inert }),
+    createElement: () => ({
+      dataset: {},
+      textContent: '',
+      setAttribute: inert,
+      appendChild: inert,
+    }),
     head: { appendChild: inert },
     body: { appendChild: inert },
     activeElement: null,
@@ -468,13 +473,18 @@ async function main(): Promise<void> {
       return undefined
     }
   })()
+  // 0.2.2 artifacts import the client entry from the package root; 0.2.3 moved
+  // the same modules behind `/client`, so map both spellings to one stub.
+  const dockkit = shellModuleStub()
   const dependencies = {
     react,
     'react/jsx-runtime': jsxRuntime,
     'react-dom': { createPortal: (node: unknown) => node },
     '@deepseek-ai/dsh-client-store': stubs.store,
     '@deepseek-ai/dsh-client-ui-primitives': stubs.primitives,
-    '@deepseek-ai/dsh-client-ui-dockkit': shellModuleStub(),
+    '@deepseek-ai/dsh-client-ui-primitives/client': stubs.primitives,
+    '@deepseek-ai/dsh-client-ui-dockkit': dockkit,
+    '@deepseek-ai/dsh-client-ui-dockkit/client': dockkit,
     zod: (() => {
       try {
         return fromRoot?.('zod') ?? shellModuleStub()

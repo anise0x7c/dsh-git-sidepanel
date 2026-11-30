@@ -25,7 +25,10 @@ export interface WebServerRoute {
   kind: 'exact' | 'prefix'
   /** Absolute route path. */
   path: string
-  /** Admitted-Peer policy; the Host defaults an omitted policy to `required`. */
+  /**
+   * Admitted-Peer policy; a 0.2.3-or-newer Host defaults an omitted policy to
+   * `required`, and a 0.2.2 Host ignores the field.
+   */
   auth?: WebAuthPolicy
   /** Handler owned by the registering plugin. */
   handler: RequestHandler
