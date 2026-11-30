@@ -7,6 +7,8 @@
 
 **中文** · [English](README.md)
 
+![右侧栏中的源代码管理面板，以及旁边的提交图](assets/cover.zh.svg)
+
 一个类 VS Code 系编辑器风格的 Git 侧栏，提供你熟悉的工作流 😉。
 
 ## Features

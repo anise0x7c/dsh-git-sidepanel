@@ -7,6 +7,8 @@
 
 **English** · [中文](README.zh.md)
 
+![The Source control panel in the right Sidebar, and the commit graph beside it](assets/cover.svg)
+
 A Git sidebar in the style of VS Code-family editors, with the workflow you
 already know 😉.
 
