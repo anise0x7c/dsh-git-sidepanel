@@ -11,7 +11,6 @@ import type { RemotesResult } from '../../src/shared/git.ts'
 import { createRepo, createStatus, REMOTES, STATUS } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import {
-  buttonByLabel,
   buttonContaining,
   collectElements,
   dialogInput,
@@ -55,6 +54,30 @@ test('the remote menu runs pull with rebase and sync', async () => {
     { text: 'remote.pullRebaseDone', success: true },
     { text: 'remote.syncDone', success: true },
   ])
+  await mounted.harness.dispose()
+})
+
+test('the overflow menu refreshes the repository and history', async () => {
+  const mounted = await mountGit()
+  const statusBefore = mounted.calls.filter((call) => call.op === 'status').length
+  const historyBefore = mounted.calls.filter((call) => call.op === 'history').length
+  await openRemoteMenu(mounted)
+  assert.equal(remoteMenuItem(mounted, 'menu.refreshHistory').props.disabled, false)
+  mounted.harness.click(remoteMenuItem(mounted, 'menu.refreshHistory'))
+  await mounted.harness.flush()
+  assert.ok(
+    mounted.calls.filter((call) => call.op === 'status').length > statusBefore,
+    'refreshing re-reads the repository summary',
+  )
+  assert.ok(
+    mounted.calls.filter((call) => call.op === 'history').length > historyBefore,
+    'refreshing re-reads the commit history',
+  )
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem')).length,
+    0,
+    'refreshing closes the menu',
+  )
   await mounted.harness.dispose()
 })
 
@@ -204,7 +227,7 @@ test('the remote menu shows the remote-list loading and failure notes with retry
     release = resolve
   })
   const loading = await mountGit({ pending: { op: 'remotes', until: pending } })
-  loading.harness.click(buttonByLabel(loading.harness, 'remote.menu'))
+  loading.harness.click(graphHeaderButton(loading, 'menu.more'))
   await loading.harness.flush()
   assert.match(loading.harness.text(), /remote\.loading/)
   release()
@@ -229,13 +252,13 @@ test('Escape and an outside pointerdown close the remote menu', async () => {
   const items = (): number =>
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem')).length
   await openRemoteMenu(mounted)
-  assert.equal(items(), 3, 'Pull (Rebase), Sync and the Remote disclosure')
+  assert.equal(items(), 4, 'Pull (Rebase), Sync, the Remote disclosure and Refresh history')
   const escapeResult = escapeKeydown()
   await mounted.harness.flush()
   assert.equal(escapeResult.prevented, false, 'the menu does not consume the key')
   assert.equal(items(), 0)
   await openRemoteMenu(mounted)
-  assert.equal(items(), 3)
+  assert.equal(items(), 4)
   dispatchDocumentPointerdown({})
   await mounted.harness.flush()
   assert.equal(items(), 0, 'an outside pointerdown closes the menu')
@@ -273,7 +296,7 @@ test('the branch picker and remote menu never stay open together', async () => {
   await mounted.harness.dispose()
 })
 
-test('a busy panel disables every remote action', async () => {
+test('a busy panel disables the header and overflow actions', async () => {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
     release = resolve
@@ -286,7 +309,7 @@ test('a busy panel disables every remote action', async () => {
   for (const label of ['remote.fetch', 'remote.pull', 'remote.push']) {
     assert.equal(graphHeaderButton(mounted, label).props.disabled, true, `${label} is disabled`)
   }
-  for (const label of ['remote.pullRebase', 'remote.sync']) {
+  for (const label of ['remote.pullRebase', 'remote.sync', 'menu.refreshHistory']) {
     assert.equal(remoteMenuItem(mounted, label).props.disabled, true, `${label} is disabled`)
   }
   release()
@@ -298,7 +321,7 @@ test('a busy panel disables every remote action', async () => {
       `${label} is enabled again`,
     )
   }
-  for (const label of ['remote.pullRebase', 'remote.sync']) {
+  for (const label of ['remote.pullRebase', 'remote.sync', 'menu.refreshHistory']) {
     assert.equal(remoteMenuItem(mounted, label).props.disabled, false, `${label} is enabled again`)
   }
   await mounted.harness.dispose()
@@ -474,7 +497,7 @@ test('Remove stays disabled until a non-empty remote list is loaded', async () =
     release = resolve
   })
   const loading = await mountGit({ pending: { op: 'remotes', until: pending } })
-  loading.harness.click(buttonByLabel(loading.harness, 'remote.menu'))
+  loading.harness.click(graphHeaderButton(loading, 'menu.more'))
   await loading.harness.flush()
   await openRemoteGroup(loading)
   assert.equal(

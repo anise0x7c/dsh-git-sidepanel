@@ -66,7 +66,7 @@ function folderRows(mounted: MountedGit): TestElement[] {
 
 /** The Workspace header's view-menu trigger. */
 function viewTrigger(mounted: MountedGit): TestElement {
-  return buttonInside(workspaceHeader(mounted), 'menu.view')
+  return buttonInside(workspaceHeader(mounted), 'menu.more')
 }
 
 /** Items of the open Workspace view menu. */
@@ -361,6 +361,8 @@ test('the Workspace header drops a view menu that marks the list', async () => {
   const mounted = await mountGit()
   const callsBefore = mounted.calls.length
   assert.equal(viewItems(mounted).length, 0, 'the menu starts closed')
+  assert.equal(viewTrigger(mounted).props['aria-label'], 'menu.more')
+  assert.equal(viewTrigger(mounted).props.title, 'menu.more', 'the trigger names more actions')
   assert.equal(viewTrigger(mounted).props['aria-expanded'], false)
   await openViewMenu(mounted)
   assert.equal(viewTrigger(mounted).props['aria-haspopup'], 'menu')

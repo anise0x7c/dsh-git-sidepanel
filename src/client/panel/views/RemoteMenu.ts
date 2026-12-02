@@ -5,7 +5,8 @@
  * Sync, Publish Branch while the branch has no upstream, and the remote
  * configuration: the actions that need an upstream stay disabled until the
  * branch tracks a remote. Remote configuration lives behind a disclosure below
- * the separator so the menu keeps its compact size.
+ * the separator so the menu keeps its compact size. Refresh history closes the
+ * same menu, keeping the graph section's only refresh command reachable.
  */
 
 import type React from 'react'
@@ -43,6 +44,8 @@ export interface RemoteMenuProps {
   readonly onAddRemote: () => void
   /** Read the remotes and open the Remove Remote form. */
   readonly onRemoveRemote: () => void
+  /** Refresh the repository summary and the commit history. */
+  readonly onRefreshHistory: () => void
   /** Retry the remote-list read. */
   readonly onRetry: () => void
 }
@@ -137,9 +140,13 @@ export function RemoteMenu(props: RemoteMenuProps): React.ReactElement {
       ),
     )
   }
+  items.push(
+    h('div', { key: 'section-separator', className: 'dshgg-menuSeparator', role: 'separator' }),
+    item('refresh-history', t('menu.refreshHistory'), props.onRefreshHistory, props.busy),
+  )
   return h(
     'div',
-    { className: 'dshgg-menu dshgg-menuEnd', role: 'menu', 'aria-label': t('remote.menu') },
+    { className: 'dshgg-menu dshgg-menuEnd', role: 'menu', 'aria-label': t('menu.more') },
     notes,
     items,
   )

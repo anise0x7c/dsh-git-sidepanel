@@ -238,7 +238,6 @@ describe('resolveMenuActions guards', () => {
       ['changes group', { sessionId: SESSION, kind: 'section', section: 'changes' }],
       ['staged group', { sessionId: SESSION, kind: 'section', section: 'staged' }],
       ['merge group', { sessionId: SESSION, kind: 'section', section: 'merge' }],
-      ['graph group', { sessionId: SESSION, kind: 'section', section: 'graph' }],
       [
         'commit',
         {
@@ -410,10 +409,9 @@ describe('resolveMenuActions for group headers', () => {
     assert.deepEqual(labelsOf(actions), [t('actions.stageAll')])
   })
 
-  test('the graph header refreshes history with the history label', () => {
+  test('the graph header offers no context menu', () => {
     const actions = actionsFor({ sessionId: SESSION, kind: 'section', section: 'graph' })
-    assert.deepEqual(publishedIds(actions), [`${MENU_CONTRIBUTION_ID}/refresh`])
-    assert.deepEqual(labelsOf(actions), [t('menu.refreshHistory')])
+    assert.deepEqual(actions, [])
   })
 
   test('resolves nothing for an unknown group', () => {
@@ -737,7 +735,7 @@ describe('menu command payloads', () => {
   test('commands carry the captured panel id, undefined when the panel had none', () => {
     const captured = captureCommands(() => {
       actionById(
-        actionsFor({ sessionId: SESSION, kind: 'section', section: 'graph' }),
+        actionsFor({ sessionId: SESSION, kind: 'section', section: 'changes' }),
         'refresh',
       ).run()
     })

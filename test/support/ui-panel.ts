@@ -557,7 +557,7 @@ export function remotesCalls(mounted: MountedGit): number {
 
 /** Open the commit graph header's overflow menu and let its remote read settle. */
 export async function openRemoteMenu(mounted: MountedGit): Promise<void> {
-  mounted.harness.click(buttonByLabel(mounted.harness, 'remote.menu'))
+  mounted.harness.click(graphHeaderButton(mounted, 'menu.more'))
   await mounted.harness.flush()
 }
 

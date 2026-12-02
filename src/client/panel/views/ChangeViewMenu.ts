@@ -98,8 +98,8 @@ export function ChangeViewMenu(props: ChangeViewMenuProps): React.ReactElement {
       {
         type: 'button',
         className: 'dshgg-iconBtn',
-        'aria-label': t('menu.view'),
-        title: t('menu.view'),
+        'aria-label': t('menu.more'),
+        title: t('menu.more'),
         'aria-haspopup': 'menu',
         'aria-expanded': open,
         ref: trigger,

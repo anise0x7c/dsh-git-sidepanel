@@ -564,10 +564,7 @@ test('the bundle contributes row, group, commit, and diff context-menu actions',
     menuActionId('stage-all'),
   ])
   const graphSection = resolve({ sessionId: 's1', kind: 'section', section: 'graph' })
-  assert.deepEqual(MENU_IDS(graphSection), [menuActionId('refresh')])
-  const refreshHistory = graphSection[0]
-  assert.ok(refreshHistory, 'the graph section menu has no refresh action')
-  assert.equal(refreshHistory.label, 'menu.refreshHistory')
+  assert.deepEqual(MENU_IDS(graphSection), [])
 
   // Ordinary commits lead with View Details, then group checkout and reference
   // creation before the copies.
@@ -661,6 +658,7 @@ test('the bundle contributes row, group, commit, and diff context-menu actions',
       'menu.copyCommitId',
       'menu.copyCommitSubject',
       'menu.refreshHistory',
+      'menu.more',
       'menu.hint',
       'menu.stale',
       'menu.busy',

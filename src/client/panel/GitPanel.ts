@@ -462,7 +462,6 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   })
   const graphMenu = {
     trigger: menuTrigger,
-    sectionTarget: targets.sectionTarget,
     commitTarget: targets.commitTarget,
     fileTarget: (path: string) => targets.rowTarget('commitFile', { section: 'commit', path }),
     onInvoke: commitMenuActions.rememberTrigger,
@@ -598,6 +597,10 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
         onSync: remoteActions.sync,
         onAddRemote: remoteActions.openAddRemote,
         onRemoveRemote: remoteActions.openRemoveRemote,
+        onRefreshHistory: () => {
+          remoteActions.closeMenu()
+          refreshAll()
+        },
         onRetry: () => {
           void remoteActions.loadRemotes()
         },

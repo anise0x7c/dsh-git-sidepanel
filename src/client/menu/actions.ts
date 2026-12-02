@@ -211,11 +211,6 @@ export function resolveMenuActions(
         ),
       ]
     }
-    if (section === 'graph') {
-      return [
-        menuAction('refresh', t('menu.refreshHistory'), command({ type: 'refresh' }), blocked),
-      ]
-    }
     return []
   }
 

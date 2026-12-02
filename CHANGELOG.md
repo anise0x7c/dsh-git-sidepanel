@@ -5,6 +5,12 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+The Workspace and commit graph section headers now label their ellipsis button
+**More actions...** instead of **Change view** and **Remote actions**. The commit
+graph's overflow menu also lists **Refresh history**, and the graph header no
+longer opens a right-click menu, so that command now lives only in the overflow
+menu.
+
 Special-reference badges now take the icon of the reference family instead of
 the role that re-bound them. The base branch is always a remote-tracking branch
 (for example `origin/main`), but the live refresh rebuilt it as an ordinary

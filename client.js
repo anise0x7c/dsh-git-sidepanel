@@ -781,7 +781,6 @@ var en = {
   "branch.empty": "No local branches",
   "branch.remoteHeading": "Remote branches",
   "branch.checkedOutRemote": "Checked out {name}",
-  "remote.menu": "Remote actions",
   "remote.fetch": "Fetch from every remote",
   "remote.pull": "Pull",
   "remote.pullRebase": "Pull (Rebase)",
@@ -886,6 +885,7 @@ var en = {
   "menu.view": "Change view",
   "menu.viewList": "View as List",
   "menu.viewTree": "View as Tree",
+  "menu.more": "More actions...",
   "menu.hint": "Right-click for actions",
   "menu.stale": "That change is no longer available.",
   "menu.busy": "Wait for the current Git operation to finish.",
@@ -979,7 +979,6 @@ var zh = {
   "branch.empty": "没有本地分支",
   "branch.remoteHeading": "远程分支",
   "branch.checkedOutRemote": "已签出 {name}",
-  "remote.menu": "远程操作",
   "remote.fetch": "从所有远程库中抓取",
   "remote.pull": "拉取",
   "remote.pullRebase": "拉取（变基）",
@@ -1084,6 +1083,7 @@ var zh = {
   "menu.view": "更改视图",
   "menu.viewList": "以列表显示",
   "menu.viewTree": "以树形显示",
+  "menu.more": "更多操作...",
   "menu.hint": "右键查看更多操作",
   "menu.stale": "该更改已不存在。",
   "menu.busy": "请等待当前 Git 操作完成。",
@@ -1343,11 +1343,6 @@ function resolveMenuActions(value, t, notify) {
           command({ type: "stageSection", section }),
           blocked
         )
-      ];
-    }
-    if (section === "graph") {
-      return [
-        menuAction("refresh", t("menu.refreshHistory"), command({ type: "refresh" }), blocked)
       ];
     }
     return [];
@@ -3714,8 +3709,8 @@ function GraphRemoteActions(props) {
         {
           type: "button",
           className: "dshgg-iconBtn",
-          "aria-label": t("remote.menu"),
-          title: t("remote.menu"),
+          "aria-label": t("menu.more"),
+          title: t("menu.more"),
           "aria-haspopup": "menu",
           "aria-expanded": props.menuOpen,
           disabled: !props.hasRepo,
@@ -4622,10 +4617,7 @@ function GraphSection(props) {
       // the pane away; its rows stay mounted until that fold is over.
       retainBody: true,
       onToggle: props.onToggle,
-      actions: props.actions,
-      menuTrigger: trigger,
-      menuHint: t("menu.hint"),
-      ...menu === void 0 || trigger === null ? {} : { menuTarget: menu.sectionTarget("graph") }
+      actions: props.actions
     },
     rows
   );
@@ -4834,9 +4826,13 @@ function RemoteMenu(props) {
       )
     );
   }
+  items.push(
+    h21("div", { key: "section-separator", className: "dshgg-menuSeparator", role: "separator" }),
+    item("refresh-history", t("menu.refreshHistory"), props.onRefreshHistory, props.busy)
+  );
   return h21(
     "div",
-    { className: "dshgg-menu dshgg-menuEnd", role: "menu", "aria-label": t("remote.menu") },
+    { className: "dshgg-menu dshgg-menuEnd", role: "menu", "aria-label": t("menu.more") },
     notes,
     items
   );
@@ -5137,8 +5133,8 @@ function ChangeViewMenu(props) {
       {
         type: "button",
         className: "dshgg-iconBtn",
-        "aria-label": t("menu.view"),
-        title: t("menu.view"),
+        "aria-label": t("menu.more"),
+        title: t("menu.more"),
         "aria-haspopup": "menu",
         "aria-expanded": open,
         ref: trigger,
@@ -5503,7 +5499,6 @@ function GitPanel(props) {
   });
   const graphMenu = {
     trigger: menuTrigger,
-    sectionTarget: targets.sectionTarget,
     commitTarget: targets.commitTarget,
     fileTarget: (path) => targets.rowTarget("commitFile", { section: "commit", path }),
     onInvoke: commitMenuActions.rememberTrigger
@@ -5625,6 +5620,10 @@ function GitPanel(props) {
     onSync: remoteActions.sync,
     onAddRemote: remoteActions.openAddRemote,
     onRemoveRemote: remoteActions.openRemoveRemote,
+    onRefreshHistory: () => {
+      remoteActions.closeMenu();
+      refreshAll();
+    },
     onRetry: () => {
       void remoteActions.loadRemotes();
     }

@@ -85,8 +85,8 @@ export function GraphRemoteActions(props: GraphRemoteActionsProps): React.ReactE
         {
           type: 'button',
           className: 'dshgg-iconBtn',
-          'aria-label': t('remote.menu'),
-          title: t('remote.menu'),
+          'aria-label': t('menu.more'),
+          title: t('menu.more'),
           'aria-haspopup': 'menu',
           'aria-expanded': props.menuOpen,
           disabled: !props.hasRepo,

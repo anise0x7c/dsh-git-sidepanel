@@ -33,8 +33,6 @@ const h = createElement
 export interface GraphSectionMenu {
   /** Host trigger binding, or null when menus are unavailable. */
   readonly trigger: MenuTriggerFactory | null
-  /** Build a group-header target. */
-  readonly sectionTarget: (section: string) => MenuTarget
   /** Build a commit-row target. */
   readonly commitTarget: (commit: CommitSummary) => MenuTarget
   /** Build the copy-only target of a file listed under an expanded commit. */
@@ -259,11 +257,6 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
       retainBody: true,
       onToggle: props.onToggle,
       actions: props.actions,
-      menuTrigger: trigger,
-      menuHint: t('menu.hint'),
-      ...(menu === undefined || trigger === null
-        ? {}
-        : { menuTarget: menu.sectionTarget('graph') }),
     },
     rows,
   )

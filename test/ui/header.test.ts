@@ -89,7 +89,7 @@ test('the commit graph header runs pull and push', async () => {
 
 test('the commit graph header owns fetch, pull, push and the overflow menu', async () => {
   const mounted = await mountGit()
-  for (const label of ['remote.fetch', 'remote.pull', 'remote.push', 'remote.menu']) {
+  for (const label of ['remote.fetch', 'remote.pull', 'remote.push', 'menu.more']) {
     assert.ok(graphHeaderButton(mounted, label), `${label} lives in the graph header`)
   }
   const [toolbar] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-toolbar'))
@@ -97,7 +97,7 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
   assert.equal(
     collectElements(
       toolbar,
-      (element) => element.type === 'button' && element.props['aria-label'] === 'remote.menu',
+      (element) => element.type === 'button' && element.props['aria-label'] === 'menu.more',
     ).length,
     0,
     'the toolbar no longer owns the overflow menu',
@@ -117,6 +117,22 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
     hasClass(element, 'dshgg-sectionHeader'),
   )
   assert.ok(header, 'no graph section header rendered')
+  assert.equal(header.props.onContextMenu, undefined, 'the graph header has no context menu')
+  assert.equal(header.props['aria-haspopup'], undefined)
+  assert.equal(
+    graphHeaderButton(mounted, 'menu.more').props.title,
+    'menu.more',
+    'the overflow trigger names more actions',
+  )
+  await openRemoteMenu(mounted)
+  const [overflowMenu] = mounted.harness.findAll((element) => element.props.role === 'menu')
+  assert.ok(overflowMenu, 'the overflow menu did not open')
+  assert.equal(overflowMenu.props['aria-label'], 'menu.more')
+  assert.ok(
+    buttonContaining(mounted.harness, 'menu.refreshHistory'),
+    'Refresh history sits in the same overflow menu',
+  )
+  await openRemoteMenu(mounted)
   assert.equal(
     header.props['data-hover'],
     undefined,
@@ -211,7 +227,7 @@ test('the overflow menu keeps only actions that are not in the header', async ()
     mounted.harness
       .findAll((element) => element.type === 'button' && hasClass(element, 'dshgg-menuItem'))
       .map((item) => elementText(item)),
-    ['remote.pullRebase', 'remote.sync', 'remote.group'],
+    ['remote.pullRebase', 'remote.sync', 'remote.group', 'menu.refreshHistory'],
   )
   for (const label of ['remote.fetch', 'remote.pull', 'remote.push']) {
     assert.equal(
