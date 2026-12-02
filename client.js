@@ -5081,6 +5081,7 @@ var h24 = import_react41.createElement;
 function ChangeViewMenu(props) {
   const t = props.t;
   const [open, setOpen] = (0, import_react41.useState)(false);
+  const [viewsOpen, setViewsOpen] = (0, import_react41.useState)(false);
   const wrap = (0, import_react41.useRef)(null);
   const trigger = (0, import_react41.useRef)(null);
   (0, import_react41.useEffect)(() => {
@@ -5090,10 +5091,12 @@ function ChangeViewMenu(props) {
       if (element !== null && typeof Node !== "undefined" && event.target instanceof Node && element.contains(event.target))
         return;
       setOpen(false);
+      setViewsOpen(false);
     };
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
         setOpen(false);
+        setViewsOpen(false);
         trigger.current?.focus();
       }
     };
@@ -5114,6 +5117,7 @@ function ChangeViewMenu(props) {
       "aria-checked": props.view === view,
       onClick: () => {
         setOpen(false);
+        setViewsOpen(false);
         trigger.current?.focus();
         props.onChange(view);
       }
@@ -5138,7 +5142,12 @@ function ChangeViewMenu(props) {
         "aria-haspopup": "menu",
         "aria-expanded": open,
         ref: trigger,
-        onClick: () => setOpen((value) => !value)
+        onClick: () => {
+          if (open) {
+            setOpen(false);
+            setViewsOpen(false);
+          } else setOpen(true);
+        }
       },
       h24(MoreIcon, { size: 14 })
     ),
@@ -5147,10 +5156,30 @@ function ChangeViewMenu(props) {
       {
         className: "dshgg-menu dshgg-menuEnd",
         role: "menu",
-        "aria-label": t("menu.view")
+        "aria-label": t("menu.more")
       },
-      item("list", t("menu.viewList")),
-      item("tree", t("menu.viewTree"))
+      h24(
+        "button",
+        {
+          type: "button",
+          role: "menuitem",
+          className: "dshgg-menuItem dshgg-menuDisclosure",
+          "aria-expanded": viewsOpen,
+          onClick: () => setViewsOpen((value) => !value)
+        },
+        h24("span", { className: "dshgg-menuLabel" }, t("menu.view")),
+        h24(ChevronDownIcon, { size: 12, className: "dshgg-menuCaret" })
+      ),
+      viewsOpen ? h24(
+        "div",
+        {
+          className: "dshgg-menuGroup",
+          role: "group",
+          "aria-label": t("menu.view")
+        },
+        item("list", t("menu.viewList")),
+        item("tree", t("menu.viewTree"))
+      ) : null
     ) : null
   );
 }

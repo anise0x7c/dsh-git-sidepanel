@@ -2,14 +2,17 @@
  * The Workspace header's view menu: the ellipsis button that drops the change
  * groups' file views, drawn like the commit graph header's remote overflow menu.
  *
- * The trigger and its dropdown live in one component, so the section header
- * only has to place it among its actions. The checked view is the one the
- * change groups render now; choosing it again is a no-op that closes the menu.
+ * The two views sit in a Change view submenu, so the More actions menu keeps one
+ * row per concern as it gains commands. The submenu starts collapsed each time
+ * the menu opens. The trigger and its dropdown live in one component, so the
+ * section header only has to place it among its actions. The checked view is the
+ * one the change groups render now; choosing it again is a no-op that closes the
+ * menu.
  */
 
 import type React from 'react'
 import { createElement, useEffect, useRef, useState } from 'react'
-import { CheckIcon, MoreIcon } from '../../icons.ts'
+import { CheckIcon, ChevronDownIcon, MoreIcon } from '../../icons.ts'
 import type { ChangeView } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 
@@ -33,6 +36,7 @@ export interface ChangeViewMenuProps {
 export function ChangeViewMenu(props: ChangeViewMenuProps): React.ReactElement {
   const t = props.t
   const [open, setOpen] = useState(false)
+  const [viewsOpen, setViewsOpen] = useState(false)
   const wrap = useRef<HTMLDivElement | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
@@ -47,11 +51,13 @@ export function ChangeViewMenu(props: ChangeViewMenuProps): React.ReactElement {
       )
         return
       setOpen(false)
+      setViewsOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       // Escape only closes the dropdown; the host still sees the key.
       if (event.key === 'Escape') {
         setOpen(false)
+        setViewsOpen(false)
         trigger.current?.focus()
       }
     }
@@ -79,6 +85,7 @@ export function ChangeViewMenu(props: ChangeViewMenuProps): React.ReactElement {
         'aria-checked': props.view === view,
         onClick: () => {
           setOpen(false)
+          setViewsOpen(false)
           trigger.current?.focus()
           props.onChange(view)
         },
@@ -103,7 +110,12 @@ export function ChangeViewMenu(props: ChangeViewMenuProps): React.ReactElement {
         'aria-haspopup': 'menu',
         'aria-expanded': open,
         ref: trigger,
-        onClick: () => setOpen((value) => !value),
+        onClick: () => {
+          if (open) {
+            setOpen(false)
+            setViewsOpen(false)
+          } else setOpen(true)
+        },
       },
       h(MoreIcon, { size: 14 }),
     ),
@@ -113,10 +125,32 @@ export function ChangeViewMenu(props: ChangeViewMenuProps): React.ReactElement {
           {
             className: 'dshgg-menu dshgg-menuEnd',
             role: 'menu',
-            'aria-label': t('menu.view'),
+            'aria-label': t('menu.more'),
           },
-          item('list', t('menu.viewList')),
-          item('tree', t('menu.viewTree')),
+          h(
+            'button',
+            {
+              type: 'button',
+              role: 'menuitem',
+              className: 'dshgg-menuItem dshgg-menuDisclosure',
+              'aria-expanded': viewsOpen,
+              onClick: () => setViewsOpen((value) => !value),
+            },
+            h('span', { className: 'dshgg-menuLabel' }, t('menu.view')),
+            h(ChevronDownIcon, { size: 12, className: 'dshgg-menuCaret' }),
+          ),
+          viewsOpen
+            ? h(
+                'div',
+                {
+                  className: 'dshgg-menuGroup',
+                  role: 'group',
+                  'aria-label': t('menu.view'),
+                },
+                item('list', t('menu.viewList')),
+                item('tree', t('menu.viewTree')),
+              )
+            : null,
         )
       : null,
   )

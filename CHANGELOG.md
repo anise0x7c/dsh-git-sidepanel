@@ -9,7 +9,8 @@ The Workspace and commit graph section headers now label their ellipsis button
 **More actions...** instead of **Change view** and **Remote actions**. The commit
 graph's overflow menu also lists **Refresh history**, and the graph header no
 longer opens a right-click menu, so that command now lives only in the overflow
-menu.
+menu. The Workspace menu keeps **View as List** and **View as Tree** in a
+**Change view** submenu instead of listing them as top-level rows.
 
 Special-reference badges now take the icon of the reference family instead of
 the role that re-bound them. The base branch is always a remote-tracking branch

@@ -71,12 +71,26 @@ function viewTrigger(mounted: MountedGit): TestElement {
 
 /** Items of the open Workspace view menu. */
 function viewItems(mounted: MountedGit): TestElement[] {
-  return mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  return mounted.harness.findAll(
+    (element) => element.type === 'button' && element.props.role === 'menuitemradio',
+  )
 }
 
 /** Labels of the open Workspace view menu's items. */
 function viewLabels(mounted: MountedGit): string[] {
   return viewItems(mounted).map((item) => elementText(item))
+}
+
+/** The Change view row that expands the menu's view submenu. */
+function viewSubmenu(mounted: MountedGit): TestElement {
+  const [row] = mounted.harness.findAll(
+    (element) =>
+      element.type === 'button' &&
+      hasClass(element, 'dshgg-menuDisclosure') &&
+      elementText(element) === 'menu.view',
+  )
+  assert.ok(row, 'no Change view submenu row in the open menu')
+  return row
 }
 
 /** Open the Workspace header's view menu. */
@@ -85,12 +99,19 @@ async function openViewMenu(mounted: MountedGit): Promise<void> {
   await mounted.harness.flush()
 }
 
+/** Open the view menu and expand its Change view submenu. */
+async function openViewSubmenu(mounted: MountedGit): Promise<void> {
+  await openViewMenu(mounted)
+  mounted.harness.click(viewSubmenu(mounted))
+  await mounted.harness.flush()
+}
+
 /** Choose one file view from the Workspace header's view menu. */
 async function chooseView(
   mounted: MountedGit,
   label: 'menu.viewList' | 'menu.viewTree',
 ): Promise<void> {
-  await openViewMenu(mounted)
+  await openViewSubmenu(mounted)
   const [item] = viewItems(mounted).filter((element) => elementText(element) === label)
   assert.ok(item, `no view menu item labelled "${label}"`)
   mounted.harness.click(item)
@@ -357,7 +378,7 @@ test('row actions stage and unstage through the Host', async () => {
   await mounted.harness.dispose()
 })
 
-test('the Workspace header drops a view menu that marks the list', async () => {
+test('the Workspace header keeps the views in a Change view submenu', async () => {
   const mounted = await mountGit()
   const callsBefore = mounted.calls.length
   assert.equal(viewItems(mounted).length, 0, 'the menu starts closed')
@@ -367,6 +388,12 @@ test('the Workspace header drops a view menu that marks the list', async () => {
   await openViewMenu(mounted)
   assert.equal(viewTrigger(mounted).props['aria-haspopup'], 'menu')
   assert.equal(viewTrigger(mounted).props['aria-expanded'], true)
+  const submenu = viewSubmenu(mounted)
+  assert.equal(submenu.props['aria-expanded'], false, 'the view submenu starts collapsed')
+  assert.equal(viewItems(mounted).length, 0, 'the top level lists only the Change view row')
+  mounted.harness.click(submenu)
+  await mounted.harness.flush()
+  assert.equal(viewSubmenu(mounted).props['aria-expanded'], true)
   assert.deepEqual(viewLabels(mounted), ['menu.viewList', 'menu.viewTree'])
   assert.deepEqual(markedItems(mounted), [0], 'only the view in effect carries a check mark')
   for (const item of viewItems(mounted)) {
@@ -382,25 +409,45 @@ test('the Workspace header drops a view menu that marks the list', async () => {
   mounted.harness.click(viewItems(mounted)[1])
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'choosing a view closes the menu')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuDisclosure')).length,
+    0,
+    'choosing a view closes the whole menu',
+  )
   await openViewMenu(mounted)
+  assert.equal(viewSubmenu(mounted).props['aria-expanded'], false, 'the submenu starts collapsed')
+  mounted.harness.click(viewSubmenu(mounted))
+  await mounted.harness.flush()
   assert.deepEqual(markedItems(mounted), [1], 'the menu marks the view now in effect')
   await mounted.harness.dispose()
 })
 
-test('the trigger toggles the view menu and Escape or an outside pointerdown closes it', async () => {
+test('the trigger and the Change view row toggle, and Escape or an outside pointerdown closes the menu', async () => {
   const mounted = await mountGit()
   const callsBefore = mounted.calls.length
-  await openViewMenu(mounted)
+  await openViewSubmenu(mounted)
   assert.equal(viewItems(mounted).length, 2)
   const closed = escapeKeydown()
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'Escape closes the menu')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuDisclosure')).length,
+    0,
+    'Escape closes the submenu too',
+  )
   assert.equal(closed.prevented, false, 'the menu does not consume the key')
-  await openViewMenu(mounted)
+  await openViewSubmenu(mounted)
   mounted.harness.click(viewTrigger(mounted))
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'the trigger closes the menu again')
   await openViewMenu(mounted)
+  mounted.harness.click(viewSubmenu(mounted))
+  await mounted.harness.flush()
+  assert.equal(viewItems(mounted).length, 2)
+  mounted.harness.click(viewSubmenu(mounted))
+  await mounted.harness.flush()
+  assert.equal(viewItems(mounted).length, 0, 'the Change view row collapses the submenu')
+  assert.equal(viewTrigger(mounted).props['aria-expanded'], true, 'the menu itself stays open')
   dispatchDocumentPointerdown({})
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'an outside pointerdown closes the menu')
@@ -426,7 +473,7 @@ test('a running Git operation keeps the view menu selectable', async () => {
     true,
     'the running operation disables the row actions',
   )
-  await openViewMenu(mounted)
+  await openViewSubmenu(mounted)
   for (const item of viewItems(mounted))
     assert.equal(item.props.disabled ?? false, false, 'a view command never waits for Git')
   mounted.harness.click(viewItems(mounted)[1])
@@ -611,7 +658,7 @@ test('a clean workspace still offers both views', async () => {
     callsBefore,
     'choosing a view in a clean workspace runs no Git',
   )
-  await openViewMenu(mounted)
+  await openViewSubmenu(mounted)
   assert.deepEqual(viewLabels(mounted), ['menu.viewList', 'menu.viewTree'])
   assert.deepEqual(markedItems(mounted), [1], 'a clean workspace keeps the view it chose')
   await mounted.harness.dispose()
