@@ -140,29 +140,6 @@ test('the operation prompt rises into place and lowers away before it is removed
   assert.equal(mounted.harness.findAll((element) => element.props.role === 'alertdialog').length, 0)
 })
 
-test('floating stage-all confirmation has no empty or dangling description', async (t) => {
-  const status = createStatus({
-    files: [
-      { kind: 'ordinary', x: '.', y: 'M', path: 'src/app.js', conflict: false, untracked: false },
-    ],
-  })
-  const mounted = await mountGit({ status })
-  t.after(() => mounted.harness.dispose())
-  const [message] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMessage'))
-  mounted.harness.change(message, 'commit everything')
-  await mounted.harness.flush()
-  const beforeCalls = [...mounted.calls]
-  mounted.harness.click(buttonByText(mounted.harness, 'commit.action'))
-  await mounted.harness.flush()
-  const { body, footer } = floatingPanel(mounted.harness, false)
-  assert.match(elementText(body), /commit\.emptyConfirm/)
-  assert.match(elementText(footer), /commit\.stageAll/)
-  assert.equal(buttonByText(mounted.harness, 'action.cancel').props.autoFocus, true)
-  mounted.harness.click(buttonByText(mounted.harness, 'action.cancel'))
-  await mounted.harness.flush()
-  assert.deepEqual(mounted.calls, beforeCalls)
-})
-
 test('floating prompts replace each other in both directions and never resurface on cancel', async (t) => {
   const mounted = await mountGit({
     status: createStatus({
@@ -183,13 +160,6 @@ test('floating prompts replace each other in both directions and never resurface
   }
   const createTag = async () => {
     await runMenuAction(mounted.components, graphMenuTarget(mounted, invoker), 'create-tag')
-    await mounted.harness.flush()
-  }
-  const commitAll = async () => {
-    const [message] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMessage'))
-    mounted.harness.change(message, 'not submitted')
-    await mounted.harness.flush()
-    mounted.harness.click(buttonByText(mounted.harness, 'commit.action'))
     await mounted.harness.flush()
   }
   const cancel = async () => {
@@ -215,15 +185,6 @@ test('floating prompts replace each other in both directions and never resurface
   assert.equal(floatingPanel(mounted.harness).dialog.props['aria-label'], 'confirm.discardTitle')
   await cancel()
   await createTag()
-  await commitAll()
-  assert.equal(
-    floatingPanel(mounted.harness, false).dialog.props['aria-label'],
-    'commit.emptyConfirm',
-  )
-  await cancel()
-  await commitAll()
-  await createTag()
-  assert.equal(floatingPanel(mounted.harness).dialog.props['aria-label'], 'menu.createTag')
   await cancel()
   assert.deepEqual(mounted.calls, beforeCalls, 'replaced operations are never submitted')
 })

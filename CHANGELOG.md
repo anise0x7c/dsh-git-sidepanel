@@ -23,6 +23,11 @@ The Workspace now opens in the folder tree view instead of the flat list. The
 view menu still offers the path-sorted list, the choice stays in effect while
 the tab remains open, and reopening the tab starts from the tree again.
 
+Committing now works like smart commit: with nothing staged the action stages
+every change and commits in one step instead of asking first, while a commit
+that already has staged changes keeps committing those alone. The former
+stage-all confirmation and its copy are gone.
+
 ## 1.0.3
 
 The DSH range is now `>=0.2.2-rc.5 <0.3.0-0` instead of `>=0.2.3-0`. 0.2.2-rc.5

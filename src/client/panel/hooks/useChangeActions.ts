@@ -218,7 +218,11 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
         setActionFailure(makeFailure('nothing-staged', t('commit.nothing')))
         return
       }
-      setConfirm({ kind: 'commitAll', mode })
+      // Smart commit: with nothing staged, the action stages every change and
+      // commits in one step instead of asking first, so a clean workspace is
+      // one click away from a commit. A commit that already has staged changes
+      // keeps committing those alone.
+      runCommit(mode, true)
       return
     }
     runCommit(mode, false)
@@ -228,10 +232,6 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     const current = refs.confirm.current
     if (current === null) return
     setConfirm(null)
-    if (current.kind === 'commitAll') {
-      runCommit(current.mode, true)
-      return
-    }
     if (current.kind === 'discard') {
       void perform('discard', () =>
         call('discard', { path: current.entry.path, untracked: current.entry.untracked === true }),

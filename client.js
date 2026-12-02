@@ -842,10 +842,8 @@ var en = {
   "commit.action": "Commit",
   "commit.committing": "Committing…",
   "commit.hint": "Commits staged changes only",
-  "commit.hintNone": "Nothing staged: commit stages every change first",
-  "commit.emptyConfirm": "No staged changes. Stage all changes and commit them?",
+  "commit.hintNone": "Nothing staged: committing stages every change first (smart commit)",
   "commit.nothing": "There are no changes to commit.",
-  "commit.stageAll": "Stage all and commit",
   "commit.done": "Committed {hash}",
   "commit.menu": "Commit actions",
   "commit.amend": "Commit (Amend)",
@@ -1050,10 +1048,8 @@ var zh = {
   "commit.action": "提交",
   "commit.committing": "正在提交…",
   "commit.hint": "只提交已暂存的更改",
-  "commit.hintNone": "尚未暂存：提交前会先暂存全部更改",
-  "commit.emptyConfirm": "没有已暂存的更改。要暂存全部更改并提交吗？",
+  "commit.hintNone": "尚未暂存：提交会自动暂存全部更改（smart commit）",
   "commit.nothing": "没有可提交的更改。",
-  "commit.stageAll": "全部暂存并提交",
   "commit.done": "已提交 {hash}",
   "commit.menu": "提交操作",
   "commit.amend": "提交(Amend)",
@@ -1517,18 +1513,15 @@ function visibleChangeGroups(groups) {
 
 // src/client/panel/confirm.ts
 function confirmTitle(t, confirm) {
-  if (confirm.kind === "commitAll") return t("commit.emptyConfirm");
   if (confirm.kind === "discardAll")
     return t("confirm.discardAllTitle", { n: confirm.entries.length });
   return t("confirm.discardTitle", { name: baseName(confirm.entry.path) });
 }
 function confirmDescription(t, confirm) {
-  if (confirm.kind === "commitAll") return "";
   if (confirm.kind === "discardAll") return t("confirm.discardAllDesc");
   return confirm.entry.untracked === true ? t("confirm.deleteUntrackedDesc") : t("confirm.discardDesc");
 }
 function confirmActionLabel(t, confirm) {
-  if (confirm.kind === "commitAll") return t("commit.stageAll");
   return confirm.kind === "discardAll" ? t("confirm.discardAll") : t("confirm.discard");
 }
 
@@ -1799,7 +1792,7 @@ function useChangeActions(options) {
         setActionFailure(makeFailure("nothing-staged", t("commit.nothing")));
         return;
       }
-      setConfirm({ kind: "commitAll", mode });
+      runCommit(mode, true);
       return;
     }
     runCommit(mode, false);
@@ -1808,10 +1801,6 @@ function useChangeActions(options) {
     const current = refs.confirm.current;
     if (current === null) return;
     setConfirm(null);
-    if (current.kind === "commitAll") {
-      runCommit(current.mode, true);
-      return;
-    }
     if (current.kind === "discard") {
       void perform(
         "discard",

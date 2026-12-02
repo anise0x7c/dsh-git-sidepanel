@@ -56,7 +56,7 @@ test('the commit button follows the message and posts a commit', async () => {
   await mounted.harness.dispose()
 })
 
-test('committing with nothing staged offers to stage everything', async () => {
+test('smart commit stages every change when nothing is staged', async () => {
   const status = createStatus({
     files: [
       { kind: 'ordinary', x: '.', y: 'M', path: 'src/app.js', conflict: false, untracked: false },
@@ -68,9 +68,11 @@ test('committing with nothing staged offers to stage everything', async () => {
   await mounted.harness.flush()
   mounted.harness.click(buttonByText(mounted.harness, 'commit.action'))
   await mounted.harness.flush()
-  assert.match(mounted.harness.text(), /commit\.emptyConfirm/)
-  mounted.harness.click(buttonByText(mounted.harness, 'commit.stageAll'))
-  await mounted.harness.flush()
+  assert.equal(
+    mounted.harness.findAll((element) => element.props.role === 'alertdialog').length,
+    0,
+    'smart commit commits without a separate staging confirmation',
+  )
   const commitCall = mounted.calls.find((call) => call.op === 'commit')
   assert.equal(commitCall?.stageAll, true)
   assert.deepEqual(mounted.components.notifications, [{ text: 'commit.done', success: true }])
@@ -445,20 +447,12 @@ test('Commit and Sync stages everything first when nothing is staged', async () 
   await openCommitMenu(mounted)
   mounted.harness.click(commitMenuItem(mounted, 'commit-sync'))
   await mounted.harness.flush()
-  assert.match(mounted.harness.text(), /commit\.emptyConfirm/)
-  assert.equal(
-    mounted.calls.filter((call) => call.op === 'commit' || call.op === 'sync').length,
-    0,
-    'no repository write happens before the confirmation',
-  )
-  mounted.harness.click(buttonByText(mounted.harness, 'commit.stageAll'))
-  await mounted.harness.flush()
   assert.deepEqual(
     mounted.calls
       .filter((call) => call.op === 'commit' || call.op === 'sync')
       .map((call) => call.op),
     ['commit', 'sync'],
-    'the staged commit lands before the sync',
+    'smart commit stages and commits before the sync, with no confirmation in between',
   )
   const commitCall = mounted.calls.find((call) => call.op === 'commit')
   assert.equal(commitCall?.stageAll, true)
