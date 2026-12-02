@@ -47,6 +47,7 @@ src/
     watch/classify.ts         watch-event classification (pure)
     watch/registry.ts         shared repository watchers and change counters
     session.ts                resolve Session working directory
+    suggest.ts                commit-message prompt, session model route and streaming
     errors.ts                 typed failure normalization
     rpc.ts                    operation dispatch and route constants
   client-entry.ts             browser exports only

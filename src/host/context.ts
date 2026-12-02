@@ -76,6 +76,99 @@ export interface SessionPersistenceService {
   stat?: (sessionId: string) => Promise<SessionSnapshot | undefined>
 }
 
+/** One model route: the provider, model and optional reasoning effort. */
+export interface ModelRoute {
+  /** Provider id the Host routes the model call through. */
+  readonly provider: string
+  /** Model id within that provider. */
+  readonly model: string
+  /** Catalog reasoning effort, when the route has one. */
+  readonly reasoningEffort?: string
+}
+
+/** Current default route for one-shot model operations. */
+export interface AgentDefaultModelService {
+  /** Read the configured default route, or undefined when none is set. */
+  currentSelection(): ModelRoute | undefined
+}
+
+/** The pending or last used model selection one Session projects. */
+export interface SessionModelSelection {
+  readonly provider?: unknown
+  readonly model?: unknown
+  readonly reasoningEffort?: unknown
+}
+
+/** One projection snapshot: only the model selection key is read. */
+export interface SessionProjectionSnapshot {
+  readonly values?: {
+    readonly modelSelection?: {
+      /** Pending selection, which wins over the last used one. */
+      readonly next?: SessionModelSelection
+    }
+  }
+}
+
+/** The subset of the Session projection service the bundle reads. */
+export interface SessionProjectionsService {
+  /** Read one projection snapshot for a Session the registry returned. */
+  snapshot?: (
+    session: SessionLike,
+    keys: readonly string[],
+  ) => SessionProjectionSnapshot | undefined
+}
+
+/** One Model Call message: a user turn carrying text parts. */
+export interface LlmMessage {
+  /** Stable id the Host records for the turn. */
+  readonly id?: string
+  /** Only a user turn is sent. */
+  readonly role: 'user'
+  /** Text parts of the turn. */
+  readonly content: readonly { readonly type: 'text'; readonly text: string }[]
+  /** Provenance the Host attributes the turn to. */
+  readonly source?: { readonly kind: 'user' }
+}
+
+/** Minimal request accepted by the DSH language-model service. */
+export interface LlmGenerateOptions {
+  /** Route the Host calls. */
+  readonly provider: string
+  /** Model id within that provider. */
+  readonly model: string
+  /** Catalog reasoning effort, when the route has one. */
+  readonly reasoningEffort?: string
+  /** System instructions. */
+  readonly system?: string
+  /** One user turn with the change excerpt. */
+  readonly messages: readonly LlmMessage[]
+  /** Sampling temperature. */
+  readonly temperature?: number
+  /** Output token cap. */
+  readonly maxTokens?: number
+  /** Abort signal owned by the caller's deadline. */
+  readonly signal?: AbortSignal
+  /** Session the call is attributed to. */
+  readonly sessionId?: string
+}
+
+/** Stream fragments returned by the Host's language-model service. */
+export type LlmStreamChunk =
+  | { readonly type: 'text-delta'; readonly text: string }
+  | {
+      readonly type: 'finish'
+      readonly reason: {
+        readonly kind: string
+        readonly failure?: { readonly message?: unknown }
+      }
+    }
+
+/** Only the APIs required to generate a commit message. */
+export interface LlmService {
+  /** Stream one completion. */
+  stream(options: LlmGenerateOptions): AsyncIterable<LlmStreamChunk>
+}
+
 /** Cordis effect setup may return nothing or a lifetime-owned disposer. */
 // biome-ignore lint/suspicious/noConfusingVoidType: void models setup callbacks with no return value.
 export type EffectCleanup = void | (() => void)
@@ -92,6 +185,12 @@ export interface HostContext {
   get(name: 'workingDirectory'): WorkingDirectoryService | undefined
   /** Session persistence service. */
   get(name: 'sessionPersistence'): SessionPersistenceService | undefined
+  /** Session projections, read for the model selection one Session uses. */
+  get(name: 'sessionProjections'): SessionProjectionsService | undefined
+  /** Configured default model selection; optional for installations without one. */
+  get(name: 'agentDefaultModel'): AgentDefaultModelService | undefined
+  /** DSH model router; optional for installations without an available model. */
+  get(name: 'llm'): LlmService | undefined
   /** Any other service; the bundle does not use one. */
   get(name: string): unknown
 }

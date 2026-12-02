@@ -3,6 +3,22 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The commit box gains a one-click **AI commit message** control at its trailing
+edge. It asks the Session's own model — the selection the conversation uses,
+otherwise the profile's default route — to summarize the uncommitted changes
+and fills the box with the answer. The prompt always asks for Simplified
+Chinese and carries only the changed paths plus capped diff hunks, so the
+feature needs no plugin setting. Generation takes no Git busy lock, so the box
+stays editable and a late answer never overwrites a message typed meanwhile;
+the answer arrives with an undo Toast, and the control reports its running
+state through `aria-busy` and a live region. A missing model route, a clean
+workspace, an empty answer and a timeout report as stable `model-unavailable`,
+`nothing-to-commit`, `model-failed` and `model-timeout` failures. The model
+services are read per request and stay out of `static inject`, so a profile
+without a model backend keeps every other Git operation working.
+
 ## 1.1.0
 
 The Workspace and commit graph section headers now label their ellipsis button

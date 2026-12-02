@@ -13,8 +13,11 @@ import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
 import { describe, test } from 'node:test'
 import type {
+  AgentDefaultModelService,
   HostContext,
+  LlmService,
   SessionPersistenceService,
+  SessionProjectionsService,
   SessionsService,
   WorkingDirectoryService,
 } from '../../src/host/context.ts'
@@ -135,6 +138,9 @@ function contextWith(services: SessionServices): HostContext {
   function get(name: 'sessions'): SessionsService | undefined
   function get(name: 'workingDirectory'): WorkingDirectoryService | undefined
   function get(name: 'sessionPersistence'): SessionPersistenceService | undefined
+  function get(name: 'sessionProjections'): SessionProjectionsService | undefined
+  function get(name: 'agentDefaultModel'): AgentDefaultModelService | undefined
+  function get(name: 'llm'): LlmService | undefined
   function get(name: string): unknown
   function get(name: string): unknown {
     if (name === 'sessions') return services.sessions

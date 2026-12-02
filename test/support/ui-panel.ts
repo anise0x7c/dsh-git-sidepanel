@@ -80,6 +80,8 @@ export interface MountOptions {
   failHistoryPages?: number[]
   branches?: BranchesResult
   commitDetails?: CommitDetails
+  /** Message the fake Host returns for `generate-commit-message`. */
+  commitMessage?: string
   /** Default `remotes` response; the fixture carries one `origin`. */
   remotes?: RemotesResult
   /** `remotes` responses in call order; the last repeats. */
@@ -91,6 +93,10 @@ export interface MountOptions {
   /** `references` responses in call order; the last repeats. */
   referencePages?: GraphReferences[]
   failOp?: string
+  /** Failure code `failOp` answers with; defaults to a Git command failure. */
+  failCode?: string
+  /** Failure message `failOp` answers with; defaults to `git said no`. */
+  failMessage?: string
   /** Pause one operation before responding so busy controls can be exercised. */
   pending?: { op: string; until: Promise<void> }
   /** `status` answers in call order; the last repeats once exhausted. */
@@ -207,6 +213,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     history: options.history ?? HISTORY,
     branches: options.branches ?? BRANCHES,
     'commit-details': options.commitDetails ?? COMMIT_DETAILS,
+    'generate-commit-message': { message: options.commitMessage ?? '修复: 由 AI 生成提交信息' },
   }
   let statusPage = 0
   const historyPages = options.historyPages ?? [options.history ?? HISTORY]
@@ -321,7 +328,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
           status: 409,
           json: async () => ({
             ok: false,
-            error: { code: 'git-command-failed', message: 'git said no' },
+            error: {
+              code: options.failCode ?? 'git-command-failed',
+              message: options.failMessage ?? 'git said no',
+            },
           }),
         }
       }

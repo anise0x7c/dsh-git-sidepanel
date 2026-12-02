@@ -4,7 +4,7 @@
 
 import type React from 'react'
 import { createElement, useLayoutEffect, useRef } from 'react'
-import { CheckIcon, ChevronDownIcon, RefreshIcon } from '../../icons.ts'
+import { CheckIcon, ChevronDownIcon, RefreshIcon, SparkleIcon } from '../../icons.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { autoGrowTextArea } from '../autosize.ts'
 import type { CommitMode } from '../commit-mode.ts'
@@ -38,8 +38,14 @@ export interface CommitBoxProps {
   readonly onSync: () => void
   /** Whether the current branch tracks an upstream. */
   readonly canPush: boolean
+  /** Whether the workspace has a change the model could describe. */
+  readonly canSuggest: boolean
+  /** Whether the model is writing the current message. */
+  readonly suggesting: boolean
   /** Message change handler. */
   readonly onChange: (message: string) => void
+  /** Ask the session's model for a commit message. */
+  readonly onSuggest: () => void
 }
 
 /**
@@ -76,6 +82,11 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
       ? t('commit.committing')
       : t('commit.action')
   const title = syncing ? t('commit.syncHint') : props.hint
+  const suggestTitle = props.suggesting
+    ? t('commit.suggesting')
+    : props.canSuggest
+      ? t('commit.suggestHint')
+      : t('commit.suggestUnavailable')
   const primary = h(
     'button',
     {
@@ -88,28 +99,65 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
     h(syncing ? RefreshIcon : CheckIcon, { size: 14 }),
     label,
   )
+  // The generation control floats inside the message box, so the box grows and
+  // shrinks exactly as before; the textarea reserves room for it and the button
+  // stays out of the typed text. A running generation keeps the control
+  // focusable — it only reports `aria-disabled` — so keyboard focus never
+  // falls back to the document, and a second press is guarded instead of
+  // disabling the element under the pointer.
+  const suggestBusy = props.suggesting
+  const suggest = h(
+    'button',
+    {
+      type: 'button',
+      className: 'dshgg-commitSuggest',
+      disabled: props.busy !== null || !props.canSuggest,
+      'aria-disabled': suggestBusy || props.busy !== null ? 'true' : undefined,
+      title: suggestTitle,
+      'aria-label': suggestBusy ? t('commit.suggesting') : t('commit.suggest'),
+      'aria-busy': suggestBusy ? 'true' : undefined,
+      onClick: () => {
+        if (!suggestBusy) props.onSuggest()
+      },
+    },
+    h(suggestBusy ? RefreshIcon : SparkleIcon, { size: 13 }),
+  )
+  // The running state is the one piece of progress a screen reader cannot get
+  // from the icon, and the answer itself lands in the message box that keeps
+  // focus on the control.
+  const suggestionStatus = h(
+    'span',
+    { className: 'dshgg-srOnly', role: 'status', 'aria-live': 'polite' },
+    suggestBusy ? t('commit.suggesting') : '',
+  )
   return h(
     'div',
     { className: 'dshgg-commitBox' },
-    h('textarea', {
-      ref: messageArea,
-      className: 'dshgg-commitMessage',
-      value: props.message,
-      rows: 1,
-      spellCheck: false,
-      placeholder: props.placeholder,
-      'aria-label': t('commit.action'),
-      disabled: props.busy !== null,
-      onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) =>
-        props.onChange(event.target.value),
-      onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-          event.preventDefault()
-          if (syncing) props.onSync()
-          else props.onChoose('commit')
-        }
-      },
-    }),
+    h(
+      'div',
+      { className: 'dshgg-commitMessageWrap' },
+      h('textarea', {
+        ref: messageArea,
+        className: 'dshgg-commitMessage',
+        value: props.message,
+        rows: 1,
+        spellCheck: false,
+        placeholder: props.placeholder,
+        'aria-label': t('commit.action'),
+        disabled: props.busy !== null,
+        onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) =>
+          props.onChange(event.target.value),
+        onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+          if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+            event.preventDefault()
+            if (syncing) props.onSync()
+            else props.onChoose('commit')
+          }
+        },
+      }),
+      suggest,
+      suggestionStatus,
+    ),
     h(
       'div',
       {

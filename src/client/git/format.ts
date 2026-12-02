@@ -227,5 +227,10 @@ export function errorText(t: LocaleBinder, failure: Failure | null | undefined):
   if (code === 'unknown-remote-branch') return t('remote.unknownBranch')
   if (code === 'no-remotes') return t('remote.noRemotes')
   if (code === 'remote-timeout') return t('remote.timeout')
+  if (code === 'model-unavailable') return t('error.suggestUnavailable')
+  if (code === 'nothing-to-commit') return t('error.suggestNothing')
+  if (code === 'no-readable-changes') return t('error.suggestFailed')
+  if (code === 'model-timeout') return t('error.suggestTimeout')
+  if (code === 'model-failed') return t('error.suggestFailed')
   return failure.message || t('error.unknown')
 }

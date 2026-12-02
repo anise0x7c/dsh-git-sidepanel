@@ -495,3 +495,98 @@ test('Commit and Push with no changes reports that there is nothing to commit', 
   )
   await mounted.harness.dispose()
 })
+
+test('the AI control fills the box with the suggested message', async () => {
+  const mounted = await mountGit({ commitMessage: '修复: 提交框新增生成按钮' })
+  const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
+  const suggest = buttonByLabel(mounted.harness, 'commit.suggest')
+  assert.equal(suggest.props.disabled, false, 'an idle commit box offers generation')
+  mounted.harness.click(suggest)
+  await mounted.harness.flush()
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'generate-commit-message').length,
+    1,
+    'one click asks the Host once',
+  )
+  assert.equal(messageBox()?.props.value, '修复: 提交框新增生成按钮')
+  assert.deepEqual(
+    mounted.components.notifications,
+    [{ text: 'commit.suggestDone', success: true }],
+    'the answer is announced and offers an undo',
+  )
+  await mounted.harness.dispose()
+})
+
+test('a running generation leaves the box usable and reports its state', async (t) => {
+  let release = (): void => {}
+  const until = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const mounted = await mountGit({ pending: { op: 'generate-commit-message', until } })
+  t.after(async () => {
+    release()
+    await mounted.harness.flush()
+    await mounted.harness.dispose()
+  })
+  const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  const [suggest] = mounted.harness.findAll(
+    (element) => element.type === 'button' && element.props['aria-busy'] === 'true',
+  )
+  assert.equal(suggest?.props['aria-busy'], 'true', 'the control reports its running state')
+  assert.equal(
+    suggest?.props['aria-disabled'],
+    'true',
+    'a second press is guarded, not disabled out of the focus order',
+  )
+  assert.equal(messageBox()?.props.disabled, false, 'typing stays available while it runs')
+  mounted.harness.change(messageBox(), '用户中途输入的草稿')
+  await mounted.harness.flush()
+  assert.equal(messageBox()?.props.value, '用户中途输入的草稿')
+})
+
+test('a late answer never overwrites a message the user typed meanwhile', async (t) => {
+  let release = (): void => {}
+  const until = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const mounted = await mountGit({
+    commitMessage: '修复: 模型后来才给出的信息',
+    pending: { op: 'generate-commit-message', until },
+  })
+  t.after(async () => {
+    release()
+    await mounted.harness.flush()
+    await mounted.harness.dispose()
+  })
+  const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  mounted.harness.change(messageBox(), 'feat: 我自己写的')
+  await mounted.harness.flush()
+  release()
+  await mounted.harness.flush()
+  assert.equal(messageBox()?.props.value, 'feat: 我自己写的')
+})
+
+test('a timed-out generation keeps the box and reports the mapped failure', async () => {
+  const mounted = await mountGit({
+    failOp: 'generate-commit-message',
+    failCode: 'model-timeout',
+    failMessage: 'The model did not answer within 60000 ms.',
+  })
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  assert.equal(
+    mounted.harness.findAll((element) => element.type === 'textarea')[0]?.props.value,
+    '',
+    'a failed generation writes nothing',
+  )
+  assert.deepEqual(
+    mounted.components.notifications,
+    [{ text: 'error.suggestTimeout', success: false }],
+    'the failure code maps to the localized timeout copy',
+  )
+  await mounted.harness.dispose()
+})
