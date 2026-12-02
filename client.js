@@ -1864,7 +1864,7 @@ function toggleCollapsedFolder(current, mode, path) {
 
 // src/client/panel/hooks/useChangeView.ts
 function useChangeView() {
-  const [view, setView] = (0, import_react11.useState)("list");
+  const [view, setView] = (0, import_react11.useState)("tree");
   const [collapsedFolders, setCollapsedFolders] = (0, import_react11.useState)(NO_COLLAPSED_FOLDERS);
   const toggleFolder = (0, import_react11.useCallback)((mode, path) => {
     setCollapsedFolders((current) => toggleCollapsedFolder(current, mode, path));

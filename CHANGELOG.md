@@ -19,6 +19,10 @@ workspace, an empty answer and a timeout report as stable `model-unavailable`,
 services are read per request and stay out of `static inject`, so a profile
 without a model backend keeps every other Git operation working.
 
+The Workspace now opens in the folder tree view instead of the flat list. The
+view menu still offers the path-sorted list, the choice stays in effect while
+the tab remains open, and reopening the tab starts from the tree again.
+
 ## 1.0.3
 
 The DSH range is now `>=0.2.2-rc.5 <0.3.0-0` instead of `>=0.2.3-0`. 0.2.2-rc.5

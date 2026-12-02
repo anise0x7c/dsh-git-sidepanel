@@ -2,7 +2,7 @@
  * Change-group view state: the file view the Workspace menu selects and the
  * folders each group's tree hides. It lives with the mounted panel, so a
  * refresh, a collapsed section or the details card never resets it, while
- * closing the tab starts again from the flat list.
+ * closing the tab starts again from the folder tree that opens the panel.
  */
 
 import { useCallback, useState } from 'react'
@@ -28,7 +28,10 @@ export interface ChangeViewState {
  * @returns the view in effect, the per-group collapsed folders and their setters.
  */
 export function useChangeView(): ChangeViewState {
-  const [view, setView] = useState<ChangeView>('list')
+  // The folder tree is the default: every group draws the repository's shape,
+  // so a change list reads like the file explorer it mirrors. The menu still
+  // offers the flat path-sorted list for a compact, directory-free view.
+  const [view, setView] = useState<ChangeView>('tree')
   const [collapsedFolders, setCollapsedFolders] = useState<CollapsedFolders>(NO_COLLAPSED_FOLDERS)
   const toggleFolder = useCallback((mode: ChangeGroupMode, path: string): void => {
     setCollapsedFolders((current) => toggleCollapsedFolder(current, mode, path))

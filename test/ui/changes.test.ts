@@ -143,6 +143,7 @@ test('the change lists and commit details draw the host file-type icon for every
 
 test('the workspace groups indent their rows one nesting level', async () => {
   const mounted = await mountGit()
+  await chooseView(mounted, 'menu.viewList')
   const rows = mounted.harness.findAll((element) => hasClass(element, 'dshgg-fileRow'))
   assert.equal(rows.length, 4, 'the three change groups render one row per file')
   for (const [index, row] of rows.entries()) {
@@ -265,6 +266,7 @@ test('a conflicted file is listed directly under merge changes', async () => {
     ],
   })
   const mounted = await mountGit({ status })
+  await chooseView(mounted, 'menu.viewList')
   const text = mounted.harness.text()
   assert.match(text, /sections\.merge/)
   assert.match(text, /conflicted\.txt/)
@@ -298,6 +300,7 @@ test('nested changed files stay in one flat path-sorted layer', async () => {
     ],
   })
   const mounted = await mountGit({ status })
+  await chooseView(mounted, 'menu.viewList')
   const fileRows = mounted.harness.findAll((element) =>
     String(element.props?.className ?? '').includes('dshgg-fileRow'),
   )
@@ -357,16 +360,21 @@ test('row actions stage and unstage through the Host', async () => {
   await mounted.harness.dispose()
 })
 
-test('the Workspace header drops a view menu that marks the list', async () => {
+test('the Workspace opens as a tree and its menu marks the view in effect', async () => {
   const mounted = await mountGit()
   const callsBefore = mounted.calls.length
+  assert.deepEqual(
+    folderRows(mounted).map((row) => elementText(row)),
+    ['src', 'src'],
+    'the workspace opens in the folder tree view',
+  )
   assert.equal(viewItems(mounted).length, 0, 'the menu starts closed')
   assert.equal(viewTrigger(mounted).props['aria-expanded'], false)
   await openViewMenu(mounted)
   assert.equal(viewTrigger(mounted).props['aria-haspopup'], 'menu')
   assert.equal(viewTrigger(mounted).props['aria-expanded'], true)
   assert.deepEqual(viewLabels(mounted), ['menu.viewList', 'menu.viewTree'])
-  assert.deepEqual(markedItems(mounted), [0], 'only the view in effect carries a check mark')
+  assert.deepEqual(markedItems(mounted), [1], 'the tree default carries the check mark')
   for (const item of viewItems(mounted)) {
     assert.equal(item.props.role, 'menuitemradio', 'a view is one choice of a radio group')
     assert.equal(
@@ -377,11 +385,12 @@ test('the Workspace header drops a view menu that marks the list', async () => {
   }
   assert.equal(mounted.calls.length, callsBefore, 'opening the menu runs no Git operation')
   assert.equal(mounted.menu.opens.length, 0, 'the Workspace header keeps its own menu component')
-  mounted.harness.click(viewItems(mounted)[1])
+  mounted.harness.click(viewItems(mounted)[0])
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'choosing a view closes the menu')
+  assert.equal(folderRows(mounted).length, 0, 'the flat list renders no folder row')
   await openViewMenu(mounted)
-  assert.deepEqual(markedItems(mounted), [1], 'the menu marks the view now in effect')
+  assert.deepEqual(markedItems(mounted), [0], 'the menu marks the view now in effect')
   await mounted.harness.dispose()
 })
 
