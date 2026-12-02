@@ -10,7 +10,9 @@ The Workspace and commit graph section headers now label their ellipsis button
 graph's overflow menu also lists **Refresh history**, and the graph header no
 longer opens a right-click menu, so that command now lives only in the overflow
 menu. The Workspace menu keeps **View as List** and **View as Tree** in a
-**Change view** submenu instead of listing them as top-level rows.
+**Change view** submenu instead of listing them as top-level rows. Menu commands
+that cannot run now dim to the host menu's 40% opacity with a not-allowed
+pointer, instead of looking enabled.
 
 Special-reference badges now take the icon of the reference family instead of
 the role that re-bound them. The base branch is always a remote-tracking branch

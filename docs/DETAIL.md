@@ -2,7 +2,7 @@
 
 A Code OSS-style source-control surface for the right Sidebar. It reads the Git repository that contains the current Session's working directory and lets you review and act on it without leaving the Web GUI.
 
-The panel is drawn with the host's own theme tokens, type scale, and component conventions, so it follows light and dark themes and matches the Sidebar's headers, dividers, controls, and menus. Every list row — changed files, commit rows, commit-details folders and the files under an expanded commit — uses one compact 22-pixel row style, so the change lists and the graph share the same rhythm.
+The panel is drawn with the host's own theme tokens, type scale, and component conventions, so it follows light and dark themes and matches the Sidebar's headers, dividers, controls, and menus. A menu command that cannot run dims to the same 40% opacity the host's own menu rows use, shows a not-allowed pointer, and takes no hover fill. Every list row — changed files, commit rows, commit-details folders and the files under an expanded commit — uses one compact 22-pixel row style, so the change lists and the graph share the same rhythm.
 
 The panel body has two top-level sections: **Workspace**, which holds the working-tree change groups, and **Commit graph**, which holds the history.
 
