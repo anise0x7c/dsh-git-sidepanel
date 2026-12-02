@@ -321,6 +321,7 @@ export interface CheckoutResult {
 /** Result type of every RPC operation, keyed by operation name. */
 export interface GitGraphRpcValues {
   status: StatusResult
+  'generate-commit-message': { message: string }
   history: HistoryResult
   references: GraphReferences
   watch: WatchState
@@ -358,6 +359,7 @@ export type GitGraphRpcValue = GitGraphRpcValues[GitGraphOperation]
 /** Operation arguments, excluding the Session identity both halves add. */
 export interface GitGraphPayloads {
   status: Record<never, never>
+  'generate-commit-message': Record<never, never>
   /** `offset` skips that many of the newest commits; the first page omits it. */
   history: { offset?: number }
   references: Record<never, never>

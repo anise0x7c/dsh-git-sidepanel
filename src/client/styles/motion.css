@@ -102,6 +102,12 @@
     animation: none;
   }
 
+  /* The generation control still reports its running state; the icon just
+     stops turning. */
+  .dshgg-commitSuggest[aria-busy="true"] svg {
+    animation: none;
+  }
+
   /* The panel is still busy, so the bar stays; it just stops sweeping. */
   .dshgg-progressBar {
     width: 100%;

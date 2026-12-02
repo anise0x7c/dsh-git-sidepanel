@@ -38,6 +38,7 @@ import {
 } from './git/remotes.ts'
 import { readStatus } from './git/status.ts'
 import { resolveSessionDirectory } from './session.ts'
+import { generateCommitMessage } from './suggest.ts'
 import {
   branchNameOf,
   checkoutBranchNameOf,
@@ -87,6 +88,7 @@ export async function dispatch(
       404,
     )
   if (op === 'status') return readStatus(cwd)
+  if (op === 'generate-commit-message') return generateCommitMessage(ctx, cwd, payload.sessionId)
   if (op === 'watch') return registry.watch(cwd, panelOf(payload))
 
   const root = await findRepositoryRoot(cwd)

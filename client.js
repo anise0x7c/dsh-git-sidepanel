@@ -229,6 +229,11 @@ function errorText(t, failure) {
   if (code === "unknown-remote-branch") return t("remote.unknownBranch");
   if (code === "no-remotes") return t("remote.noRemotes");
   if (code === "remote-timeout") return t("remote.timeout");
+  if (code === "model-unavailable") return t("error.suggestUnavailable");
+  if (code === "nothing-to-commit") return t("error.suggestNothing");
+  if (code === "no-readable-changes") return t("error.suggestFailed");
+  if (code === "model-timeout") return t("error.suggestTimeout");
+  if (code === "model-failed") return t("error.suggestFailed");
   return failure.message || t("error.unknown");
 }
 
@@ -410,6 +415,18 @@ function TagIcon(props) {
     [
       h("path", { key: "a", d: "M2.5 2.5h5l6 6-5 5-6-6z" }),
       h("circle", { key: "b", cx: 5.4, cy: 5.4, r: 1 })
+    ],
+    { strokeWidth: 1.1, className: props?.className }
+  );
+}
+function SparkleIcon(props) {
+  const size = props?.size ?? 14;
+  return svgIcon(
+    size,
+    [
+      h("path", { key: "a", d: "M7 1.9 8.6 5.9 12.6 7.5 8.6 9.1 7 13.1 5.4 9.1 1.4 7.5 5.4 5.9z" }),
+      h("path", { key: "b", d: "M12.4 11.1v3" }),
+      h("path", { key: "c", d: "M10.9 12.6h3" })
     ],
     { strokeWidth: 1.1, className: props?.className }
   );
@@ -837,6 +854,12 @@ var en = {
   "commit.syncCount": "Sync {count} Changes",
   "commit.syncing": "Syncing…",
   "commit.syncHint": "Syncs the local commits with the upstream",
+  "commit.suggest": "AI commit message",
+  "commit.suggesting": "Generating…",
+  "commit.suggestHint": "Writes a Chinese commit message from the changes with this session’s AI",
+  "commit.suggestUnavailable": "Nothing to describe: make a change first.",
+  "commit.suggestDone": "Commit message generated",
+  "commit.suggestUndo": "Undo",
   "sections.workspace": "Workspace",
   "sections.merge": "Merge changes",
   "sections.staged": "Staged changes",
@@ -915,6 +938,10 @@ var en = {
   "error.network": "Could not reach the Host.",
   "error.forbidden": "The Host refused the request.",
   "error.unknown": "The source-control request failed.",
+  "error.suggestUnavailable": "No AI model is available right now.",
+  "error.suggestNothing": "There are no changes to describe.",
+  "error.suggestFailed": "The AI could not write a commit message. Try again.",
+  "error.suggestTimeout": "The AI took too long to answer. Try again.",
   "graph.loading": "Loading commits…",
   "graph.empty": "No commits yet",
   "graph.noSubject": "(no message)",
@@ -1035,6 +1062,12 @@ var zh = {
   "commit.syncCount": "同步 {count} 个更改",
   "commit.syncing": "正在同步…",
   "commit.syncHint": "将本地提交与上游分支同步",
+  "commit.suggest": "AI 生成提交信息",
+  "commit.suggesting": "正在生成…",
+  "commit.suggestHint": "用当前会话的 AI 根据改动生成中文提交信息",
+  "commit.suggestUnavailable": "没有可概括的改动，先修改文件再生成。",
+  "commit.suggestDone": "已生成提交信息，可继续编辑",
+  "commit.suggestUndo": "撤销",
   "sections.workspace": "工作区",
   "sections.merge": "合并更改",
   "sections.staged": "已暂存的更改",
@@ -1113,6 +1146,10 @@ var zh = {
   "error.network": "无法连接 Host。",
   "error.forbidden": "Host 拒绝了该请求。",
   "error.unknown": "源代码管理请求失败。",
+  "error.suggestUnavailable": "当前没有可用的 AI 模型。",
+  "error.suggestNothing": "没有可概括的改动。",
+  "error.suggestFailed": "AI 生成提交信息失败，请重试。",
+  "error.suggestTimeout": "AI 生成超时，请重试。",
   "graph.loading": "正在加载提交…",
   "graph.empty": "尚无提交",
   "graph.noSubject": "（无提交信息）",
@@ -1666,6 +1703,8 @@ function useChangeActions(options) {
   const [actionFailure, setActionFailure] = (0, import_react10.useState)(null);
   const [busy, setBusy] = (0, import_react10.useState)(null);
   const [message, setMessage] = (0, import_react10.useState)("");
+  const [suggesting, setSuggesting] = (0, import_react10.useState)(false);
+  const suggestingRef = (0, import_react10.useRef)(false);
   const [confirm, setConfirm] = (0, import_react10.useState)(null);
   refs.busy.current = busy;
   refs.confirm.current = confirm;
@@ -1703,6 +1742,30 @@ function useChangeActions(options) {
   const ignore = (path, untracked = false) => perform("ignore", () => call("ignore", { path }), {
     notice: t(untracked ? "menu.ignored" : "menu.ignoredTracked", { path })
   });
+  const suggest = () => {
+    if (suggestingRef.current || refs.busy.current !== null || files.length === 0) return;
+    suggestingRef.current = true;
+    setSuggesting(true);
+    setActionFailure(null);
+    const typed = message;
+    void (async () => {
+      try {
+        const result = await call("generate-commit-message");
+        if (!refs.mounted.current) return;
+        if (result.message === "") return;
+        setMessage((current) => current === typed ? result.message : current);
+        notify(t("commit.suggestDone"), true, {
+          label: t("commit.suggestUndo"),
+          run: () => setMessage(typed)
+        });
+      } catch (error) {
+        if (refs.mounted.current) setActionFailure(toFailure(error));
+      } finally {
+        suggestingRef.current = false;
+        if (refs.mounted.current) setSuggesting(false);
+      }
+    })();
+  };
   const runCommit = (mode, stageAll) => {
     const amend = mode === "amend";
     void perform(
@@ -1768,6 +1831,7 @@ function useChangeActions(options) {
     actionFailure,
     setActionFailure,
     busy,
+    suggesting,
     message,
     setMessage,
     confirm,
@@ -1776,6 +1840,7 @@ function useChangeActions(options) {
     stage,
     unstage,
     ignore,
+    suggest,
     requestCommit,
     confirmAction
   };
@@ -3154,6 +3219,7 @@ function CommitBox(props) {
   const syncing = props.syncCount > 0;
   const label = syncing ? props.busy === "sync" ? t("commit.syncing") : t("commit.syncCount", { count: props.syncCount }) : committing ? t("commit.committing") : t("commit.action");
   const title = syncing ? t("commit.syncHint") : props.hint;
+  const suggestTitle = props.suggesting ? t("commit.suggesting") : props.canSuggest ? t("commit.suggestHint") : t("commit.suggestUnavailable");
   const primary = h10(
     "button",
     {
@@ -3166,27 +3232,55 @@ function CommitBox(props) {
     h10(syncing ? RefreshIcon : CheckIcon, { size: 14 }),
     label
   );
+  const suggestBusy = props.suggesting;
+  const suggest = h10(
+    "button",
+    {
+      type: "button",
+      className: "dshgg-commitSuggest",
+      disabled: props.busy !== null || !props.canSuggest,
+      "aria-disabled": suggestBusy || props.busy !== null ? "true" : void 0,
+      title: suggestTitle,
+      "aria-label": suggestBusy ? t("commit.suggesting") : t("commit.suggest"),
+      "aria-busy": suggestBusy ? "true" : void 0,
+      onClick: () => {
+        if (!suggestBusy) props.onSuggest();
+      }
+    },
+    h10(suggestBusy ? RefreshIcon : SparkleIcon, { size: 13 })
+  );
+  const suggestionStatus = h10(
+    "span",
+    { className: "dshgg-srOnly", role: "status", "aria-live": "polite" },
+    suggestBusy ? t("commit.suggesting") : ""
+  );
   return h10(
     "div",
     { className: "dshgg-commitBox" },
-    h10("textarea", {
-      ref: messageArea,
-      className: "dshgg-commitMessage",
-      value: props.message,
-      rows: 1,
-      spellCheck: false,
-      placeholder: props.placeholder,
-      "aria-label": t("commit.action"),
-      disabled: props.busy !== null,
-      onChange: (event) => props.onChange(event.target.value),
-      onKeyDown: (event) => {
-        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-          event.preventDefault();
-          if (syncing) props.onSync();
-          else props.onChoose("commit");
+    h10(
+      "div",
+      { className: "dshgg-commitMessageWrap" },
+      h10("textarea", {
+        ref: messageArea,
+        className: "dshgg-commitMessage",
+        value: props.message,
+        rows: 1,
+        spellCheck: false,
+        placeholder: props.placeholder,
+        "aria-label": t("commit.action"),
+        disabled: props.busy !== null,
+        onChange: (event) => props.onChange(event.target.value),
+        onKeyDown: (event) => {
+          if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+            event.preventDefault();
+            if (syncing) props.onSync();
+            else props.onChoose("commit");
+          }
         }
-      }
-    }),
+      }),
+      suggest,
+      suggestionStatus
+    ),
     h10(
       "div",
       {
@@ -5793,7 +5887,10 @@ function GitPanel(props) {
           syncCount,
           onSync: remoteActions.sync,
           canPush: remoteActions.hasUpstream,
-          onChange: setMessage
+          canSuggest: files.length > 0,
+          suggesting: actions.suggesting,
+          onChange: setMessage,
+          onSuggest: actions.suggest
         }),
         body
       ),
@@ -5804,7 +5901,7 @@ function GitPanel(props) {
 }
 
 // src/client/styles/base.css
-var base_default = "/*\n * Git source-control panel styles.\n *\n * Every color, border, surface and focus ring comes from the host's `--dsw-*`\n * theme tokens, and text uses the host's `--dsw-font-*` scale, so the panel\n * follows light and dark themes and any user font setting exactly like DSH's\n * own sidebar surfaces. Sizes follow the host's sidebar conventions: 28px list\n * rows, 30px section headers, 0.5px hairlines, 8px inline inset, `--radius-*`.\n * The commit graph is the one exception: it reproduces Code OSS's Source\n * Control Graph, including its `scmGraph.*` palette and 22px rows.\n */\n\n/* ------------------------------------------------------------------ base --- */\n\n.dshgg-root {\n  position: relative;\n  isolation: isolate;\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-13);\n  background: transparent;\n}\n\n.dshgg-root button,\n.dshgg-root textarea {\n  font-family: inherit;\n}\n\n.dshgg-root button {\n  box-sizing: border-box;\n}\n\n.dshgg-root :focus-visible {\n  outline: var(--dsw-focus-ring-width) solid\n    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: -2px;\n}\n\n.dshgg-spacer {\n  flex: 1;\n}\n\n.dshgg-dot {\n  flex: none;\n  color: var(--dsw-alias-label-caption);\n}\n\n/* The stage is the positioning box shared by the panel content and the details\n * card that overlays it, so both keep the same height and the card never\n * resizes the content beneath it. */\n.dshgg-stage {\n  position: relative;\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  overflow: clip;\n}\n\n.dshgg-content {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n}\n";
+var base_default = "/*\n * Git source-control panel styles.\n *\n * Every color, border, surface and focus ring comes from the host's `--dsw-*`\n * theme tokens, and text uses the host's `--dsw-font-*` scale, so the panel\n * follows light and dark themes and any user font setting exactly like DSH's\n * own sidebar surfaces. Sizes follow the host's sidebar conventions: 28px list\n * rows, 30px section headers, 0.5px hairlines, 8px inline inset, `--radius-*`.\n * The commit graph is the one exception: it reproduces Code OSS's Source\n * Control Graph, including its `scmGraph.*` palette and 22px rows.\n */\n\n/* ------------------------------------------------------------------ base --- */\n\n.dshgg-root {\n  position: relative;\n  isolation: isolate;\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-13);\n  background: transparent;\n}\n\n.dshgg-root button,\n.dshgg-root textarea {\n  font-family: inherit;\n}\n\n.dshgg-root button {\n  box-sizing: border-box;\n}\n\n.dshgg-root :focus-visible {\n  outline: var(--dsw-focus-ring-width) solid\n    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: -2px;\n}\n\n.dshgg-spacer {\n  flex: 1;\n}\n\n/* Visually hidden live-region text: present for assistive technology, without\n   taking layout space or a tab stop. */\n.dshgg-srOnly {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  margin: -1px;\n  padding: 0;\n  overflow: hidden;\n  white-space: nowrap;\n  border: 0;\n  clip-path: inset(50%);\n}\n\n.dshgg-dot {\n  flex: none;\n  color: var(--dsw-alias-label-caption);\n}\n\n/* The stage is the positioning box shared by the panel content and the details\n * card that overlays it, so both keep the same height and the card never\n * resizes the content beneath it. */\n.dshgg-stage {\n  position: relative;\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  overflow: clip;\n}\n\n.dshgg-content {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n}\n";
 
 // src/client/styles/branch-menu.css
 var branch_menu_default = `/* ---------------------------------------------------------- branch menu --- */
@@ -5925,7 +6022,7 @@ var branch_menu_default = `/* --------------------------------------------------
 var buttons_default = "/* --------------------------------------------------------------- buttons --- */\n\n.dshgg-iconBtn {\n  display: inline-flex;\n  flex: none;\n  align-items: center;\n  justify-content: center;\n  width: 28px;\n  height: 28px;\n  padding: 6px;\n  color: var(--dsw-alias-label-secondary);\n  line-height: 1;\n  background: transparent;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  cursor: pointer;\n}\n\n.dshgg-iconBtn svg {\n  width: 14px;\n  height: 14px;\n}\n\n.dshgg-iconBtn:disabled {\n  opacity: 0.4;\n  cursor: default;\n}\n\n/* A control inside a hovered row or header layers this highlight above that\n * surface's own, so the pointer marks both the row and its target; where no\n * surface is hovered, as in the toolbar, it is the control's only highlight.\n * A nested control fills its surface's height, so a transparent 2px border and\n * `background-clip: padding-box` draw the layer 2px inside the control: it\n * keeps 2px from the surface's top and bottom (and from a header's trailing\n * edge), and its corners take the surface's 12px radius minus that inset, so\n * the two shapes nest concentrically. The control's whole box stays the\n * pointer target. */\n.dshgg-row .dshgg-iconBtn,\n.dshgg-sectionHeader .dshgg-iconBtn {\n  border: 2px solid transparent;\n  border-radius: var(--dsw-radius-md);\n  background-clip: padding-box;\n}\n\n@media (hover: hover) {\n  .dshgg-iconBtn:hover:not(:disabled) {\n    /* The longhand keeps the nested rule's `padding-box` clip; the shorthand\n     * would reset it and paint the layer over the transparent border again. */\n    background-color: var(--dsw-alias-interactive-bg-hover);\n  }\n}\n\n.dshgg-iconBtn[data-spinning=\"true\"] svg {\n  animation: dshgg-spin 1s linear infinite;\n}\n\n@keyframes dshgg-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n.dshgg-btn {\n  display: inline-flex;\n  flex: none;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  height: 28px;\n  padding: 0 12px;\n  border: 0.5px solid transparent;\n  border-radius: var(--dsw-radius-sm);\n  font: var(--dsw-font-xxs-strong-12);\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.dshgg-btn:disabled {\n  opacity: 0.4;\n  cursor: default;\n}\n\n.dshgg-btnPrimary {\n  color: var(--dsw-alias-label-primary-foreground);\n  background: var(--dsw-alias-button-primary-fill);\n}\n\n.dshgg-btnPrimary:hover:not(:disabled) {\n  background: var(--dsw-alias-button-primary-hover);\n}\n\n.dshgg-btnGhost {\n  color: var(--dsw-alias-label-primary);\n  background: transparent;\n  border-color: var(--dsw-alias-border-l3);\n  font-weight: 400;\n}\n\n.dshgg-btnGhost:hover:not(:disabled) {\n  background: var(--dsw-alias-interactive-bg-hover-solid);\n}\n\n.dshgg-linkBtn {\n  flex: none;\n  padding: 0;\n  color: var(--dsw-alias-state-business-primary);\n  font: var(--dsw-font-xxs-strong-12);\n  background: none;\n  border: none;\n  cursor: pointer;\n}\n\n.dshgg-linkBtn:hover {\n  text-decoration: underline;\n}\n";
 
 // src/client/styles/commit-box.css
-var commit_box_default = '/* ------------------------------------------------------------ commit box --- */\n\n.dshgg-commitBox {\n  display: flex;\n  flex: none;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 8px 8px;\n}\n\n/* The message decides the height: one row at rest and ten at most, after which\n   the box scrolls. `panel/autosize.ts` applies it; the line height comes from\n   the font shorthand, and `overflow-y: auto` keeps the message reachable before\n   the first measurement. */\n.dshgg-commitMessage {\n  box-sizing: border-box;\n  width: 100%;\n  padding: 6px 8px;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-13);\n  background: var(--dsw-specific-input-major);\n  border: 0.5px solid var(--dsw-alias-border-l4);\n  border-radius: var(--dsw-radius-md);\n  overflow-y: auto;\n  resize: none;\n  outline: none;\n}\n\n.dshgg-commitMessage::placeholder {\n  color: var(--dsw-alias-label-dimmed);\n}\n\n.dshgg-commitMessage:focus {\n  border-color: var(--dsw-alias-state-business-primary);\n}\n\n.dshgg-commitMessage:disabled {\n  opacity: 0.5;\n}\n\n/* The split button: the main commit control and its action-menu chevron share\n   one primary fill, separated by a hairline. An empty message or a running\n   action disables the whole control, so both halves and the hairline dim\n   together instead of reading as separate controls. */\n.dshgg-commitActions {\n  position: relative;\n  display: flex;\n  align-items: stretch;\n  width: 100%;\n  height: 28px;\n}\n\n/* The wrapper dims as one control; its buttons opt out of their own disabled\n   opacity so the two halves and the hairline keep a single tone. */\n.dshgg-commitActions[data-disabled="true"] {\n  opacity: 0.4;\n}\n\n.dshgg-commitActions[data-disabled="true"] > .dshgg-btn {\n  opacity: 1;\n}\n\n.dshgg-commitMain {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 100%;\n  border-radius: var(--dsw-radius-sm) 0 0 var(--dsw-radius-sm);\n}\n\n/* Syncing a clean workspace is one undivided control: the commit modes have\n   nothing to commit, so the main button keeps every corner rounded. */\n.dshgg-commitActions[data-sync="true"] > .dshgg-commitMain {\n  border-radius: var(--dsw-radius-sm);\n}\n\n.dshgg-commitExpand {\n  flex: none;\n  width: 30px;\n  height: 100%;\n  padding: 0;\n  border-radius: 0 var(--dsw-radius-sm) var(--dsw-radius-sm) 0;\n}\n\n.dshgg-commitDivider {\n  flex: none;\n  width: 0.5px;\n  margin: 6px 0;\n  background: var(--dsw-alias-label-primary-foreground);\n  opacity: 0.35;\n}\n\n.dshgg-commitActions .dshgg-commitMain:hover:not(:disabled),\n.dshgg-commitActions .dshgg-commitExpand:hover:not(:disabled) {\n  background: var(--dsw-alias-button-primary-hover);\n}\n\n.dshgg-commitMenu {\n  min-width: 200px;\n}\n';
+var commit_box_default = '/* ------------------------------------------------------------ commit box --- */\n\n.dshgg-commitBox {\n  display: flex;\n  flex: none;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 8px 8px;\n}\n\n/* The message decides the height: one row at rest and ten at most, after which\n   the box scrolls. `panel/autosize.ts` applies it; the line height comes from\n   the font shorthand, and `overflow-y: auto` keeps the message reachable before\n   the first measurement. The trailing inset reserves the generation button\'s\n   column, so typed text never runs under it. */\n.dshgg-commitMessageWrap {\n  position: relative;\n  display: flex;\n}\n\n.dshgg-commitMessage {\n  box-sizing: border-box;\n  width: 100%;\n  padding: 6px 36px 6px 8px;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-13);\n  background: var(--dsw-specific-input-major);\n  border: 0.5px solid var(--dsw-alias-border-l4);\n  border-radius: var(--dsw-radius-md);\n  overflow-y: auto;\n  resize: none;\n  outline: none;\n}\n\n.dshgg-commitMessage::placeholder {\n  color: var(--dsw-alias-label-dimmed);\n}\n\n.dshgg-commitMessage:focus {\n  border-color: var(--dsw-alias-state-business-primary);\n}\n\n.dshgg-commitMessage:disabled {\n  opacity: 0.5;\n}\n\n/* One-click generation: a quiet control inside the message box that only\n   brightens on hover, so an empty box still reads as an input. */\n.dshgg-commitSuggest {\n  position: absolute;\n  top: 3px;\n  right: 3px;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  padding: 0;\n  color: var(--dsw-alias-label-secondary);\n  background: transparent;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  cursor: pointer;\n}\n\n.dshgg-commitSuggest:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n.dshgg-commitSuggest[aria-disabled="true"] {\n  opacity: 0.5;\n  cursor: default;\n}\n\n@media (hover: hover) {\n  .dshgg-commitSuggest:hover:not(:disabled):not([aria-disabled="true"]) {\n    color: var(--dsw-alias-label-primary);\n    background: var(--dsw-alias-interactive-bg-hover);\n  }\n}\n\n.dshgg-commitSuggest[aria-busy="true"] svg {\n  animation: dshgg-spin 1s linear infinite;\n}\n\n/* The split button: the main commit control and its action-menu chevron share\n   one primary fill, separated by a hairline. An empty message or a running\n   action disables the whole control, so both halves and the hairline dim\n   together instead of reading as separate controls. */\n.dshgg-commitActions {\n  position: relative;\n  display: flex;\n  align-items: stretch;\n  width: 100%;\n  height: 28px;\n}\n\n/* The wrapper dims as one control; its buttons opt out of their own disabled\n   opacity so the two halves and the hairline keep a single tone. */\n.dshgg-commitActions[data-disabled="true"] {\n  opacity: 0.4;\n}\n\n.dshgg-commitActions[data-disabled="true"] > .dshgg-btn {\n  opacity: 1;\n}\n\n.dshgg-commitMain {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 100%;\n  border-radius: var(--dsw-radius-sm) 0 0 var(--dsw-radius-sm);\n}\n\n/* Syncing a clean workspace is one undivided control: the commit modes have\n   nothing to commit, so the main button keeps every corner rounded. */\n.dshgg-commitActions[data-sync="true"] > .dshgg-commitMain {\n  border-radius: var(--dsw-radius-sm);\n}\n\n.dshgg-commitExpand {\n  flex: none;\n  width: 30px;\n  height: 100%;\n  padding: 0;\n  border-radius: 0 var(--dsw-radius-sm) var(--dsw-radius-sm) 0;\n}\n\n.dshgg-commitDivider {\n  flex: none;\n  width: 0.5px;\n  margin: 6px 0;\n  background: var(--dsw-alias-label-primary-foreground);\n  opacity: 0.35;\n}\n\n.dshgg-commitActions .dshgg-commitMain:hover:not(:disabled),\n.dshgg-commitActions .dshgg-commitExpand:hover:not(:disabled) {\n  background: var(--dsw-alias-button-primary-hover);\n}\n\n.dshgg-commitMenu {\n  min-width: 200px;\n}\n';
 
 // src/client/styles/commit-detail.css
 var commit_detail_default = "/* --------------------------------------------------------- commit detail --- */\n\n/* The details card keeps the scroll frame's scrolling and padding, and adds the\n * border and solid theme surface that separate it from the content it overlays\n * while it slides in and out. The solid surface is the readable fallback for\n * the native frosted material below. */\n.dshgg-root .dshgg-commitCard {\n  flex: 1 1 auto;\n  min-width: 0;\n  min-height: 0;\n  padding: 0 8px 10px;\n  background: var(--dsw-alias-bg-layer-1);\n  border: 0.5px solid var(--dsw-alias-border-l1);\n  border-radius: var(--dsw-radius-lg);\n  pointer-events: auto;\n  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);\n  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);\n}\n\n/* Match the bottom operation prompt's native frosted material. */\n@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {\n  .dshgg-root .dshgg-commitCard {\n    background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));\n    backdrop-filter: var(--dsw-menu-backdrop-filter);\n    -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);\n  }\n}\n\n.dshgg-commitView {\n  display: flex;\n  flex: none;\n  flex-direction: column;\n  padding: 2px 0 8px;\n}\n\n.dshgg-commitToolbar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-height: 32px;\n  min-width: 0;\n}\n\n.dshgg-commitHash {\n  flex: none;\n  padding: 0 6px;\n  color: var(--dsw-alias-label-secondary);\n  font-family: var(--ds-font-family-code);\n  font-size: 11px;\n  line-height: 18px;\n  background: var(--dsw-alias-bg-module-platform);\n  border-radius: 999px;\n}\n\n.dshgg-commitSubject {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  font: var(--dsw-font-xs-strong-13);\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n\n.dshgg-commitMeta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px;\n  padding: 0 2px 8px 34px;\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-xxs-12);\n  overflow-wrap: anywhere;\n}\n\n.dshgg-commitBody {\n  max-height: 160px;\n  margin: 0 0 8px 34px;\n  padding: 8px 10px;\n  overflow: auto;\n  color: var(--dsw-alias-label-primary);\n  font-family: var(--ds-font-family-code);\n  font-size: 11px;\n  line-height: 18px;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  background: var(--dsw-alias-markdown-code-block);\n  border-radius: var(--dsw-radius-sm);\n}\n\n.dshgg-commitFilesHeader {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  margin-top: 6px;\n  padding: 0 4px;\n  border-top: 0.5px solid var(--dsw-alias-border-l3);\n  color: var(--dsw-alias-label-secondary);\n  font: var(--dsw-font-xxs-strong-12);\n}\n\n.dshgg-commitNote {\n  padding: 6px 6px 10px;\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-xxs-12);\n}\n";
@@ -6047,6 +6144,12 @@ var motion_default = `/* -------------------------------------------------------
 
 @media (prefers-reduced-motion: reduce) {
   .dshgg-iconBtn[data-spinning="true"] svg {
+    animation: none;
+  }
+
+  /* The generation control still reports its running state; the icon just
+     stops turning. */
+  .dshgg-commitSuggest[aria-busy="true"] svg {
     animation: none;
   }
 

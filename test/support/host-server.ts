@@ -10,8 +10,12 @@
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type {
+  AgentDefaultModelService,
   HostContext,
+  LlmService,
+  ModelRoute,
   SessionPersistenceService,
+  SessionProjectionsService,
   SessionsService,
   WebServerRoute,
   WorkingDirectoryService,
@@ -26,25 +30,58 @@ export interface TestHostServer {
   dispose: () => void
 }
 
+/** Model services a Host test can provide to the fake context. */
+export interface FakeModelServices {
+  /** Model service a suggestion streams through; missing means unavailable. */
+  readonly llm?: LlmService
+  /** Profile default route; missing means the profile configures none. */
+  readonly defaultSelection?: ModelRoute
+  /** Route the live Session projects; missing means the Session projects none. */
+  readonly sessionSelection?: ModelRoute
+}
+
+/** Every service the fake context's `get` may return. */
+type FakeService =
+  | SessionsService
+  | WorkingDirectoryService
+  | SessionPersistenceService
+  | SessionProjectionsService
+  | AgentDefaultModelService
+  | LlmService
+
 /**
  * Build a fake Host context and register the bundle's routes with it.
  * @param cwd - Session working directory the fake services report.
+ * @param models - optional model services, so suggestion tests can stream a
+ * deterministic completion instead of calling a provider.
  * @returns the registered routes and their disposer.
  */
-export function createFakeContext(cwd: string): TestHostServer {
+export function createFakeContext(cwd: string, models: FakeModelServices = {}): TestHostServer {
   const routes = new Map<string, WebServerRoute>()
   function get(name: 'sessions'): SessionsService | undefined
   function get(name: 'workingDirectory'): WorkingDirectoryService | undefined
   function get(name: 'sessionPersistence'): SessionPersistenceService | undefined
+  function get(name: 'sessionProjections'): SessionProjectionsService | undefined
+  function get(name: 'agentDefaultModel'): AgentDefaultModelService | undefined
+  function get(name: 'llm'): LlmService | undefined
   function get(name: string): unknown
-  function get(
-    name: string,
-  ): SessionsService | WorkingDirectoryService | SessionPersistenceService | undefined {
+  function get(name: string): FakeService | undefined {
     if (name === 'sessions')
       return { get: (id: string) => (id === 'session-1' ? { header: { cwd } } : undefined) }
     if (name === 'workingDirectory') return { get: () => cwd }
     if (name === 'sessionPersistence')
       return { stat: async (id: string) => (id === 'session-1' ? { header: { cwd } } : undefined) }
+    if (name === 'sessionProjections') {
+      const selection = models.sessionSelection
+      return selection === undefined
+        ? undefined
+        : { snapshot: () => ({ values: { modelSelection: { next: selection } } }) }
+    }
+    if (name === 'agentDefaultModel')
+      return models.defaultSelection === undefined
+        ? undefined
+        : { currentSelection: () => models.defaultSelection }
+    if (name === 'llm') return models.llm
     return undefined
   }
   const ctx: HostContext = {
@@ -107,8 +144,9 @@ export function serverPort(target: Server): number {
 export async function withSessionServer<T>(
   cwd: string,
   operation: (baseUrl: string) => Promise<T>,
+  models?: FakeModelServices,
 ): Promise<T> {
-  const host = createFakeContext(cwd)
+  const host = createFakeContext(cwd, models ?? {})
   const other = routeServer(host.routes)
   await new Promise<void>((resolve) => {
     other.listen(0, '127.0.0.1', resolve)

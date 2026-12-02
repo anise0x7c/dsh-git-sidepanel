@@ -11,11 +11,17 @@
 /* The message decides the height: one row at rest and ten at most, after which
    the box scrolls. `panel/autosize.ts` applies it; the line height comes from
    the font shorthand, and `overflow-y: auto` keeps the message reachable before
-   the first measurement. */
+   the first measurement. The trailing inset reserves the generation button's
+   column, so typed text never runs under it. */
+.dshgg-commitMessageWrap {
+  position: relative;
+  display: flex;
+}
+
 .dshgg-commitMessage {
   box-sizing: border-box;
   width: 100%;
-  padding: 6px 8px;
+  padding: 6px 36px 6px 8px;
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-xs-13);
   background: var(--dsw-specific-input-major);
@@ -36,6 +42,46 @@
 
 .dshgg-commitMessage:disabled {
   opacity: 0.5;
+}
+
+/* One-click generation: a quiet control inside the message box that only
+   brightens on hover, so an empty box still reads as an input. */
+.dshgg-commitSuggest {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+.dshgg-commitSuggest:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dshgg-commitSuggest[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .dshgg-commitSuggest:hover:not(:disabled):not([aria-disabled="true"]) {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.dshgg-commitSuggest[aria-busy="true"] svg {
+  animation: dshgg-spin 1s linear infinite;
 }
 
 /* The split button: the main commit control and its action-menu chevron share

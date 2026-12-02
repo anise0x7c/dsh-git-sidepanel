@@ -261,3 +261,17 @@ export function TagIcon(props: IconProps): React.ReactElement {
     { strokeWidth: 1.1, className: props?.className },
   )
 }
+
+/** Four-point sparkle marking a generated message. */
+export function SparkleIcon(props: IconProps): React.ReactElement {
+  const size = props?.size ?? 14
+  return svgIcon(
+    size,
+    [
+      h('path', { key: 'a', d: 'M7 1.9 8.6 5.9 12.6 7.5 8.6 9.1 7 13.1 5.4 9.1 1.4 7.5 5.4 5.9z' }),
+      h('path', { key: 'b', d: 'M12.4 11.1v3' }),
+      h('path', { key: 'c', d: 'M10.9 12.6h3' }),
+    ],
+    { strokeWidth: 1.1, className: props?.className },
+  )
+}

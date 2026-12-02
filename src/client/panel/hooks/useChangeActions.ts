@@ -5,7 +5,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { makeFailure, toFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type { ChangeEntry, CommitResult, Failure, OkResult, RpcCall } from '../../types/domain.ts'
@@ -67,6 +67,8 @@ export interface ChangeActionsState {
   readonly setActionFailure: Dispatch<SetStateAction<Failure | null>>
   /** Active action name, or null. */
   readonly busy: string | null
+  /** Whether the model is writing the current commit message. */
+  readonly suggesting: boolean
   /** Commit message. */
   readonly message: string
   /** Update the commit message. */
@@ -83,6 +85,8 @@ export interface ChangeActionsState {
   readonly unstage: (entries: readonly ChangeEntry[]) => Promise<OkResult | undefined>
   /** Add one working-change path to the repository-root ignore file. */
   readonly ignore: (path: string, untracked?: boolean) => Promise<OkResult | undefined>
+  /** Ask the session's model for a commit message and fill the box. */
+  readonly suggest: () => void
   /** Commit the typed message in the requested mode; defaults to a plain commit. */
   readonly requestCommit: (mode?: CommitMode) => void
   /** Run the open confirmation. */
@@ -101,6 +105,8 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   const [actionFailure, setActionFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [suggesting, setSuggesting] = useState(false)
+  const suggestingRef = useRef(false)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   refs.busy.current = busy
   refs.confirm.current = confirm
@@ -143,6 +149,36 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     perform('ignore', () => call('ignore', { path }), {
       notice: t(untracked ? 'menu.ignored' : 'menu.ignoredTracked', { path }),
     })
+
+  // Generation is a read: it takes no Git busy lock, so the user can keep
+  // typing, staging or committing while the model answers. Only the control
+  // that started it reports progress, a typed message the user changed in the
+  // meantime wins over the answer, and a failure uses the same Toast surface as
+  // a failed Git action.
+  const suggest = (): void => {
+    if (suggestingRef.current || refs.busy.current !== null || files.length === 0) return
+    suggestingRef.current = true
+    setSuggesting(true)
+    setActionFailure(null)
+    const typed = message
+    void (async () => {
+      try {
+        const result = await call('generate-commit-message')
+        if (!refs.mounted.current) return
+        if (result.message === '') return
+        setMessage((current) => (current === typed ? result.message : current))
+        notify(t('commit.suggestDone'), true, {
+          label: t('commit.suggestUndo'),
+          run: () => setMessage(typed),
+        })
+      } catch (error) {
+        if (refs.mounted.current) setActionFailure(toFailure(error))
+      } finally {
+        suggestingRef.current = false
+        if (refs.mounted.current) setSuggesting(false)
+      }
+    })()
+  }
 
   // One commit write followed by the optional remote step. The remote call runs
   // inside `after`, so a failed push never rethrows: the commit already
@@ -215,6 +251,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     actionFailure,
     setActionFailure,
     busy,
+    suggesting,
     message,
     setMessage,
     confirm,
@@ -223,6 +260,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     stage,
     unstage,
     ignore,
+    suggest,
     requestCommit,
     confirmAction,
   }
