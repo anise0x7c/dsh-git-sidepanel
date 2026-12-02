@@ -26,7 +26,7 @@
  */
 
 import type { GraphReference, GraphReferences } from '../types/domain.ts'
-import type { ParsedRef, RefKind } from './format.ts'
+import { type ParsedRef, type RefKind, refKind } from './format.ts'
 
 /** Row height (Code OSS `SWIMLANE_HEIGHT`). */
 export const SWIMLANE_HEIGHT = 22
@@ -279,10 +279,15 @@ export function bindReferenceTargets(
   commits: readonly GraphCommit[],
   references: GraphReferences | null | undefined,
 ): GraphCommit[] {
-  const special: readonly (readonly [GraphReference | null | undefined, RefKind])[] = [
+  /**
+   * The checked-out ref is `HEAD`; the upstream and base refs derive their
+   * family from their full name, so a remote-tracking base branch keeps its
+   * cloud icon instead of becoming an ordinary branch.
+   */
+  const special: readonly (readonly [GraphReference | null | undefined, RefKind | null])[] = [
     [references?.current, 'head'],
-    [references?.remote, 'remote'],
-    [references?.base, 'branch'],
+    [references?.remote, null],
+    [references?.base, null],
   ]
   const moving = new Set<string>()
   const additions = new Map<string, ParsedRef[]>()
@@ -290,7 +295,11 @@ export function bindReferenceTargets(
     // A detached HEAD names a commit, not a ref, and has no badge.
     if (reference === null || reference === undefined || !reference.id.startsWith('refs/')) continue
     moving.add(reference.id)
-    const ref: ParsedRef = { id: reference.id, name: reference.name, kind }
+    const ref: ParsedRef = {
+      id: reference.id,
+      name: reference.name,
+      kind: kind ?? refKind(reference.id),
+    }
     const target = additions.get(reference.revision)
     if (target === undefined) additions.set(reference.revision, [ref])
     else target.push(ref)

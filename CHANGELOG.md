@@ -3,6 +3,16 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+Special-reference badges now take the icon of the reference family instead of
+the role that re-bound them. The base branch is always a remote-tracking branch
+(for example `origin/main`), but the live refresh rebuilt it as an ordinary
+branch, so its orange badge showed the branch icon instead of the cloud. The
+same binding gave a local upstream (`branch.<name>.remote = .`) the cloud icon
+instead of the branch icon. Both now read the full ref name, as Code OSS's Git
+extension does; ordinary branches, tags and every other badge are unchanged.
+
 ## 1.0.3
 
 The DSH range is now `>=0.2.2-rc.5 <0.3.0-0` instead of `>=0.2.3-0`. 0.2.2-rc.5

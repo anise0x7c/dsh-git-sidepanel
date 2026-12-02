@@ -171,6 +171,11 @@ function formatAgo(t, authoredAt) {
 var HEADS = "refs/heads/";
 var REMOTES = "refs/remotes/";
 var TAGS = "refs/tags/";
+function refKind(id) {
+  if (id.startsWith(REMOTES)) return "remote";
+  if (id.startsWith(TAGS)) return "tag";
+  return "branch";
+}
 function classifyRef(label, head, tag) {
   if (label === "") return null;
   if (tag) {
@@ -3767,15 +3772,19 @@ function labelColor(refs, colors) {
 function bindReferenceTargets(commits, references) {
   const special = [
     [references?.current, "head"],
-    [references?.remote, "remote"],
-    [references?.base, "branch"]
+    [references?.remote, null],
+    [references?.base, null]
   ];
   const moving = /* @__PURE__ */ new Set();
   const additions = /* @__PURE__ */ new Map();
   for (const [reference, kind] of special) {
     if (reference === null || reference === void 0 || !reference.id.startsWith("refs/")) continue;
     moving.add(reference.id);
-    const ref = { id: reference.id, name: reference.name, kind };
+    const ref = {
+      id: reference.id,
+      name: reference.name,
+      kind: kind ?? refKind(reference.id)
+    };
     const target = additions.get(reference.revision);
     if (target === void 0) additions.set(reference.revision, [ref]);
     else target.push(ref);

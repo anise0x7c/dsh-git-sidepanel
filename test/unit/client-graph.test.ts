@@ -342,7 +342,7 @@ describe('bindReferenceTargets', () => {
     assert.deepEqual(bound[1]?.refs, [{ id: 'refs/heads/main', name: 'main', kind: 'head' }])
   })
 
-  test('moves upstream and base badges and keeps their kinds', () => {
+  test('moves upstream and base badges with the icon of each ref family', () => {
     const commits = [
       commit('a', [], 'refs/remotes/origin/main'),
       commit('b', [], 'refs/remotes/origin/master'),
@@ -355,8 +355,18 @@ describe('bindReferenceTargets', () => {
     assert.deepEqual(bound[0]?.refs, [])
     assert.deepEqual(
       bound[1]?.refs?.map((ref) => `${ref.name}:${ref.kind}`),
-      ['origin/main:remote', 'origin/master:branch'],
+      ['origin/main:remote', 'origin/master:remote'],
     )
+  })
+
+  test('keeps a local upstream a branch badge', () => {
+    const commits = [commit('a')]
+    const bound = bindReferenceTargets(commits, {
+      current: null,
+      remote: { id: 'refs/heads/trunk', name: 'trunk', revision: 'a' },
+      base: null,
+    })
+    assert.deepEqual(bound[0]?.refs, [{ id: 'refs/heads/trunk', name: 'trunk', kind: 'branch' }])
   })
 
   test('demotes the previous checked-out badge when HEAD detaches', () => {
@@ -443,6 +453,50 @@ describe('reference badges', () => {
         ['cloud', null, 'base', 1],
         ['branch', null, 'remote', 2],
       ],
+    )
+  })
+
+  test('gives a remote-tracking base reference the cloud icon', () => {
+    const [row] = computeGraph(
+      bindReferenceTargets(
+        [
+          commit(
+            'head',
+            ['parent'],
+            'HEAD -> refs/heads/dev/1.1-full-operations, refs/remotes/origin/main, refs/heads/main, tag: refs/tags/v1.0.3',
+          ),
+          commit('parent'),
+        ],
+        {
+          current: {
+            id: 'refs/heads/dev/1.1-full-operations',
+            name: 'dev/1.1-full-operations',
+            revision: 'head',
+          },
+          remote: null,
+          base: { id: 'refs/remotes/origin/main', name: 'origin/main', revision: 'head' },
+        },
+      ),
+      {
+        current: {
+          id: 'refs/heads/dev/1.1-full-operations',
+          name: 'dev/1.1-full-operations',
+          revision: 'head',
+        },
+        remote: null,
+        base: { id: 'refs/remotes/origin/main', name: 'origin/main', revision: 'head' },
+      },
+    )
+    assert.ok(row)
+    assert.deepEqual(
+      refBadges(row.refs).map((badge) => [badge.icon, badge.name, badge.color]),
+      [
+        ['target', 'dev/1.1-full-operations', 'ref'],
+        ['cloud', null, 'base'],
+        ['branch', null, 'ref'],
+        ['tag', null, 'ref'],
+      ],
+      'the base reference keeps its remote-branch icon, like Code OSS',
     )
   })
 

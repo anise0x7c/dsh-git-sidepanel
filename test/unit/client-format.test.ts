@@ -15,6 +15,7 @@ import {
   isStaged,
   isUnstaged,
   parseRefs,
+  refKind,
   STATUS_LETTERS,
   splitPath,
   statusKey,
@@ -281,6 +282,21 @@ describe('parseRefs', () => {
     assert.deepEqual(parseRefs('refs/heads/main, , refs/stash'), [
       { id: 'refs/heads/main', name: 'main', kind: 'branch' },
     ])
+  })
+})
+
+describe('refKind', () => {
+  test('maps a full ref name to its family', () => {
+    assert.deepEqual(
+      [
+        'refs/heads/main',
+        'refs/heads/dev/1.1-full-operations',
+        'refs/remotes/origin/main',
+        'refs/tags/v1.0.3',
+        'refs/stash',
+      ].map(refKind),
+      ['branch', 'branch', 'remote', 'tag', 'branch'],
+    )
   })
 })
 

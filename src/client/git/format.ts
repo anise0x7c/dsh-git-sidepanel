@@ -131,6 +131,19 @@ const REMOTES = 'refs/remotes/'
 const TAGS = 'refs/tags/'
 
 /**
+ * Family of a full reference name. Unlike a decoration label, a full name is
+ * unambiguous, so this is also how a reference resolved outside the history
+ * read (`refs/heads`, `refs/remotes` or `refs/tags`) keeps its badge icon.
+ * @param id - full ref name such as `refs/remotes/origin/main`.
+ * @returns reference family; names outside the three namespaces are branches.
+ */
+export function refKind(id: string): RefKind {
+  if (id.startsWith(REMOTES)) return 'remote'
+  if (id.startsWith(TAGS)) return 'tag'
+  return 'branch'
+}
+
+/**
  * Classify one decoration entry. Full names (`git log --decorate=full`) are
  * classified exactly; a short spelling falls back to a local branch, or to a
  * remote-tracking branch when it contains a slash.

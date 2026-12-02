@@ -507,3 +507,50 @@ test('lanes right of a joined lane shift left with Code OSS curves', async () =>
   )
   await mounted.harness.dispose()
 })
+
+test('a remote-tracking base branch keeps the cloud badge', async () => {
+  const now = Math.floor(Date.now() / 1000)
+  const history: HistoryResult = {
+    commits: [
+      {
+        oid: 'a'.repeat(40),
+        shortOid: 'aaaaaaa',
+        author: 'Ann',
+        authoredAt: now,
+        refs: 'HEAD -> refs/heads/dev, refs/remotes/origin/main, refs/heads/main, tag: refs/tags/v1.0.3',
+        subject: 'Release',
+        parents: ['b'.repeat(40)],
+      },
+      {
+        oid: 'b'.repeat(40),
+        shortOid: 'bbbbbbb',
+        author: 'Ann',
+        authoredAt: now - 60,
+        refs: '',
+        subject: 'Root',
+        parents: [],
+      },
+    ],
+    hasMore: false,
+    references: {
+      current: { id: 'refs/heads/dev', name: 'dev', revision: 'a'.repeat(40) },
+      remote: null,
+      base: { id: 'refs/remotes/origin/main', name: 'origin/main', revision: 'a'.repeat(40) },
+    },
+  }
+  const mounted = await mountGit({ history })
+  const [tip] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphRow'))
+  assert.ok(tip)
+  const badges = collectElements(tip, (element) => element.props.className === 'dshgg-graphBadge')
+  assert.deepEqual(
+    badges.map((badge) => [badge.props['data-icon'], badge.props['data-color']]),
+    [
+      ['target', 'ref'],
+      ['cloud', 'base'],
+      ['branch', 'ref'],
+      ['tag', 'ref'],
+    ],
+    'the base reference is a remote branch, so its badge takes the cloud icon',
+  )
+  await mounted.harness.dispose()
+})
