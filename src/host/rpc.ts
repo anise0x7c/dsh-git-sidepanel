@@ -37,6 +37,7 @@ import {
   syncBranch,
 } from './git/remotes.ts'
 import { readStatus } from './git/status.ts'
+import { clearOutput, readOutput, runWithOutputSession } from './output.ts'
 import { resolveSessionDirectory } from './session.ts'
 import { generateCommitMessage } from './suggest.ts'
 import {
@@ -48,6 +49,7 @@ import {
   historyOffsetOf,
   optionalFilePathOf,
   optionalRemoteNameOf,
+  outputSinceOf,
   panelOf,
   remoteBranchNameOf,
   remoteNameOf,
@@ -87,9 +89,39 @@ export async function dispatch(
       `The working directory "${cwd}" does not exist.`,
       404,
     )
+  // Tag every Git call below with the Session that asked for it, so the
+  // output channel can keep two panels' commands apart.
+  const sessionId = payload.sessionId as string
+  return runWithOutputSession(sessionId, () =>
+    dispatchInSession(ctx, payload, registry, cwd, sessionId),
+  )
+}
+
+/**
+ * Dispatch one already-resolved Session operation inside its output scope.
+ * @param ctx - Host context.
+ * @param payload - validated request.
+ * @param registry - repository watch registry.
+ * @param cwd - resolved Session working directory.
+ * @param sessionId - validated Session identity.
+ * @returns operation value.
+ */
+async function dispatchInSession(
+  ctx: HostContext,
+  payload: Record<string, unknown>,
+  registry: RepositoryWatchRegistry,
+  cwd: string,
+  sessionId: string,
+): Promise<GitGraphRpcValue> {
+  const op = payload.op
   if (op === 'status') return readStatus(cwd)
   if (op === 'generate-commit-message') return generateCommitMessage(ctx, cwd, payload.sessionId)
   if (op === 'watch') return registry.watch(cwd, panelOf(payload))
+  if (op === 'output') return readOutput(sessionId, outputSinceOf(payload.since))
+  if (op === 'clear-output') {
+    clearOutput(sessionId)
+    return { ok: true }
+  }
 
   const root = await findRepositoryRoot(cwd)
   if (root === null)

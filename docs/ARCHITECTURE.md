@@ -46,6 +46,7 @@ src/
     git/diff.ts               working-tree/commit diffs and unified parser
     watch/classify.ts         watch-event classification (pure)
     watch/registry.ts         shared repository watchers and change counters
+    output.ts                 bounded per-Session Git output channel and request scoping
     session.ts                resolve Session working directory
     suggest.ts                commit-message prompt, session model route and streaming
     errors.ts                 typed failure normalization
@@ -81,12 +82,12 @@ src/
       autosize.ts             commit-message height rule and its one element pass
       inert.ts                the `inert` value each supported React line honours
       hooks/                  state/request hooks: repository, history, branches, details,
-                              expansion, changes, change view, commit menu, remotes, live
-                              updates, failure notices, menu commands and transient UI
+                              output, expansion, changes, change view, commit menu, remotes,
+                              live updates, failure notices, menu commands and transient UI
       views/                  the Workspace section, its view menu and its nested change
                               groups, the branch/commit/graph sections, the commit action
                               menu, remote controls, reference/remote dialogs, the
-                              commit-details card and the split view
+                              commit-details and Git output cards and the split view
         graph/                shared SVG artwork, commit row/badge and expanded change-row presentation
       GitPanel.ts             hook and view assembly
     diff/                     diff panel and pure diff rendering
@@ -128,14 +129,15 @@ panel/inert -> no React, no ctx
 host-file-icon -> { icons, react, one guarded host-module request }
 toast/ToastHost -> { toast/notify, icons, react, one guarded host-module request }
 toast/notify -> no React, no ctx
-host: http/* -> nothing; git/paths -> errors; git/exec -> errors
+host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       git/files -> { exec, paths, errors }; git/changes -> { exec, paths, files, ignore, errors }
       git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors }
       git/ignore -> errors; session -> { context (type-only), errors }
       readers -> { exec, paths, files and errors as needed }
-      validation -> { errors, git/exec }; watch/registry -> { git/exec, watch/classify }
+      validation -> { errors, git/exec }; output -> shared types only
+      watch/registry -> { git/exec, output, watch/classify }
       watch/classify -> nothing
-      rpc -> { validation, session, errors, git/exec, readers, changes, mutations, remotes, watch (type-only) }
+      rpc -> { validation, session, errors, output, git/exec, readers, changes, mutations, remotes, watch (type-only) }
       host-entry -> { rpc, http/*, watch, errors }
 either half -- import type --> shared/git
 ```
@@ -257,6 +259,13 @@ every public export or semantic branch has a consumer.
    cancels. Ignoring appends a literal escaped path rule at the repository root,
    not in the Session's subdirectory. A no-follow descriptor rejects links and
    non-regular targets, then reads and appends through one regular-file handle.
+8. The branch toolbar's **Show Git Output** command reads the Host's bounded
+   output channel through `output` and clears this Session's entries through
+   `clear-output`. `dispatch` tags each request with its Session, `runGit`
+   records one entry per invocation (command line, duration, exit code and the
+   first stderr line, never stdout), and the watch registry records discovery
+   milestones. The card polls while it is open and visible; it shares the
+   details card's overlay surface, so only one of the two is ever composed.
 
 ## Remote data flow
 
@@ -287,6 +296,12 @@ refreshes the status so conflicts and partially fetched refs appear.
   and both previews and deletion recheck Git's current untracked classification.
   Normal Git hooks/configuration and local-account trust remain unchanged; these
   checks do not sandbox concurrent local replacement of ancestor directories.
+- The Git output channel is per plugin instance and per Session. `output` reads
+  entries after a browser cursor without running Git, and `clear-output`
+  removes only the calling Session's entries. Entries carry command lines,
+  durations, exit codes and the first stderr line; command stdout is never
+  recorded, and the channel is capped at 1,000 entries. The browser card asks
+  only for its own Session's entries and never sends a repository path.
 - The browser factory calls `window.__ModuleLoader__.load({id, factory})` and
   returns `{inject, apply}`. It registers nothing and touches no DOM outside
   `apply`; besides `react`, its only host access outside `apply` is the two

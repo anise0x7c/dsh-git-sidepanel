@@ -1,0 +1,213 @@
+/**
+ * Git output card: opening it from the toolbar, rendering Host entries,
+ * clearing, live polling and dismissal.
+ *
+ * Mounts the built bundle over the shared mini React harness; see
+ * `support/ui-panel.ts` for the fixture.
+ */
+
+import assert from 'node:assert/strict'
+import { afterEach, test } from 'node:test'
+import { formatLogTimestamp } from '../../src/client/git/format.ts'
+import { createStatus, OUTPUT } from '../support/fixtures.ts'
+import type { TestElement } from '../support/types.ts'
+import {
+  buttonByLabel,
+  collectElements,
+  disposeUiLifetimes,
+  elementText,
+  escapeKeydown,
+  finishMotion,
+  hasClass,
+  loadUiPanel,
+  mountGit,
+  openCommitDetails,
+  openOutput,
+  openToolbarMenu,
+  outputCard,
+  outputLines,
+  toolbarButton,
+} from '../support/ui-panel.ts'
+
+afterEach(disposeUiLifetimes)
+
+await loadUiPanel()
+
+test('Show Git Output opens the card with timestamped Host entries', async () => {
+  const mounted = await mountGit()
+  await openToolbarMenu(mounted)
+  const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  assert.deepEqual(
+    items.map((item) => elementText(item)),
+    ['refresh', 'menu.showOutput'],
+  )
+  mounted.harness.click(items[1])
+  await mounted.harness.flush()
+
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props['aria-expanded'],
+    false,
+    'choosing Show Git Output closes the toolbar menu',
+  )
+  assert.ok(
+    mounted.calls.some((call) => call.op === 'output'),
+    'opening the card reads the Host channel',
+  )
+  const card = outputCard(mounted.harness)
+  assert.match(elementText(card), /output\.title/)
+  const rows = outputLines(mounted.harness)
+  assert.equal(rows.length, OUTPUT.entries.length)
+  const first = OUTPUT.entries[0]
+  assert.ok(first, 'the fixture carries a first entry')
+  assert.equal(
+    elementText(rows[0]),
+    `${formatLogTimestamp(first.at)} [info] [model] Initial repository scan started`,
+  )
+  assert.equal(rows[2]?.props['data-level'], 'warning', 'a failed command keeps its warning level')
+  assert.match(elementText(rows[2]), /git fetch/)
+  await mounted.harness.dispose()
+})
+
+test('Clear removes the Session output and leaves the card open', async () => {
+  const mounted = await mountGit()
+  await openOutput(mounted)
+  assert.ok(outputLines(mounted.harness).length > 0)
+  mounted.harness.click(buttonByLabel(mounted.harness, 'output.clear'))
+  await mounted.harness.flush()
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'clear-output').length,
+    1,
+    'Clear asks the Host to remove the Session entries',
+  )
+  assert.equal(outputLines(mounted.harness).length, 0)
+  assert.match(elementText(outputCard(mounted.harness)), /output\.empty/)
+  await mounted.harness.dispose()
+})
+
+test('the open card polls for entries written after its first read', async () => {
+  const output = { ...OUTPUT, entries: [...OUTPUT.entries] }
+  const mounted = await mountGit({ output })
+  await openOutput(mounted)
+  const reads = mounted.calls.filter((call) => call.op === 'output').length
+  const lines = outputLines(mounted.harness).length
+  output.entries.push({
+    seq: 4,
+    at: Date.now(),
+    level: 'info',
+    scope: 'git',
+    message: '> git fetch [18ms]',
+  })
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  assert.ok(
+    mounted.calls.filter((call) => call.op === 'output').length > reads,
+    'the card keeps reading while it is open',
+  )
+  assert.equal(
+    outputLines(mounted.harness).length,
+    lines + 1,
+    'the new command is appended to the card',
+  )
+  assert.match(elementText(outputLines(mounted.harness).at(-1)), /git fetch/)
+  await mounted.harness.dispose()
+})
+
+test('Escape closes the output card, and a menu owns the key first', async () => {
+  const mounted = await mountGit()
+  await openOutput(mounted)
+  await openToolbarMenu(mounted)
+  const menuEscape = escapeKeydown()
+  await mounted.harness.flush()
+  assert.equal(menuEscape.prevented, false, 'the menu does not consume Escape')
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props['aria-expanded'],
+    false,
+    'the toolbar menu closes first',
+  )
+  assert.ok(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputView')).length === 1,
+    'the output card stays open',
+  )
+
+  const cardEscape = escapeKeydown()
+  await mounted.harness.flush()
+  assert.equal(cardEscape.prevented, true, 'the card handles its own Escape')
+  const motions = (): TestElement[] =>
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion'))
+  assert.equal(motions()[0]?.props['data-phase'], 'leave')
+  await finishMotion(mounted.harness)
+  assert.equal(motions().length, 0)
+  await mounted.harness.dispose()
+})
+
+test('opening commit details replaces the output card', async () => {
+  const mounted = await mountGit()
+  await openCommitDetails(mounted)
+  assert.match(mounted.harness.text(), /commitDetails\.files/)
+  await openOutput(mounted)
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputView')).length,
+    1,
+  )
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitView')).length,
+    0,
+    'the commit details card is gone',
+  )
+  await mounted.harness.dispose()
+})
+
+test('opening commit details from the output card replaces it', async () => {
+  const mounted = await mountGit()
+  await openOutput(mounted)
+  await openCommitDetails(mounted)
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputView')).length,
+    0,
+    'the output card is gone',
+  )
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitView')).length,
+    1,
+    'the commit details card shows',
+  )
+  await mounted.harness.dispose()
+})
+
+test('a dropped-entry note stays above the scrolling list', async () => {
+  const mounted = await mountGit({
+    output: { ...OUTPUT, truncated: true },
+  })
+  await openOutput(mounted)
+  const card = outputCard(mounted.harness)
+  assert.match(elementText(card), /output\.truncated/)
+  const [note] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputTruncated'))
+  assert.ok(note)
+  const body = mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputBody'))[0]
+  assert.ok(body)
+  assert.equal(
+    collectElements(body, (element) => element === note).length,
+    0,
+    'the note is outside the scrolling rows',
+  )
+  await mounted.harness.dispose()
+})
+
+test('the toolbar menu opens without a repository and offers the log', async () => {
+  const mounted = await mountGit({
+    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+  })
+  assert.equal(toolbarButton(mounted, 'menu.more').props.disabled, false)
+  await openToolbarMenu(mounted)
+  const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  assert.equal(items.length, 2)
+  assert.equal(items[0]?.props.disabled, true, 'Refresh needs a repository')
+  assert.equal(items[1]?.props.disabled, false, 'Show Git Output does not')
+  mounted.harness.click(items[1])
+  await mounted.harness.flush()
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputView')).length,
+    1,
+  )
+  await mounted.harness.dispose()
+})

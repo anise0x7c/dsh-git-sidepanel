@@ -8,6 +8,7 @@
  */
 import { execFile } from 'node:child_process'
 import { GitGraphError } from '../errors.ts'
+import { logError, logInfo, logWarning } from '../output.ts'
 
 const DEFAULT_TIMEOUT_MS = 20_000
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
@@ -18,6 +19,50 @@ const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
  * environment, so only this bundle's invocations change behavior.
  */
 const LITERAL_PATHSPECS = '--literal-pathspecs'
+
+/**
+ * Render one Git argument for the output channel, hiding the value of a commit
+ * or tag message and credentials embedded in a remote URL.
+ * @param args - Git arguments without the leading global option.
+ * @returns one display line of arguments.
+ */
+function displayArguments(args: readonly string[]): string {
+  const parts: string[] = []
+  let hideNext = false
+  for (const argument of args) {
+    if (hideNext) {
+      parts.push('<message>')
+      hideNext = false
+      continue
+    }
+    if (argument === '-m' || argument === '--message') {
+      parts.push(argument)
+      hideNext = true
+      continue
+    }
+    parts.push(argument.replace(/\/\/[^/\s@]+@/g, '//***@').replace(/\s+/g, ' '))
+  }
+  const line = parts.join(' ')
+  return line.length > 500 ? `${line.slice(0, 497)}...` : line
+}
+
+/**
+ * Write one finished invocation to the active Session's output channel.
+ * @param args - Git arguments.
+ * @param result - finished invocation.
+ * @param durationMs - wall-clock duration.
+ */
+function recordGitRun(args: readonly string[], result: GitResult, durationMs: number): void {
+  const code = result.code === undefined ? '' : ` (${String(result.code)})`
+  // Never log stdout: a failed read can carry repository content in it.
+  const detail = result.stderr.trim().split('\n')[0]?.trim() ?? ''
+  const message = `> git ${displayArguments(args)}${code} [${Math.max(0, durationMs)}ms]${
+    detail === '' ? '' : `: ${detail.length > 300 ? `${detail.slice(0, 297)}...` : detail}`
+  }`
+  if (result.ok) logInfo('git', message)
+  else if (result.code === 'ENOENT' || result.timedOut) logError('git', message)
+  else logWarning('git', message)
+}
 
 /** Exit code Git reported, a spawn error code, or undefined on success. */
 export type GitExitCode = number | string | undefined
@@ -54,6 +99,7 @@ export function runGit(
   args: readonly string[],
   options: GitRunOptions = {},
 ): Promise<GitResult> {
+  const startedAt = Date.now()
   return new Promise((resolveRun) => {
     execFile(
       'git',
@@ -74,13 +120,15 @@ export function runGit(
         },
       },
       (error, stdout, stderr) => {
-        resolveRun({
+        const result: GitResult = {
           ok: error === null,
           stdout: typeof stdout === 'string' ? stdout : '',
           stderr: typeof stderr === 'string' ? stderr : '',
           code: error === null ? undefined : (error.code ?? undefined),
           timedOut: error !== null && error.killed === true,
-        })
+        }
+        recordGitRun(args, result, Date.now() - startedAt)
+        resolveRun(result)
       },
     )
   })

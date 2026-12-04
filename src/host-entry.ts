@@ -17,6 +17,7 @@ import type { HostContext } from './host/context.ts'
 import { normalizeFailure } from './host/errors.ts'
 import { readJsonBody, sendJson } from './host/http/respond.ts'
 import { isTrustedRequest } from './host/http/trust.ts'
+import { resetOutput } from './host/output.ts'
 import { dispatch, HEALTH_PATH, RPC_PATH } from './host/rpc.ts'
 import { createRepositoryWatchRegistry } from './host/watch/registry.ts'
 
@@ -37,6 +38,8 @@ function refuseUntrusted(response: ServerResponse): void {
  * @returns disposer removing both routes.
  */
 export function apply(ctx: HostContext): () => void {
+  // Each loaded plugin instance starts a fresh output channel.
+  resetOutput()
   // One registry per plugin instance: every panel of every Session shares the
   // watchers of a repository, and unloading the plugin closes all of them.
   const registry = createRepositoryWatchRegistry()

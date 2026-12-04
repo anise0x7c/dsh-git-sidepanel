@@ -67,6 +67,19 @@ export function historyOffsetOf(value: unknown): number {
 }
 
 /**
+ * Read the non-negative output-channel cursor.
+ * @param value - untrusted wire value.
+ * @returns the cursor, defaulting to zero.
+ */
+export function outputSinceOf(value: unknown): number {
+  if (value === undefined) return 0
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new GitGraphError('bad-request', 'The output cursor must be a non-negative integer.', 400)
+  }
+  return value
+}
+
+/**
  * Validate a commit message.
  * @param value - untrusted wire value.
  * @returns the trimmed, non-empty message.

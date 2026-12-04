@@ -188,8 +188,8 @@ test('the toolbar menu offers Refresh and closes on selection', async () => {
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
   assert.deepEqual(
     items.map((item) => elementText(item)),
-    ['refresh'],
-    'the toolbar menu starts with Refresh',
+    ['refresh', 'menu.showOutput'],
+    'the toolbar menu lists Refresh and Show Git Output',
   )
   mounted.harness.click(items[0])
   await mounted.harness.flush()
@@ -254,15 +254,20 @@ test('the toolbar menu and the branch picker exclude each other', async () => {
   await mounted.harness.dispose()
 })
 
-test('the toolbar menu is unavailable without a repository', async () => {
+test('the toolbar menu stays reachable without a repository', async () => {
   const mounted = await mountGit({
     status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
   })
   assert.equal(
     toolbarButton(mounted, 'menu.more').props.disabled,
-    true,
-    'no repository leaves no global command to offer',
+    false,
+    'the log stays reachable while repository discovery is failing',
   )
+  await openToolbarMenu(mounted)
+  const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  assert.equal(items.length, 2)
+  assert.equal(items[0]?.props.disabled, true, 'Refresh has no repository to read')
+  assert.equal(items[1]?.props.disabled, false, 'Show Git Output only reads the Host log')
   await mounted.harness.dispose()
 })
 
@@ -281,6 +286,9 @@ test('a running operation dims Refresh without closing the toolbar menu', async 
   const [item] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
   assert.ok(item, 'the toolbar menu lists Refresh')
   assert.equal(item.props.disabled, true, 'a running operation disables Refresh')
+  const [, showOutput] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  assert.ok(showOutput, 'the toolbar menu lists Show Git Output')
+  assert.equal(showOutput.props.disabled, false, 'reading the log is not blocked by the lock')
   release()
   await mounted.harness.flush()
   await mounted.harness.dispose()

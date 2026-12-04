@@ -12,6 +12,7 @@ import {
   baseName,
   errorText,
   formatAgo,
+  formatLogTimestamp,
   isStaged,
   isUnstaged,
   parseRefs,
@@ -331,5 +332,18 @@ describe('errorText', () => {
     assert.equal(errorText(t, { code: 'internal', message: '' }), 'T(error.unknown)')
     assert.equal(errorText(t, { message: 'bare message' }), 'bare message')
     assert.equal(errorText(t, { message: '' }), 'T(error.unknown)')
+  })
+})
+
+describe('formatLogTimestamp', () => {
+  test('renders a fixed local date-time with milliseconds', () => {
+    const at = new Date(2026, 11, 4, 21, 45, 37, 955).getTime()
+    assert.equal(formatLogTimestamp(at), '2026-12-04 21:45:37.955')
+  })
+
+  test('pads every field and keeps an invalid value empty', () => {
+    const at = new Date(2026, 0, 2, 3, 4, 5, 6).getTime()
+    assert.equal(formatLogTimestamp(at), '2026-01-02 03:04:05.006')
+    assert.equal(formatLogTimestamp(Number.NaN), '')
   })
 })

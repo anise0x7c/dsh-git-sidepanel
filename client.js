@@ -43,6 +43,8 @@ var DIFF_KIND = "dsh-git-sidepanel-diff";
 var RPC_PATH = "api/dsh-git-sidepanel/rpc";
 var POLL_INTERVAL_MS = 5e3;
 var LIVE_POLL_INTERVAL_MS = 700;
+var OUTPUT_POLL_INTERVAL_MS = 1e3;
+var MAX_OUTPUT_LINES = 2e3;
 var MAX_RENDERED_DIFF_LINES = 4e3;
 var PROMPT_MOTION_MS = 180;
 var DETAILS_MOTION_MS = 200;
@@ -167,6 +169,14 @@ function formatAgo(t, authoredAt) {
   if (seconds < 2592e3) return t("time.weeks", { n: Math.round(seconds / 604800) });
   if (seconds < 31536e3) return t("time.months", { n: Math.round(seconds / 2592e3) });
   return t("time.years", { n: Math.round(seconds / 31536e3) });
+}
+function formatLogTimestamp(at) {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value, length = 2) => String(value).padStart(length, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 }
 var HEADS = "refs/heads/";
 var REMOTES = "refs/remotes/";
@@ -379,6 +389,15 @@ function MoreIcon(props) {
     ],
     { className: props?.className }
   );
+}
+function TrashIcon(props) {
+  const size = props?.size ?? 14;
+  return svgIcon(size, [
+    h("path", { key: "a", d: "M3 4.5h10" }),
+    h("path", { key: "b", d: "M6 4.5V3h4v1.5" }),
+    h("path", { key: "c", d: "M4.5 4.5 5 13h6l.5-8.5" }),
+    h("path", { key: "d", d: "M6.8 6.8v4M9.2 6.8v4" })
+  ]);
 }
 function FileIcon(props) {
   const size = props?.size ?? 14;
@@ -908,6 +927,7 @@ var en = {
   "menu.tagCreated": "Created tag {name}",
   "menu.branchDeleted": "Deleted branch {name}",
   "menu.refreshHistory": "Refresh history",
+  "menu.showOutput": "Show Git Output",
   "menu.view": "Change view",
   "menu.viewList": "View as List",
   "menu.viewTree": "View as Tree",
@@ -965,6 +985,13 @@ var en = {
   "commitDetails.files": "Changed files",
   "commitDetails.empty": "This commit has no file changes.",
   "commitDetails.truncated": "Only the first {n} changed files are shown.",
+  "output.title": "Git Output",
+  "output.back": "Back to changes",
+  "output.loading": "Loading output…",
+  "output.empty": "No output yet.",
+  "output.refresh": "Refresh output",
+  "output.clear": "Clear output",
+  "output.truncated": "Earlier output was dropped.",
   "diff.title": "Diff",
   "diff.loading": "Loading diff…",
   "diff.empty": "No changes to show.",
@@ -1121,6 +1148,7 @@ var zh = {
   "menu.tagCreated": "已创建标记 {name}",
   "menu.branchDeleted": "已删除分支 {name}",
   "menu.refreshHistory": "刷新提交历史",
+  "menu.showOutput": "显示日志输出",
   "menu.view": "更改视图",
   "menu.viewList": "以列表显示",
   "menu.viewTree": "以树形显示",
@@ -1178,6 +1206,13 @@ var zh = {
   "commitDetails.files": "更改的文件",
   "commitDetails.empty": "该提交没有文件更改。",
   "commitDetails.truncated": "仅显示前 {n} 个更改的文件。",
+  "output.title": "Git 输出",
+  "output.back": "返回更改列表",
+  "output.loading": "正在加载日志…",
+  "output.empty": "暂无日志输出。",
+  "output.refresh": "刷新输出",
+  "output.clear": "清空输出",
+  "output.truncated": "更早的日志已被丢弃。",
   "diff.title": "差异",
   "diff.loading": "正在加载差异…",
   "diff.empty": "没有可显示的更改。",
@@ -1491,7 +1526,7 @@ function resolveMenuActions(value, t, notify) {
 }
 
 // src/client/panel/GitPanel.ts
-var import_react44 = require("react");
+var import_react46 = require("react");
 
 // src/client/git/list.ts
 function sortChangeEntries(entries) {
@@ -2697,14 +2732,107 @@ function useMinimumVisible(active, minimumMs) {
   return visible;
 }
 
-// src/client/panel/hooks/usePresence.ts
+// src/client/panel/hooks/useOutputLog.ts
 var import_react21 = require("react");
-function usePresence(open, exitMs) {
-  const [mounted, setMounted] = (0, import_react21.useState)(open);
-  const [leaving, setLeaving] = (0, import_react21.useState)(false);
-  const mountedRef = (0, import_react21.useRef)(mounted);
-  mountedRef.current = mounted;
+function useOutputLog(options) {
+  const { call, refs, visible } = options;
+  const [open, setOpen] = (0, import_react21.useState)(false);
+  const [lines, setLines] = (0, import_react21.useState)([]);
+  const [loading, setLoading] = (0, import_react21.useState)(false);
+  const [failure, setFailure] = (0, import_react21.useState)(null);
+  const [truncated, setTruncated] = (0, import_react21.useState)(false);
+  const cursor = (0, import_react21.useRef)(0);
+  const inFlight = (0, import_react21.useRef)(false);
+  const clearing = (0, import_react21.useRef)(false);
+  const generation = (0, import_react21.useRef)(0);
+  const hasLines = (0, import_react21.useRef)(false);
+  hasLines.current = lines.length > 0;
+  const load = (0, import_react21.useCallback)(async () => {
+    if (!refs.mounted.current || inFlight.current || clearing.current) return;
+    inFlight.current = true;
+    const current = generation.current;
+    if (!hasLines.current) setLoading(true);
+    try {
+      const value = await call("output", { since: cursor.current });
+      if (!refs.mounted.current || generation.current !== current) return;
+      const incoming = Array.isArray(value.entries) ? value.entries : [];
+      if (incoming.length > 0) {
+        setLines((previous) => {
+          const seen = new Set(previous.map((entry) => entry.seq));
+          const appended = incoming.filter((entry) => !seen.has(entry.seq));
+          return [...previous, ...appended].slice(-MAX_OUTPUT_LINES);
+        });
+      }
+      if (typeof value.cursor === "number") cursor.current = value.cursor;
+      if (value.truncated === true) setTruncated(true);
+      setFailure(null);
+    } catch (error) {
+      if (!refs.mounted.current || generation.current !== current) return;
+      setFailure(toFailure(error));
+    } finally {
+      inFlight.current = false;
+      if (refs.mounted.current && generation.current === current) setLoading(false);
+    }
+  }, [call, refs]);
   (0, import_react21.useEffect)(() => {
+    if (!open || !visible) return void 0;
+    void load();
+    const timer = setInterval(() => {
+      void load();
+    }, OUTPUT_POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [open, visible, load]);
+  const show = (0, import_react21.useCallback)(() => {
+    setOpen(true);
+  }, []);
+  const close = (0, import_react21.useCallback)(() => {
+    setOpen(false);
+  }, []);
+  const refresh = (0, import_react21.useCallback)(() => {
+    void load();
+  }, [load]);
+  const clear = (0, import_react21.useCallback)(async () => {
+    if (clearing.current) return;
+    clearing.current = true;
+    generation.current += 1;
+    try {
+      await call("clear-output");
+      if (!refs.mounted.current) return;
+      cursor.current = 0;
+      setLines([]);
+      setTruncated(false);
+      setFailure(null);
+    } catch (error) {
+      if (!refs.mounted.current) return;
+      setFailure(toFailure(error));
+    } finally {
+      clearing.current = false;
+      if (refs.mounted.current) setLoading(false);
+    }
+  }, [call, refs]);
+  return {
+    open,
+    lines,
+    loading,
+    failure,
+    truncated,
+    show,
+    close,
+    refresh,
+    clear: () => {
+      void clear();
+    }
+  };
+}
+
+// src/client/panel/hooks/usePresence.ts
+var import_react22 = require("react");
+function usePresence(open, exitMs) {
+  const [mounted, setMounted] = (0, import_react22.useState)(open);
+  const [leaving, setLeaving] = (0, import_react22.useState)(false);
+  const mountedRef = (0, import_react22.useRef)(mounted);
+  mountedRef.current = mounted;
+  (0, import_react22.useEffect)(() => {
     if (open) {
       setMounted(true);
       setLeaving(false);
@@ -2723,19 +2851,19 @@ function usePresence(open, exitMs) {
 }
 
 // src/client/panel/hooks/useRemoteActions.ts
-var import_react22 = require("react");
+var import_react23 = require("react");
 function useRemoteActions(options) {
   const { call, t, refs, repo, perform, setActionFailure, onOpenDialog } = options;
-  const [menuOpen, setMenuOpen] = (0, import_react22.useState)(false);
-  const [remotes, setRemotes] = (0, import_react22.useState)(null);
-  const [remotesLoading, setRemotesLoading] = (0, import_react22.useState)(false);
-  const [remotesFailure, setRemotesFailure] = (0, import_react22.useState)(null);
-  const [dialog, setDialog] = (0, import_react22.useState)(null);
-  const pendingLoad = (0, import_react22.useRef)(null);
-  const lastFailure = (0, import_react22.useRef)(null);
+  const [menuOpen, setMenuOpen] = (0, import_react23.useState)(false);
+  const [remotes, setRemotes] = (0, import_react23.useState)(null);
+  const [remotesLoading, setRemotesLoading] = (0, import_react23.useState)(false);
+  const [remotesFailure, setRemotesFailure] = (0, import_react23.useState)(null);
+  const [dialog, setDialog] = (0, import_react23.useState)(null);
+  const pendingLoad = (0, import_react23.useRef)(null);
+  const lastFailure = (0, import_react23.useRef)(null);
   const canUseBranch = repo !== null && repo.detached !== true && repo.unborn !== true;
   const hasUpstream = repo?.upstream !== null && repo?.upstream !== void 0;
-  const loadRemotes = (0, import_react22.useCallback)(async () => {
+  const loadRemotes = (0, import_react23.useCallback)(async () => {
     const active = pendingLoad.current;
     if (active !== null) return active;
     const task = (async () => {
@@ -2952,16 +3080,16 @@ function useRemoteActions(options) {
 }
 
 // src/client/panel/hooks/useRepoStatus.ts
-var import_react23 = require("react");
+var import_react24 = require("react");
 function useRepoStatus(options) {
   const { sessionId, useContextMenu, visible, refs } = options;
   const { call, menuTrigger, panelId } = usePanelMenu({ sessionId, useContextMenu });
-  const [status, setStatus] = (0, import_react23.useState)(null);
-  const [loading, setLoading] = (0, import_react23.useState)(true);
-  const [loadFailure, setLoadFailure] = (0, import_react23.useState)(null);
-  const activeRead = (0, import_react23.useRef)(null);
-  const queuedRead = (0, import_react23.useRef)(null);
-  const drain = (0, import_react23.useCallback)(
+  const [status, setStatus] = (0, import_react24.useState)(null);
+  const [loading, setLoading] = (0, import_react24.useState)(true);
+  const [loadFailure, setLoadFailure] = (0, import_react24.useState)(null);
+  const activeRead = (0, import_react24.useRef)(null);
+  const queuedRead = (0, import_react24.useRef)(null);
+  const drain = (0, import_react24.useCallback)(
     async (firstSilent) => {
       refs.inFlight.current = true;
       let silent = firstSilent;
@@ -2991,7 +3119,7 @@ function useRepoStatus(options) {
     },
     [call, refs]
   );
-  const loadStatus = (0, import_react23.useCallback)(
+  const loadStatus = (0, import_react24.useCallback)(
     (loadOptions = {}) => {
       const silent = loadOptions.silent === true;
       const active = activeRead.current;
@@ -3006,10 +3134,10 @@ function useRepoStatus(options) {
     },
     [drain]
   );
-  (0, import_react23.useEffect)(() => {
+  (0, import_react24.useEffect)(() => {
     void loadStatus();
   }, [loadStatus]);
-  (0, import_react23.useEffect)(() => {
+  (0, import_react24.useEffect)(() => {
     if (!visible) return void 0;
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -3108,11 +3236,11 @@ function adjustSplitRatio(ratio, key) {
 }
 
 // src/client/panel/views/BranchHeader.ts
-var import_react25 = require("react");
+var import_react26 = require("react");
 
 // src/client/panel/BranchMenu.ts
-var import_react24 = require("react");
-var h8 = import_react24.createElement;
+var import_react25 = require("react");
+var h8 = import_react25.createElement;
 function BranchMenu(props) {
   const t = props.t;
   const local = props.branches ?? [];
@@ -3167,7 +3295,7 @@ function BranchMenu(props) {
 }
 
 // src/client/panel/views/BranchHeader.ts
-var h9 = import_react25.createElement;
+var h9 = import_react26.createElement;
 function BranchHeader(props) {
   const t = props.t;
   const repo = props.repo;
@@ -3241,15 +3369,22 @@ function BranchHeader(props) {
         onOpenChange: (next) => {
           if (next !== props.toolbarMenu) props.onToggleToolbarMenu();
         },
-        wrapClassName: "dshgg-toolbarMenuWrap",
-        disabled: repo === null
+        wrapClassName: "dshgg-toolbarMenuWrap"
       },
       h9(MenuItem, {
         label: t("refresh"),
-        disabled: props.busy !== null,
+        disabled: repo === null || props.busy !== null,
         onSelect: () => {
           props.onToggleToolbarMenu();
           props.onRefresh();
+        }
+      }),
+      h9(MenuSeparator),
+      h9(MenuItem, {
+        label: t("menu.showOutput"),
+        onSelect: () => {
+          props.onToggleToolbarMenu();
+          props.onShowOutput();
         }
       })
     ),
@@ -3266,7 +3401,7 @@ function BranchHeader(props) {
 }
 
 // src/client/panel/views/CommitBox.ts
-var import_react27 = require("react");
+var import_react28 = require("react");
 
 // src/client/panel/autosize.ts
 var COMMIT_MESSAGE_MAX_LINES = 10;
@@ -3313,8 +3448,8 @@ function autoGrowTextArea(area) {
 }
 
 // src/client/panel/views/CommitMenu.ts
-var import_react26 = require("react");
-var h10 = import_react26.createElement;
+var import_react27 = require("react");
+var h10 = import_react27.createElement;
 function CommitMenu(props) {
   const t = props.t;
   const item = (action, label, disabled, title) => h10(MenuItem, {
@@ -3347,11 +3482,11 @@ function CommitMenu(props) {
 }
 
 // src/client/panel/views/CommitBox.ts
-var h11 = import_react27.createElement;
+var h11 = import_react28.createElement;
 function CommitBox(props) {
   const t = props.t;
-  const messageArea = (0, import_react27.useRef)(null);
-  (0, import_react27.useLayoutEffect)(() => {
+  const messageArea = (0, import_react28.useRef)(null);
+  (0, import_react28.useLayoutEffect)(() => {
     const area = messageArea.current;
     if (area === null) return;
     return autoGrowTextArea(area);
@@ -3465,7 +3600,7 @@ function CommitBox(props) {
 }
 
 // src/client/panel/views/CommitDetails.ts
-var import_react30 = require("react");
+var import_react31 = require("react");
 
 // src/client/git/tree.ts
 var NAME_ORDER = { numeric: true, sensitivity: "base" };
@@ -3539,10 +3674,10 @@ function buildFileTree(entries, options = {}) {
 }
 
 // src/client/panel/rows.ts
-var import_react29 = require("react");
+var import_react30 = require("react");
 
 // src/client/host-file-icon.ts
-var import_react28 = require("react");
+var import_react29 = require("react");
 function resolveHostIcon() {
   try {
     const hostModule = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -3555,11 +3690,11 @@ function resolveHostIcon() {
 var hostIcon = resolveHostIcon();
 function HostFileIcon(props) {
   const size = props.size ?? 16;
-  return hostIcon === void 0 ? (0, import_react28.createElement)(FileIcon, { size }) : (0, import_react28.createElement)(hostIcon, { path: props.path, size });
+  return hostIcon === void 0 ? (0, import_react29.createElement)(FileIcon, { size }) : (0, import_react29.createElement)(hostIcon, { path: props.path, size });
 }
 
 // src/client/panel/rows.ts
-var h12 = import_react29.createElement;
+var h12 = import_react30.createElement;
 var ROW_INDENT = 14;
 function FileRow(props) {
   const entry = props.entry;
@@ -3721,7 +3856,7 @@ function renderFileTree(rows, context) {
 }
 
 // src/client/panel/views/CommitDetails.ts
-var h13 = import_react30.createElement;
+var h13 = import_react31.createElement;
 function CommitDetails(props) {
   const t = props.t;
   const summary = props.summary;
@@ -3815,11 +3950,11 @@ function CommitDetails(props) {
 }
 
 // src/client/panel/views/CommitMenuDialog.ts
-var import_react31 = require("react");
-var h14 = import_react31.createElement;
+var import_react32 = require("react");
+var h14 = import_react32.createElement;
 function CommitMenuDialog(props) {
   const { dialog, t } = props;
-  const composing = (0, import_react31.useRef)(false);
+  const composing = (0, import_react32.useRef)(false);
   const title = dialog.kind === "createBranch" ? t("menu.createBranch") : dialog.kind === "createTag" ? t("menu.createTag") : t("menu.deleteBranch");
   const description = dialog.kind === "createBranch" ? t("menu.createBranchAt", { hash: dialog.oid.slice(0, 7) }) : dialog.kind === "createTag" ? t("menu.createTagAt", { hash: dialog.oid.slice(0, 7) }) : t("menu.deleteBranchConfirm", { name: dialog.branch });
   const progress = dialog.kind === "createBranch" ? t("menu.creatingBranch") : dialog.kind === "createTag" ? t("menu.creatingTag") : t("menu.deletingBranch");
@@ -3903,12 +4038,12 @@ function CommitMenuDialog(props) {
 }
 
 // src/client/panel/views/GraphRemoteActions.ts
-var import_react32 = require("react");
-var h15 = import_react32.createElement;
+var import_react33 = require("react");
+var h15 = import_react33.createElement;
 function GraphRemoteActions(props) {
   const t = props.t;
   return h15(
-    import_react32.Fragment,
+    import_react33.Fragment,
     null,
     h15(
       IconButton,
@@ -3954,7 +4089,7 @@ function GraphRemoteActions(props) {
 }
 
 // src/client/panel/views/GraphSection.ts
-var import_react37 = require("react");
+var import_react38 = require("react");
 
 // src/client/git/graph.ts
 var SWIMLANE_HEIGHT = 22;
@@ -4337,14 +4472,14 @@ function refBadges(refs) {
 }
 
 // src/client/panel/Section.ts
-var import_react33 = require("react");
-var h16 = import_react33.createElement;
-var INERT = inertValue(import_react33.version);
+var import_react34 = require("react");
+var h16 = import_react34.createElement;
+var INERT = inertValue(import_react34.version);
 function Section(props) {
   const actions = props.actions === void 0 || props.actions === null ? null : props.actions;
   const menuTrigger = typeof props.menuTrigger === "function" ? props.menuTrigger : null;
-  const [bodyMounted, setBodyMounted] = (0, import_react33.useState)(props.open === true);
-  (0, import_react33.useEffect)(() => {
+  const [bodyMounted, setBodyMounted] = (0, import_react34.useState)(props.open === true);
+  (0, import_react34.useEffect)(() => {
     if (props.open === true) {
       if (!bodyMounted) setBodyMounted(true);
       return void 0;
@@ -4410,8 +4545,8 @@ function Section(props) {
 }
 
 // src/client/panel/views/graph/CommitChangeRows.ts
-var import_react34 = require("react");
-var h17 = import_react34.createElement;
+var import_react35 = require("react");
+var h17 = import_react35.createElement;
 function changeRowItems(expansion) {
   if (expansion.failure !== null) return [{ kind: "failure", failure: expansion.failure }];
   if (expansion.loading) return [{ kind: "loading" }];
@@ -4503,11 +4638,11 @@ function renderCommitChangeRows(props) {
 }
 
 // src/client/panel/views/graph/CommitGraphRow.ts
-var import_react36 = require("react");
+var import_react37 = require("react");
 
 // src/client/panel/views/graph/GraphArtwork.ts
-var import_react35 = require("react");
-var h18 = import_react35.createElement;
+var import_react36 = require("react");
+var h18 = import_react36.createElement;
 function graphColorValue(color) {
   return `var(--dshgg-scm-${color})`;
 }
@@ -4613,7 +4748,7 @@ function GraphCell(props) {
 }
 
 // src/client/panel/views/graph/CommitGraphRow.ts
-var h19 = import_react36.createElement;
+var h19 = import_react37.createElement;
 function badgeIconElement(icon) {
   if (icon === "target") return h19(TargetIcon, { size: 16 });
   if (icon === "cloud") return h19(CloudIcon, { size: 16 });
@@ -4694,12 +4829,12 @@ function GraphRow(props) {
 }
 
 // src/client/panel/views/GraphSection.ts
-var h20 = import_react37.createElement;
+var h20 = import_react38.createElement;
 function GraphSection(props) {
   const t = props.t;
   const commits = Array.isArray(props.commits) ? props.commits : null;
   const references = props.references ?? null;
-  const rowsLayout = (0, import_react37.useMemo)(
+  const rowsLayout = (0, import_react38.useMemo)(
     () => computeGraph(
       bindReferenceTargets(
         (commits ?? []).map((commit) => ({
@@ -4715,21 +4850,21 @@ function GraphSection(props) {
   );
   const graphId = props.graphId ?? "git-sidepanel";
   const expanded = props.expanded ?? null;
-  const inserted = (0, import_react37.useMemo)(
+  const inserted = (0, import_react38.useMemo)(
     () => (commits ?? []).map((commit) => {
       const expansion = expanded?.get(commit.oid);
       return expansion === void 0 ? [] : changeRowItems(expansion);
     }),
     [commits, expanded]
   );
-  const layer = (0, import_react37.useMemo)(
+  const layer = (0, import_react38.useMemo)(
     () => graphLayer(
       rowsLayout,
       inserted.map((items) => items.length)
     ),
     [rowsLayout, inserted]
   );
-  const [hovered, setHovered] = (0, import_react37.useState)(null);
+  const [hovered, setHovered] = (0, import_react38.useState)(null);
   const menu = props.menu;
   const trigger = menu === void 0 ? null : menu.trigger;
   const rows = [];
@@ -4854,13 +4989,104 @@ function GraphSection(props) {
   );
 }
 
+// src/client/panel/views/OutputPanel.ts
+var import_react39 = require("react");
+var h21 = import_react39.createElement;
+function OutputPanel(props) {
+  const t = props.t;
+  const bodyRef = (0, import_react39.useRef)(null);
+  (0, import_react39.useEffect)(() => {
+    const body2 = bodyRef.current;
+    if (body2 !== null) body2.scrollTop = body2.scrollHeight;
+  }, [props.lines]);
+  const failureNote = props.failure === null ? null : h21(
+    "div",
+    { key: "failure", className: "dshgg-outputNote" },
+    errorText(t, props.failure),
+    " ",
+    h21(
+      "button",
+      { type: "button", className: "dshgg-linkBtn", onClick: props.onRefresh },
+      t("retry")
+    )
+  );
+  let body;
+  if (props.failure !== null && props.lines.length === 0) {
+    body = failureNote;
+  } else if (props.loading && props.lines.length === 0) {
+    body = h21("div", { key: "loading", className: "dshgg-outputNote" }, t("output.loading"));
+  } else if (props.lines.length === 0) {
+    body = h21("div", { key: "empty", className: "dshgg-outputNote" }, t("output.empty"));
+  } else {
+    body = props.lines.map(
+      (entry) => h21(
+        "div",
+        {
+          key: entry.seq,
+          className: "dshgg-outputLine",
+          "data-level": entry.level
+        },
+        h21("span", { className: "dshgg-outputTime" }, formatLogTimestamp(entry.at)),
+        h21("span", { className: "dshgg-outputTag" }, `[${entry.level}]`),
+        h21("span", { className: "dshgg-outputScope" }, `[${entry.scope}]`),
+        h21("span", { className: "dshgg-outputMessage" }, entry.message)
+      )
+    );
+  }
+  return h21(
+    "div",
+    {
+      className: "dshgg-outputView",
+      "data-output": "",
+      role: "region",
+      "aria-label": t("output.title")
+    },
+    h21(
+      "div",
+      { className: "dshgg-commitToolbar" },
+      h21(
+        IconButton,
+        {
+          label: t("output.back"),
+          title: t("output.back"),
+          onClick: props.onBack
+        },
+        h21(ArrowLeftIcon, { size: 14 })
+      ),
+      h21("span", { className: "dshgg-commitSubject", title: t("output.title") }, t("output.title")),
+      h21(
+        IconButton,
+        {
+          label: t("output.refresh"),
+          title: t("output.refresh"),
+          spinning: props.loading && props.lines.length === 0,
+          onClick: props.onRefresh
+        },
+        h21(RefreshIcon, { size: 14 })
+      ),
+      h21(
+        IconButton,
+        {
+          label: t("output.clear"),
+          title: t("output.clear"),
+          onClick: props.onClear
+        },
+        h21(TrashIcon, { size: 14 })
+      )
+    ),
+    props.truncated && props.lines.length > 0 ? h21("div", { className: "dshgg-outputTruncated", role: "status" }, t("output.truncated")) : null,
+    props.failure !== null && props.lines.length > 0 ? failureNote : null,
+    h21("div", { className: "dshgg-outputBody", ref: bodyRef, tabIndex: 0 }, body)
+  );
+}
+
 // src/client/panel/views/RemoteDialog.ts
-var import_react38 = require("react");
-var h21 = import_react38.createElement;
+var import_react40 = require("react");
+var h22 = import_react40.createElement;
 function RemoteDialog(props) {
   const { dialog, t } = props;
   const busy = props.busyName !== null;
-  const composing = (0, import_react38.useRef)(false);
+  const composing = (0, import_react40.useRef)(false);
   const compositionHandlers = {
     onCompositionStart: () => {
       composing.current = true;
@@ -4879,7 +5105,7 @@ function RemoteDialog(props) {
       event.preventDefault();
       submit();
     };
-    return h21(
+    return h22(
       FloatingPanel,
       {
         title: t("remote.addTitle"),
@@ -4893,11 +5119,11 @@ function RemoteDialog(props) {
         onCancel: props.onCancel,
         onSubmit: submit
       },
-      h21(
+      h22(
         "label",
         { className: "dshgg-dialogField" },
-        h21("span", { className: "dshgg-dialogLabel" }, t("remote.nameField")),
-        h21("input", {
+        h22("span", { className: "dshgg-dialogLabel" }, t("remote.nameField")),
+        h22("input", {
           type: "text",
           className: "dshgg-dialogInput",
           "aria-label": t("remote.nameField"),
@@ -4912,11 +5138,11 @@ function RemoteDialog(props) {
           onKeyDown: enter
         })
       ),
-      h21(
+      h22(
         "label",
         { className: "dshgg-dialogField" },
-        h21("span", { className: "dshgg-dialogLabel" }, t("remote.urlField")),
-        h21("input", {
+        h22("span", { className: "dshgg-dialogLabel" }, t("remote.urlField")),
+        h22("input", {
           type: "text",
           className: "dshgg-dialogInput",
           "aria-label": t("remote.urlField"),
@@ -4938,7 +5164,7 @@ function RemoteDialog(props) {
   const description = dialog.kind === "remove" ? t("remote.removeDesc", { name: dialog.name }) : t("remote.publishDesc", { branch: props.branch });
   const submitLabel = dialog.kind === "remove" ? t("remote.removeAction") : t("remote.publishAction");
   const progress = dialog.kind === "remove" && props.busyName === "remove-remote" ? t("remote.removing", { name: dialog.name }) : dialog.kind === "publish" && props.busyName === "publish" ? t("remote.publishing", { branch: props.branch }) : void 0;
-  return h21(
+  return h22(
     FloatingPanel,
     {
       title,
@@ -4952,11 +5178,11 @@ function RemoteDialog(props) {
       onCancel: props.onCancel,
       onSubmit: props.onSubmit
     },
-    h21(
+    h22(
       "label",
       { className: "dshgg-dialogField" },
-      h21("span", { className: "dshgg-dialogLabel" }, selectLabel),
-      h21(
+      h22("span", { className: "dshgg-dialogLabel" }, selectLabel),
+      h22(
         "select",
         {
           className: "dshgg-dialogInput dshgg-dialogSelect",
@@ -4968,7 +5194,7 @@ function RemoteDialog(props) {
           }
         },
         props.remotes.map(
-          (remote) => h21("option", { key: remote.name, value: remote.name }, remote.name)
+          (remote) => h22("option", { key: remote.name, value: remote.name }, remote.name)
         )
       )
     )
@@ -4976,25 +5202,25 @@ function RemoteDialog(props) {
 }
 
 // src/client/panel/views/RemoteMenu.ts
-var import_react39 = require("react");
-var h22 = import_react39.createElement;
+var import_react41 = require("react");
+var h23 = import_react41.createElement;
 function RemoteMenu(props) {
   const t = props.t;
-  const [configOpen, setConfigOpen] = (0, import_react39.useState)(false);
+  const [configOpen, setConfigOpen] = (0, import_react41.useState)(false);
   const branchBlocked = props.busy || !props.usable;
   const canRemove = props.failure === null && props.remotes !== null && props.remotes.length > 0;
   const notes = [];
   if (props.loading && props.remotes === null) {
-    notes.push(h22(MenuNote, { key: "loading" }, t("remote.loading")));
+    notes.push(h23(MenuNote, { key: "loading" }, t("remote.loading")));
   }
   if (props.failure !== null) {
     notes.push(
-      h22(
+      h23(
         MenuNote,
         { key: "failure" },
         errorText(t, props.failure),
         " ",
-        h22(
+        h23(
           "button",
           { type: "button", className: "dshgg-linkBtn", onClick: props.onRetry },
           t("retry")
@@ -5002,7 +5228,7 @@ function RemoteMenu(props) {
       )
     );
   }
-  const item = (key, label, onSelect, disabled) => h22(MenuItem, { key, label, disabled, onSelect });
+  const item = (key, label, onSelect, disabled) => h23(MenuItem, { key, label, disabled, onSelect });
   const items = [
     item(
       "pull-rebase",
@@ -5016,8 +5242,8 @@ function RemoteMenu(props) {
   }
   items.push(item("sync", t("remote.sync"), props.onSync, branchBlocked || !props.hasUpstream));
   items.push(
-    h22(MenuSeparator, { key: "separator" }),
-    h22(MenuDisclosure, {
+    h23(MenuSeparator, { key: "separator" }),
+    h23(MenuDisclosure, {
       key: "remote-group",
       label: t("remote.group"),
       expanded: configOpen,
@@ -5026,7 +5252,7 @@ function RemoteMenu(props) {
   );
   if (configOpen) {
     items.push(
-      h22(
+      h23(
         MenuGroup,
         { key: "remote-group-items", label: t("remote.group") },
         item("add", t("remote.add"), props.onAddRemote, props.busy),
@@ -5035,18 +5261,18 @@ function RemoteMenu(props) {
     );
   }
   items.push(
-    h22(MenuSeparator, { key: "section-separator" }),
+    h23(MenuSeparator, { key: "section-separator" }),
     item("refresh-history", t("menu.refreshHistory"), props.onRefreshHistory, props.busy)
   );
-  return h22(import_react39.Fragment, null, notes, items);
+  return h23(import_react41.Fragment, null, notes, items);
 }
 
 // src/client/panel/views/SplitView.ts
-var import_react40 = require("react");
-var h23 = import_react40.createElement;
+var import_react42 = require("react");
+var h24 = import_react42.createElement;
 function SplitView(props) {
-  const [dragging, setDragging] = (0, import_react40.useState)(false);
-  const dragStart = (0, import_react40.useRef)(null);
+  const [dragging, setDragging] = (0, import_react42.useState)(false);
+  const dragStart = (0, import_react42.useRef)(null);
   const ratio = clampSplitRatio(props.ratio);
   const sizing = splitSizing({
     ratio,
@@ -5086,13 +5312,13 @@ function SplitView(props) {
     event.preventDefault();
     props.onRatioChange(next);
   };
-  return h23(
+  return h24(
     "div",
     {
       className: "dshgg-split",
       "data-resizing": dragging === true ? "true" : void 0
     },
-    h23(
+    h24(
       "div",
       {
         className: "dshgg-scroll dshgg-pane dshgg-paneTop",
@@ -5101,7 +5327,7 @@ function SplitView(props) {
       },
       props.workspace
     ),
-    h23(
+    h24(
       "div",
       {
         className: "dshgg-splitter",
@@ -5126,9 +5352,9 @@ function SplitView(props) {
           tabIndex: -1
         }
       },
-      h23("span", { className: "dshgg-splitterLine" })
+      h24("span", { className: "dshgg-splitterLine" })
     ),
-    h23(
+    h24(
       "div",
       {
         className: "dshgg-scroll dshgg-pane dshgg-paneBottom",
@@ -5143,16 +5369,16 @@ function SplitView(props) {
 }
 
 // src/client/panel/views/WorkspaceSection.ts
-var import_react43 = require("react");
+var import_react45 = require("react");
 
 // src/client/panel/views/ChangeGroups.ts
-var import_react41 = require("react");
-var h24 = import_react41.createElement;
+var import_react43 = require("react");
+var h25 = import_react43.createElement;
 function ChangeGroups(props) {
   const t = props.t;
   const sectionActions = {
     merge: null,
-    staged: props.stagedRows.length === 0 ? null : h24(
+    staged: props.stagedRows.length === 0 ? null : h25(
       IconButton,
       {
         label: t("actions.unstageAll"),
@@ -5162,10 +5388,10 @@ function ChangeGroups(props) {
           void props.onUnstage(props.stagedRows);
         }
       },
-      h24(MinusIcon, { size: 14 })
+      h25(MinusIcon, { size: 14 })
     ),
     changes: props.changedRows.length === 0 ? null : [
-      h24(
+      h25(
         IconButton,
         {
           key: "stage-all",
@@ -5176,9 +5402,9 @@ function ChangeGroups(props) {
             void props.onStage(props.changedRows);
           }
         },
-        h24(PlusIcon, { size: 14 })
+        h25(PlusIcon, { size: 14 })
       ),
-      h24(
+      h25(
         IconButton,
         {
           key: "discard-all",
@@ -5187,7 +5413,7 @@ function ChangeGroups(props) {
           disabled: !props.canAct,
           onClick: () => props.onDiscardAll()
         },
-        h24(UndoIcon, { size: 14 })
+        h25(UndoIcon, { size: 14 })
       )
     ]
   };
@@ -5221,10 +5447,10 @@ function ChangeGroups(props) {
   };
   const visible = visibleChangeGroups(props);
   const shows = (mode) => visible.includes(mode);
-  return h24(
-    import_react41.Fragment,
+  return h25(
+    import_react43.Fragment,
     null,
-    shows("merge") ? h24(
+    shows("merge") ? h25(
       Section,
       {
         id: "merge",
@@ -5241,7 +5467,7 @@ function ChangeGroups(props) {
       },
       rowsFor("merge", props.mergeRows)
     ) : null,
-    shows("staged") ? h24(
+    shows("staged") ? h25(
       Section,
       {
         id: "staged",
@@ -5258,7 +5484,7 @@ function ChangeGroups(props) {
       },
       rowsFor("staged", props.stagedRows)
     ) : null,
-    shows("changes") ? h24(
+    shows("changes") ? h25(
       Section,
       {
         id: "changes",
@@ -5279,13 +5505,13 @@ function ChangeGroups(props) {
 }
 
 // src/client/panel/views/ChangeViewMenu.ts
-var import_react42 = require("react");
-var h25 = import_react42.createElement;
+var import_react44 = require("react");
+var h26 = import_react44.createElement;
 function ChangeViewMenu(props) {
   const t = props.t;
-  const [open, setOpen] = (0, import_react42.useState)(false);
-  const [viewsOpen, setViewsOpen] = (0, import_react42.useState)(false);
-  const trigger = (0, import_react42.useRef)(null);
+  const [open, setOpen] = (0, import_react44.useState)(false);
+  const [viewsOpen, setViewsOpen] = (0, import_react44.useState)(false);
+  const trigger = (0, import_react44.useRef)(null);
   const setMenuOpen = (next) => {
     setOpen(next);
     if (!next) setViewsOpen(false);
@@ -5295,7 +5521,7 @@ function ChangeViewMenu(props) {
     trigger.current?.focus();
     props.onChange(view);
   };
-  return h25(
+  return h26(
     MoreActionsMenu,
     {
       t,
@@ -5304,20 +5530,20 @@ function ChangeViewMenu(props) {
       wrapClassName: "dshgg-viewWrap",
       triggerRef: trigger
     },
-    h25(MenuDisclosure, {
+    h26(MenuDisclosure, {
       label: t("menu.view"),
       expanded: viewsOpen,
       onToggle: () => setViewsOpen((value) => !value)
     }),
-    viewsOpen ? h25(
+    viewsOpen ? h26(
       MenuGroup,
       { label: t("menu.view") },
-      h25(MenuItem, {
+      h26(MenuItem, {
         label: t("menu.viewList"),
         checked: props.view === "list",
         onSelect: () => choose("list")
       }),
-      h25(MenuItem, {
+      h26(MenuItem, {
         label: t("menu.viewTree"),
         checked: props.view === "tree",
         onSelect: () => choose("tree")
@@ -5327,16 +5553,16 @@ function ChangeViewMenu(props) {
 }
 
 // src/client/panel/views/WorkspaceSection.ts
-var h26 = import_react43.createElement;
+var h27 = import_react45.createElement;
 function WorkspaceSection(props) {
   const t = props.t;
-  const clean = props.clean ? h26(
+  const clean = props.clean ? h27(
     "div",
     { className: "dshgg-clean" },
-    h26("span", { className: "dshgg-cleanTitle" }, t("clean.title")),
-    h26("span", { className: "dshgg-cleanDesc" }, t("clean.desc"))
+    h27("span", { className: "dshgg-cleanTitle" }, t("clean.title")),
+    h27("span", { className: "dshgg-cleanDesc" }, t("clean.desc"))
   ) : null;
-  return h26(
+  return h27(
     Section,
     {
       id: "workspace",
@@ -5346,19 +5572,19 @@ function WorkspaceSection(props) {
       onToggle: props.onToggle,
       // The header's own view menu sits among the actions, like the commit
       // graph header's remote controls.
-      actions: h26(ChangeViewMenu, {
+      actions: h27(ChangeViewMenu, {
         t,
         view: props.view,
         onChange: props.onSetView
       })
     },
-    h26("div", { className: "dshgg-workspaceGroups" }, h26(ChangeGroups, props), clean)
+    h27("div", { className: "dshgg-workspaceGroups" }, h27(ChangeGroups, props), clean)
   );
 }
 
 // src/client/panel/GitPanel.ts
-var h27 = import_react44.createElement;
-var INERT2 = inertValue(import_react44.version);
+var h28 = import_react46.createElement;
+var INERT2 = inertValue(import_react46.version);
 function GitPanel(props) {
   const t = props.t;
   const tab = props.useTabInfo().tab;
@@ -5373,35 +5599,37 @@ function GitPanel(props) {
   });
   const { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus } = statusState;
   const history = useHistory({ call, refs });
+  const output = useOutputLog({ call, refs, visible });
   const { graph, references, graphLoading, graphFailure, loadGraph, refreshReferences } = history;
-  const rootPane = (0, import_react44.useRef)(null);
-  const graphPane = (0, import_react44.useRef)(null);
-  const reloadHistory = (0, import_react44.useCallback)(async () => {
+  const rootPane = (0, import_react46.useRef)(null);
+  const graphPane = (0, import_react46.useRef)(null);
+  const reloadHistory = (0, import_react46.useCallback)(async () => {
     await loadGraph();
     if (graphPane.current !== null) graphPane.current.scrollTop = 0;
   }, [loadGraph]);
-  const [openSections, setOpenSections] = (0, import_react44.useState)({
+  const [openSections, setOpenSections] = (0, import_react46.useState)({
     workspace: true,
     merge: true,
     staged: true,
     changes: true,
     graph: true
   });
-  const [splitRatio, setSplitRatio] = (0, import_react44.useState)(DEFAULT_SPLIT_RATIO);
-  const lastDetails = (0, import_react44.useRef)(null);
-  const lastPrompt = (0, import_react44.useRef)(null);
+  const [splitRatio, setSplitRatio] = (0, import_react46.useState)(DEFAULT_SPLIT_RATIO);
+  const lastCard = (0, import_react46.useRef)(null);
+  const lastCardKind = (0, import_react46.useRef)("details");
+  const lastPrompt = (0, import_react46.useRef)(null);
   const repo = status?.repo ?? null;
   const sessionDirectory = status?.cwd ?? status?.repo?.cwd;
   const repoRoot = repo?.root ?? sessionDirectory;
   const files = status?.files ?? [];
-  const groups = (0, import_react44.useMemo)(() => groupChangeEntries(files), [files]);
+  const groups = (0, import_react46.useMemo)(() => groupChangeEntries(files), [files]);
   const { mergeRows, stagedRows, changedRows } = groups;
   const clean = repo !== null && mergeRows.length === 0 && stagedRows.length === 0 && changedRows.length === 0;
-  const changeGroups = (0, import_react44.useMemo)(() => visibleChangeGroups(groups), [groups]);
-  const handleWorktreeChange = (0, import_react44.useCallback)(() => {
+  const changeGroups = (0, import_react46.useMemo)(() => visibleChangeGroups(groups), [groups]);
+  const handleWorktreeChange = (0, import_react46.useCallback)(() => {
     void loadStatus({ silent: true });
   }, [loadStatus]);
-  const handleReferencesChange = (0, import_react44.useCallback)(async () => {
+  const handleReferencesChange = (0, import_react46.useCallback)(async () => {
     const next = await refreshReferences();
     await loadStatus({ silent: true });
     const revision = next?.current?.revision;
@@ -5481,7 +5709,7 @@ function GitPanel(props) {
   const actionMenu = useCommitActionMenu({
     enabled: busy === null && message.trim() !== ""
   });
-  const [toolbarMenu, setToolbarMenu] = (0, import_react44.useState)(false);
+  const [toolbarMenu, setToolbarMenu] = (0, import_react46.useState)(false);
   const toggleBranchPicker = () => {
     actionMenu.close();
     remoteActions.closeMenu();
@@ -5533,9 +5761,21 @@ function GitPanel(props) {
   };
   const commitState = useCommitDetails({ call, refs });
   const expansion = useCommitExpansion({ call, refs });
+  const showOutput = () => {
+    setToolbarMenu(false);
+    closeBranchMenu();
+    actionMenu.close();
+    remoteActions.closeMenu();
+    rawSetConfirm(null);
+    if (commitMenuActions.dialog !== null) commitMenuActions.closeDialog(false);
+    remoteActions.closeDialog();
+    setActionFailure(null);
+    commitState.closeCommit();
+    output.show();
+  };
   const changeView = useChangeView();
-  const retryGenerations = (0, import_react44.useRef)({});
-  const [, setRetryTick] = (0, import_react44.useState)(0);
+  const retryGenerations = (0, import_react46.useRef)({});
+  const [, setRetryTick] = (0, import_react46.useState)(0);
   const retry = (key, run) => {
     retryGenerations.current[key] = (retryGenerations.current[key] ?? 0) + 1;
     setRetryTick((value) => value + 1);
@@ -5581,8 +5821,9 @@ function GitPanel(props) {
     props.notify
   );
   const selectedCommit = commitState.selected;
-  (0, import_react44.useEffect)(() => {
-    if (!visible || selectedCommit === null) return void 0;
+  const cardOpen = selectedCommit !== null || output.open;
+  (0, import_react46.useEffect)(() => {
+    if (!visible || !cardOpen) return void 0;
     const closeOnEscape = (event) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (branchMenu || toolbarMenu || confirm !== null || commitMenuActions.dialog !== null || remoteActions.menuOpen || remoteActions.dialog !== null)
@@ -5593,29 +5834,32 @@ function GitPanel(props) {
       if (!focusIsInside && root !== null) return;
       event.preventDefault();
       event.stopPropagation();
-      commitState.closeCommit();
+      if (output.open) output.close();
+      else commitState.closeCommit();
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [
     visible,
-    selectedCommit,
     branchMenu,
     toolbarMenu,
     confirm,
     commitMenuActions.dialog,
     remoteActions.menuOpen,
     remoteActions.dialog,
+    cardOpen,
+    output.open,
+    output.close,
     commitState.closeCommit
   ]);
-  const commitRows = (0, import_react44.useMemo)(
+  const commitRows = (0, import_react46.useMemo)(
     () => sortChangeEntries(commitState.details?.files ?? []).map((file) => ({
       ...file,
       kind: "commit"
     })),
     [commitState.details]
   );
-  const openDiff = (0, import_react44.useCallback)(
+  const openDiff = (0, import_react46.useCallback)(
     (entry, mode) => {
       tab.actions.openTab(DIFF_KIND, {
         params: {
@@ -5630,7 +5874,7 @@ function GitPanel(props) {
     },
     [tab.actions, repoRoot]
   );
-  const openFileAtCommit = (0, import_react44.useCallback)(
+  const openFileAtCommit = (0, import_react46.useCallback)(
     (commit, entry) => {
       tab.actions.openTab(DIFF_KIND, {
         params: {
@@ -5645,7 +5889,7 @@ function GitPanel(props) {
     },
     [tab.actions, repoRoot]
   );
-  const openCommitDiff = (0, import_react44.useCallback)(
+  const openCommitDiff = (0, import_react46.useCallback)(
     (entry) => {
       if (selectedCommit !== null) openFileAtCommit(selectedCommit, entry);
     },
@@ -5654,6 +5898,7 @@ function GitPanel(props) {
   const viewCommit = (oid) => {
     const commit = graph?.find((candidate) => candidate.oid === oid);
     if (commit === void 0) return false;
+    output.close();
     commitState.selectCommit(commit);
     return true;
   };
@@ -5667,6 +5912,7 @@ function GitPanel(props) {
     void loadStatus({ silent: true });
     void reloadHistory();
     if (selectedCommit !== null) commitState.retryCommit();
+    if (output.open) output.refresh();
   };
   const branchLabel = repo === null ? loading && status === null ? t("loading") : null : repo.detached === true ? t("branch.detached") : repo.unborn === true ? t("branch.unborn") : repo.branch;
   const ahead = repo?.ahead ?? 0;
@@ -5712,18 +5958,18 @@ function GitPanel(props) {
   };
   const renderState = () => {
     if (loading && status === null) {
-      return h27(EmptyState, {
-        icon: h27(GitBranchIcon, { size: 26 }),
+      return h28(EmptyState, {
+        icon: h28(GitBranchIcon, { size: 26 }),
         title: t("loading")
       });
     }
     if (loadFailure !== null && status === null) {
       if (loadFailure.code === "git-unavailable") {
-        return h27(EmptyState, {
-          icon: h27(AlertIcon, { size: 26 }),
+        return h28(EmptyState, {
+          icon: h28(AlertIcon, { size: 26 }),
           title: t("gitUnavailable.title"),
           desc: t("gitUnavailable.desc"),
-          action: h27(
+          action: h28(
             "button",
             {
               type: "button",
@@ -5736,11 +5982,11 @@ function GitPanel(props) {
           )
         });
       }
-      return h27(EmptyState, {
-        icon: h27(AlertIcon, { size: 26 }),
+      return h28(EmptyState, {
+        icon: h28(AlertIcon, { size: 26 }),
         title: t("error.title"),
         desc: errorText(t, loadFailure),
-        action: h27(
+        action: h28(
           "button",
           {
             type: "button",
@@ -5754,11 +6000,11 @@ function GitPanel(props) {
       });
     }
     if (status !== null && repo === null) {
-      return h27(EmptyState, {
-        icon: h27(GitBranchIcon, { size: 26 }),
+      return h28(EmptyState, {
+        icon: h28(GitBranchIcon, { size: 26 }),
         title: t("noRepo.title"),
         desc: t("noRepo.desc", { path: sessionDirectory ?? "" }),
-        action: h27(
+        action: h28(
           "button",
           { type: "button", className: "dshgg-btn dshgg-btnGhost", onClick: refreshAll },
           t("refresh")
@@ -5767,7 +6013,16 @@ function GitPanel(props) {
     }
     return null;
   };
-  const detailsNode = selectedCommit === null ? null : h27(CommitDetails, {
+  const cardNode = output.open ? h28(OutputPanel, {
+    t,
+    lines: output.lines,
+    loading: output.loading,
+    failure: output.failure,
+    truncated: output.truncated,
+    onBack: output.close,
+    onRefresh: output.refresh,
+    onClear: output.clear
+  }) : selectedCommit === null ? null : h28(CommitDetails, {
     t,
     summary: selectedCommit,
     details: commitState.details,
@@ -5782,15 +6037,25 @@ function GitPanel(props) {
     menuTrigger,
     rowTarget: targets.rowTarget
   });
-  const detailsPresence = usePresence(detailsNode !== null, DETAILS_MOTION_MS);
-  if (detailsNode !== null) lastDetails.current = detailsNode;
-  const shownDetails = detailsNode ?? (detailsPresence.mounted ? lastDetails.current : null);
-  const detailsMotion = shownDetails === null ? null : h27(
+  const cardPresence = usePresence(cardNode !== null, DETAILS_MOTION_MS);
+  if (cardNode !== null) {
+    lastCard.current = cardNode;
+    lastCardKind.current = output.open ? "output" : "details";
+  }
+  const shownCard = cardNode ?? (cardPresence.mounted ? lastCard.current : null);
+  const outputCard = output.open || cardPresence.mounted && lastCardKind.current === "output";
+  const cardMotion = shownCard === null ? null : h28(
     "div",
-    { className: "dshgg-commitMotion", "data-phase": detailsPresence.phase },
-    h27("div", { className: "dshgg-scroll dshgg-commitCard" }, shownDetails)
+    { className: "dshgg-commitMotion", "data-phase": cardPresence.phase },
+    h28(
+      "div",
+      {
+        className: `dshgg-scroll dshgg-commitCard${outputCard ? " dshgg-outputCard" : ""}`
+      },
+      shownCard
+    )
   );
-  const remoteMenuNode = remoteActions.menuOpen ? h27(RemoteMenu, {
+  const remoteMenuNode = remoteActions.menuOpen ? h28(RemoteMenu, {
     t,
     remotes: remoteActions.remotes,
     loading: remoteActions.remotesLoading,
@@ -5811,7 +6076,7 @@ function GitPanel(props) {
       void remoteActions.loadRemotes();
     }
   }) : null;
-  const graphActions = h27(GraphRemoteActions, {
+  const graphActions = h28(GraphRemoteActions, {
     t,
     hasRepo: repo !== null,
     busy: busy !== null,
@@ -5830,7 +6095,7 @@ function GitPanel(props) {
   const workspaceRetainBody = workspaceCollapsed && !graphCollapsed;
   const groupRetainBody = groupsCollapsed && !graphCollapsed && !workspaceCollapsed;
   const singlePane = renderState();
-  const body = singlePane !== null ? h27("div", { className: "dshgg-scroll" }, singlePane) : h27(SplitView, {
+  const body = singlePane !== null ? h28("div", { className: "dshgg-scroll" }, singlePane) : h28(SplitView, {
     ratio: splitRatio,
     onRatioChange: setSplitRatio,
     label: t("split.label"),
@@ -5841,7 +6106,7 @@ function GitPanel(props) {
     graphCollapsed,
     onGraphScroll: handleGraphScroll,
     graphRef: graphPane,
-    workspace: h27(WorkspaceSection, {
+    workspace: h28(WorkspaceSection, {
       t,
       open: openSections.workspace === true,
       retainBody: workspaceRetainBody,
@@ -5868,7 +6133,7 @@ function GitPanel(props) {
       sectionTarget: targets.sectionTarget,
       rowTarget: targets.rowTarget
     }),
-    graph: h27(GraphSection, {
+    graph: h28(GraphSection, {
       t,
       commits: graph,
       references,
@@ -5897,7 +6162,7 @@ function GitPanel(props) {
   const commitHint = stagedRows.length > 0 ? t("commit.hint") : t("commit.hintNone");
   const syncCount = clean && ahead > 0 && remoteActions.hasUpstream ? ahead : 0;
   const placeholder = repo === null ? t("commit.placeholder", { branch: "" }) : t("commit.placeholder", { branch: branchLabel ?? "" });
-  const promptNode = remoteActions.dialog !== null ? h27(RemoteDialog, {
+  const promptNode = remoteActions.dialog !== null ? h28(RemoteDialog, {
     key: `remote:${remoteActions.dialog.kind}`,
     t,
     branch: branchLabel ?? repo?.branch ?? "",
@@ -5909,7 +6174,7 @@ function GitPanel(props) {
     onUrlChange: remoteActions.setUrl,
     onCancel: remoteActions.closeDialog,
     onSubmit: remoteActions.submitDialog
-  }) : commitMenuActions.dialog !== null ? h27(CommitMenuDialog, {
+  }) : commitMenuActions.dialog !== null ? h28(CommitMenuDialog, {
     key: commitMenuActions.dialog.kind === "deleteBranch" ? `delete:${commitMenuActions.dialog.branch}` : `${commitMenuActions.dialog.kind}:${commitMenuActions.dialog.oid}`,
     dialog: commitMenuActions.dialog,
     t,
@@ -5918,7 +6183,7 @@ function GitPanel(props) {
     onMessageChange: commitMenuActions.setMessage,
     onCancel: () => commitMenuActions.closeDialog(),
     onSubmit: commitMenuActions.submitDialog
-  }) : confirm !== null ? h27(FloatingPanel, {
+  }) : confirm !== null ? h28(FloatingPanel, {
     key: confirm.kind === "discard" ? `discard:${confirm.entry.path}` : confirm.kind,
     title: confirmTitle(t, confirm),
     description: confirmDescription(t, confirm),
@@ -5933,16 +6198,16 @@ function GitPanel(props) {
   const promptPresence = usePresence(promptNode !== null, PROMPT_MOTION_MS);
   if (promptNode !== null) lastPrompt.current = promptNode;
   const shownPrompt = promptNode ?? (promptPresence.mounted ? lastPrompt.current : null);
-  const promptMotion = shownPrompt === null ? null : h27(
+  const promptMotion = shownPrompt === null ? null : h28(
     "div",
     { className: "dshgg-promptMotion", "data-phase": promptPresence.phase },
     shownPrompt
   );
-  const underlayProps = detailsPresence.mounted ? { "aria-hidden": "true", inert: INERT2 } : {};
-  return h27(
+  const underlayProps = cardPresence.mounted ? { "aria-hidden": "true", inert: INERT2 } : {};
+  return h28(
     "div",
     { className: "dshgg-root", "data-dsh-git-sidepanel": "", ref: rootPane },
-    h27(BranchHeader, {
+    h28(BranchHeader, {
       t,
       wrapRef: refs.wrap,
       repo,
@@ -5964,15 +6229,16 @@ function GitPanel(props) {
       },
       onRefresh: refreshAll,
       toolbarMenu,
-      onToggleToolbarMenu: toggleToolbarMenu
+      onToggleToolbarMenu: toggleToolbarMenu,
+      onShowOutput: showOutput
     }),
-    h27(
+    h28(
       "div",
       { className: "dshgg-stage" },
-      h27(
+      h28(
         "div",
         { className: "dshgg-content", ...underlayProps },
-        repo === null ? null : h27(CommitBox, {
+        repo === null ? null : h28(CommitBox, {
           t,
           message,
           hint: commitHint,
@@ -5992,7 +6258,7 @@ function GitPanel(props) {
         }),
         body
       ),
-      detailsMotion
+      cardMotion
     ),
     promptMotion
   );
@@ -6274,6 +6540,93 @@ var motion_default = `/* -------------------------------------------------------
   .dshgg-root .dshgg-commitMotion[data-phase] {
     animation: none;
   }
+}
+`;
+
+// src/client/styles/output.css
+var output_default = `/* ------------------------------------------------------------ git output --- */
+
+/* The output card keeps the details card's border, frosted surface and motion,
+ * but it scrolls its body instead of the whole card, so its toolbar stays put
+ * while the log grows. */
+.dshgg-root .dshgg-commitCard.dshgg-outputCard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dshgg-outputView {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 0 4px;
+}
+
+.dshgg-outputBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 2px 2px 8px;
+  overflow: auto;
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.dshgg-outputLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dshgg-outputTime {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dshgg-outputTag {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dshgg-outputScope {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dshgg-outputMessage {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dshgg-outputLine[data-level="warning"] .dshgg-outputTag {
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.dshgg-outputLine[data-level="error"] .dshgg-outputTag {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dshgg-outputNote {
+  padding: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+}
+
+.dshgg-outputTruncated {
+  margin: 2px 2px 6px;
+  padding: 4px 6px;
+  color: var(--dsw-alias-state-warn-label);
+  font: var(--dsw-font-xxs-12);
+  background: var(--dsw-alias-bg-module-platform);
+  border-radius: var(--dsw-radius-sm);
 }
 `;
 
@@ -6841,6 +7194,7 @@ var CSS = [
   branch_menu_default,
   titles_default,
   diff_default,
+  output_default,
   motion_default
 ].join("\n");
 
@@ -6890,16 +7244,16 @@ function installStyles(target) {
 }
 
 // src/client/titles.ts
-var import_react45 = require("react");
-var h28 = import_react45.createElement;
+var import_react47 = require("react");
+var h29 = import_react47.createElement;
 function GitTabTitle(props) {
   const tabInfo = props.useTabInfo();
   const title = typeof props.t === "function" ? props.t("title") : tabInfo.tab.title;
-  return h28(
+  return h29(
     "span",
     { className: "dshgg-title" },
-    h28(GitBranchIcon, { size: 14 }),
-    h28("span", { className: "dshgg-titleText" }, title)
+    h29(GitBranchIcon, { size: 14 }),
+    h29("span", { className: "dshgg-titleText" }, title)
   );
 }
 function DiffTabTitle(props) {
@@ -6908,11 +7262,11 @@ function DiffTabTitle(props) {
   const name = typeof params.path === "string" && params.path !== "" ? baseName(params.path) : tabInfo.tab.title;
   const shortOid = typeof params.shortOid === "string" && params.shortOid !== "" ? params.shortOid : typeof params.commit === "string" && params.commit !== "" ? params.commit.slice(0, 7) : "";
   const label = shortOid === "" ? name : `${name} · ${shortOid}`;
-  return h28(
+  return h29(
     "span",
     { className: "dshgg-title" },
-    h28(FileIcon, { size: 14 }),
-    h28("span", { className: "dshgg-titleText" }, label)
+    h29(FileIcon, { size: 14 }),
+    h29("span", { className: "dshgg-titleText" }, label)
   );
 }
 
@@ -6951,8 +7305,8 @@ function createToastStore() {
 }
 
 // src/client/toast/ToastHost.ts
-var import_react46 = require("react");
-var h29 = import_react46.createElement;
+var import_react48 = require("react");
+var h30 = import_react48.createElement;
 var FAILURE_HOLD_MS = 6e3;
 function resolveHostToast() {
   try {
@@ -6964,8 +7318,8 @@ function resolveHostToast() {
 }
 var hostToast = resolveHostToast();
 function ToastHost(props) {
-  const [notice, setNotice] = (0, import_react46.useState)(() => props.store.getSnapshot());
-  (0, import_react46.useEffect)(() => props.store.subscribe(() => setNotice(props.store.getSnapshot())), [props.store]);
+  const [notice, setNotice] = (0, import_react48.useState)(() => props.store.getSnapshot());
+  (0, import_react48.useEffect)(() => props.store.subscribe(() => setNotice(props.store.getSnapshot())), [props.store]);
   if (hostToast === void 0 || notice === null) return null;
   const dismiss = () => props.store.dismiss();
   const action = notice.action;
@@ -6978,10 +7332,10 @@ function ToastHost(props) {
       }
     }
   ];
-  return h29(hostToast, {
+  return h30(hostToast, {
     key: notice.seq,
     text: notice.text,
-    ...notice.success ? { tone: "success" } : { icon: h29(AlertIcon, { size: 16 }), holdMs: FAILURE_HOLD_MS },
+    ...notice.success ? { tone: "success" } : { icon: h30(AlertIcon, { size: 16 }), holdMs: FAILURE_HOLD_MS },
     ...actions === void 0 ? {} : { actions },
     onDone: dismiss
   });

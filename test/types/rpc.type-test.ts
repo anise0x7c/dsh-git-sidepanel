@@ -20,6 +20,9 @@ export function assertRpcTypes(call: RpcCall, status: StatusResult): void {
   void call('publish')
   void call('publish', { remote: 'origin' })
   void call('sync')
+  void call('output')
+  void call('output', { since: 12 })
+  void call('clear-output')
   void call('add-remote', { name: 'origin', url: 'https://example.test/repo.git' })
   void call('remove-remote', { name: 'origin' })
   void call('checkout-remote', { remote: 'origin', branch: 'main' })
@@ -32,6 +35,8 @@ export function assertRpcTypes(call: RpcCall, status: StatusResult): void {
   void call('stage', { paths: [42] })
   // @ts-expect-error Mutating operations require their arguments.
   void call('stage')
+  // @ts-expect-error The output cursor is a sequence number, not text.
+  void call('output', { since: '12' })
   // @ts-expect-error A diff always addresses a repository-relative path.
   void call('diff')
 

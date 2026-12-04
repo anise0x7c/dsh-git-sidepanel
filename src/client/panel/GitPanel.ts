@@ -45,6 +45,7 @@ import { useHistory } from './hooks/useHistory.ts'
 import { useLiveUpdates } from './hooks/useLiveUpdates.ts'
 import { useMenuCommands } from './hooks/useMenuCommands.ts'
 import { useMinimumVisible } from './hooks/useMinimumVisible.ts'
+import { useOutputLog } from './hooks/useOutputLog.ts'
 import { usePresence } from './hooks/usePresence.ts'
 import { useRemoteActions } from './hooks/useRemoteActions.ts'
 import { useRepoStatus } from './hooks/useRepoStatus.ts'
@@ -58,6 +59,7 @@ import { CommitDetails } from './views/CommitDetails.ts'
 import { CommitMenuDialog } from './views/CommitMenuDialog.ts'
 import { GraphRemoteActions } from './views/GraphRemoteActions.ts'
 import { GraphSection } from './views/GraphSection.ts'
+import { OutputPanel } from './views/OutputPanel.ts'
 import { RemoteDialog } from './views/RemoteDialog.ts'
 import { RemoteMenu } from './views/RemoteMenu.ts'
 import { SplitView } from './views/SplitView.ts'
@@ -103,6 +105,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   const { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus } =
     statusState
   const history = useHistory({ call, refs })
+  const output = useOutputLog({ call, refs, visible })
   const { graph, references, graphLoading, graphFailure, loadGraph, refreshReferences } = history
   const rootPane = useRef<HTMLDivElement | null>(null)
   const graphPane = useRef<HTMLDivElement | null>(null)
@@ -125,7 +128,8 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   const [splitRatio, setSplitRatio] = useState(DEFAULT_SPLIT_RATIO)
   // A surface that is leaving keeps rendering the element it rendered last, so
   // its content does not blink out before its exit animation is over.
-  const lastDetails = useRef<React.ReactNode>(null)
+  const lastCard = useRef<React.ReactNode>(null)
+  const lastCardKind = useRef<'details' | 'output'>('details')
   const lastPrompt = useRef<React.ReactNode>(null)
   const repo = status?.repo ?? null
   // The change list uses repository-relative paths, so the directory that
@@ -287,6 +291,20 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   }
   const commitState = useCommitDetails({ call, refs })
   const expansion = useCommitExpansion({ call, refs })
+  // The output card shares the details surface: opening one closes the other,
+  // and opening it also retires any idle prompt that would otherwise stack.
+  const showOutput = (): void => {
+    setToolbarMenu(false)
+    closeBranchMenu()
+    actionMenu.close()
+    remoteActions.closeMenu()
+    rawSetConfirm(null)
+    if (commitMenuActions.dialog !== null) commitMenuActions.closeDialog(false)
+    remoteActions.closeDialog()
+    setActionFailure(null)
+    commitState.closeCommit()
+    output.show()
+  }
   // The chosen file view and the collapsed folders outlive refreshes, section
   // collapsing and the details card, and reset with the panel.
   const changeView = useChangeView()
@@ -344,11 +362,12 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     props.notify,
   )
   const selectedCommit = commitState.selected
-  // Escape leaves the details card like its back control. A prompt or the
-  // branch menu owns the key while it is open, and a hidden tab must not react
-  // to keys pressed in another tab.
+  const cardOpen = selectedCommit !== null || output.open
+  // Escape leaves whichever card is open like its back control. A prompt or
+  // menu owns the key first, and a hidden tab must not react to keys pressed in
+  // another tab.
   useEffect(() => {
-    if (!visible || selectedCommit === null) return undefined
+    if (!visible || !cardOpen) return undefined
     const closeOnEscape = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if (
@@ -371,19 +390,22 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
       if (!focusIsInside && root !== null) return
       event.preventDefault()
       event.stopPropagation()
-      commitState.closeCommit()
+      if (output.open) output.close()
+      else commitState.closeCommit()
     }
     document.addEventListener('keydown', closeOnEscape)
     return () => document.removeEventListener('keydown', closeOnEscape)
   }, [
     visible,
-    selectedCommit,
     branchMenu,
     toolbarMenu,
     confirm,
     commitMenuActions.dialog,
     remoteActions.menuOpen,
     remoteActions.dialog,
+    cardOpen,
+    output.open,
+    output.close,
     commitState.closeCommit,
   ])
   const commitRows = useMemo<CommitFileRow[]>(
@@ -437,6 +459,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   const viewCommit = (oid: string): boolean => {
     const commit = graph?.find((candidate) => candidate.oid === oid)
     if (commit === undefined) return false
+    output.close()
     commitState.selectCommit(commit)
     return true
   }
@@ -456,6 +479,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     void loadStatus({ silent: true })
     void reloadHistory()
     if (selectedCommit !== null) commitState.retryCommit()
+    if (output.open) output.refresh()
   }
 
   const branchLabel =
@@ -575,10 +599,21 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     return null
   }
 
-  // The details view slides in from the pane's right edge; the presence keeps
-  // the last rendered commit visible while the view slides back out.
-  const detailsNode =
-    selectedCommit === null
+  // The shared card slides in from the pane's right edge; the presence keeps
+  // the last rendered surface visible while it slides back out. Only one of the
+  // two surfaces is ever composed, so the card's identity follows the open one.
+  const cardNode = output.open
+    ? h(OutputPanel, {
+        t,
+        lines: output.lines,
+        loading: output.loading,
+        failure: output.failure,
+        truncated: output.truncated,
+        onBack: output.close,
+        onRefresh: output.refresh,
+        onClear: output.clear,
+      })
+    : selectedCommit === null
       ? null
       : h(CommitDetails, {
           t,
@@ -595,16 +630,26 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
           menuTrigger,
           rowTarget: targets.rowTarget,
         })
-  const detailsPresence = usePresence(detailsNode !== null, DETAILS_MOTION_MS)
-  if (detailsNode !== null) lastDetails.current = detailsNode
-  const shownDetails = detailsNode ?? (detailsPresence.mounted ? lastDetails.current : null)
-  const detailsMotion =
-    shownDetails === null
+  const cardPresence = usePresence(cardNode !== null, DETAILS_MOTION_MS)
+  if (cardNode !== null) {
+    lastCard.current = cardNode
+    lastCardKind.current = output.open ? 'output' : 'details'
+  }
+  const shownCard = cardNode ?? (cardPresence.mounted ? lastCard.current : null)
+  const outputCard = output.open || (cardPresence.mounted && lastCardKind.current === 'output')
+  const cardMotion =
+    shownCard === null
       ? null
       : h(
           'div',
-          { className: 'dshgg-commitMotion', 'data-phase': detailsPresence.phase },
-          h('div', { className: 'dshgg-scroll dshgg-commitCard' }, shownDetails),
+          { className: 'dshgg-commitMotion', 'data-phase': cardPresence.phase },
+          h(
+            'div',
+            {
+              className: `dshgg-scroll dshgg-commitCard${outputCard ? ' dshgg-outputCard' : ''}`,
+            },
+            shownCard,
+          ),
         )
 
   const remoteMenuNode = remoteActions.menuOpen
@@ -796,7 +841,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   // The details card overlays content that stays mounted and visible beneath
   // it. Marking that content inert and hidden keeps keyboard and assistive
   // technology users in the card; the value follows the Host's React line.
-  const underlayProps: React.HTMLAttributes<HTMLDivElement> = detailsPresence.mounted
+  const underlayProps: React.HTMLAttributes<HTMLDivElement> = cardPresence.mounted
     ? { 'aria-hidden': 'true', inert: INERT }
     : {}
 
@@ -826,6 +871,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
       onRefresh: refreshAll,
       toolbarMenu,
       onToggleToolbarMenu: toggleToolbarMenu,
+      onShowOutput: showOutput,
     }),
     h(
       'div',
@@ -855,7 +901,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
             }),
         body,
       ),
-      detailsMotion,
+      cardMotion,
     ),
     promptMotion,
   )

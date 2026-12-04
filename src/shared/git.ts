@@ -136,6 +136,38 @@ export interface CommitDetails {
   truncated: boolean
 }
 
+/** Severity of one output-log entry. */
+export type OutputLevel = 'info' | 'warning' | 'error'
+
+/**
+ * One entry of the Host's bounded Git output channel.
+ *
+ * `seq` is a plugin-instance sequence, so a reader can ask for entries after
+ * the last one it saw without depending on timestamps.
+ */
+export interface OutputEntry {
+  /** Monotonic plugin-instance sequence. */
+  seq: number
+  /** Time the entry was written, in Unix milliseconds. */
+  at: number
+  /** Severity of the entry. */
+  level: OutputLevel
+  /** Short source tag such as `git` or `model`. */
+  scope: string
+  /** Human-readable line. */
+  message: string
+}
+
+/** Value of the `output` operation. */
+export interface OutputResult {
+  /** Entries newer than the requested cursor, oldest first. */
+  entries: OutputEntry[]
+  /** Cursor to pass on the next read. */
+  cursor: number
+  /** Whether entries the reader had not seen were already discarded. */
+  truncated: boolean
+}
+
 /** One reference the commit graph gives a fixed color. */
 export interface GraphReference {
   /** Full ref name such as `refs/heads/main`, or the commit id of a detached HEAD. */
@@ -326,6 +358,8 @@ export interface GitGraphRpcValues {
   references: GraphReferences
   watch: WatchState
   unwatch: OkResult
+  output: OutputResult
+  'clear-output': OkResult
   'commit-details': CommitDetails
   branches: BranchesResult
   stage: OkResult
@@ -366,6 +400,9 @@ export interface GitGraphPayloads {
   /** `panel` identifies the subscribing panel for as long as it polls. */
   watch: { panel: string }
   unwatch: { panel: string }
+  /** `since` skips entries at or before that cursor; the first read omits it. */
+  output: { since?: number }
+  'clear-output': Record<never, never>
   'commit-details': { oid: string }
   branches: Record<never, never>
   stage: { paths: string[] }

@@ -126,6 +126,21 @@ export function formatAgo(t: LocaleBinder, authoredAt: number): string {
   return t('time.years', { n: Math.round(seconds / 31536000) })
 }
 
+/**
+ * Render one output-log timestamp as a fixed local date-time with
+ * milliseconds, matching the shape Code OSS's output channel uses.
+ * @param at - Unix milliseconds.
+ * @returns `YYYY-MM-DD HH:mm:ss.SSS`, or an empty string for an invalid value.
+ */
+export function formatLogTimestamp(at: number): string {
+  const date = new Date(at)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (value: number, length = 2): string => String(value).padStart(length, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`
+}
+
 const HEADS = 'refs/heads/'
 const REMOTES = 'refs/remotes/'
 const TAGS = 'refs/tags/'

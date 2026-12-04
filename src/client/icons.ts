@@ -206,6 +206,16 @@ export function CloseIcon(props: IconProps): React.ReactElement {
   ])
 }
 
+export function TrashIcon(props: IconProps): React.ReactElement {
+  const size = props?.size ?? 14
+  return svgIcon(size, [
+    h('path', { key: 'a', d: 'M3 4.5h10' }),
+    h('path', { key: 'b', d: 'M6 4.5V3h4v1.5' }),
+    h('path', { key: 'c', d: 'M4.5 4.5 5 13h6l.5-8.5' }),
+    h('path', { key: 'd', d: 'M6.8 6.8v4M9.2 6.8v4' }),
+  ])
+}
+
 export function FileIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 14
   return svgIcon(size, [

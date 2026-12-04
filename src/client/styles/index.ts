@@ -23,6 +23,7 @@ import feedback from './feedback.css'
 import graph from './graph.css'
 import graphDialogs from './graph-dialogs.css'
 import motion from './motion.css'
+import output from './output.css'
 import rows from './rows.css'
 import scroll from './scroll.css'
 import section from './section.css'
@@ -48,5 +49,6 @@ export const CSS = [
   branchMenu,
   titles,
   diff,
+  output,
   motion,
 ].join('\n')

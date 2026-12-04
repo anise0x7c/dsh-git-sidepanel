@@ -18,6 +18,7 @@ import { watch as fsWatch } from 'node:fs'
 import { join } from 'node:path'
 import type { WatchState } from '../../shared/git.ts'
 import { findRepositoryRoot, readGitDirectory } from '../git/exec.ts'
+import { logInfo } from '../output.ts'
 import { classifyGitDirectoryEntry, classifyWorktreeEntry, type WatchChange } from './classify.ts'
 
 /** Quiet period before a burst of filesystem events becomes one update. */
@@ -408,13 +409,16 @@ export function createRepositoryWatchRegistry(
             return stateOf(repo)
           }
         }
+        logInfo('model', 'Initial repository scan started')
         const root = await discover(cwd)
         // Disposal and newer watch/unwatch calls win over every pending step.
         if (disposed || panelTokens.get(panel) !== token) return idleState()
         if (root === null) {
+          logInfo('model', 'Initial repository scan completed - repositories (0)')
           detach(panel)
           return idleState()
         }
+        logInfo('model', `Opened repository (path): ${root}`)
         const gitDirectory = await readGitDir(root)
         if (disposed || panelTokens.get(panel) !== token) return idleState()
         // Moving inside the same repository keeps its watchers alive.
@@ -433,6 +437,10 @@ export function createRepositoryWatchRegistry(
         // one returning idle must never detach the newer subscription.
         detach(panel)
         const repo = obtain(root, gitDirectory)
+        logInfo(
+          'model',
+          `Initial repository scan completed - repositories (${repo === null ? 0 : 1}), closed repositories (0)`,
+        )
         if (repo === null) return idleState()
         repo.panels.add(panel)
         subscriptions.set(panel, { cwd, root, seenAt: now() })

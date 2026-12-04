@@ -1,0 +1,84 @@
+/* ------------------------------------------------------------ git output --- */
+
+/* The output card keeps the details card's border, frosted surface and motion,
+ * but it scrolls its body instead of the whole card, so its toolbar stays put
+ * while the log grows. */
+.dshgg-root .dshgg-commitCard.dshgg-outputCard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dshgg-outputView {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 0 4px;
+}
+
+.dshgg-outputBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 2px 2px 8px;
+  overflow: auto;
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.dshgg-outputLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dshgg-outputTime {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dshgg-outputTag {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dshgg-outputScope {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dshgg-outputMessage {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dshgg-outputLine[data-level="warning"] .dshgg-outputTag {
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.dshgg-outputLine[data-level="error"] .dshgg-outputTag {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dshgg-outputNote {
+  padding: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+}
+
+.dshgg-outputTruncated {
+  margin: 2px 2px 6px;
+  padding: 4px 6px;
+  color: var(--dsw-alias-state-warn-label);
+  font: var(--dsw-font-xxs-12);
+  background: var(--dsw-alias-bg-module-platform);
+  border-radius: var(--dsw-radius-sm);
+}

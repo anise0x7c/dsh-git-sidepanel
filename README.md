@@ -88,6 +88,9 @@ retry later or install from a checkout.
 - **Commit details and diffs** — a glass details card with the message, author
   and a folder tree of changed files, plus unified diff tabs in the regular dock
   area.
+- **Git output** — **Show Git Output** in the branch toolbar's **More
+  actions...** menu opens the same card shape with this Session's Git commands,
+  discovery notes and durations, kept live with refresh and clear controls.
 - **Remotes and branches** — fetch, pull, push and an overflow menu for
   pull (rebase), sync, publish, and adding or removing remotes.
 - **Context menus** — on change rows, commit rows, group headers and diff

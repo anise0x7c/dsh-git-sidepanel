@@ -271,6 +271,66 @@ test('status reports conflicted files with their paths', async () => {
   assert.equal(conflicted.y, 'U')
 })
 
+test('the output channel reports this Session Git work and pages by cursor', async () => {
+  await call('clear-output')
+  const readStatusResult = await call('status')
+  assert.equal(readStatusResult.status, 200)
+
+  const first = await call('output')
+  assert.equal(first.status, 200)
+  assert.equal(first.body.ok, true)
+  assert.equal(first.body.value.truncated, false)
+  const entries = first.body.value.entries
+  assert.ok(entries.length > 0, 'the status read wrote output')
+  for (const entry of entries) {
+    assert.ok(entry.seq > 0)
+    assert.ok(entry.at > 0)
+    assert.ok(['info', 'warning', 'error'].includes(entry.level))
+    assert.notEqual(entry.message, '')
+  }
+  assert.ok(
+    entries.some((entry) => entry.scope === 'git' && entry.message.includes('git status')),
+    'the status command is named in the output',
+  )
+  const cursor = first.body.value.cursor
+  assert.equal(cursor, entries.at(-1)?.seq)
+
+  const settled = await call('output', { since: cursor })
+  assert.deepEqual(settled.body.value.entries, [], 'a cursor at the end returns nothing new')
+
+  await call('status')
+  const later = await call('output', { since: cursor })
+  assert.ok(later.body.value.entries.length > 0, 'new work appears after the old cursor')
+  assert.ok(later.body.value.entries.every((entry) => entry.seq > cursor))
+
+  const cleared = await call('clear-output')
+  assert.equal(cleared.body.ok, true)
+  const empty = await call('output')
+  assert.deepEqual(empty.body.value.entries, [], 'clearing removes only the Session entries')
+})
+
+test('the output channel opens outside a repository and rejects a bad cursor', async () => {
+  const outside = join(tmpRoot, 'output-plain')
+  await mkdir(outside, { recursive: true })
+  const result = await withSessionServer(outside, async (url) => {
+    await callAt(url, 'status')
+    return callAt(url, 'output')
+  })
+  assert.equal(result.status, 200)
+  assert.equal(result.body.ok, true)
+  assert.ok(
+    result.body.value.entries.some(
+      (entry) => entry.scope === 'git' && entry.message.includes('rev-parse'),
+    ),
+    'discovery failures are still logged without a repository',
+  )
+
+  const invalid = await call('output', { since: 'later' })
+  assert.equal(invalid.status, 400)
+  assert.equal(invalid.body.ok, false)
+  assert.equal(invalid.body.error.code, 'bad-request')
+})
+
 test('stage, unstage, diff, commit, and history work end to end', async () => {
   const staged = await call('stage', { paths: ['alpha.txt'] })
   assert.equal(staged.body.ok, true)

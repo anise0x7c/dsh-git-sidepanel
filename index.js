@@ -100,6 +100,63 @@ function isTrustedRequest(request) {
   }
 }
 
+// src/host/output.ts
+import { AsyncLocalStorage } from "node:async_hooks";
+var MAX_OUTPUT_ENTRIES = 1e3;
+var MAX_OUTPUT_PAGE = 500;
+var sessionScope = new AsyncLocalStorage();
+var entries = [];
+var nextSequence = 1;
+function resetOutput() {
+  entries = [];
+  nextSequence = 1;
+}
+function runWithOutputSession(sessionId, run) {
+  return sessionScope.run({ sessionId }, run);
+}
+function logOutput(level, scope, message) {
+  const sessionId = sessionScope.getStore()?.sessionId;
+  if (sessionId === void 0 || message === "") return;
+  entries.push({ seq: nextSequence, at: Date.now(), level, scope, message, sessionId });
+  nextSequence += 1;
+  if (entries.length > MAX_OUTPUT_ENTRIES) entries.splice(0, entries.length - MAX_OUTPUT_ENTRIES);
+}
+function logInfo(scope, message) {
+  logOutput("info", scope, message);
+}
+function logWarning(scope, message) {
+  logOutput("warning", scope, message);
+}
+function logError(scope, message) {
+  logOutput("error", scope, message);
+}
+function readOutput(sessionId, since) {
+  const oldest = entries[0]?.seq;
+  const latest = entries.at(-1)?.seq ?? 0;
+  const effectiveSince = since > latest ? 0 : since;
+  const truncated = effectiveSince > 0 && oldest !== void 0 && effectiveSince < oldest;
+  const page = [];
+  for (const entry of entries) {
+    if (entry.sessionId !== sessionId || entry.seq <= effectiveSince) continue;
+    page.push({
+      seq: entry.seq,
+      at: entry.at,
+      level: entry.level,
+      scope: entry.scope,
+      message: entry.message
+    });
+    if (page.length >= MAX_OUTPUT_PAGE) break;
+  }
+  return {
+    entries: page,
+    cursor: page.at(-1)?.seq ?? effectiveSince,
+    truncated
+  };
+}
+function clearOutput(sessionId) {
+  entries = entries.filter((entry) => entry.sessionId !== sessionId);
+}
+
 // src/host/rpc.ts
 import { existsSync } from "node:fs";
 
@@ -108,7 +165,35 @@ import { execFile } from "node:child_process";
 var DEFAULT_TIMEOUT_MS = 2e4;
 var MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 var LITERAL_PATHSPECS = "--literal-pathspecs";
+function displayArguments(args) {
+  const parts = [];
+  let hideNext = false;
+  for (const argument of args) {
+    if (hideNext) {
+      parts.push("<message>");
+      hideNext = false;
+      continue;
+    }
+    if (argument === "-m" || argument === "--message") {
+      parts.push(argument);
+      hideNext = true;
+      continue;
+    }
+    parts.push(argument.replace(/\/\/[^/\s@]+@/g, "//***@").replace(/\s+/g, " "));
+  }
+  const line = parts.join(" ");
+  return line.length > 500 ? `${line.slice(0, 497)}...` : line;
+}
+function recordGitRun(args, result, durationMs) {
+  const code = result.code === void 0 ? "" : ` (${String(result.code)})`;
+  const detail = result.stderr.trim().split("\n")[0]?.trim() ?? "";
+  const message = `> git ${displayArguments(args)}${code} [${Math.max(0, durationMs)}ms]${detail === "" ? "" : `: ${detail.length > 300 ? `${detail.slice(0, 297)}...` : detail}`}`;
+  if (result.ok) logInfo("git", message);
+  else if (result.code === "ENOENT" || result.timedOut) logError("git", message);
+  else logWarning("git", message);
+}
 function runGit(cwd, args, options = {}) {
+  const startedAt = Date.now();
   return new Promise((resolveRun) => {
     execFile(
       "git",
@@ -129,13 +214,15 @@ function runGit(cwd, args, options = {}) {
         }
       },
       (error, stdout, stderr) => {
-        resolveRun({
+        const result = {
           ok: error === null,
           stdout: typeof stdout === "string" ? stdout : "",
           stderr: typeof stderr === "string" ? stderr : "",
           code: error === null ? void 0 : error.code ?? void 0,
           timedOut: error !== null && error.killed === true
-        });
+        };
+        recordGitRun(args, result, Date.now() - startedAt);
+        resolveRun(result);
       }
     );
   });
@@ -1572,6 +1659,13 @@ function historyOffsetOf(value) {
   }
   return value;
 }
+function outputSinceOf(value) {
+  if (value === void 0) return 0;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new GitGraphError("bad-request", "The output cursor must be a non-negative integer.", 400);
+  }
+  return value;
+}
 function commitMessageOf(value) {
   const message = typeof value === "string" ? value.trim() : "";
   if (message === "") throw new GitGraphError("empty-message", "A commit message is required.", 400);
@@ -1668,9 +1762,22 @@ async function dispatch(ctx, payload, registry) {
       `The working directory "${cwd}" does not exist.`,
       404
     );
+  const sessionId = payload.sessionId;
+  return runWithOutputSession(
+    sessionId,
+    () => dispatchInSession(ctx, payload, registry, cwd, sessionId)
+  );
+}
+async function dispatchInSession(ctx, payload, registry, cwd, sessionId) {
+  const op = payload.op;
   if (op === "status") return readStatus(cwd);
   if (op === "generate-commit-message") return generateCommitMessage(ctx, cwd, payload.sessionId);
   if (op === "watch") return registry.watch(cwd, panelOf(payload));
+  if (op === "output") return readOutput(sessionId, outputSinceOf(payload.since));
+  if (op === "clear-output") {
+    clearOutput(sessionId);
+    return { ok: true };
+  }
   const root = await findRepositoryRoot(cwd);
   if (root === null)
     throw new GitGraphError(
@@ -2045,12 +2152,15 @@ function createRepositoryWatchRegistry(timings = {}, deps = {}) {
             return stateOf(repo2);
           }
         }
+        logInfo("model", "Initial repository scan started");
         const root = await discover(cwd);
         if (disposed || panelTokens.get(panel) !== token) return idleState();
         if (root === null) {
+          logInfo("model", "Initial repository scan completed - repositories (0)");
           detach(panel);
           return idleState();
         }
+        logInfo("model", `Opened repository (path): ${root}`);
         const gitDirectory = await readGitDir(root);
         if (disposed || panelTokens.get(panel) !== token) return idleState();
         const existing = subscriptions.get(panel);
@@ -2066,6 +2176,10 @@ function createRepositoryWatchRegistry(timings = {}, deps = {}) {
         }
         detach(panel);
         const repo = obtain(root, gitDirectory);
+        logInfo(
+          "model",
+          `Initial repository scan completed - repositories (${repo === null ? 0 : 1}), closed repositories (0)`
+        );
         if (repo === null) return idleState();
         repo.panels.add(panel);
         subscriptions.set(panel, { cwd, root, seenAt: now() });
@@ -2096,6 +2210,7 @@ function refuseUntrusted(response) {
   sendJson(response, 403, { ok: false, error: { code: "forbidden", message: "Request refused." } });
 }
 function apply(ctx) {
+  resetOutput();
   const registry = createRepositoryWatchRegistry();
   const disposeWatch = ctx.effect(() => () => registry.dispose(), "git-sidepanel: repository watch");
   const disposeHealth = ctx.effect(

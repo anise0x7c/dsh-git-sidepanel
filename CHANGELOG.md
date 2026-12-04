@@ -5,6 +5,19 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+The branch toolbar's **More actions...** menu now offers **Show Git Output**,
+mirroring Code OSS's Git output channel. It opens a card shaped like commit
+details that lists the Host's bounded, per-Session log: every Git command with
+the time it finished, its level, duration and, on failure, its exit code and
+the first line of Git's error text, plus repository scan start, opened and
+completed notes. Command stdout and other Sessions' commands never appear. The
+card polls while it is open and visible, follows the newest row, and offers
+Refresh and Clear; when the 1,000-entry cap dropped rows the card had not read,
+it says so above the list. The card and commit details share one overlay
+surface, so opening either closes the other. The toolbar menu now opens even
+when no repository is resolved — Refresh stays unavailable there, but the log
+remains reachable while discovery itself is failing.
+
 The Workspace view menu now remembers the chosen file view. Closing and
 reopening the panel, or reloading the Web application, shows the list or tree
 the user picked last instead of always returning to the flat list, because the

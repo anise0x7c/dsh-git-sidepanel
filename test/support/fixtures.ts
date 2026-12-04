@@ -10,6 +10,7 @@ import type {
   BranchesResult,
   CommitDetails,
   HistoryResult,
+  OutputResult,
   RemotesResult,
   RepositoryStatus,
   StatusResult,
@@ -124,6 +125,35 @@ export const COMMIT_DETAILS: CommitDetails = {
     { path: 'src/renamed.js', origPath: 'src/old.js', letter: 'R' },
     { path: 'docs/gone.md', letter: 'D' },
   ],
+  truncated: false,
+}
+
+/** Default `output` response: discovery notes and one successful and one failed command. */
+export const OUTPUT: OutputResult = {
+  entries: [
+    {
+      seq: 1,
+      at: now * 1000,
+      level: 'info',
+      scope: 'model',
+      message: 'Initial repository scan started',
+    },
+    {
+      seq: 2,
+      at: now * 1000 + 16,
+      level: 'info',
+      scope: 'git',
+      message: '> git status --porcelain=v2 --branch -z [12ms]',
+    },
+    {
+      seq: 3,
+      at: now * 1000 + 120,
+      level: 'warning',
+      scope: 'git',
+      message: '> git fetch [420ms] (1): fatal: could not read from remote repository.',
+    },
+  ],
+  cursor: 3,
   truncated: false,
 }
 

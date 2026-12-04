@@ -25,6 +25,13 @@ export const POLL_INTERVAL_MS = 5000
  * route; it does not run Git.
  */
 export const LIVE_POLL_INTERVAL_MS = 700
+/**
+ * How often the open Git output card asks for entries it has not seen. The Host
+ * answers from its bounded in-memory channel, so this runs no Git command.
+ */
+export const OUTPUT_POLL_INTERVAL_MS = 1_000
+/** Lines the output card keeps in the browser before dropping the oldest. */
+export const MAX_OUTPUT_LINES = 2_000
 export const MAX_RENDERED_DIFF_LINES = 4000
 /**
  * How long the bottom operation prompt takes to rise into place or to leave,

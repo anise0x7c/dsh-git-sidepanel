@@ -15,6 +15,7 @@ import type {
   CommitDetails,
   GraphReferences,
   HistoryResult,
+  OutputResult,
   RemotesResult,
   StatusResult,
   WatchState,
@@ -26,7 +27,7 @@ import {
   translate,
 } from './fake-ctx.ts'
 import { createMenuMock } from './fake-menu.ts'
-import { BRANCHES, COMMIT_DETAILS, HISTORY, REMOTES, STATUS } from './fixtures.ts'
+import { BRANCHES, COMMIT_DETAILS, HISTORY, OUTPUT, REMOTES, STATUS } from './fixtures.ts'
 import { createHarness as createHarnessRuntime } from './mini-react.ts'
 import type {
   CapturedTarget,
@@ -84,6 +85,8 @@ export interface MountOptions {
   commitMessage?: string
   /** Default `remotes` response; the fixture carries one `origin`. */
   remotes?: RemotesResult
+  /** Default `output` answer; the fake Host pages it by the request cursor. */
+  output?: OutputResult
   /** `remotes` responses in call order; the last repeats. */
   remotesPages?: RemotesResult[]
   /** Zero-based `remotes` request indexes that answer with a failure. */
@@ -284,6 +287,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   let remotesPage = 0
   const failedRemotesPages = new Set(options.failRemotesPages ?? [])
   const remotesPages = options.remotesPages ?? [options.remotes ?? REMOTES]
+  // A caller-provided result stays addressable, so a test can append an entry
+  // between polls; the shared default is copied to keep mounts isolated.
+  let outputEntries = options.output === undefined ? [...OUTPUT.entries] : options.output.entries
+  const outputTruncated = (options.output ?? OUTPUT).truncated
   const harness = createHarness({
     fetch: async (_url: string, init: { body: string }): Promise<FetchResponseLike> => {
       const request = JSON.parse(init.body) as RpcRequestRecord
@@ -358,6 +365,26 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         }
       }
       if (request.op === 'unwatch') {
+        return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
+      }
+      if (request.op === 'output') {
+        const since = typeof request.since === 'number' ? request.since : 0
+        const entries = outputEntries.filter((entry) => entry.seq > since).slice(0, 500)
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            value: {
+              entries,
+              cursor: entries.at(-1)?.seq ?? since,
+              truncated: outputTruncated,
+            },
+          }),
+        }
+      }
+      if (request.op === 'clear-output') {
+        outputEntries = []
         return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
       }
       if (request.op === 'history') {
@@ -674,6 +701,25 @@ export function toolbarButton(mounted: MountedGit, label: string): TestElement {
 export async function openToolbarMenu(mounted: MountedGit): Promise<void> {
   mounted.harness.click(toolbarButton(mounted, 'menu.more'))
   await mounted.harness.flush()
+}
+
+/** Open the Git output card through the toolbar menu. */
+export async function openOutput(mounted: MountedGit): Promise<void> {
+  await openToolbarMenu(mounted)
+  mounted.harness.click(buttonContaining(mounted.harness, 'menu.showOutput'))
+  await mounted.harness.flush()
+}
+
+/** Find the Git output card that overlays the panel. */
+export function outputCard(harness: TestHarness): TestElement {
+  const [card] = harness.findAll((element) => hasClass(element, 'dshgg-outputView'))
+  assert.ok(card, 'no Git output card rendered')
+  return card
+}
+
+/** Every rendered output row, oldest first. */
+export function outputLines(harness: TestHarness): TestElement[] {
+  return harness.findAll((element) => hasClass(element, 'dshgg-outputLine'))
 }
 
 export function buttonByText(harness: TestHarness, text: string): TestElement {
