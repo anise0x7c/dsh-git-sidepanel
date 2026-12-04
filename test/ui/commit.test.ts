@@ -15,6 +15,7 @@ import {
   collectElements,
   commitMenuItem,
   commitMenuItems,
+  deferred,
   dispatchDocumentPointerdown,
   disposeUiLifetimes,
   elementText,
@@ -23,7 +24,9 @@ import {
   isElement,
   loadUiPanel,
   mountGit,
+  nativeToastHost,
   openCommitMenu,
+  recordingToast,
 } from '../support/ui-panel.ts'
 
 afterEach(disposeUiLifetimes)
@@ -489,9 +492,9 @@ test('Commit and Push with no changes reports that there is nothing to commit', 
   )
   assert.ok(
     mounted.components.notifications.some(
-      (notification) => !notification.success && notification.text === 'commit.nothing',
+      (notification) => !notification.success && notification.text === 'error.nothingStaged',
     ),
-    'the refusal is reported as a non-success notification',
+    'the refusal uses the staged-change failure copy',
   )
   await mounted.harness.dispose()
 })
@@ -589,4 +592,135 @@ test('a timed-out generation keeps the box and reports the mapped failure', asyn
     'the failure code maps to the localized timeout copy',
   )
   await mounted.harness.dispose()
+})
+
+test('a commit during generation discards the late answer', async (t) => {
+  const generation = deferred()
+  const mounted = await mountGit({
+    pending: { op: 'generate-commit-message', until: generation.promise },
+    hostModules: { '@deepseek-ai/dsh-client-ui-primitives': { Toast: recordingToast([]) } },
+  })
+  t.after(async () => {
+    generation.release()
+    await mounted.harness.flush()
+    await mounted.harness.dispose()
+  })
+  const host = nativeToastHost(mounted.components)
+  assert.ok(host, 'the native Toast host is available')
+  const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  mounted.harness.change(messageBox(), 'feat: 先生效的提交')
+  await mounted.harness.flush()
+  mounted.harness.click(buttonByText(mounted.harness, 'commit.action'))
+  await mounted.harness.flush()
+  assert.equal(messageBox()?.props.value, '', 'the successful commit empties the box')
+  generation.release()
+  await mounted.harness.flush()
+  assert.equal(messageBox()?.props.value, '', 'the late answer does not refill the emptied box')
+  const notice = host.store.getSnapshot()
+  assert.equal(notice?.text, 'commit.done', 'the commit confirmation stays the current notice')
+  assert.equal(notice?.action, undefined, 'a discarded answer offers no undo')
+})
+
+test('the undo action never overwrites text typed after the answer', async () => {
+  const mounted = await mountGit({
+    commitMessage: 'chore: 模型草稿',
+    hostModules: { '@deepseek-ai/dsh-client-ui-primitives': { Toast: recordingToast([]) } },
+  })
+  const host = nativeToastHost(mounted.components)
+  assert.ok(host, 'the native Toast host is available')
+  const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  assert.equal(messageBox()?.props.value, 'chore: 模型草稿')
+  const undo = host.store.getSnapshot()?.action
+  assert.equal(undo?.label, 'commit.suggestUndo', 'the answer offers its undo action')
+  mounted.harness.change(messageBox(), 'feat: 用户改写')
+  await mounted.harness.flush()
+  undo?.run()
+  await mounted.harness.flush()
+  assert.equal(
+    messageBox()?.props.value,
+    'feat: 用户改写',
+    'undo leaves text typed after the answer untouched',
+  )
+  await mounted.harness.dispose()
+})
+
+test('the undo action restores the draft the generation replaced', async () => {
+  const mounted = await mountGit({
+    commitMessage: 'chore: 模型草稿',
+    hostModules: { '@deepseek-ai/dsh-client-ui-primitives': { Toast: recordingToast([]) } },
+  })
+  const host = nativeToastHost(mounted.components)
+  assert.ok(host, 'the native Toast host is available')
+  const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
+  mounted.harness.change(messageBox(), 'fix: 我的草稿')
+  await mounted.harness.flush()
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  assert.equal(messageBox()?.props.value, 'chore: 模型草稿', 'the answer replaces the draft')
+  const undo = host.store.getSnapshot()?.action
+  assert.equal(undo?.label, 'commit.suggestUndo')
+  undo?.run()
+  await mounted.harness.flush()
+  assert.equal(messageBox()?.props.value, 'fix: 我的草稿', 'undo restores the replaced draft')
+  await mounted.harness.dispose()
+})
+
+test('a readable-change failure uses its own localized copy', async () => {
+  const mounted = await mountGit({
+    failOp: 'generate-commit-message',
+    failCode: 'no-readable-changes',
+  })
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  assert.deepEqual(
+    mounted.components.notifications,
+    [{ text: 'error.suggestNoReadableChanges', success: false }],
+    'the code maps to the readable-change failure instead of the generic retry copy',
+  )
+  await mounted.harness.dispose()
+})
+
+test('a missing workspace failure never shows the Host absolute path', async () => {
+  const mounted = await mountGit({
+    failOp: 'generate-commit-message',
+    failCode: 'workspace-not-found',
+    failMessage: 'The working directory "/home/secret/project" does not exist.',
+  })
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  const [failure] = mounted.components.notifications.filter((notification) => !notification.success)
+  assert.equal(failure?.text, 'error.workspaceNotFound', 'the code maps to its own copy')
+  assert.doesNotMatch(failure?.text ?? '', /\//, 'the notice carries no absolute path')
+  assert.doesNotMatch(failure?.text ?? '', /secret/, 'the Host message is not shown')
+  await mounted.harness.dispose()
+})
+
+test('a generation that outlives the client timeout frees the control', async (t) => {
+  const generation = deferred()
+  const mounted = await mountGit({
+    pending: { op: 'generate-commit-message', until: generation.promise },
+  })
+  t.after(async () => {
+    generation.release()
+    await mounted.harness.flush()
+    await mounted.harness.dispose()
+  })
+  const generateCalls = () => mounted.calls.filter((call) => call.op === 'generate-commit-message')
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  assert.equal(generateCalls().length, 1)
+  mounted.harness.runTimeouts()
+  await mounted.harness.flush()
+  assert.deepEqual(
+    mounted.components.notifications,
+    [{ text: 'error.suggestTimeout', success: false }],
+    'the client timeout reports the mapped timeout failure',
+  )
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  assert.equal(generateCalls().length, 2, 'the timeout released the generation guard')
 })

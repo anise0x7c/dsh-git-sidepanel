@@ -1285,6 +1285,9 @@ var MESSAGE_CHAR_CAP = 1e3;
 var SUGGEST_TIMEOUT_MS = 6e4;
 var MAX_OUTPUT_TOKENS = 400;
 var SESSION_ROUTED_PROVIDER = /opencode/i;
+var SENSITIVE_SUFFIXES = [".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".kdbx", ".ppk"];
+var SENSITIVE_SSH_KEYS = /* @__PURE__ */ new Set(["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"]);
+var SENSITIVE_BASENAMES = /* @__PURE__ */ new Set([".npmrc", ".netrc", ".pypirc", ".git-credentials"]);
 var SYSTEM_PROMPT = [
   "你是 Git 提交信息助手，只根据下面给出的改动内容撰写提交信息。",
   "必须使用简体中文。",
@@ -1350,11 +1353,25 @@ async function readEntryDiff(root, entry) {
   }
   return readDiff(root, entry.path, false, entry.untracked);
 }
+function isSensitiveChangePath(path) {
+  return path.split("/").some((segment) => {
+    const name = segment.toLowerCase();
+    if (name === "") return false;
+    if (SENSITIVE_BASENAMES.has(name)) return true;
+    if (name === ".env" || name.startsWith(".env.")) return true;
+    if (SENSITIVE_SSH_KEYS.has(name)) return true;
+    if (name === "secrets" || name.startsWith("secrets.")) return true;
+    if (name.includes("credentials")) return true;
+    return SENSITIVE_SUFFIXES.some((suffix) => name.endsWith(suffix));
+  });
+}
 async function describeChanges(root, files) {
   const budget = { remaining: PROMPT_CHAR_BUDGET };
   const excerpts = [];
   let truncated = files.length > FILE_ENTRY_CAP;
+  const skipped = files.filter((entry) => isSensitiveChangePath(entry.path)).length;
   for (const entry of files.slice(0, FILE_ENTRY_CAP)) {
+    if (isSensitiveChangePath(entry.path)) continue;
     if (budget.remaining <= 0) {
       truncated = true;
       break;
@@ -1373,7 +1390,7 @@ async function describeChanges(root, files) {
     budget.remaining -= excerpt.length;
     excerpts.push(excerpt);
   }
-  return { excerpts, truncated };
+  return { excerpts, truncated, skipped };
 }
 function normalizeMessage(raw) {
   let message = raw.trim();
@@ -1414,7 +1431,7 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
       "There are no uncommitted changes to describe.",
       409
     );
-  const { excerpts, truncated } = await describeChanges(status.repo.root, status.files);
+  const { excerpts, truncated, skipped } = await describeChanges(status.repo.root, status.files);
   if (excerpts.length === 0)
     throw new GitGraphError(
       "no-readable-changes",
@@ -1424,7 +1441,7 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
   const branch = status.repo.branch ?? (status.repo.detached ? "detached HEAD" : "unborn");
   const prompt = [
     `当前分支: ${branch}`,
-    `更改文件: ${status.files.length} 个${truncated ? "（以下仅列出部分内容）" : ""}`,
+    `更改文件: ${status.files.length} 个${truncated ? "（以下仅列出部分内容）" : ""}${skipped > 0 ? `（已跳过 ${skipped} 个疑似凭据文件）` : ""}`,
     "<<<改动内容开始>>>",
     excerpts.join("\n\n"),
     "<<<改动内容结束>>>"
@@ -1478,7 +1495,13 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
   } finally {
     clearTimeout(timer);
   }
-  if (finishKind !== void 0 && finishKind !== "stop" && finishKind !== "max-tokens")
+  if (finishKind === "aborted" && controller.signal.aborted)
+    throw new GitGraphError(
+      "model-timeout",
+      `The model did not answer within ${SUGGEST_TIMEOUT_MS} ms.`,
+      504
+    );
+  if (finishKind !== void 0 && finishKind !== "stop")
     throw finishFailure(finishKind, finishMessage);
   const message = normalizeMessage(output);
   if (message === "")

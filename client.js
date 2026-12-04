@@ -171,6 +171,11 @@ function formatAgo(t, authoredAt) {
 var HEADS = "refs/heads/";
 var REMOTES = "refs/remotes/";
 var TAGS = "refs/tags/";
+function refKind(id) {
+  if (id.startsWith(REMOTES)) return "remote";
+  if (id.startsWith(TAGS)) return "tag";
+  return "branch";
+}
 function classifyRef(label, head, tag) {
   if (label === "") return null;
   if (tag) {
@@ -216,11 +221,15 @@ function errorText(t, failure) {
   if (code === "git-unavailable") return t("gitUnavailable.desc");
   if (code === "network") return t("error.network");
   if (code === "forbidden") return t("error.forbidden");
+  if (code === "bad-request") return t("error.badRequest");
+  if (code === "workspace-not-found") return t("error.workspaceNotFound");
+  if (code === "session-not-found") return t("error.sessionNotFound");
   if (code === "not-a-repository") return t("noRepo.title");
   if (code === "discard-unborn") return t("error.discardUnborn");
   if (code === "unknown-commit") return t("error.unknownCommit");
   if (code === "not-untracked") return t("error.notUntracked");
   if (code === "nothing-to-amend") return t("error.nothingToAmend");
+  if (code === "nothing-staged") return t("error.nothingStaged");
   if (code === "no-upstream") return t("remote.noUpstream");
   if (code === "no-current-branch") return t("remote.noBranch");
   if (code === "unborn-branch") return t("remote.unborn");
@@ -231,7 +240,7 @@ function errorText(t, failure) {
   if (code === "remote-timeout") return t("remote.timeout");
   if (code === "model-unavailable") return t("error.suggestUnavailable");
   if (code === "nothing-to-commit") return t("error.suggestNothing");
-  if (code === "no-readable-changes") return t("error.suggestFailed");
+  if (code === "no-readable-changes") return t("error.suggestNoReadableChanges");
   if (code === "model-timeout") return t("error.suggestTimeout");
   if (code === "model-failed") return t("error.suggestFailed");
   return failure.message || t("error.unknown");
@@ -531,7 +540,6 @@ function usePanelRefs() {
   const mounted = (0, import_react5.useRef)(true);
   const watching = (0, import_react5.useRef)(false);
   const wrap = (0, import_react5.useRef)(null);
-  const remoteWrap = (0, import_react5.useRef)(null);
   (0, import_react5.useEffect)(
     () => () => {
       mounted.current = false;
@@ -539,7 +547,7 @@ function usePanelRefs() {
     []
   );
   return (0, import_react5.useMemo)(
-    () => ({ inFlight, busy, confirm, mounted, watching, wrap, remoteWrap }),
+    () => ({ inFlight, busy, confirm, mounted, watching, wrap }),
     // Every field is a ref, so the identities never change; the object can be
     // built once.
     []
@@ -793,7 +801,6 @@ var en = {
   "branch.empty": "No local branches",
   "branch.remoteHeading": "Remote branches",
   "branch.checkedOutRemote": "Checked out {name}",
-  "remote.menu": "Remote actions",
   "remote.fetch": "Fetch from every remote",
   "remote.pull": "Pull",
   "remote.pullRebase": "Pull (Rebase)",
@@ -904,6 +911,7 @@ var en = {
   "menu.view": "Change view",
   "menu.viewList": "View as List",
   "menu.viewTree": "View as Tree",
+  "menu.more": "More actions...",
   "menu.hint": "Right-click for actions",
   "menu.stale": "That change is no longer available.",
   "menu.busy": "Wait for the current Git operation to finish.",
@@ -924,6 +932,7 @@ var en = {
   "error.unknownCommit": "That commit is no longer available.",
   "error.notUntracked": "This file is tracked or ignored. Refresh the changes before trying again.",
   "error.nothingToAmend": "There is no commit to amend.",
+  "error.nothingStaged": "There is nothing staged to commit.",
   "status.modified": "Modified",
   "status.added": "Added",
   "status.deleted": "Deleted",
@@ -937,9 +946,13 @@ var en = {
   "error.title": "Git failed",
   "error.network": "Could not reach the Host.",
   "error.forbidden": "The Host refused the request.",
+  "error.badRequest": "The request was rejected.",
+  "error.workspaceNotFound": "The Session's working directory does not exist.",
+  "error.sessionNotFound": "The Session is no longer available.",
   "error.unknown": "The source-control request failed.",
   "error.suggestUnavailable": "No AI model is available right now.",
   "error.suggestNothing": "There are no changes to describe.",
+  "error.suggestNoReadableChanges": "There is no readable text change to summarize.",
   "error.suggestFailed": "The AI could not write a commit message. Try again.",
   "error.suggestTimeout": "The AI took too long to answer. Try again.",
   "graph.loading": "Loading commits…",
@@ -1001,7 +1014,6 @@ var zh = {
   "branch.empty": "没有本地分支",
   "branch.remoteHeading": "远程分支",
   "branch.checkedOutRemote": "已签出 {name}",
-  "remote.menu": "远程操作",
   "remote.fetch": "从所有远程库中抓取",
   "remote.pull": "拉取",
   "remote.pullRebase": "拉取（变基）",
@@ -1112,6 +1124,7 @@ var zh = {
   "menu.view": "更改视图",
   "menu.viewList": "以列表显示",
   "menu.viewTree": "以树形显示",
+  "menu.more": "更多操作...",
   "menu.hint": "右键查看更多操作",
   "menu.stale": "该更改已不存在。",
   "menu.busy": "请等待当前 Git 操作完成。",
@@ -1132,6 +1145,7 @@ var zh = {
   "error.unknownCommit": "该提交已不存在。",
   "error.notUntracked": "该文件已被跟踪或忽略，请刷新更改列表后重试。",
   "error.nothingToAmend": "当前分支没有可修改的提交。",
+  "error.nothingStaged": "没有已暂存的更改可提交。",
   "status.modified": "已修改",
   "status.added": "已添加",
   "status.deleted": "已删除",
@@ -1145,9 +1159,13 @@ var zh = {
   "error.title": "Git 操作失败",
   "error.network": "无法连接 Host。",
   "error.forbidden": "Host 拒绝了该请求。",
+  "error.badRequest": "请求被拒绝。",
+  "error.workspaceNotFound": "会话的工作目录不存在。",
+  "error.sessionNotFound": "会话已不可用。",
   "error.unknown": "源代码管理请求失败。",
   "error.suggestUnavailable": "当前没有可用的 AI 模型。",
   "error.suggestNothing": "没有可概括的改动。",
+  "error.suggestNoReadableChanges": "没有可读取的文本改动可供生成。",
   "error.suggestFailed": "AI 生成提交信息失败，请重试。",
   "error.suggestTimeout": "AI 生成超时，请重试。",
   "graph.loading": "正在加载提交…",
@@ -1377,11 +1395,6 @@ function resolveMenuActions(value, t, notify) {
         )
       ];
     }
-    if (section === "graph") {
-      return [
-        menuAction("refresh", t("menu.refreshHistory"), command({ type: "refresh" }), blocked)
-      ];
-    }
     return [];
   }
   if (target.kind === "commit") {
@@ -1478,7 +1491,7 @@ function resolveMenuActions(value, t, notify) {
 }
 
 // src/client/panel/GitPanel.ts
-var import_react43 = require("react");
+var import_react44 = require("react");
 
 // src/client/git/list.ts
 function sortChangeEntries(entries) {
@@ -1613,15 +1626,144 @@ function FloatingPanel(props) {
 }
 
 // src/client/panel/hooks/useBranches.ts
+var import_react10 = require("react");
+
+// src/client/panel/menu-popover.ts
 var import_react9 = require("react");
+var h7 = import_react9.createElement;
+function flatChildren(children) {
+  if (children === void 0 || children === null || typeof children === "boolean") return [];
+  if (Array.isArray(children)) return children.flatMap((child) => flatChildren(child));
+  return [children];
+}
+function useMenuDismiss(options) {
+  const { open, wrapRef, onClose, focusRef } = options;
+  (0, import_react9.useEffect)(() => {
+    if (!open) return void 0;
+    const onPointerDown = (event) => {
+      const wrap = wrapRef.current;
+      if (wrap !== null && typeof Node !== "undefined" && event.target instanceof Node && wrap.contains(event.target))
+        return;
+      onClose();
+    };
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      onClose();
+      focusRef?.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open, wrapRef, onClose, focusRef]);
+}
+function MenuSurface(props) {
+  const classes = ["dshgg-menu"];
+  if (props.alignEnd === true) classes.push("dshgg-menuEnd");
+  if (props.className !== void 0) classes.push(props.className);
+  return h7(
+    "div",
+    { className: classes.join(" "), role: "menu", "aria-label": props.label },
+    ...flatChildren(props.children)
+  );
+}
+function MenuItem(props) {
+  const radio = props.checked !== void 0;
+  const hasCheck = radio || props.check !== void 0;
+  const check = props.check ?? (props.checked === true ? h7(CheckIcon, { size: 12 }) : null);
+  return h7(
+    "button",
+    {
+      type: "button",
+      className: "dshgg-menuItem",
+      role: radio ? "menuitemradio" : "menuitem",
+      ...radio ? { "aria-checked": props.checked === true } : {},
+      ...props.dataAction === void 0 ? {} : { "data-action": props.dataAction },
+      ...props.title === void 0 ? {} : { title: props.title },
+      disabled: props.disabled === true,
+      onClick: props.onSelect
+    },
+    hasCheck ? h7("span", { className: "dshgg-menuCheck" }, check) : null,
+    h7("span", { className: "dshgg-menuLabel" }, props.label)
+  );
+}
+function MenuDisclosure(props) {
+  return h7(
+    "button",
+    {
+      type: "button",
+      role: "menuitem",
+      className: "dshgg-menuItem dshgg-menuDisclosure",
+      "aria-expanded": props.expanded,
+      onClick: props.onToggle
+    },
+    h7("span", { className: "dshgg-menuLabel" }, props.label),
+    h7(ChevronDownIcon, { size: 12, className: "dshgg-menuCaret" })
+  );
+}
+function MenuGroup(props) {
+  return h7(
+    "div",
+    { className: "dshgg-menuGroup", role: "group", "aria-label": props.label },
+    ...flatChildren(props.children)
+  );
+}
+function MenuSeparator() {
+  return h7("div", { className: "dshgg-menuSeparator", role: "separator" });
+}
+function MenuNote(props) {
+  return h7("div", { className: "dshgg-menuNote" }, ...flatChildren(props.children));
+}
+function MoreActionsMenu(props) {
+  const t = props.t;
+  const wrap = (0, import_react9.useRef)(null);
+  const trigger = (0, import_react9.useRef)(null);
+  const disabled = props.disabled === true;
+  useMenuDismiss({
+    open: props.open,
+    wrapRef: wrap,
+    onClose: () => props.onOpenChange(false),
+    focusRef: trigger
+  });
+  (0, import_react9.useEffect)(() => {
+    if (disabled && props.open) props.onOpenChange(false);
+  }, [disabled, props.open, props.onOpenChange]);
+  return h7(
+    "div",
+    { className: props.wrapClassName, ref: wrap },
+    h7(
+      "button",
+      {
+        type: "button",
+        className: "dshgg-iconBtn",
+        "aria-label": t("menu.more"),
+        title: t("menu.more"),
+        "aria-haspopup": "menu",
+        "aria-expanded": props.open,
+        disabled,
+        ref: (node) => {
+          trigger.current = node;
+          if (props.triggerRef !== void 0) props.triggerRef.current = node;
+        },
+        onClick: () => props.onOpenChange(!props.open)
+      },
+      h7(MoreIcon, { size: 14 })
+    ),
+    props.open ? h7(MenuSurface, { label: t("menu.more"), alignEnd: true }, props.children) : null
+  );
+}
+
+// src/client/panel/hooks/useBranches.ts
 function useBranches(options) {
   const { call, t, refs, perform } = options;
-  const [branchMenu, setBranchMenu] = (0, import_react9.useState)(false);
-  const [branches, setBranches] = (0, import_react9.useState)(null);
-  const [remoteBranches, setRemoteBranches] = (0, import_react9.useState)(null);
-  const [branchLoading, setBranchLoading] = (0, import_react9.useState)(false);
-  const [branchFailure, setBranchFailure] = (0, import_react9.useState)(null);
-  const loadBranches = (0, import_react9.useCallback)(async () => {
+  const [branchMenu, setBranchMenu] = (0, import_react10.useState)(false);
+  const [branches, setBranches] = (0, import_react10.useState)(null);
+  const [remoteBranches, setRemoteBranches] = (0, import_react10.useState)(null);
+  const [branchLoading, setBranchLoading] = (0, import_react10.useState)(false);
+  const [branchFailure, setBranchFailure] = (0, import_react10.useState)(null);
+  const loadBranches = (0, import_react10.useCallback)(async () => {
     if (refs.mounted.current) setBranchLoading(true);
     try {
       const value = await call("branches");
@@ -1636,23 +1778,11 @@ function useBranches(options) {
       if (refs.mounted.current) setBranchLoading(false);
     }
   }, [call, refs]);
-  (0, import_react9.useEffect)(() => {
-    if (!branchMenu) return void 0;
-    const onPointerDown = (event) => {
-      const wrap = refs.wrap.current;
-      if (wrap !== null && event.target instanceof Node && wrap.contains(event.target)) return;
-      setBranchMenu(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setBranchMenu(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [branchMenu, refs]);
+  useMenuDismiss({
+    open: branchMenu,
+    wrapRef: refs.wrap,
+    onClose: () => setBranchMenu(false)
+  });
   const toggleBranchMenu = () => {
     const next = !branchMenu;
     setBranchMenu(next);
@@ -1661,7 +1791,7 @@ function useBranches(options) {
   const closeBranchMenu = () => {
     setBranchMenu(false);
   };
-  const resetBranches = (0, import_react9.useCallback)(() => {
+  const resetBranches = (0, import_react10.useCallback)(() => {
     setBranches(null);
     setRemoteBranches(null);
     setBranchFailure(null);
@@ -1697,18 +1827,40 @@ function useBranches(options) {
 }
 
 // src/client/panel/hooks/useChangeActions.ts
-var import_react10 = require("react");
+var import_react11 = require("react");
+var SUGGEST_TIMEOUT_MS = 75e3;
+async function withSuggestTimeout(operation) {
+  let timer;
+  const timeout = new Promise((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(makeFailure("model-timeout", "The AI did not answer in time.")),
+      SUGGEST_TIMEOUT_MS
+    );
+  });
+  try {
+    return await Promise.race([operation, timeout]);
+  } finally {
+    if (timer !== void 0) clearTimeout(timer);
+  }
+}
 function useChangeActions(options) {
   const { call, t, refs, files, stagedFiles, loadStatus, loadGraph, notify } = options;
-  const [actionFailure, setActionFailure] = (0, import_react10.useState)(null);
-  const [busy, setBusy] = (0, import_react10.useState)(null);
-  const [message, setMessage] = (0, import_react10.useState)("");
-  const [suggesting, setSuggesting] = (0, import_react10.useState)(false);
-  const suggestingRef = (0, import_react10.useRef)(false);
-  const [confirm, setConfirm] = (0, import_react10.useState)(null);
+  const [actionFailure, setActionFailure] = (0, import_react11.useState)(null);
+  const [busy, setBusy] = (0, import_react11.useState)(null);
+  const [message, setMessageState] = (0, import_react11.useState)("");
+  const messageRef = (0, import_react11.useRef)("");
+  const setMessage = (0, import_react11.useCallback)((next) => {
+    const value = typeof next === "function" ? next(messageRef.current) : next;
+    messageRef.current = value;
+    setMessageState(value);
+  }, []);
+  const [suggesting, setSuggesting] = (0, import_react11.useState)(false);
+  const suggestingRef = (0, import_react11.useRef)(false);
+  const suggestEpochRef = (0, import_react11.useRef)(0);
+  const [confirm, setConfirm] = (0, import_react11.useState)(null);
   refs.busy.current = busy;
   refs.confirm.current = confirm;
-  const perform = (0, import_react10.useCallback)(
+  const perform = (0, import_react11.useCallback)(
     async (name, operation, actionOptions = {}) => {
       if (refs.busy.current !== null) return void 0;
       refs.busy.current = name;
@@ -1747,16 +1899,20 @@ function useChangeActions(options) {
     suggestingRef.current = true;
     setSuggesting(true);
     setActionFailure(null);
-    const typed = message;
+    const typed = messageRef.current;
+    const epoch = suggestEpochRef.current;
     void (async () => {
       try {
-        const result = await call("generate-commit-message");
+        const result = await withSuggestTimeout(call("generate-commit-message"));
         if (!refs.mounted.current) return;
+        if (suggestEpochRef.current !== epoch || messageRef.current !== typed) return;
         if (result.message === "") return;
-        setMessage((current) => current === typed ? result.message : current);
+        setMessage(result.message);
         notify(t("commit.suggestDone"), true, {
           label: t("commit.suggestUndo"),
-          run: () => setMessage(typed)
+          // Undo only restores the pre-generation draft while the box still
+          // holds the answer; text the user typed afterwards wins.
+          run: () => setMessage((current) => current === result.message ? typed : current)
         });
       } catch (error) {
         if (refs.mounted.current) setActionFailure(toFailure(error));
@@ -1778,6 +1934,7 @@ function useChangeActions(options) {
       {
         graph: true,
         after: async (result) => {
+          suggestEpochRef.current += 1;
           setMessage("");
           notify(t("commit.done", { hash: result.commit ?? "" }), true);
           if (mode === "commit-push" || mode === "commit-sync") {
@@ -1847,7 +2004,7 @@ function useChangeActions(options) {
 }
 
 // src/client/panel/hooks/useChangeView.ts
-var import_react11 = require("react");
+var import_react12 = require("react");
 
 // src/client/panel/change-view.ts
 var NO_COLLAPSED_FOLDERS = {
@@ -1864,39 +2021,22 @@ function toggleCollapsedFolder(current, mode, path) {
 
 // src/client/panel/hooks/useChangeView.ts
 function useChangeView() {
-  const [view, setView] = (0, import_react11.useState)("list");
-  const [collapsedFolders, setCollapsedFolders] = (0, import_react11.useState)(NO_COLLAPSED_FOLDERS);
-  const toggleFolder = (0, import_react11.useCallback)((mode, path) => {
+  const [view, setView] = (0, import_react12.useState)("list");
+  const [collapsedFolders, setCollapsedFolders] = (0, import_react12.useState)(NO_COLLAPSED_FOLDERS);
+  const toggleFolder = (0, import_react12.useCallback)((mode, path) => {
     setCollapsedFolders((current) => toggleCollapsedFolder(current, mode, path));
   }, []);
   return { view, collapsedFolders, setView, toggleFolder };
 }
 
 // src/client/panel/hooks/useCommitActionMenu.ts
-var import_react12 = require("react");
+var import_react13 = require("react");
 function useCommitActionMenu(options) {
   const { enabled } = options;
-  const [open, setOpen] = (0, import_react12.useState)(false);
-  const wrap = (0, import_react12.useRef)(null);
-  (0, import_react12.useEffect)(() => {
-    if (!open) return void 0;
-    const onPointerDown = (event) => {
-      const element = wrap.current;
-      if (element !== null && typeof Node !== "undefined" && event.target instanceof Node && element.contains(event.target))
-        return;
-      setOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [open]);
-  (0, import_react12.useEffect)(() => {
+  const [open, setOpen] = (0, import_react13.useState)(false);
+  const wrap = (0, import_react13.useRef)(null);
+  useMenuDismiss({ open, wrapRef: wrap, onClose: () => setOpen(false) });
+  (0, import_react13.useEffect)(() => {
     if (!enabled) setOpen(false);
   }, [enabled]);
   const toggle = () => {
@@ -1910,17 +2050,17 @@ function useCommitActionMenu(options) {
 }
 
 // src/client/panel/hooks/useCommitDetails.ts
-var import_react13 = require("react");
+var import_react14 = require("react");
 var NO_COLLAPSED_FOLDERS2 = /* @__PURE__ */ new Set();
 function useCommitDetails(options) {
   const { call, refs } = options;
-  const [selected, setSelected] = (0, import_react13.useState)(null);
-  const [details, setDetails] = (0, import_react13.useState)(null);
-  const [loading, setLoading] = (0, import_react13.useState)(false);
-  const [failure, setFailure] = (0, import_react13.useState)(null);
-  const [collapsedFolders, setCollapsedFolders] = (0, import_react13.useState)(NO_COLLAPSED_FOLDERS2);
-  const requestToken = (0, import_react13.useRef)(0);
-  const loadCommit = (0, import_react13.useCallback)(
+  const [selected, setSelected] = (0, import_react14.useState)(null);
+  const [details, setDetails] = (0, import_react14.useState)(null);
+  const [loading, setLoading] = (0, import_react14.useState)(false);
+  const [failure, setFailure] = (0, import_react14.useState)(null);
+  const [collapsedFolders, setCollapsedFolders] = (0, import_react14.useState)(NO_COLLAPSED_FOLDERS2);
+  const requestToken = (0, import_react14.useRef)(0);
+  const loadCommit = (0, import_react14.useCallback)(
     async (commit) => {
       requestToken.current += 1;
       const token = requestToken.current;
@@ -1944,7 +2084,7 @@ function useCommitDetails(options) {
     },
     [call, refs]
   );
-  const selectCommit = (0, import_react13.useCallback)(
+  const selectCommit = (0, import_react14.useCallback)(
     (commit) => {
       if (commit === null || commit === void 0) return;
       setCollapsedFolders(NO_COLLAPSED_FOLDERS2);
@@ -1959,17 +2099,17 @@ function useCommitDetails(options) {
     },
     [loadCommit]
   );
-  const closeCommit = (0, import_react13.useCallback)(() => {
+  const closeCommit = (0, import_react14.useCallback)(() => {
     requestToken.current += 1;
     setSelected(null);
     setDetails(null);
     setFailure(null);
     setLoading(false);
   }, []);
-  const retryCommit = (0, import_react13.useCallback)(() => {
+  const retryCommit = (0, import_react14.useCallback)(() => {
     if (selected !== null) void loadCommit(selected);
   }, [loadCommit, selected]);
-  const toggleFolder = (0, import_react13.useCallback)((path) => {
+  const toggleFolder = (0, import_react14.useCallback)((path) => {
     setCollapsedFolders((current) => {
       const next = new Set(current);
       if (next.has(path)) next.delete(path);
@@ -1991,13 +2131,13 @@ function useCommitDetails(options) {
 }
 
 // src/client/panel/hooks/useCommitExpansion.ts
-var import_react14 = require("react");
+var import_react15 = require("react");
 var LOADING = { loading: true, failure: null, files: [], truncated: false };
 function useCommitExpansion(options) {
   const { call, refs } = options;
-  const [expanded, setExpanded] = (0, import_react14.useState)(() => /* @__PURE__ */ new Map());
-  const tokens = (0, import_react14.useRef)(/* @__PURE__ */ new Map());
-  const put = (0, import_react14.useCallback)((oid, next) => {
+  const [expanded, setExpanded] = (0, import_react15.useState)(() => /* @__PURE__ */ new Map());
+  const tokens = (0, import_react15.useRef)(/* @__PURE__ */ new Map());
+  const put = (0, import_react15.useCallback)((oid, next) => {
     setExpanded((current) => {
       const copy = new Map(current);
       if (next === null) copy.delete(oid);
@@ -2005,12 +2145,12 @@ function useCommitExpansion(options) {
       return copy;
     });
   }, []);
-  const nextToken = (0, import_react14.useCallback)((oid) => {
+  const nextToken = (0, import_react15.useCallback)((oid) => {
     const token = (tokens.current.get(oid) ?? 0) + 1;
     tokens.current.set(oid, token);
     return token;
   }, []);
-  const load = (0, import_react14.useCallback)(
+  const load = (0, import_react15.useCallback)(
     async (oid) => {
       const token = nextToken(oid);
       const current = () => refs.mounted.current && tokens.current.get(oid) === token;
@@ -2029,7 +2169,7 @@ function useCommitExpansion(options) {
     },
     [call, refs, put, nextToken]
   );
-  const toggleCommit = (0, import_react14.useCallback)(
+  const toggleCommit = (0, import_react15.useCallback)(
     (commit) => {
       if (commit === null || commit === void 0 || typeof commit.oid !== "string") return;
       const oid = commit.oid;
@@ -2042,7 +2182,7 @@ function useCommitExpansion(options) {
     },
     [expanded, load, put, nextToken]
   );
-  const retryCommit = (0, import_react14.useCallback)(
+  const retryCommit = (0, import_react15.useCallback)(
     (commit) => {
       if (commit === null || commit === void 0 || !expanded.has(commit.oid)) return;
       void load(commit.oid);
@@ -2053,11 +2193,11 @@ function useCommitExpansion(options) {
 }
 
 // src/client/panel/hooks/useCommitMenuActions.ts
-var import_react15 = require("react");
+var import_react16 = require("react");
 function useCommitMenuActions(options) {
   const { call, t, refs, perform, onReferencesChanged } = options;
-  const [dialog, setDialog] = (0, import_react15.useState)(null);
-  const invoker = (0, import_react15.useRef)(null);
+  const [dialog, setDialog] = (0, import_react16.useState)(null);
+  const invoker = (0, import_react16.useRef)(null);
   const rememberTrigger = (element) => {
     invoker.current = element;
   };
@@ -2155,23 +2295,23 @@ function useCommitMenuActions(options) {
 }
 
 // src/client/panel/hooks/useHistory.ts
-var import_react16 = require("react");
+var import_react17 = require("react");
 function isReferences(value) {
   return typeof value === "object" && value !== null && "current" in value;
 }
 function useHistory(options) {
   const { call, refs } = options;
-  const [graph, setGraph] = (0, import_react16.useState)(null);
-  const [references, setReferences] = (0, import_react16.useState)(null);
-  const [graphLoading, setGraphLoading] = (0, import_react16.useState)(false);
-  const [graphFailure, setGraphFailure] = (0, import_react16.useState)(null);
-  const [hasMore, setHasMore] = (0, import_react16.useState)(false);
-  const [moreLoading, setMoreLoading] = (0, import_react16.useState)(false);
-  const [moreFailure, setMoreFailure] = (0, import_react16.useState)(null);
-  const offset = (0, import_react16.useRef)(0);
-  const generation = (0, import_react16.useRef)(0);
-  const moreInFlight = (0, import_react16.useRef)(false);
-  const loadGraph = (0, import_react16.useCallback)(async () => {
+  const [graph, setGraph] = (0, import_react17.useState)(null);
+  const [references, setReferences] = (0, import_react17.useState)(null);
+  const [graphLoading, setGraphLoading] = (0, import_react17.useState)(false);
+  const [graphFailure, setGraphFailure] = (0, import_react17.useState)(null);
+  const [hasMore, setHasMore] = (0, import_react17.useState)(false);
+  const [moreLoading, setMoreLoading] = (0, import_react17.useState)(false);
+  const [moreFailure, setMoreFailure] = (0, import_react17.useState)(null);
+  const offset = (0, import_react17.useRef)(0);
+  const generation = (0, import_react17.useRef)(0);
+  const moreInFlight = (0, import_react17.useRef)(false);
+  const loadGraph = (0, import_react17.useCallback)(async () => {
     const current = generation.current + 1;
     generation.current = current;
     if (refs.mounted.current) {
@@ -2202,7 +2342,7 @@ function useHistory(options) {
       if (refs.mounted.current && generation.current === current) setGraphLoading(false);
     }
   }, [call, refs]);
-  const refreshReferences = (0, import_react16.useCallback)(async () => {
+  const refreshReferences = (0, import_react17.useCallback)(async () => {
     try {
       const value = await call("references");
       if (!refs.mounted.current) return null;
@@ -2212,7 +2352,7 @@ function useHistory(options) {
       return null;
     }
   }, [call, refs]);
-  const loadMore = (0, import_react16.useCallback)(async () => {
+  const loadMore = (0, import_react17.useCallback)(async () => {
     if (!refs.mounted.current || moreInFlight.current || graphLoading || !hasMore) return;
     const current = generation.current;
     moreInFlight.current = true;
@@ -2238,7 +2378,7 @@ function useHistory(options) {
       if (refs.mounted.current) setMoreLoading(false);
     }
   }, [call, graphLoading, hasMore, refs]);
-  (0, import_react16.useEffect)(() => {
+  (0, import_react17.useEffect)(() => {
     void loadGraph();
   }, [loadGraph]);
   return {
@@ -2256,17 +2396,17 @@ function useHistory(options) {
 }
 
 // src/client/panel/hooks/useLiveUpdates.ts
-var import_react17 = require("react");
+var import_react18 = require("react");
 function useLiveUpdates(options) {
   const { call, panelId, visible, repoRoot, refs, onWorktreeChange, onReferencesChange } = options;
-  const [watching, setWatching] = (0, import_react17.useState)(false);
-  const baseline = (0, import_react17.useRef)(null);
-  const handlers = (0, import_react17.useRef)({ onWorktreeChange, onReferencesChange });
-  (0, import_react17.useEffect)(() => {
+  const [watching, setWatching] = (0, import_react18.useState)(false);
+  const baseline = (0, import_react18.useRef)(null);
+  const handlers = (0, import_react18.useRef)({ onWorktreeChange, onReferencesChange });
+  (0, import_react18.useEffect)(() => {
     handlers.current = { onWorktreeChange, onReferencesChange };
   });
   refs.watching.current = watching;
-  const subscribe = (0, import_react17.useCallback)(async () => {
+  const subscribe = (0, import_react18.useCallback)(async () => {
     try {
       const state = await call("watch", { panel: panelId });
       if (!refs.mounted.current) return;
@@ -2281,7 +2421,7 @@ function useLiveUpdates(options) {
       }
     }
   }, [call, panelId, refs]);
-  (0, import_react17.useEffect)(() => {
+  (0, import_react18.useEffect)(() => {
     void subscribe();
     return () => {
       if (!refs.mounted.current) refs.watching.current = false;
@@ -2289,7 +2429,7 @@ function useLiveUpdates(options) {
       });
     };
   }, [subscribe, call, panelId, repoRoot, refs]);
-  (0, import_react17.useEffect)(() => {
+  (0, import_react18.useEffect)(() => {
     if (!visible) return void 0;
     let active = true;
     const poll = async () => {
@@ -2349,10 +2489,10 @@ function useLiveUpdates(options) {
 }
 
 // src/client/panel/hooks/useMenuCommands.ts
-var import_react18 = require("react");
+var import_react19 = require("react");
 function useMenuCommands() {
-  const optionsRef = (0, import_react18.useRef)(null);
-  (0, import_react18.useEffect)(
+  const optionsRef = (0, import_react19.useRef)(null);
+  (0, import_react19.useEffect)(
     () => panelCommands.subscribe((command) => {
       const options = optionsRef.current;
       if (options !== null) dispatch(options, command);
@@ -2492,13 +2632,13 @@ function dispatch(options, command) {
 }
 
 // src/client/panel/hooks/useMinimumVisible.ts
-var import_react19 = require("react");
+var import_react20 = require("react");
 function useMinimumVisible(active, minimumMs) {
-  const [visible, setVisible] = (0, import_react19.useState)(active);
-  const timer = (0, import_react19.useRef)(null);
-  const minimumElapsed = (0, import_react19.useRef)(false);
-  const hidePending = (0, import_react19.useRef)(false);
-  (0, import_react19.useEffect)(() => {
+  const [visible, setVisible] = (0, import_react20.useState)(active);
+  const timer = (0, import_react20.useRef)(null);
+  const minimumElapsed = (0, import_react20.useRef)(false);
+  const hidePending = (0, import_react20.useRef)(false);
+  (0, import_react20.useEffect)(() => {
     if (active) {
       hidePending.current = false;
       setVisible(true);
@@ -2521,7 +2661,7 @@ function useMinimumVisible(active, minimumMs) {
     minimumElapsed.current = false;
     setVisible(false);
   }, [active, minimumMs]);
-  (0, import_react19.useEffect)(
+  (0, import_react20.useEffect)(
     () => () => {
       if (timer.current !== null) clearTimeout(timer.current);
     },
@@ -2531,13 +2671,13 @@ function useMinimumVisible(active, minimumMs) {
 }
 
 // src/client/panel/hooks/usePresence.ts
-var import_react20 = require("react");
+var import_react21 = require("react");
 function usePresence(open, exitMs) {
-  const [mounted, setMounted] = (0, import_react20.useState)(open);
-  const [leaving, setLeaving] = (0, import_react20.useState)(false);
-  const mountedRef = (0, import_react20.useRef)(mounted);
+  const [mounted, setMounted] = (0, import_react21.useState)(open);
+  const [leaving, setLeaving] = (0, import_react21.useState)(false);
+  const mountedRef = (0, import_react21.useRef)(mounted);
   mountedRef.current = mounted;
-  (0, import_react20.useEffect)(() => {
+  (0, import_react21.useEffect)(() => {
     if (open) {
       setMounted(true);
       setLeaving(false);
@@ -2556,19 +2696,19 @@ function usePresence(open, exitMs) {
 }
 
 // src/client/panel/hooks/useRemoteActions.ts
-var import_react21 = require("react");
+var import_react22 = require("react");
 function useRemoteActions(options) {
   const { call, t, refs, repo, perform, setActionFailure, onOpenDialog } = options;
-  const [menuOpen, setMenuOpen] = (0, import_react21.useState)(false);
-  const [remotes, setRemotes] = (0, import_react21.useState)(null);
-  const [remotesLoading, setRemotesLoading] = (0, import_react21.useState)(false);
-  const [remotesFailure, setRemotesFailure] = (0, import_react21.useState)(null);
-  const [dialog, setDialog] = (0, import_react21.useState)(null);
-  const pendingLoad = (0, import_react21.useRef)(null);
-  const lastFailure = (0, import_react21.useRef)(null);
+  const [menuOpen, setMenuOpen] = (0, import_react22.useState)(false);
+  const [remotes, setRemotes] = (0, import_react22.useState)(null);
+  const [remotesLoading, setRemotesLoading] = (0, import_react22.useState)(false);
+  const [remotesFailure, setRemotesFailure] = (0, import_react22.useState)(null);
+  const [dialog, setDialog] = (0, import_react22.useState)(null);
+  const pendingLoad = (0, import_react22.useRef)(null);
+  const lastFailure = (0, import_react22.useRef)(null);
   const canUseBranch = repo !== null && repo.detached !== true && repo.unborn !== true;
   const hasUpstream = repo?.upstream !== null && repo?.upstream !== void 0;
-  const loadRemotes = (0, import_react21.useCallback)(async () => {
+  const loadRemotes = (0, import_react22.useCallback)(async () => {
     const active = pendingLoad.current;
     if (active !== null) return active;
     const task = (async () => {
@@ -2600,24 +2740,6 @@ function useRemoteActions(options) {
     pendingLoad.current = task;
     return task;
   }, [call, refs, t]);
-  (0, import_react21.useEffect)(() => {
-    if (!menuOpen) return void 0;
-    const onPointerDown = (event) => {
-      const wrap = refs.remoteWrap.current;
-      if (wrap !== null && typeof Node !== "undefined" && event.target instanceof Node && wrap.contains(event.target))
-        return;
-      setMenuOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [menuOpen, refs]);
   const toggleMenu = () => {
     const next = !menuOpen;
     setMenuOpen(next);
@@ -2803,16 +2925,16 @@ function useRemoteActions(options) {
 }
 
 // src/client/panel/hooks/useRepoStatus.ts
-var import_react22 = require("react");
+var import_react23 = require("react");
 function useRepoStatus(options) {
   const { sessionId, useContextMenu, visible, refs } = options;
   const { call, menuTrigger, panelId } = usePanelMenu({ sessionId, useContextMenu });
-  const [status, setStatus] = (0, import_react22.useState)(null);
-  const [loading, setLoading] = (0, import_react22.useState)(true);
-  const [loadFailure, setLoadFailure] = (0, import_react22.useState)(null);
-  const activeRead = (0, import_react22.useRef)(null);
-  const queuedRead = (0, import_react22.useRef)(null);
-  const drain = (0, import_react22.useCallback)(
+  const [status, setStatus] = (0, import_react23.useState)(null);
+  const [loading, setLoading] = (0, import_react23.useState)(true);
+  const [loadFailure, setLoadFailure] = (0, import_react23.useState)(null);
+  const activeRead = (0, import_react23.useRef)(null);
+  const queuedRead = (0, import_react23.useRef)(null);
+  const drain = (0, import_react23.useCallback)(
     async (firstSilent) => {
       refs.inFlight.current = true;
       let silent = firstSilent;
@@ -2842,7 +2964,7 @@ function useRepoStatus(options) {
     },
     [call, refs]
   );
-  const loadStatus = (0, import_react22.useCallback)(
+  const loadStatus = (0, import_react23.useCallback)(
     (loadOptions = {}) => {
       const silent = loadOptions.silent === true;
       const active = activeRead.current;
@@ -2857,10 +2979,10 @@ function useRepoStatus(options) {
     },
     [drain]
   );
-  (0, import_react22.useEffect)(() => {
+  (0, import_react23.useEffect)(() => {
     void loadStatus();
   }, [loadStatus]);
-  (0, import_react22.useEffect)(() => {
+  (0, import_react23.useEffect)(() => {
     if (!visible) return void 0;
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -2872,6 +2994,11 @@ function useRepoStatus(options) {
     return () => clearInterval(timer);
   }, [visible, loadStatus, refs]);
   return { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus };
+}
+
+// src/client/panel/inert.ts
+function inertValue(reactVersion3) {
+  return Number.parseInt(reactVersion3, 10) >= 19 ? true : "";
 }
 
 // src/client/panel/scroll.ts
@@ -2954,99 +3081,76 @@ function adjustSplitRatio(ratio, key) {
 }
 
 // src/client/panel/views/BranchHeader.ts
-var import_react24 = require("react");
+var import_react25 = require("react");
 
 // src/client/panel/BranchMenu.ts
-var import_react23 = require("react");
-var h7 = import_react23.createElement;
+var import_react24 = require("react");
+var h8 = import_react24.createElement;
 function BranchMenu(props) {
   const t = props.t;
   const local = props.branches ?? [];
   const remote = props.remoteBranches ?? [];
   let content;
   if (props.loading === true && props.branches === null && props.remoteBranches === null) {
-    content = h7("div", { className: "dshgg-menuNote" }, t("branch.loading"));
+    content = h8(MenuNote, null, t("branch.loading"));
   } else if (props.failure !== null) {
-    content = h7(
-      "div",
-      { className: "dshgg-menuNote" },
+    content = h8(
+      MenuNote,
+      null,
       errorText(t, props.failure),
       " ",
-      h7(
+      h8(
         "button",
         { type: "button", className: "dshgg-linkBtn", onClick: props.onRetry },
         t("retry")
       )
     );
   } else if (local.length === 0 && remote.length === 0) {
-    content = h7("div", { className: "dshgg-menuNote" }, t("branch.empty"));
+    content = h8(MenuNote, null, t("branch.empty"));
   } else {
     const items = local.map(
-      (branch) => h7(
-        "button",
-        {
-          key: branch.name,
-          type: "button",
-          className: "dshgg-menuItem",
-          role: "menuitemradio",
-          "aria-checked": branch.current === true,
-          disabled: branch.current === true,
-          onClick: () => props.onPick(branch.name)
-        },
-        h7(
-          "span",
-          { className: "dshgg-menuCheck" },
-          branch.current === true ? h7(CheckIcon, { size: 12 }) : null
-        ),
-        h7("span", { className: "dshgg-menuLabel" }, branch.name)
-      )
+      (branch) => h8(MenuItem, {
+        key: branch.name,
+        label: branch.name,
+        checked: branch.current === true,
+        disabled: branch.current === true,
+        onSelect: () => props.onPick(branch.name)
+      })
     );
     if (local.length === 0) {
-      items.push(h7("div", { key: "local-empty", className: "dshgg-menuNote" }, t("branch.empty")));
+      items.push(h8(MenuNote, { key: "local-empty" }, t("branch.empty")));
     }
     if (remote.length > 0) {
-      items.push(
-        h7("div", { key: "remote-heading", className: "dshgg-menuNote" }, t("branch.remoteHeading"))
-      );
+      items.push(h8(MenuNote, { key: "remote-heading" }, t("branch.remoteHeading")));
       for (const branch of remote) {
         items.push(
-          h7(
-            "button",
-            {
-              key: `remote:${branch.name}`,
-              type: "button",
-              className: "dshgg-menuItem",
-              role: "menuitem",
-              title: branch.name,
-              onClick: () => props.onPickRemote(branch.remote, branch.branch)
-            },
-            h7("span", { className: "dshgg-menuCheck" }, h7(CloudIcon, { size: 12 })),
-            h7("span", { className: "dshgg-menuLabel" }, branch.name)
-          )
+          h8(MenuItem, {
+            key: `remote:${branch.name}`,
+            label: branch.name,
+            check: h8(CloudIcon, { size: 12 }),
+            title: branch.name,
+            onSelect: () => props.onPickRemote(branch.remote, branch.branch)
+          })
         );
       }
     }
     content = items;
   }
-  return h7(
-    "div",
-    { className: "dshgg-menu", role: "menu", "aria-label": t("branch.menu") },
-    content
-  );
+  return h8(MenuSurface, { label: t("branch.menu") }, content);
 }
 
 // src/client/panel/views/BranchHeader.ts
-var h8 = import_react24.createElement;
+var h9 = import_react25.createElement;
 function BranchHeader(props) {
   const t = props.t;
   const repo = props.repo;
-  return h8(
+  return h9(
     "div",
     { className: "dshgg-toolbar" },
-    h8(
+    h9(
       "div",
       { className: "dshgg-branchWrap", ref: props.wrapRef },
-      h8(
+      h9(
         "button",
         {
           type: "button",
@@ -3058,28 +3162,28 @@ function BranchHeader(props) {
           "aria-label": props.branchLabel ?? t("title"),
           title: repo === null ? t("noRepo.title") : repo.upstream === void 0 || repo.upstream === null ? t("branch.menu") : `${t("branch.upstream", { name: repo.upstream })} · ${t("branch.menu")}`
         },
-        h8(GitBranchIcon, { size: 14 }),
-        props.branchLabel === void 0 || props.branchLabel === null ? null : h8("span", { className: "dshgg-branchName" }, props.branchLabel),
-        props.ahead > 0 ? h8(
+        h9(GitBranchIcon, { size: 14 }),
+        props.branchLabel === void 0 || props.branchLabel === null ? null : h9("span", { className: "dshgg-branchName" }, props.branchLabel),
+        props.ahead > 0 ? h9(
           "span",
           { className: "dshgg-sync", title: t("branch.ahead", { n: props.ahead }) },
-          h8("span", null, "↑"),
+          h9("span", null, "↑"),
           String(props.ahead)
         ) : null,
-        props.behind > 0 ? h8(
+        props.behind > 0 ? h9(
           "span",
           { className: "dshgg-sync", title: t("branch.behind", { n: props.behind }) },
-          h8("span", null, "↓"),
+          h9("span", null, "↓"),
           String(props.behind)
         ) : null,
-        repo?.upstream === void 0 || repo?.upstream === null ? null : h8(
+        repo?.upstream === void 0 || repo?.upstream === null ? null : h9(
           "span",
           { className: "dshgg-upstream", title: t("branch.upstream", { name: repo.upstream }) },
           repo.upstream
         ),
-        h8(ChevronDownIcon, { size: 12 })
+        h9(ChevronDownIcon, { size: 12 })
       ),
-      props.branchMenu ? h8(BranchMenu, {
+      props.branchMenu ? h9(BranchMenu, {
         t,
         branches: props.branches,
         remoteBranches: props.remoteBranches,
@@ -3090,8 +3194,8 @@ function BranchHeader(props) {
         onRetry: props.onRetryBranches
       }) : null
     ),
-    h8("span", { className: "dshgg-spacer" }),
-    h8(
+    h9("span", { className: "dshgg-spacer" }),
+    h9(
       IconButton,
       {
         label: t("refresh"),
@@ -3100,22 +3204,42 @@ function BranchHeader(props) {
         spinning: props.busy === "refresh",
         onClick: props.onRefresh
       },
-      h8(RefreshIcon, { size: 14 })
+      h9(RefreshIcon, { size: 14 })
     ),
-    props.progress ? h8(
+    h9(
+      MoreActionsMenu,
+      {
+        t,
+        open: props.toolbarMenu,
+        onOpenChange: (next) => {
+          if (next !== props.toolbarMenu) props.onToggleToolbarMenu();
+        },
+        wrapClassName: "dshgg-toolbarMenuWrap",
+        disabled: repo === null
+      },
+      h9(MenuItem, {
+        label: t("refresh"),
+        disabled: props.busy !== null,
+        onSelect: () => {
+          props.onToggleToolbarMenu();
+          props.onRefresh();
+        }
+      })
+    ),
+    props.progress ? h9(
       "span",
       {
         className: "dshgg-progress",
         role: "progressbar",
         "aria-label": t("progress.label")
       },
-      h8("span", { className: "dshgg-progressBar" })
+      h9("span", { className: "dshgg-progressBar" })
     ) : null
   );
 }
 
 // src/client/panel/views/CommitBox.ts
-var import_react26 = require("react");
+var import_react27 = require("react");
 
 // src/client/panel/autosize.ts
 var COMMIT_MESSAGE_MAX_LINES = 10;
@@ -3162,33 +3286,24 @@ function autoGrowTextArea(area) {
 }
 
 // src/client/panel/views/CommitMenu.ts
-var import_react25 = require("react");
-var h9 = import_react25.createElement;
+var import_react26 = require("react");
+var h10 = import_react26.createElement;
 function CommitMenu(props) {
   const t = props.t;
-  const item = (action, label, disabled, title) => h9(
-    "button",
-    {
-      type: "button",
-      className: "dshgg-menuItem",
-      role: "menuitem",
-      "data-action": action,
-      disabled,
-      ...title === void 0 ? {} : { title },
-      onClick: () => props.onChoose(action)
-    },
-    h9("span", { className: "dshgg-menuLabel" }, label)
-  );
-  return h9(
-    "div",
-    {
-      className: "dshgg-menu dshgg-menuEnd dshgg-commitMenu",
-      role: "menu",
-      "aria-label": t("commit.menu")
-    },
+  const item = (action, label, disabled, title) => h10(MenuItem, {
+    key: action,
+    label,
+    dataAction: action,
+    disabled,
+    ...title === void 0 ? {} : { title },
+    onSelect: () => props.onChoose(action)
+  });
+  return h10(
+    MenuSurface,
+    { label: t("commit.menu"), alignEnd: true, className: "dshgg-commitMenu" },
     item("commit", t("commit.action"), props.blocked),
     item("amend", t("commit.amend"), props.blocked),
-    h9("div", { className: "dshgg-menuSeparator", role: "separator" }),
+    h10(MenuSeparator, { key: "separator" }),
     item(
       "commit-push",
       t("commit.push"),
@@ -3205,11 +3320,11 @@ function CommitMenu(props) {
 }
 
 // src/client/panel/views/CommitBox.ts
-var h10 = import_react26.createElement;
+var h11 = import_react27.createElement;
 function CommitBox(props) {
   const t = props.t;
-  const messageArea = (0, import_react26.useRef)(null);
-  (0, import_react26.useLayoutEffect)(() => {
+  const messageArea = (0, import_react27.useRef)(null);
+  (0, import_react27.useLayoutEffect)(() => {
     const area = messageArea.current;
     if (area === null) return;
     return autoGrowTextArea(area);
@@ -3219,8 +3334,8 @@ function CommitBox(props) {
   const syncing = props.syncCount > 0;
   const label = syncing ? props.busy === "sync" ? t("commit.syncing") : t("commit.syncCount", { count: props.syncCount }) : committing ? t("commit.committing") : t("commit.action");
   const title = syncing ? t("commit.syncHint") : props.hint;
-  const suggestTitle = props.suggesting ? t("commit.suggesting") : props.canSuggest ? t("commit.suggestHint") : t("commit.suggestUnavailable");
-  const primary = h10(
+  const suggestTitle = props.suggesting ? t("commit.suggesting") : props.busy !== null ? t("menu.busy") : props.canSuggest ? t("commit.suggestHint") : t("commit.suggestUnavailable");
+  const primary = h11(
     "button",
     {
       type: "button",
@@ -3229,11 +3344,11 @@ function CommitBox(props) {
       title,
       onClick: () => syncing ? props.onSync() : props.onChoose("commit")
     },
-    h10(syncing ? RefreshIcon : CheckIcon, { size: 14 }),
+    h11(syncing ? RefreshIcon : CheckIcon, { size: 14 }),
     label
   );
   const suggestBusy = props.suggesting;
-  const suggest = h10(
+  const suggest = h11(
     "button",
     {
       type: "button",
@@ -3247,20 +3362,20 @@ function CommitBox(props) {
         if (!suggestBusy) props.onSuggest();
       }
     },
-    h10(suggestBusy ? RefreshIcon : SparkleIcon, { size: 13 })
+    h11(suggestBusy ? RefreshIcon : SparkleIcon, { size: 13 })
   );
-  const suggestionStatus = h10(
+  const suggestionStatus = h11(
     "span",
     { className: "dshgg-srOnly", role: "status", "aria-live": "polite" },
     suggestBusy ? t("commit.suggesting") : ""
   );
-  return h10(
+  return h11(
     "div",
     { className: "dshgg-commitBox" },
-    h10(
+    h11(
       "div",
       { className: "dshgg-commitMessageWrap" },
-      h10("textarea", {
+      h11("textarea", {
         ref: messageArea,
         className: "dshgg-commitMessage",
         value: props.message,
@@ -3281,7 +3396,7 @@ function CommitBox(props) {
       suggest,
       suggestionStatus
     ),
-    h10(
+    h11(
       "div",
       {
         className: "dshgg-commitActions",
@@ -3291,12 +3406,12 @@ function CommitBox(props) {
       },
       primary,
       syncing ? null : [
-        h10("span", {
+        h11("span", {
           key: "divider",
           className: "dshgg-commitDivider",
           "aria-hidden": "true"
         }),
-        h10(
+        h11(
           "button",
           {
             key: "expand",
@@ -3309,10 +3424,10 @@ function CommitBox(props) {
             disabled,
             onClick: props.onToggleMenu
           },
-          h10(ChevronDownIcon, { size: 12 })
+          h11(ChevronDownIcon, { size: 12 })
         )
       ],
-      props.menuOpen && !syncing ? h10(CommitMenu, {
+      props.menuOpen && !syncing ? h11(CommitMenu, {
         t,
         blocked: disabled,
         canPush: props.canPush,
@@ -3323,7 +3438,7 @@ function CommitBox(props) {
 }
 
 // src/client/panel/views/CommitDetails.ts
-var import_react29 = require("react");
+var import_react30 = require("react");
 
 // src/client/git/tree.ts
 var NAME_ORDER = { numeric: true, sensitivity: "base" };
@@ -3397,10 +3512,10 @@ function buildFileTree(entries, options = {}) {
 }
 
 // src/client/panel/rows.ts
-var import_react28 = require("react");
+var import_react29 = require("react");
 
 // src/client/host-file-icon.ts
-var import_react27 = require("react");
+var import_react28 = require("react");
 function resolveHostIcon() {
   try {
     const hostModule = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -3413,11 +3528,11 @@ function resolveHostIcon() {
 var hostIcon = resolveHostIcon();
 function HostFileIcon(props) {
   const size = props.size ?? 16;
-  return hostIcon === void 0 ? (0, import_react27.createElement)(FileIcon, { size }) : (0, import_react27.createElement)(hostIcon, { path: props.path, size });
+  return hostIcon === void 0 ? (0, import_react28.createElement)(FileIcon, { size }) : (0, import_react28.createElement)(hostIcon, { path: props.path, size });
 }
 
 // src/client/panel/rows.ts
-var h11 = import_react28.createElement;
+var h12 = import_react29.createElement;
 var ROW_INDENT = 14;
 function FileRow(props) {
   const entry = props.entry;
@@ -3427,7 +3542,7 @@ function FileRow(props) {
   if (props.mode === "commit") {
   } else if (props.mode === "staged") {
     actionButtons.push(
-      h11(
+      h12(
         IconButton,
         {
           key: "unstage",
@@ -3439,12 +3554,12 @@ function FileRow(props) {
             props.onUnstage(entry);
           }
         },
-        h11(MinusIcon, { size: 14 })
+        h12(MinusIcon, { size: 14 })
       )
     );
   } else {
     actionButtons.push(
-      h11(
+      h12(
         IconButton,
         {
           key: "stage",
@@ -3456,12 +3571,12 @@ function FileRow(props) {
             props.onStage(entry);
           }
         },
-        h11(PlusIcon, { size: 14 })
+        h12(PlusIcon, { size: 14 })
       )
     );
     if (props.mode !== "merge" && typeof props.onDiscard === "function") {
       actionButtons.push(
-        h11(
+        h12(
           IconButton,
           {
             key: "discard",
@@ -3473,7 +3588,7 @@ function FileRow(props) {
               props.onDiscard?.(entry);
             }
           },
-          h11(UndoIcon, { size: 14 })
+          h12(UndoIcon, { size: 14 })
         )
       );
     }
@@ -3490,7 +3605,7 @@ function FileRow(props) {
   const menuTrigger = typeof props.menuTrigger === "function" ? props.menuTrigger : null;
   const rowProps = menuTrigger === null || props.menuTarget === void 0 ? keyboard : menuTrigger(props.menuTarget, { ...keyboard, "aria-haspopup": "menu" });
   const paddingLeft = props.indent === void 0 && props.depth === void 0 ? void 0 : `${6 + (props.indent ?? 0) + (props.depth ?? 0) * ROW_INDENT}px`;
-  return h11(
+  return h12(
     "div",
     {
       className: "dshgg-row dshgg-fileRow",
@@ -3502,21 +3617,21 @@ function FileRow(props) {
       ...rowProps,
       ...paddingLeft === void 0 ? {} : { style: { paddingLeft } }
     },
-    h11("span", { className: "dshgg-rowIcon" }, h11(HostFileIcon, { path: entry.path, size: 16 })),
-    h11("span", { className: "dshgg-fileName" }, name),
-    entry.origPath === void 0 ? null : h11(
+    h12("span", { className: "dshgg-rowIcon" }, h12(HostFileIcon, { path: entry.path, size: 16 })),
+    h12("span", { className: "dshgg-fileName" }, name),
+    entry.origPath === void 0 ? null : h12(
       "span",
       { className: "dshgg-fileArrow", title: entry.origPath },
       `← ${splitPath(entry.origPath).name}`
     ),
-    dir === "" || props.showDirectory === false ? null : h11("span", { className: "dshgg-fileDir", title: entry.path }, dir),
-    h11("span", { className: "dshgg-fileActions" }, actionButtons),
-    h11("span", { className: "dshgg-status", "data-status": letter }, letter)
+    dir === "" || props.showDirectory === false ? null : h12("span", { className: "dshgg-fileDir", title: entry.path }, dir),
+    h12("span", { className: "dshgg-fileActions" }, actionButtons),
+    h12("span", { className: "dshgg-status", "data-status": letter }, letter)
   );
 }
 function fileRowElement(entry, context, treeDepth) {
   const target = context.menuTarget === void 0 ? void 0 : context.menuTarget(entry);
-  return h11(FileRow, {
+  return h12(FileRow, {
     key: `file:${entry.kind}:${entry.path}:${entry.x}:${entry.y}:${entry.letter ?? ""}`,
     entry,
     letter: entry.letter ?? "",
@@ -3539,7 +3654,7 @@ function renderFileRows(entries, context) {
 function FileFolderRow(props) {
   const folder = props.folder;
   const open = !folder.collapsed;
-  return h11(
+  return h12(
     "div",
     {
       className: "dshgg-row dshgg-folderRow",
@@ -3555,21 +3670,21 @@ function FileFolderRow(props) {
         props.onToggle(folder.path);
       }
     },
-    h11(
+    h12(
       "span",
       { className: "dshgg-folderToggle" },
-      h11(
+      h12(
         "span",
         { className: "dshgg-chevron", "data-open": open ? "true" : "false" },
-        h11(ChevronRightIcon, { size: 12 })
+        h12(ChevronRightIcon, { size: 12 })
       )
     ),
-    h11("span", { className: "dshgg-folderName" }, folder.label)
+    h12("span", { className: "dshgg-folderName" }, folder.label)
   );
 }
 function renderFileTree(rows, context) {
   return rows.map(
-    (row) => row.type === "folder" ? h11(FileFolderRow, {
+    (row) => row.type === "folder" ? h12(FileFolderRow, {
       key: `folder:${row.path}`,
       folder: row,
       onToggle: context.onToggleFolder,
@@ -3579,7 +3694,7 @@ function renderFileTree(rows, context) {
 }
 
 // src/client/panel/views/CommitDetails.ts
-var h12 = import_react29.createElement;
+var h13 = import_react30.createElement;
 function CommitDetails(props) {
   const t = props.t;
   const summary = props.summary;
@@ -3591,25 +3706,25 @@ function CommitDetails(props) {
   const files = props.files;
   let filesBody;
   if (props.loading === true && !hasDetails) {
-    filesBody = h12(
+    filesBody = h13(
       "div",
       { key: "loading", className: "dshgg-commitNote" },
       t("commitDetails.loading")
     );
   } else if (props.failure !== null && props.failure !== void 0) {
-    filesBody = h12(
+    filesBody = h13(
       "div",
       { key: "error", className: "dshgg-commitNote" },
       t("error.title"),
       " ",
-      h12(
+      h13(
         "button",
         { type: "button", className: "dshgg-linkBtn", onClick: props.onRetry },
         t("retry")
       )
     );
   } else if (files.length === 0) {
-    filesBody = h12("div", { key: "empty", className: "dshgg-commitNote" }, t("commitDetails.empty"));
+    filesBody = h13("div", { key: "empty", className: "dshgg-commitNote" }, t("commitDetails.empty"));
   } else {
     filesBody = renderFileTree(buildFileTree(files, { collapsed: props.collapsedFolders }), {
       t,
@@ -3627,43 +3742,43 @@ function CommitDetails(props) {
       menuTarget: (entry) => props.rowTarget("commitFile", { section: "commit", path: entry.path })
     });
   }
-  return h12(
+  return h13(
     "div",
     { className: "dshgg-commitView", "data-commit": commit.oid ?? "" },
-    h12(
+    h13(
       "div",
       { className: "dshgg-commitToolbar" },
-      h12(
+      h13(
         IconButton,
         {
           label: t("commitDetails.back"),
           title: t("commitDetails.back"),
           onClick: props.onBack
         },
-        h12(ArrowLeftIcon, { size: 14 })
+        h13(ArrowLeftIcon, { size: 14 })
       ),
-      h12(
+      h13(
         "span",
         { className: "dshgg-commitHash", title: typeof commit.oid === "string" ? commit.oid : "" },
         typeof commit.shortOid === "string" ? commit.shortOid : ""
       ),
-      h12("span", { className: "dshgg-commitSubject", title: subject }, subject)
+      h13("span", { className: "dshgg-commitSubject", title: subject }, subject)
     ),
-    h12(
+    h13(
       "div",
       { className: "dshgg-commitMeta" },
-      author === "" ? null : h12("span", { key: "author" }, author),
-      author === "" ? null : h12("span", { key: "dot", className: "dshgg-dot" }, "·"),
-      h12("span", { key: "time" }, formatAgo(t, Number(commit.authoredAt) || 0))
+      author === "" ? null : h13("span", { key: "author" }, author),
+      author === "" ? null : h13("span", { key: "dot", className: "dshgg-dot" }, "·"),
+      h13("span", { key: "time" }, formatAgo(t, Number(commit.authoredAt) || 0))
     ),
-    body === "" ? null : h12("pre", { className: "dshgg-commitBody" }, body),
-    h12(
+    body === "" ? null : h13("pre", { className: "dshgg-commitBody" }, body),
+    h13(
       "div",
       { className: "dshgg-commitFilesHeader" },
-      h12("span", { className: "dshgg-sectionTitle" }, t("commitDetails.files")),
-      files.length === 0 ? null : h12("span", { className: "dshgg-sectionCount" }, String(files.length))
+      h13("span", { className: "dshgg-sectionTitle" }, t("commitDetails.files")),
+      files.length === 0 ? null : h13("span", { className: "dshgg-sectionCount" }, String(files.length))
     ),
-    props.details !== null && props.details.truncated === true ? h12(
+    props.details !== null && props.details.truncated === true ? h13(
       "div",
       { className: "dshgg-commitNote" },
       t("commitDetails.truncated", { n: files.length })
@@ -3673,11 +3788,11 @@ function CommitDetails(props) {
 }
 
 // src/client/panel/views/CommitMenuDialog.ts
-var import_react30 = require("react");
-var h13 = import_react30.createElement;
+var import_react31 = require("react");
+var h14 = import_react31.createElement;
 function CommitMenuDialog(props) {
   const { dialog, t } = props;
-  const composing = (0, import_react30.useRef)(false);
+  const composing = (0, import_react31.useRef)(false);
   const title = dialog.kind === "createBranch" ? t("menu.createBranch") : dialog.kind === "createTag" ? t("menu.createTag") : t("menu.deleteBranch");
   const description = dialog.kind === "createBranch" ? t("menu.createBranchAt", { hash: dialog.oid.slice(0, 7) }) : dialog.kind === "createTag" ? t("menu.createTagAt", { hash: dialog.oid.slice(0, 7) }) : t("menu.deleteBranchConfirm", { name: dialog.branch });
   const progress = dialog.kind === "createBranch" ? t("menu.creatingBranch") : dialog.kind === "createTag" ? t("menu.creatingTag") : t("menu.deletingBranch");
@@ -3705,7 +3820,7 @@ function CommitMenuDialog(props) {
       composing.current = false;
     }
   };
-  return h13(
+  return h14(
     FloatingPanel,
     {
       title,
@@ -3719,11 +3834,11 @@ function CommitMenuDialog(props) {
       onCancel: props.onCancel,
       onSubmit: submit
     },
-    dialog.kind === "deleteBranch" ? null : h13(
+    dialog.kind === "deleteBranch" ? null : h14(
       "label",
       { className: "dshgg-dialogField" },
-      h13("span", { className: "dshgg-dialogLabel" }, t("menu.referenceName")),
-      h13("input", {
+      h14("span", { className: "dshgg-dialogLabel" }, t("menu.referenceName")),
+      h14("input", {
         type: "text",
         className: "dshgg-dialogInput",
         "aria-label": t("menu.referenceName"),
@@ -3738,11 +3853,11 @@ function CommitMenuDialog(props) {
         onKeyDown: enter
       })
     ),
-    dialog.kind !== "createTag" ? null : h13(
+    dialog.kind !== "createTag" ? null : h14(
       "label",
       { className: "dshgg-dialogField" },
-      h13("span", { className: "dshgg-dialogLabel" }, t("menu.tagMessage")),
-      h13("textarea", {
+      h14("span", { className: "dshgg-dialogLabel" }, t("menu.tagMessage")),
+      h14("textarea", {
         className: "dshgg-dialogInput dshgg-dialogMessage",
         "aria-label": t("menu.tagMessage"),
         value: dialog.message,
@@ -3755,70 +3870,64 @@ function CommitMenuDialog(props) {
         },
         onKeyDown: annotationEnter
       }),
-      h13("span", { className: "dshgg-dialogHint" }, t("menu.tagMessageHint"))
+      h14("span", { className: "dshgg-dialogHint" }, t("menu.tagMessageHint"))
     )
   );
 }
 
 // src/client/panel/views/GraphRemoteActions.ts
-var import_react31 = require("react");
-var h14 = import_react31.createElement;
+var import_react32 = require("react");
+var h15 = import_react32.createElement;
 function GraphRemoteActions(props) {
   const t = props.t;
-  return h14(
-    import_react31.Fragment,
+  return h15(
+    import_react32.Fragment,
     null,
-    h14(
+    h15(
       IconButton,
       {
         label: t("remote.fetch"),
         disabled: !props.hasRepo || props.busy,
         onClick: props.onFetch
       },
-      h14(RepoFetchIcon, { size: 14 })
+      h15(RepoFetchIcon, { size: 14 })
     ),
-    h14(
+    h15(
       IconButton,
       {
         label: t("remote.pull"),
         disabled: props.busy || !props.canUseBranch || !props.hasUpstream,
         onClick: props.onPull
       },
-      h14(RepoPullIcon, { size: 14 })
+      h15(RepoPullIcon, { size: 14 })
     ),
-    h14(
+    h15(
       IconButton,
       {
         label: t("remote.push"),
         disabled: props.busy || !props.canUseBranch || !props.hasUpstream,
         onClick: props.onPush
       },
-      h14(RepoPushIcon, { size: 14 })
+      h15(RepoPushIcon, { size: 14 })
     ),
-    h14(
-      "div",
-      { className: "dshgg-remoteWrap", ref: props.wrapRef },
-      h14(
-        "button",
-        {
-          type: "button",
-          className: "dshgg-iconBtn",
-          "aria-label": t("remote.menu"),
-          title: t("remote.menu"),
-          "aria-haspopup": "menu",
-          "aria-expanded": props.menuOpen,
-          disabled: !props.hasRepo,
-          onClick: props.onToggleMenu
+    h15(
+      MoreActionsMenu,
+      {
+        t,
+        open: props.menuOpen,
+        onOpenChange: (next) => {
+          if (next !== props.menuOpen) props.onToggleMenu();
         },
-        h14(MoreIcon, { size: 14 })
-      ),
+        wrapClassName: "dshgg-remoteWrap",
+        disabled: !props.hasRepo
+      },
       props.menuNode
     )
   );
 }
 
 // src/client/panel/views/GraphSection.ts
-var import_react36 = require("react");
+var import_react37 = require("react");
 
 // src/client/git/graph.ts
 var SWIMLANE_HEIGHT = 22;
@@ -3861,15 +3970,19 @@ function labelColor(refs, colors) {
 function bindReferenceTargets(commits, references) {
   const special = [
     [references?.current, "head"],
-    [references?.remote, "remote"],
-    [references?.base, "branch"]
+    [references?.remote, null],
+    [references?.base, null]
   ];
   const moving = /* @__PURE__ */ new Set();
   const additions = /* @__PURE__ */ new Map();
   for (const [reference, kind] of special) {
     if (reference === null || reference === void 0 || !reference.id.startsWith("refs/")) continue;
     moving.add(reference.id);
-    const ref = { id: reference.id, name: reference.name, kind };
+    const ref = {
+      id: reference.id,
+      name: reference.name,
+      kind: kind ?? refKind(reference.id)
+    };
     const target = additions.get(reference.revision);
     if (target === void 0) additions.set(reference.revision, [ref]);
     else target.push(ref);
@@ -4197,13 +4310,14 @@ function refBadges(refs) {
 }
 
 // src/client/panel/Section.ts
-var import_react32 = require("react");
-var h15 = import_react32.createElement;
+var import_react33 = require("react");
+var h16 = import_react33.createElement;
+var INERT = inertValue(import_react33.version);
 function Section(props) {
   const actions = props.actions === void 0 || props.actions === null ? null : props.actions;
   const menuTrigger = typeof props.menuTrigger === "function" ? props.menuTrigger : null;
-  const [bodyMounted, setBodyMounted] = (0, import_react32.useState)(props.open === true);
-  (0, import_react32.useEffect)(() => {
+  const [bodyMounted, setBodyMounted] = (0, import_react33.useState)(props.open === true);
+  (0, import_react33.useEffect)(() => {
     if (props.open === true) {
       if (!bodyMounted) setBodyMounted(true);
       return void 0;
@@ -4223,7 +4337,7 @@ function Section(props) {
     "aria-haspopup": "menu",
     title: props.menuHint
   });
-  return h15(
+  return h16(
     "section",
     {
       className: "dshgg-section",
@@ -4231,13 +4345,13 @@ function Section(props) {
       "data-depth": String(depth),
       "aria-label": props.title
     },
-    h15(
+    h16(
       "div",
       {
         className: "dshgg-sectionHeader",
         ...menuProps ?? {}
       },
-      h15(
+      h16(
         "button",
         {
           type: "button",
@@ -4245,23 +4359,23 @@ function Section(props) {
           "aria-expanded": props.open,
           onClick: props.onToggle
         },
-        h15(
+        h16(
           "span",
           { className: "dshgg-chevron", "data-open": props.open === true ? "true" : "false" },
-          h15(ChevronRightIcon, { size: 12 })
+          h16(ChevronRightIcon, { size: 12 })
         ),
-        h15("span", { className: "dshgg-sectionTitle" }, props.title),
-        props.count === void 0 || props.count === null ? null : h15("span", { className: "dshgg-sectionCount" }, String(props.count))
+        h16("span", { className: "dshgg-sectionTitle" }, props.title),
+        props.count === void 0 || props.count === null ? null : h16("span", { className: "dshgg-sectionCount" }, String(props.count))
       ),
-      actions === null ? null : h15("div", { className: "dshgg-sectionActions" }, actions)
+      actions === null ? null : h16("div", { className: "dshgg-sectionActions" }, actions)
     ),
-    bodyVisible ? h15(
+    bodyVisible ? h16(
       "div",
       {
         className: "dshgg-sectionBody",
         // A folded body stays visible while the pane clips it, but its
         // rows must not take focus or be announced as available content.
-        ...props.open === true ? {} : { "aria-hidden": "true", inert: "" }
+        ...props.open === true ? {} : { "aria-hidden": "true", inert: INERT }
       },
       props.children
     ) : null
@@ -4269,8 +4383,8 @@ function Section(props) {
 }
 
 // src/client/panel/views/graph/CommitChangeRows.ts
-var import_react33 = require("react");
-var h16 = import_react33.createElement;
+var import_react34 = require("react");
+var h17 = import_react34.createElement;
 function changeRowItems(expansion) {
   if (expansion.failure !== null) return [{ kind: "failure", failure: expansion.failure }];
   if (expansion.loading) return [{ kind: "loading" }];
@@ -4280,7 +4394,7 @@ function changeRowItems(expansion) {
   return items;
 }
 function graphArea(width) {
-  return h16("span", {
+  return h17("span", {
     className: "dshgg-graphChangeLanes",
     style: { width: `${width}px` },
     "aria-hidden": "true"
@@ -4304,7 +4418,7 @@ function ChangeFileRow(props) {
   };
   const trigger = props.menuTrigger;
   const rowProps = trigger === null || props.menuTarget === void 0 ? interactive : trigger(props.menuTarget, { ...interactive, "aria-haspopup": "menu" });
-  return h16(
+  return h17(
     "div",
     {
       className: "dshgg-row dshgg-graphChange",
@@ -4313,10 +4427,10 @@ function ChangeFileRow(props) {
       ...rowProps
     },
     graphArea(props.graphWidth),
-    h16("span", { className: "dshgg-rowIcon" }, h16(HostFileIcon, { path: entry.path, size: 16 })),
-    h16("span", { className: "dshgg-fileName" }, name),
-    dir === "" ? null : h16("span", { className: "dshgg-fileDir" }, dir),
-    h16("span", { className: "dshgg-status", "data-status": letter }, letter)
+    h17("span", { className: "dshgg-rowIcon" }, h17(HostFileIcon, { path: entry.path, size: 16 })),
+    h17("span", { className: "dshgg-fileName" }, name),
+    dir === "" ? null : h17("span", { className: "dshgg-fileDir" }, dir),
+    h17("span", { className: "dshgg-status", "data-status": letter }, letter)
   );
 }
 function renderCommitChangeRows(props) {
@@ -4324,7 +4438,7 @@ function renderCommitChangeRows(props) {
   return props.items.map((item) => {
     if (item.kind === "file") {
       const target = props.fileTarget?.(item.entry.path);
-      return h16(ChangeFileRow, {
+      return h17(ChangeFileRow, {
         key: `change:${props.oid}:${item.entry.path}`,
         entry: item.entry,
         graphWidth: props.graphWidth,
@@ -4335,7 +4449,7 @@ function renderCommitChangeRows(props) {
       });
     }
     const note = item.kind === "loading" ? t("commitDetails.loading") : item.kind === "empty" ? t("commitDetails.empty") : item.kind === "truncated" ? t("commitDetails.truncated", { n: item.count }) : errorText(t, item.failure);
-    return h16(
+    return h17(
       "div",
       {
         key: `change:${props.oid}:${item.kind}`,
@@ -4344,8 +4458,8 @@ function renderCommitChangeRows(props) {
         role: item.kind === "failure" ? "alert" : "status"
       },
       graphArea(props.graphWidth),
-      h16("span", { className: "dshgg-graphChangeText", title: note }, note),
-      item.kind === "failure" ? h16(
+      h17("span", { className: "dshgg-graphChangeText", title: note }, note),
+      item.kind === "failure" ? h17(
         "button",
         {
           type: "button",
@@ -4362,20 +4476,20 @@ function renderCommitChangeRows(props) {
 }
 
 // src/client/panel/views/graph/CommitGraphRow.ts
-var import_react35 = require("react");
+var import_react36 = require("react");
 
 // src/client/panel/views/graph/GraphArtwork.ts
-var import_react34 = require("react");
-var h17 = import_react34.createElement;
+var import_react35 = require("react");
+var h18 = import_react35.createElement;
 function graphColorValue(color) {
   return `var(--dshgg-scm-${color})`;
 }
 function GraphBody(props) {
   const layer = props.layer;
-  return h17(
+  return h18(
     "div",
     { className: "dshgg-graphBody" },
-    h17(
+    h18(
       "svg",
       {
         className: "dshgg-graphLayer",
@@ -4385,10 +4499,10 @@ function GraphBody(props) {
         "aria-hidden": "true",
         focusable: false
       },
-      h17(
+      h18(
         "defs",
         null,
-        h17(
+        h18(
           "mask",
           {
             id: props.maskId,
@@ -4398,9 +4512,9 @@ function GraphBody(props) {
             width: layer.width,
             height: layer.height
           },
-          h17("rect", { x: 0, y: 0, width: layer.width, height: layer.height, fill: "white" }),
+          h18("rect", { x: 0, y: 0, width: layer.width, height: layer.height, fill: "white" }),
           layer.gaps.map(
-            (gap) => h17("circle", {
+            (gap) => h18("circle", {
               key: `gap:${gap.row}`,
               className: "dshgg-graphGap",
               cx: gap.cx,
@@ -4411,11 +4525,11 @@ function GraphBody(props) {
           )
         )
       ),
-      h17(
+      h18(
         "g",
         { className: "dshgg-graphLines", mask: `url(#${props.maskId})` },
         layer.paths.map(
-          (path, index) => h17("path", {
+          (path, index) => h18("path", {
             key: `${path.color}:${path.width ?? 1}:${index}`,
             className: "dshgg-graphEdge",
             "data-color": path.color,
@@ -4432,7 +4546,7 @@ function GraphBody(props) {
 function GraphCell(props) {
   const geometry = props.geometry;
   const node = geometry.node;
-  return h17(
+  return h18(
     "svg",
     {
       className: "dshgg-graphSvg",
@@ -4443,7 +4557,7 @@ function GraphCell(props) {
       focusable: false
     },
     node.circles.map(
-      (circle, index) => h17("circle", {
+      (circle, index) => h18("circle", {
         key: `node:${index}`,
         className: "dshgg-graphNode",
         "data-shape": node.shape,
@@ -4472,16 +4586,16 @@ function GraphCell(props) {
 }
 
 // src/client/panel/views/graph/CommitGraphRow.ts
-var h18 = import_react35.createElement;
+var h19 = import_react36.createElement;
 function badgeIconElement(icon) {
-  if (icon === "target") return h18(TargetIcon, { size: 16 });
-  if (icon === "cloud") return h18(CloudIcon, { size: 16 });
-  if (icon === "tag") return h18(TagIcon, { size: 16 });
-  return h18(GitBranchIcon, { size: 12 });
+  if (icon === "target") return h19(TargetIcon, { size: 16 });
+  if (icon === "cloud") return h19(CloudIcon, { size: 16 });
+  if (icon === "tag") return h19(TagIcon, { size: 16 });
+  return h19(GitBranchIcon, { size: 12 });
 }
 function Badge(props) {
   const badge = props.badge;
-  return h18(
+  return h19(
     "span",
     {
       className: "dshgg-graphBadge",
@@ -4490,9 +4604,9 @@ function Badge(props) {
       style: { backgroundColor: graphColorValue(badge.color) },
       title: badge.refs.map((ref) => ref.name).join(", ")
     },
-    badge.count > 1 ? h18("span", { className: "dshgg-graphBadgeCount" }, String(badge.count)) : null,
-    h18("span", { className: "dshgg-graphBadgeIcon" }, badgeIconElement(badge.icon)),
-    badge.name === null ? null : h18("span", { className: "dshgg-graphBadgeName" }, badge.name)
+    badge.count > 1 ? h19("span", { className: "dshgg-graphBadgeCount" }, String(badge.count)) : null,
+    h19("span", { className: "dshgg-graphBadgeIcon" }, badgeIconElement(badge.icon)),
+    badge.name === null ? null : h19("span", { className: "dshgg-graphBadgeName" }, badge.name)
   );
 }
 function GraphRow(props) {
@@ -4526,7 +4640,7 @@ function GraphRow(props) {
   const subject = commit.subject === "" ? t("graph.noSubject") : commit.subject;
   const ago = formatAgo(t, commit.authoredAt);
   const titlePrefix = row.refs.length === 0 ? "" : `${row.refs.map((ref) => ref.name).join(", ")} · `;
-  return h18(
+  return h19(
     "div",
     {
       className: "dshgg-row dshgg-graphRow",
@@ -4535,30 +4649,30 @@ function GraphRow(props) {
       title: `${titlePrefix}${commit.shortOid} ${subject} · ${commit.author} · ${ago} · ${t("menu.hint")}`,
       ...rowProps
     },
-    h18(GraphCell, { geometry: props.geometry }),
-    h18(
+    h19(GraphCell, { geometry: props.geometry }),
+    h19(
       "span",
       { className: "dshgg-graphLabel" },
-      h18("span", { className: "dshgg-graphSubject" }, subject),
-      commit.author === "" ? null : h18("span", { className: "dshgg-graphAuthor" }, commit.author)
+      h19("span", { className: "dshgg-graphSubject" }, subject),
+      commit.author === "" ? null : h19("span", { className: "dshgg-graphAuthor" }, commit.author)
     ),
-    badges.length === 0 ? null : h18(
+    badges.length === 0 ? null : h19(
       "span",
       { className: "dshgg-graphBadges" },
       badges.map(
-        (badge, index) => h18(Badge, { key: `${badge.color}:${badge.icon}:${index}`, badge })
+        (badge, index) => h19(Badge, { key: `${badge.color}:${badge.icon}:${index}`, badge })
       )
     )
   );
 }
 
 // src/client/panel/views/GraphSection.ts
-var h19 = import_react36.createElement;
+var h20 = import_react37.createElement;
 function GraphSection(props) {
   const t = props.t;
   const commits = Array.isArray(props.commits) ? props.commits : null;
   const references = props.references ?? null;
-  const rowsLayout = (0, import_react36.useMemo)(
+  const rowsLayout = (0, import_react37.useMemo)(
     () => computeGraph(
       bindReferenceTargets(
         (commits ?? []).map((commit) => ({
@@ -4574,33 +4688,33 @@ function GraphSection(props) {
   );
   const graphId = props.graphId ?? "git-sidepanel";
   const expanded = props.expanded ?? null;
-  const inserted = (0, import_react36.useMemo)(
+  const inserted = (0, import_react37.useMemo)(
     () => (commits ?? []).map((commit) => {
       const expansion = expanded?.get(commit.oid);
       return expansion === void 0 ? [] : changeRowItems(expansion);
     }),
     [commits, expanded]
   );
-  const layer = (0, import_react36.useMemo)(
+  const layer = (0, import_react37.useMemo)(
     () => graphLayer(
       rowsLayout,
       inserted.map((items) => items.length)
     ),
     [rowsLayout, inserted]
   );
-  const [hovered, setHovered] = (0, import_react36.useState)(null);
+  const [hovered, setHovered] = (0, import_react37.useState)(null);
   const menu = props.menu;
   const trigger = menu === void 0 ? null : menu.trigger;
   const rows = [];
   if (props.loading === true && commits === null) {
-    rows.push(h19("div", { key: "loading", className: "dshgg-note" }, t("graph.loading")));
+    rows.push(h20("div", { key: "loading", className: "dshgg-note" }, t("graph.loading")));
   } else if (props.failure !== null) {
     rows.push(
-      h19(
+      h20(
         "div",
         { key: "error", className: "dshgg-graphMore" },
-        h19("span", { className: "dshgg-graphMoreText" }, t("error.title")),
-        h19(
+        h20("span", { className: "dshgg-graphMoreText" }, t("error.title")),
+        h20(
           "button",
           { type: "button", className: "dshgg-btn dshgg-btnGhost", onClick: props.onRetry },
           t("retry")
@@ -4608,7 +4722,7 @@ function GraphSection(props) {
       )
     );
   } else if (commits === null || commits.length === 0) {
-    rows.push(h19("div", { key: "empty", className: "dshgg-note" }, t("graph.empty")));
+    rows.push(h20("div", { key: "empty", className: "dshgg-note" }, t("graph.empty")));
   } else {
     const rowElements = [];
     for (let index = 0; index < commits.length; index += 1) {
@@ -4616,7 +4730,7 @@ function GraphSection(props) {
       const row = rowsLayout[index];
       if (commit === void 0 || row === void 0) continue;
       rowElements.push(
-        h19(GraphRow, {
+        h20(GraphRow, {
           key: commit.oid,
           index,
           commit,
@@ -4648,7 +4762,7 @@ function GraphSection(props) {
       }
     }
     rows.push(
-      h19(
+      h20(
         GraphBody,
         {
           key: "body",
@@ -4663,11 +4777,11 @@ function GraphSection(props) {
     const moreFailure = props.moreFailure ?? null;
     if (loadMore !== null && moreFailure !== null) {
       rows.push(
-        h19(
+        h20(
           "div",
           { key: "moreError", className: "dshgg-graphMore" },
-          h19("span", { className: "dshgg-graphMoreText" }, errorText(t, moreFailure)),
-          h19(
+          h20("span", { className: "dshgg-graphMoreText" }, errorText(t, moreFailure)),
+          h20(
             "button",
             {
               type: "button",
@@ -4681,7 +4795,7 @@ function GraphSection(props) {
     } else if (loadMore !== null && props.hasMore === true) {
       const loading = props.moreLoading === true;
       rows.push(
-        h19(
+        h20(
           "button",
           {
             key: "more",
@@ -4697,7 +4811,7 @@ function GraphSection(props) {
       );
     }
   }
-  return h19(
+  return h20(
     Section,
     {
       id: "graph",
@@ -4707,22 +4821,19 @@ function GraphSection(props) {
       // the pane away; its rows stay mounted until that fold is over.
       retainBody: true,
       onToggle: props.onToggle,
-      actions: props.actions,
-      menuTrigger: trigger,
-      menuHint: t("menu.hint"),
-      ...menu === void 0 || trigger === null ? {} : { menuTarget: menu.sectionTarget("graph") }
+      actions: props.actions
     },
     rows
   );
 }
 
 // src/client/panel/views/RemoteDialog.ts
-var import_react37 = require("react");
-var h20 = import_react37.createElement;
+var import_react38 = require("react");
+var h21 = import_react38.createElement;
 function RemoteDialog(props) {
   const { dialog, t } = props;
   const busy = props.busyName !== null;
-  const composing = (0, import_react37.useRef)(false);
+  const composing = (0, import_react38.useRef)(false);
   const compositionHandlers = {
     onCompositionStart: () => {
       composing.current = true;
@@ -4741,7 +4852,7 @@ function RemoteDialog(props) {
       event.preventDefault();
       submit();
     };
-    return h20(
+    return h21(
       FloatingPanel,
       {
         title: t("remote.addTitle"),
@@ -4755,11 +4866,11 @@ function RemoteDialog(props) {
         onCancel: props.onCancel,
         onSubmit: submit
       },
-      h20(
+      h21(
         "label",
         { className: "dshgg-dialogField" },
-        h20("span", { className: "dshgg-dialogLabel" }, t("remote.nameField")),
-        h20("input", {
+        h21("span", { className: "dshgg-dialogLabel" }, t("remote.nameField")),
+        h21("input", {
           type: "text",
           className: "dshgg-dialogInput",
           "aria-label": t("remote.nameField"),
@@ -4774,11 +4885,11 @@ function RemoteDialog(props) {
           onKeyDown: enter
         })
       ),
-      h20(
+      h21(
         "label",
         { className: "dshgg-dialogField" },
-        h20("span", { className: "dshgg-dialogLabel" }, t("remote.urlField")),
-        h20("input", {
+        h21("span", { className: "dshgg-dialogLabel" }, t("remote.urlField")),
+        h21("input", {
           type: "text",
           className: "dshgg-dialogInput",
           "aria-label": t("remote.urlField"),
@@ -4800,7 +4911,7 @@ function RemoteDialog(props) {
   const description = dialog.kind === "remove" ? t("remote.removeDesc", { name: dialog.name }) : t("remote.publishDesc", { branch: props.branch });
   const submitLabel = dialog.kind === "remove" ? t("remote.removeAction") : t("remote.publishAction");
   const progress = dialog.kind === "remove" && props.busyName === "remove-remote" ? t("remote.removing", { name: dialog.name }) : dialog.kind === "publish" && props.busyName === "publish" ? t("remote.publishing", { branch: props.branch }) : void 0;
-  return h20(
+  return h21(
     FloatingPanel,
     {
       title,
@@ -4814,11 +4925,11 @@ function RemoteDialog(props) {
       onCancel: props.onCancel,
       onSubmit: props.onSubmit
     },
-    h20(
+    h21(
       "label",
       { className: "dshgg-dialogField" },
-      h20("span", { className: "dshgg-dialogLabel" }, selectLabel),
-      h20(
+      h21("span", { className: "dshgg-dialogLabel" }, selectLabel),
+      h21(
         "select",
         {
           className: "dshgg-dialogInput dshgg-dialogSelect",
@@ -4830,7 +4941,7 @@ function RemoteDialog(props) {
           }
         },
         props.remotes.map(
-          (remote) => h20("option", { key: remote.name, value: remote.name }, remote.name)
+          (remote) => h21("option", { key: remote.name, value: remote.name }, remote.name)
         )
       )
     )
@@ -4838,25 +4949,25 @@ function RemoteDialog(props) {
 }
 
 // src/client/panel/views/RemoteMenu.ts
-var import_react38 = require("react");
-var h21 = import_react38.createElement;
+var import_react39 = require("react");
+var h22 = import_react39.createElement;
 function RemoteMenu(props) {
   const t = props.t;
-  const [configOpen, setConfigOpen] = (0, import_react38.useState)(false);
+  const [configOpen, setConfigOpen] = (0, import_react39.useState)(false);
   const branchBlocked = props.busy || !props.usable;
   const canRemove = props.failure === null && props.remotes !== null && props.remotes.length > 0;
   const notes = [];
   if (props.loading && props.remotes === null) {
-    notes.push(h21("div", { key: "loading", className: "dshgg-menuNote" }, t("remote.loading")));
+    notes.push(h22(MenuNote, { key: "loading" }, t("remote.loading")));
   }
   if (props.failure !== null) {
     notes.push(
-      h21(
-        "div",
-        { key: "failure", className: "dshgg-menuNote" },
+      h22(
+        MenuNote,
+        { key: "failure" },
         errorText(t, props.failure),
         " ",
-        h21(
+        h22(
           "button",
           { type: "button", className: "dshgg-linkBtn", onClick: props.onRetry },
           t("retry")
@@ -4864,18 +4975,7 @@ function RemoteMenu(props) {
       )
     );
   }
-  const item = (key, label, onSelect, disabled) => h21(
-    "button",
-    {
-      key,
-      type: "button",
-      role: "menuitem",
-      className: "dshgg-menuItem",
-      disabled,
-      onClick: onSelect
-    },
-    h21("span", { className: "dshgg-menuLabel" }, label)
-  );
+  const item = (key, label, onSelect, disabled) => h22(MenuItem, { key, label, disabled, onSelect });
   const items = [
     item(
       "pull-rebase",
@@ -4889,50 +4989,37 @@ function RemoteMenu(props) {
   }
   items.push(item("sync", t("remote.sync"), props.onSync, branchBlocked || !props.hasUpstream));
   items.push(
-    h21("div", { key: "separator", className: "dshgg-menuSeparator", role: "separator" }),
-    h21(
-      "button",
-      {
-        key: "remote-group",
-        type: "button",
-        role: "menuitem",
-        className: "dshgg-menuItem dshgg-menuDisclosure",
-        "aria-expanded": configOpen,
-        onClick: () => setConfigOpen((open) => !open)
-      },
-      h21("span", { className: "dshgg-menuLabel" }, t("remote.group")),
-      h21(ChevronDownIcon, { size: 12, className: "dshgg-menuCaret" })
-    )
+    h22(MenuSeparator, { key: "separator" }),
+    h22(MenuDisclosure, {
+      key: "remote-group",
+      label: t("remote.group"),
+      expanded: configOpen,
+      onToggle: () => setConfigOpen((open) => !open)
+    })
   );
   if (configOpen) {
     items.push(
-      h21(
-        "div",
-        {
-          key: "remote-group-items",
-          className: "dshgg-menuGroup",
-          role: "group",
-          "aria-label": t("remote.group")
-        },
+      h22(
+        MenuGroup,
+        { key: "remote-group-items", label: t("remote.group") },
         item("add", t("remote.add"), props.onAddRemote, props.busy),
         item("remove", t("remote.remove"), props.onRemoveRemote, props.busy || !canRemove)
       )
     );
   }
-  return h21(
-    "div",
-    { className: "dshgg-menu dshgg-menuEnd", role: "menu", "aria-label": t("remote.menu") },
-    notes,
-    items
+  items.push(
+    h22(MenuSeparator, { key: "section-separator" }),
+    item("refresh-history", t("menu.refreshHistory"), props.onRefreshHistory, props.busy)
   );
+  return h22(import_react39.Fragment, null, notes, items);
 }
 
 // src/client/panel/views/SplitView.ts
-var import_react39 = require("react");
-var h22 = import_react39.createElement;
+var import_react40 = require("react");
+var h23 = import_react40.createElement;
 function SplitView(props) {
-  const [dragging, setDragging] = (0, import_react39.useState)(false);
-  const dragStart = (0, import_react39.useRef)(null);
+  const [dragging, setDragging] = (0, import_react40.useState)(false);
+  const dragStart = (0, import_react40.useRef)(null);
   const ratio = clampSplitRatio(props.ratio);
   const sizing = splitSizing({
     ratio,
@@ -4972,13 +5059,13 @@ function SplitView(props) {
     event.preventDefault();
     props.onRatioChange(next);
   };
-  return h22(
+  return h23(
     "div",
     {
       className: "dshgg-split",
       "data-resizing": dragging === true ? "true" : void 0
     },
-    h22(
+    h23(
       "div",
       {
         className: "dshgg-scroll dshgg-pane dshgg-paneTop",
@@ -4987,7 +5074,7 @@ function SplitView(props) {
       },
       props.workspace
     ),
-    h22(
+    h23(
       "div",
       {
         className: "dshgg-splitter",
@@ -5012,9 +5099,9 @@ function SplitView(props) {
           tabIndex: -1
         }
       },
-      h22("span", { className: "dshgg-splitterLine" })
+      h23("span", { className: "dshgg-splitterLine" })
     ),
-    h22(
+    h23(
       "div",
       {
         className: "dshgg-scroll dshgg-pane dshgg-paneBottom",
@@ -5029,16 +5116,16 @@ function SplitView(props) {
 }
 
 // src/client/panel/views/WorkspaceSection.ts
-var import_react42 = require("react");
+var import_react43 = require("react");
 
 // src/client/panel/views/ChangeGroups.ts
-var import_react40 = require("react");
-var h23 = import_react40.createElement;
+var import_react41 = require("react");
+var h24 = import_react41.createElement;
 function ChangeGroups(props) {
   const t = props.t;
   const sectionActions = {
     merge: null,
-    staged: props.stagedRows.length === 0 ? null : h23(
+    staged: props.stagedRows.length === 0 ? null : h24(
       IconButton,
       {
         label: t("actions.unstageAll"),
@@ -5048,10 +5135,10 @@ function ChangeGroups(props) {
           void props.onUnstage(props.stagedRows);
         }
       },
-      h23(MinusIcon, { size: 14 })
+      h24(MinusIcon, { size: 14 })
     ),
     changes: props.changedRows.length === 0 ? null : [
-      h23(
+      h24(
         IconButton,
         {
           key: "stage-all",
@@ -5062,9 +5149,9 @@ function ChangeGroups(props) {
             void props.onStage(props.changedRows);
           }
         },
-        h23(PlusIcon, { size: 14 })
+        h24(PlusIcon, { size: 14 })
       ),
-      h23(
+      h24(
         IconButton,
         {
           key: "discard-all",
@@ -5073,7 +5160,7 @@ function ChangeGroups(props) {
           disabled: !props.canAct,
           onClick: () => props.onDiscardAll()
         },
-        h23(UndoIcon, { size: 14 })
+        h24(UndoIcon, { size: 14 })
       )
     ]
   };
@@ -5107,10 +5194,10 @@ function ChangeGroups(props) {
   };
   const visible = visibleChangeGroups(props);
   const shows = (mode) => visible.includes(mode);
-  return h23(
-    import_react40.Fragment,
+  return h24(
+    import_react41.Fragment,
     null,
-    shows("merge") ? h23(
+    shows("merge") ? h24(
       Section,
       {
         id: "merge",
@@ -5127,7 +5214,7 @@ function ChangeGroups(props) {
       },
       rowsFor("merge", props.mergeRows)
     ) : null,
-    shows("staged") ? h23(
+    shows("staged") ? h24(
       Section,
       {
         id: "staged",
@@ -5144,7 +5231,7 @@ function ChangeGroups(props) {
       },
       rowsFor("staged", props.stagedRows)
     ) : null,
-    shows("changes") ? h23(
+    shows("changes") ? h24(
       Section,
       {
         id: "changes",
@@ -5165,96 +5252,64 @@ function ChangeGroups(props) {
 }
 
 // src/client/panel/views/ChangeViewMenu.ts
-var import_react41 = require("react");
-var h24 = import_react41.createElement;
+var import_react42 = require("react");
+var h25 = import_react42.createElement;
 function ChangeViewMenu(props) {
   const t = props.t;
-  const [open, setOpen] = (0, import_react41.useState)(false);
-  const wrap = (0, import_react41.useRef)(null);
-  const trigger = (0, import_react41.useRef)(null);
-  (0, import_react41.useEffect)(() => {
-    if (!open) return void 0;
-    const onPointerDown = (event) => {
-      const element = wrap.current;
-      if (element !== null && typeof Node !== "undefined" && event.target instanceof Node && element.contains(event.target))
-        return;
-      setOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [open]);
-  const item = (view, label) => h24(
-    "button",
+  const [open, setOpen] = (0, import_react42.useState)(false);
+  const [viewsOpen, setViewsOpen] = (0, import_react42.useState)(false);
+  const trigger = (0, import_react42.useRef)(null);
+  const setMenuOpen = (next) => {
+    setOpen(next);
+    if (!next) setViewsOpen(false);
+  };
+  const choose = (view) => {
+    setMenuOpen(false);
+    trigger.current?.focus();
+    props.onChange(view);
+  };
+  return h25(
+    MoreActionsMenu,
     {
-      key: view,
-      type: "button",
-      role: "menuitemradio",
-      className: "dshgg-menuItem",
-      "aria-checked": props.view === view,
-      onClick: () => {
-        setOpen(false);
-        trigger.current?.focus();
-        props.onChange(view);
-      }
+      t,
+      open,
+      onOpenChange: setMenuOpen,
+      wrapClassName: "dshgg-viewWrap",
+      triggerRef: trigger
     },
-    h24(
-      "span",
-      { className: "dshgg-menuCheck" },
-      props.view === view ? h24(CheckIcon, { size: 12 }) : null
-    ),
-    h24("span", { className: "dshgg-menuLabel" }, label)
-  );
-  return h24(
-    "div",
-    { className: "dshgg-viewWrap", ref: wrap },
-    h24(
-      "button",
-      {
-        type: "button",
-        className: "dshgg-iconBtn",
-        "aria-label": t("menu.view"),
-        title: t("menu.view"),
-        "aria-haspopup": "menu",
-        "aria-expanded": open,
-        ref: trigger,
-        onClick: () => setOpen((value) => !value)
-      },
-      h24(MoreIcon, { size: 14 })
-    ),
-    open ? h24(
-      "div",
-      {
-        className: "dshgg-menu dshgg-menuEnd",
-        role: "menu",
-        "aria-label": t("menu.view")
-      },
-      item("list", t("menu.viewList")),
-      item("tree", t("menu.viewTree"))
+    h25(MenuDisclosure, {
+      label: t("menu.view"),
+      expanded: viewsOpen,
+      onToggle: () => setViewsOpen((value) => !value)
+    }),
+    viewsOpen ? h25(
+      MenuGroup,
+      { label: t("menu.view") },
+      h25(MenuItem, {
+        label: t("menu.viewList"),
+        checked: props.view === "list",
+        onSelect: () => choose("list")
+      }),
+      h25(MenuItem, {
+        label: t("menu.viewTree"),
+        checked: props.view === "tree",
+        onSelect: () => choose("tree")
+      })
     ) : null
   );
 }
 
 // src/client/panel/views/WorkspaceSection.ts
-var h25 = import_react42.createElement;
+var h26 = import_react43.createElement;
 function WorkspaceSection(props) {
   const t = props.t;
-  const clean = props.clean ? h25(
+  const clean = props.clean ? h26(
     "div",
     { className: "dshgg-clean" },
-    h25("span", { className: "dshgg-cleanTitle" }, t("clean.title")),
-    h25("span", { className: "dshgg-cleanDesc" }, t("clean.desc"))
+    h26("span", { className: "dshgg-cleanTitle" }, t("clean.title")),
+    h26("span", { className: "dshgg-cleanDesc" }, t("clean.desc"))
   ) : null;
-  return h25(
+  return h26(
     Section,
     {
       id: "workspace",
@@ -5264,18 +5319,19 @@ function WorkspaceSection(props) {
       onToggle: props.onToggle,
       // The header's own view menu sits among the actions, like the commit
       // graph header's remote controls.
-      actions: h25(ChangeViewMenu, {
+      actions: h26(ChangeViewMenu, {
         t,
         view: props.view,
         onChange: props.onSetView
       })
     },
-    h25("div", { className: "dshgg-workspaceGroups" }, h25(ChangeGroups, props), clean)
+    h26("div", { className: "dshgg-workspaceGroups" }, h26(ChangeGroups, props), clean)
   );
 }
 
 // src/client/panel/GitPanel.ts
-var h26 = import_react43.createElement;
+var h27 = import_react44.createElement;
+var INERT2 = inertValue(import_react44.version);
 function GitPanel(props) {
   const t = props.t;
   const tab = props.useTabInfo().tab;
@@ -5291,34 +5347,34 @@ function GitPanel(props) {
   const { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus } = statusState;
   const history = useHistory({ call, refs });
   const { graph, references, graphLoading, graphFailure, loadGraph, refreshReferences } = history;
-  const rootPane = (0, import_react43.useRef)(null);
-  const graphPane = (0, import_react43.useRef)(null);
-  const reloadHistory = (0, import_react43.useCallback)(async () => {
+  const rootPane = (0, import_react44.useRef)(null);
+  const graphPane = (0, import_react44.useRef)(null);
+  const reloadHistory = (0, import_react44.useCallback)(async () => {
     await loadGraph();
     if (graphPane.current !== null) graphPane.current.scrollTop = 0;
   }, [loadGraph]);
-  const [openSections, setOpenSections] = (0, import_react43.useState)({
+  const [openSections, setOpenSections] = (0, import_react44.useState)({
     workspace: true,
     merge: true,
     staged: true,
     changes: true,
     graph: true
   });
-  const [splitRatio, setSplitRatio] = (0, import_react43.useState)(DEFAULT_SPLIT_RATIO);
-  const lastDetails = (0, import_react43.useRef)(null);
-  const lastPrompt = (0, import_react43.useRef)(null);
+  const [splitRatio, setSplitRatio] = (0, import_react44.useState)(DEFAULT_SPLIT_RATIO);
+  const lastDetails = (0, import_react44.useRef)(null);
+  const lastPrompt = (0, import_react44.useRef)(null);
   const repo = status?.repo ?? null;
   const sessionDirectory = status?.cwd ?? status?.repo?.cwd;
   const repoRoot = repo?.root ?? sessionDirectory;
   const files = status?.files ?? [];
-  const groups = (0, import_react43.useMemo)(() => groupChangeEntries(files), [files]);
+  const groups = (0, import_react44.useMemo)(() => groupChangeEntries(files), [files]);
   const { mergeRows, stagedRows, changedRows } = groups;
   const clean = repo !== null && mergeRows.length === 0 && stagedRows.length === 0 && changedRows.length === 0;
-  const changeGroups = (0, import_react43.useMemo)(() => visibleChangeGroups(groups), [groups]);
-  const handleWorktreeChange = (0, import_react43.useCallback)(() => {
+  const changeGroups = (0, import_react44.useMemo)(() => visibleChangeGroups(groups), [groups]);
+  const handleWorktreeChange = (0, import_react44.useCallback)(() => {
     void loadStatus({ silent: true });
   }, [loadStatus]);
-  const handleReferencesChange = (0, import_react43.useCallback)(async () => {
+  const handleReferencesChange = (0, import_react44.useCallback)(async () => {
     const next = await refreshReferences();
     await loadStatus({ silent: true });
     const revision = next?.current?.revision;
@@ -5398,20 +5454,30 @@ function GitPanel(props) {
   const actionMenu = useCommitActionMenu({
     enabled: busy === null && message.trim() !== ""
   });
+  const [toolbarMenu, setToolbarMenu] = (0, import_react44.useState)(false);
   const toggleBranchPicker = () => {
     actionMenu.close();
     remoteActions.closeMenu();
+    setToolbarMenu(false);
     toggleBranchMenu();
   };
   const toggleRemoteMenu = () => {
     actionMenu.close();
     closeBranchMenu();
+    setToolbarMenu(false);
     remoteActions.toggleMenu();
   };
   const toggleCommitActionMenu = () => {
     closeBranchMenu();
     remoteActions.closeMenu();
+    setToolbarMenu(false);
     actionMenu.toggle();
+  };
+  const toggleToolbarMenu = () => {
+    actionMenu.close();
+    closeBranchMenu();
+    remoteActions.closeMenu();
+    setToolbarMenu((open) => !open);
   };
   const requestConfirmation = (next) => {
     if (refs.busy.current !== null) return;
@@ -5441,8 +5507,8 @@ function GitPanel(props) {
   const commitState = useCommitDetails({ call, refs });
   const expansion = useCommitExpansion({ call, refs });
   const changeView = useChangeView();
-  const retryGenerations = (0, import_react43.useRef)({});
-  const [, setRetryTick] = (0, import_react43.useState)(0);
+  const retryGenerations = (0, import_react44.useRef)({});
+  const [, setRetryTick] = (0, import_react44.useState)(0);
   const retry = (key, run) => {
     retryGenerations.current[key] = (retryGenerations.current[key] ?? 0) + 1;
     setRetryTick((value) => value + 1);
@@ -5488,11 +5554,11 @@ function GitPanel(props) {
     props.notify
   );
   const selectedCommit = commitState.selected;
-  (0, import_react43.useEffect)(() => {
+  (0, import_react44.useEffect)(() => {
     if (!visible || selectedCommit === null) return void 0;
     const closeOnEscape = (event) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (branchMenu || confirm !== null || commitMenuActions.dialog !== null || remoteActions.menuOpen || remoteActions.dialog !== null)
+      if (branchMenu || toolbarMenu || confirm !== null || commitMenuActions.dialog !== null || remoteActions.menuOpen || remoteActions.dialog !== null)
         return;
       const root = rootPane.current;
       const focus = document.activeElement ?? event.target;
@@ -5508,20 +5574,21 @@ function GitPanel(props) {
     visible,
     selectedCommit,
     branchMenu,
+    toolbarMenu,
     confirm,
     commitMenuActions.dialog,
     remoteActions.menuOpen,
     remoteActions.dialog,
     commitState.closeCommit
   ]);
-  const commitRows = (0, import_react43.useMemo)(
+  const commitRows = (0, import_react44.useMemo)(
     () => sortChangeEntries(commitState.details?.files ?? []).map((file) => ({
       ...file,
       kind: "commit"
     })),
     [commitState.details]
   );
-  const openDiff = (0, import_react43.useCallback)(
+  const openDiff = (0, import_react44.useCallback)(
     (entry, mode) => {
       tab.actions.openTab(DIFF_KIND, {
         params: {
@@ -5536,7 +5603,7 @@ function GitPanel(props) {
     },
     [tab.actions, repoRoot]
   );
-  const openFileAtCommit = (0, import_react43.useCallback)(
+  const openFileAtCommit = (0, import_react44.useCallback)(
     (commit, entry) => {
       tab.actions.openTab(DIFF_KIND, {
         params: {
@@ -5551,7 +5618,7 @@ function GitPanel(props) {
     },
     [tab.actions, repoRoot]
   );
-  const openCommitDiff = (0, import_react43.useCallback)(
+  const openCommitDiff = (0, import_react44.useCallback)(
     (entry) => {
       if (selectedCommit !== null) openFileAtCommit(selectedCommit, entry);
     },
@@ -5588,7 +5655,6 @@ function GitPanel(props) {
   });
   const graphMenu = {
     trigger: menuTrigger,
-    sectionTarget: targets.sectionTarget,
     commitTarget: targets.commitTarget,
     fileTarget: (path) => targets.rowTarget("commitFile", { section: "commit", path }),
     onInvoke: commitMenuActions.rememberTrigger
@@ -5619,18 +5685,18 @@ function GitPanel(props) {
   };
   const renderState = () => {
     if (loading && status === null) {
-      return h26(EmptyState, {
-        icon: h26(GitBranchIcon, { size: 26 }),
+      return h27(EmptyState, {
+        icon: h27(GitBranchIcon, { size: 26 }),
         title: t("loading")
       });
     }
     if (loadFailure !== null && status === null) {
       if (loadFailure.code === "git-unavailable") {
-        return h26(EmptyState, {
-          icon: h26(AlertIcon, { size: 26 }),
+        return h27(EmptyState, {
+          icon: h27(AlertIcon, { size: 26 }),
           title: t("gitUnavailable.title"),
           desc: t("gitUnavailable.desc"),
-          action: h26(
+          action: h27(
             "button",
             {
               type: "button",
@@ -5643,11 +5709,11 @@ function GitPanel(props) {
           )
         });
       }
-      return h26(EmptyState, {
-        icon: h26(AlertIcon, { size: 26 }),
+      return h27(EmptyState, {
+        icon: h27(AlertIcon, { size: 26 }),
         title: t("error.title"),
         desc: errorText(t, loadFailure),
-        action: h26(
+        action: h27(
           "button",
           {
             type: "button",
@@ -5661,11 +5727,11 @@ function GitPanel(props) {
       });
     }
     if (status !== null && repo === null) {
-      return h26(EmptyState, {
-        icon: h26(GitBranchIcon, { size: 26 }),
+      return h27(EmptyState, {
+        icon: h27(GitBranchIcon, { size: 26 }),
         title: t("noRepo.title"),
         desc: t("noRepo.desc", { path: sessionDirectory ?? "" }),
-        action: h26(
+        action: h27(
           "button",
           { type: "button", className: "dshgg-btn dshgg-btnGhost", onClick: refreshAll },
           t("refresh")
@@ -5674,7 +5740,7 @@ function GitPanel(props) {
     }
     return null;
   };
-  const detailsNode = selectedCommit === null ? null : h26(CommitDetails, {
+  const detailsNode = selectedCommit === null ? null : h27(CommitDetails, {
     t,
     summary: selectedCommit,
     details: commitState.details,
@@ -5692,12 +5758,12 @@ function GitPanel(props) {
   const detailsPresence = usePresence(detailsNode !== null, DETAILS_MOTION_MS);
   if (detailsNode !== null) lastDetails.current = detailsNode;
   const shownDetails = detailsNode ?? (detailsPresence.mounted ? lastDetails.current : null);
-  const detailsMotion = shownDetails === null ? null : h26(
+  const detailsMotion = shownDetails === null ? null : h27(
     "div",
     { className: "dshgg-commitMotion", "data-phase": detailsPresence.phase },
-    h26("div", { className: "dshgg-scroll dshgg-commitCard" }, shownDetails)
+    h27("div", { className: "dshgg-scroll dshgg-commitCard" }, shownDetails)
   );
-  const remoteMenuNode = remoteActions.menuOpen ? h26(RemoteMenu, {
+  const remoteMenuNode = remoteActions.menuOpen ? h27(RemoteMenu, {
     t,
     remotes: remoteActions.remotes,
     loading: remoteActions.remotesLoading,
@@ -5710,11 +5776,15 @@ function GitPanel(props) {
     onSync: remoteActions.sync,
     onAddRemote: remoteActions.openAddRemote,
     onRemoveRemote: remoteActions.openRemoveRemote,
+    onRefreshHistory: () => {
+      remoteActions.closeMenu();
+      refreshAll();
+    },
     onRetry: () => {
       void remoteActions.loadRemotes();
     }
   }) : null;
-  const graphActions = h26(GraphRemoteActions, {
+  const graphActions = h27(GraphRemoteActions, {
     t,
     hasRepo: repo !== null,
     busy: busy !== null,
@@ -5725,7 +5795,6 @@ function GitPanel(props) {
     onPush: remoteActions.push,
     menuOpen: remoteActions.menuOpen,
     menuNode: remoteMenuNode,
-    wrapRef: refs.remoteWrap,
     onToggleMenu: toggleRemoteMenu
   });
   const workspaceCollapsed = openSections.workspace !== true;
@@ -5734,7 +5803,7 @@ function GitPanel(props) {
   const workspaceRetainBody = workspaceCollapsed && !graphCollapsed;
   const groupRetainBody = groupsCollapsed && !graphCollapsed && !workspaceCollapsed;
   const singlePane = renderState();
-  const body = singlePane !== null ? h26("div", { className: "dshgg-scroll" }, singlePane) : h26(SplitView, {
+  const body = singlePane !== null ? h27("div", { className: "dshgg-scroll" }, singlePane) : h27(SplitView, {
     ratio: splitRatio,
     onRatioChange: setSplitRatio,
     label: t("split.label"),
@@ -5745,7 +5814,7 @@ function GitPanel(props) {
     graphCollapsed,
     onGraphScroll: handleGraphScroll,
     graphRef: graphPane,
-    workspace: h26(WorkspaceSection, {
+    workspace: h27(WorkspaceSection, {
       t,
       open: openSections.workspace === true,
       retainBody: workspaceRetainBody,
@@ -5772,7 +5841,7 @@ function GitPanel(props) {
       sectionTarget: targets.sectionTarget,
       rowTarget: targets.rowTarget
     }),
-    graph: h26(GraphSection, {
+    graph: h27(GraphSection, {
       t,
       commits: graph,
       references,
@@ -5801,7 +5870,7 @@ function GitPanel(props) {
   const commitHint = stagedRows.length > 0 ? t("commit.hint") : t("commit.hintNone");
   const syncCount = clean && ahead > 0 && remoteActions.hasUpstream ? ahead : 0;
   const placeholder = repo === null ? t("commit.placeholder", { branch: "" }) : t("commit.placeholder", { branch: branchLabel ?? "" });
-  const promptNode = remoteActions.dialog !== null ? h26(RemoteDialog, {
+  const promptNode = remoteActions.dialog !== null ? h27(RemoteDialog, {
     key: `remote:${remoteActions.dialog.kind}`,
     t,
     branch: branchLabel ?? repo?.branch ?? "",
@@ -5813,7 +5882,7 @@ function GitPanel(props) {
     onUrlChange: remoteActions.setUrl,
     onCancel: remoteActions.closeDialog,
     onSubmit: remoteActions.submitDialog
-  }) : commitMenuActions.dialog !== null ? h26(CommitMenuDialog, {
+  }) : commitMenuActions.dialog !== null ? h27(CommitMenuDialog, {
     key: commitMenuActions.dialog.kind === "deleteBranch" ? `delete:${commitMenuActions.dialog.branch}` : `${commitMenuActions.dialog.kind}:${commitMenuActions.dialog.oid}`,
     dialog: commitMenuActions.dialog,
     t,
@@ -5822,7 +5891,7 @@ function GitPanel(props) {
     onMessageChange: commitMenuActions.setMessage,
     onCancel: () => commitMenuActions.closeDialog(),
     onSubmit: commitMenuActions.submitDialog
-  }) : confirm !== null ? h26(FloatingPanel, {
+  }) : confirm !== null ? h27(FloatingPanel, {
     key: confirm.kind === "discard" ? `discard:${confirm.entry.path}` : confirm.kind,
     title: confirmTitle(t, confirm),
     description: confirmDescription(t, confirm),
@@ -5837,16 +5906,16 @@ function GitPanel(props) {
   const promptPresence = usePresence(promptNode !== null, PROMPT_MOTION_MS);
   if (promptNode !== null) lastPrompt.current = promptNode;
   const shownPrompt = promptNode ?? (promptPresence.mounted ? lastPrompt.current : null);
-  const promptMotion = shownPrompt === null ? null : h26(
+  const promptMotion = shownPrompt === null ? null : h27(
     "div",
     { className: "dshgg-promptMotion", "data-phase": promptPresence.phase },
     shownPrompt
   );
-  const underlayProps = detailsPresence.mounted ? { "aria-hidden": "true", inert: "" } : {};
-  return h26(
+  const underlayProps = detailsPresence.mounted ? { "aria-hidden": "true", inert: INERT2 } : {};
+  return h27(
     "div",
     { className: "dshgg-root", "data-dsh-git-sidepanel": "", ref: rootPane },
-    h26(BranchHeader, {
+    h27(BranchHeader, {
       t,
       wrapRef: refs.wrap,
       repo,
@@ -5866,15 +5935,17 @@ function GitPanel(props) {
       onRetryBranches: () => {
         void loadBranches();
       },
-      onRefresh: refreshAll
+      onRefresh: refreshAll,
+      toolbarMenu,
+      onToggleToolbarMenu: toggleToolbarMenu
     }),
-    h26(
+    h27(
       "div",
       { className: "dshgg-stage" },
-      h26(
+      h27(
         "div",
         { className: "dshgg-content", ...underlayProps },
-        repo === null ? null : h26(CommitBox, {
+        repo === null ? null : h27(CommitBox, {
           t,
           message,
           hint: commitHint,
@@ -5941,9 +6012,11 @@ var branch_menu_default = `/* --------------------------------------------------
   cursor: pointer;
 }
 
+/* An unavailable command dims the way the host's own menu rows do, and never
+ * takes the hover fill. */
 .dshgg-menuItem:disabled {
-  color: var(--dsw-alias-label-primary);
-  cursor: default;
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 @media (hover: hover) {
@@ -5976,8 +6049,9 @@ var branch_menu_default = `/* --------------------------------------------------
 
 /* ------------------------------------------------- menu triggers --- */
 
-/* A control that drops a menu below itself: the commit graph header's remote
- * overflow menu and the Workspace header's view menu. */
+/* A control that drops a menu below itself: the branch toolbar's, the commit
+ * graph header's remote and the Workspace header's view overflow menus. */
+.dshgg-toolbarMenuWrap,
 .dshgg-remoteWrap,
 .dshgg-viewWrap {
   position: relative;
@@ -6031,7 +6105,7 @@ var commit_detail_default = "/* ------------------------------------------------
 var confirm_default = '/* ------------------------------------------------------------- confirm --- */\n\n/* This local layer never participates in the pane split or intercepts clicks\n   outside the card. No portal, viewport positioning or modal backdrop. */\n.dshgg-root .dshgg-floating-panel-layer {\n  position: absolute;\n  inset: 4px;\n  z-index: 25;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: flex-end;\n  min-width: 0;\n  min-height: 0;\n  pointer-events: none;\n}\n\n.dshgg-root .dshgg-floating-panel {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  min-width: 0;\n  min-height: 0;\n  max-height: 100%;\n  /* If even the wrapping footer exceeds the pane, every action stays reachable. */\n  overflow-x: hidden;\n  overflow-y: auto;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-13);\n  background: var(--dsw-alias-bg-layer-1);\n  border: 0.5px solid var(--dsw-alias-border-l1);\n  border-radius: var(--dsw-radius-lg);\n  box-shadow: var(--dsw-elevation-prominent);\n  pointer-events: auto;\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);\n  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);\n  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);\n}\n\n/* Keep the solid theme surface on browsers without backdrop filtering. */\n@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {\n  .dshgg-root .dshgg-floating-panel {\n    background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));\n    backdrop-filter: var(--dsw-menu-backdrop-filter);\n    -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);\n  }\n}\n\n.dshgg-root .dshgg-floating-panel-body {\n  flex: 1 1 auto;\n  min-width: 0;\n  min-height: 0;\n  padding: 12px 8px;\n  overflow-x: hidden;\n  overflow-y: auto;\n  overflow-wrap: anywhere;\n  overscroll-behavior: contain;\n}\n\n.dshgg-root .dshgg-floating-panel-footer {\n  display: flex;\n  flex: none;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  min-width: 0;\n  padding: 10px 8px;\n  border-top: 0.5px solid var(--dsw-alias-border-l3);\n}\n\n.dshgg-root .dshgg-floating-panel-footer .dshgg-btn {\n  flex: 0 1 auto;\n  min-width: 0;\n  max-width: 100%;\n  height: auto;\n  min-height: 28px;\n  padding: 6px 12px;\n  white-space: normal;\n  overflow-wrap: anywhere;\n}\n\n.dshgg-root .dshgg-floating-panel [aria-disabled="true"] {\n  opacity: 0.5;\n  cursor: default;\n}\n\n.dshgg-confirmTitle {\n  font: var(--dsw-font-xs-strong-13);\n  overflow-wrap: anywhere;\n}\n\n.dshgg-confirmDesc {\n  margin-top: 3px;\n  color: var(--dsw-alias-label-secondary);\n  font: var(--dsw-font-xxs-12);\n  overflow-wrap: anywhere;\n}\n';
 
 // src/client/styles/diff.css
-var diff_default = '/* ----------------------------------------------------------------- diff --- */\n\n.dshgg-diffRoot {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-13);\n}\n\n.dshgg-diffHeader {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  height: 38px;\n  padding: 0 6px 0 10px;\n  /* Include the hairline, like the panel toolbar: 38px + the 38px tab strip. */\n  box-sizing: border-box;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l3);\n}\n\n.dshgg-diffPath {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  gap: 1px;\n  min-width: 0;\n}\n\n.dshgg-diffName {\n  overflow: hidden;\n  font: var(--dsw-font-xs-strong-13);\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n\n.dshgg-diffFrom {\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-xxxs-11);\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n\n.dshgg-diffBadge {\n  flex: none;\n  height: 20px;\n  padding: 0 7px;\n  color: var(--dsw-alias-label-secondary);\n  font: var(--dsw-font-xxxs-strong-11);\n  line-height: 20px;\n  white-space: nowrap;\n  background: var(--dsw-alias-bg-module-platform);\n  border-radius: 999px;\n}\n\n.dshgg-diffBadge[data-kind="staged"],\n.dshgg-diffBadge[data-kind="untracked"] {\n  color: var(--dsw-alias-state-success-primary);\n  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent);\n}\n\n.dshgg-diffBadge[data-kind="commit"] {\n  color: var(--dsw-alias-state-business-primary);\n  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);\n}\n\n.dshgg-diffStats {\n  display: inline-flex;\n  flex: none;\n  gap: 6px;\n  font-family: var(--ds-font-family-code);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.dshgg-diffAdd {\n  color: var(--dsw-alias-state-success-primary);\n}\n\n.dshgg-diffDel {\n  color: var(--dsw-alias-state-error-primary);\n}\n\n.dshgg-diffBody {\n  flex: 1;\n  min-height: 0;\n  padding: 4px 0 16px;\n  overflow: auto;\n  font-family: var(--ds-font-family-code);\n  font-size: 11px;\n  line-height: 20px;\n}\n\n.dshgg-hunkHeader {\n  padding: 4px 10px 2px;\n  margin-top: 4px;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 16px;\n  white-space: pre;\n}\n\n.dshgg-diffLine {\n  display: grid;\n  grid-template-columns: 40px 40px 14px minmax(0, 1fr);\n  min-width: max-content;\n  min-height: 20px;\n}\n\n.dshgg-gutter {\n  padding-right: 6px;\n  color: var(--dsw-alias-label-tertiary);\n  font-variant-numeric: tabular-nums;\n  text-align: right;\n  user-select: none;\n}\n\n.dshgg-marker {\n  color: var(--dsw-alias-label-tertiary);\n  font-weight: 500;\n  text-align: center;\n  user-select: none;\n}\n\n.dshgg-code {\n  min-width: 0;\n  padding: 0 10px;\n  white-space: pre;\n}\n\n.dshgg-diffLine[data-type="+"] {\n  background: var(--dsw-alias-file-diff-added-bg);\n}\n\n.dshgg-diffLine[data-type="+"] .dshgg-gutter {\n  background: var(--dsw-alias-file-diff-added-gutter);\n}\n\n.dshgg-diffLine[data-type="+"] .dshgg-marker {\n  color: var(--dsw-alias-file-diff-added-marker);\n}\n\n.dshgg-diffLine[data-type="+"] .dshgg-gutter:first-child {\n  box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-added-marker);\n}\n\n.dshgg-diffLine[data-type="-"] {\n  background: var(--dsw-alias-file-diff-deleted-bg);\n}\n\n.dshgg-diffLine[data-type="-"] .dshgg-gutter {\n  background: var(--dsw-alias-file-diff-deleted-gutter);\n}\n\n.dshgg-diffLine[data-type="-"] .dshgg-marker {\n  color: var(--dsw-alias-file-diff-deleted-marker);\n}\n\n.dshgg-diffLine[data-type="-"] .dshgg-gutter:first-child {\n  box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-deleted-marker);\n}\n\n.dshgg-diffNote {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 16px;\n  color: var(--dsw-alias-label-secondary);\n  font: var(--dsw-font-xs-13);\n}\n';
+var diff_default = '/* ----------------------------------------------------------------- diff --- */\n\n.dshgg-diffRoot {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-13);\n}\n\n.dshgg-diffHeader {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  height: 38px;\n  padding: 0 6px 0 10px;\n  /* Include the hairline, like the panel toolbar: 38px + the 38px tab strip. */\n  box-sizing: border-box;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l3);\n}\n\n.dshgg-diffPath {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  gap: 1px;\n  min-width: 0;\n}\n\n.dshgg-diffName {\n  overflow: hidden;\n  font: var(--dsw-font-xs-strong-13);\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n\n.dshgg-diffFrom {\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-xxxs-11);\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n\n.dshgg-diffBadge {\n  flex: none;\n  height: 20px;\n  padding: 0 7px;\n  color: var(--dsw-alias-label-secondary);\n  font: var(--dsw-font-xxxs-strong-11);\n  line-height: 20px;\n  white-space: nowrap;\n  background: var(--dsw-alias-bg-module-platform);\n  border-radius: 999px;\n}\n\n.dshgg-diffBadge[data-kind="staged"],\n.dshgg-diffBadge[data-kind="untracked"] {\n  color: var(--dsw-alias-state-success-primary);\n  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent);\n}\n\n.dshgg-diffBadge[data-kind="commit"] {\n  color: var(--dsw-alias-state-business-primary);\n  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);\n}\n\n.dshgg-diffStats {\n  display: inline-flex;\n  flex: none;\n  gap: 6px;\n  font-family: var(--ds-font-family-code);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.dshgg-diffAdd {\n  color: var(--dsw-alias-state-success-primary);\n}\n\n.dshgg-diffDel {\n  color: var(--dsw-alias-state-error-primary);\n}\n\n.dshgg-diffBody {\n  flex: 1;\n  min-height: 0;\n  padding: 4px 0 16px;\n  overflow: auto;\n  font-family: var(--ds-font-family-code);\n  font-size: 11px;\n  line-height: 20px;\n}\n\n.dshgg-hunkHeader {\n  padding: 4px 10px 2px;\n  margin-top: 4px;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 16px;\n  white-space: pre;\n}\n\n.dshgg-diffLine {\n  display: grid;\n  grid-template-columns: 40px 40px 14px minmax(0, 1fr);\n  min-width: max-content;\n  min-height: 20px;\n}\n\n.dshgg-gutter {\n  padding-right: 6px;\n  color: var(--dsw-alias-label-tertiary);\n  font-variant-numeric: tabular-nums;\n  text-align: right;\n  user-select: none;\n}\n\n.dshgg-marker {\n  color: var(--dsw-alias-label-tertiary);\n  font-weight: 500;\n  text-align: center;\n  user-select: none;\n}\n\n.dshgg-code {\n  min-width: 0;\n  padding: 0 10px;\n  white-space: pre;\n}\n\n.dshgg-diffLine[data-type="+"] {\n  background: var(--dsw-alias-file-diff-added-bg);\n}\n\n.dshgg-diffLine[data-type="+"] .dshgg-gutter {\n  background: var(--dsw-alias-file-diff-added-gutter);\n}\n\n.dshgg-diffLine[data-type="+"] .dshgg-marker {\n  color: var(--dsw-alias-file-diff-added-marker);\n}\n\n.dshgg-diffLine[data-type="-"] {\n  background: var(--dsw-alias-file-diff-deleted-bg);\n}\n\n.dshgg-diffLine[data-type="-"] .dshgg-gutter {\n  background: var(--dsw-alias-file-diff-deleted-gutter);\n}\n\n.dshgg-diffLine[data-type="-"] .dshgg-marker {\n  color: var(--dsw-alias-file-diff-deleted-marker);\n}\n\n.dshgg-diffLine[data-type="+"] .dshgg-gutter:first-child {\n  box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-added-marker);\n}\n\n.dshgg-diffLine[data-type="-"] .dshgg-gutter:first-child {\n  box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-deleted-marker);\n}\n\n.dshgg-diffNote {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 16px;\n  color: var(--dsw-alias-label-secondary);\n  font: var(--dsw-font-xs-13);\n}\n';
 
 // src/client/styles/feedback.css
 var feedback_default = "/* -------------------------------------------------------------- feedback --- */\n\n.dshgg-state {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 6px;\n  padding: 28px 16px;\n  text-align: center;\n}\n\n.dshgg-stateIcon {\n  display: flex;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.dshgg-stateTitle {\n  margin: 0;\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-strong-13);\n}\n\n.dshgg-stateDesc {\n  max-width: 280px;\n  margin: 0;\n  color: var(--dsw-alias-label-secondary);\n  font: var(--dsw-font-xxs-12);\n  overflow-wrap: anywhere;\n}\n\n.dshgg-stateAction {\n  margin-top: 8px;\n}\n\n.dshgg-note {\n  padding: 4px 6px 8px;\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-xxs-12);\n}\n\n.dshgg-menuNote {\n  padding: 8px;\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-xxs-12);\n}\n\n.dshgg-clean {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  padding: 20px 12px;\n  text-align: center;\n}\n\n.dshgg-cleanTitle {\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-xs-strong-13);\n}\n\n.dshgg-cleanDesc {\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-xxs-12);\n}\n";
@@ -6711,6 +6785,7 @@ var toolbar_default = `/* ------------------------------------------------------
   transition: transform 150ms var(--ds-ease-in-out);
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: the branch chip icon and the section chevron are different subtrees. */
 .dshgg-chevron svg {
   width: 14px;
   height: 14px;
@@ -6788,16 +6863,16 @@ function installStyles(target) {
 }
 
 // src/client/titles.ts
-var import_react44 = require("react");
-var h27 = import_react44.createElement;
+var import_react45 = require("react");
+var h28 = import_react45.createElement;
 function GitTabTitle(props) {
   const tabInfo = props.useTabInfo();
   const title = typeof props.t === "function" ? props.t("title") : tabInfo.tab.title;
-  return h27(
+  return h28(
     "span",
     { className: "dshgg-title" },
-    h27(GitBranchIcon, { size: 14 }),
-    h27("span", { className: "dshgg-titleText" }, title)
+    h28(GitBranchIcon, { size: 14 }),
+    h28("span", { className: "dshgg-titleText" }, title)
   );
 }
 function DiffTabTitle(props) {
@@ -6806,11 +6881,11 @@ function DiffTabTitle(props) {
   const name = typeof params.path === "string" && params.path !== "" ? baseName(params.path) : tabInfo.tab.title;
   const shortOid = typeof params.shortOid === "string" && params.shortOid !== "" ? params.shortOid : typeof params.commit === "string" && params.commit !== "" ? params.commit.slice(0, 7) : "";
   const label = shortOid === "" ? name : `${name} · ${shortOid}`;
-  return h27(
+  return h28(
     "span",
     { className: "dshgg-title" },
-    h27(FileIcon, { size: 14 }),
-    h27("span", { className: "dshgg-titleText" }, label)
+    h28(FileIcon, { size: 14 }),
+    h28("span", { className: "dshgg-titleText" }, label)
   );
 }
 
@@ -6849,8 +6924,8 @@ function createToastStore() {
 }
 
 // src/client/toast/ToastHost.ts
-var import_react45 = require("react");
-var h28 = import_react45.createElement;
+var import_react46 = require("react");
+var h29 = import_react46.createElement;
 var FAILURE_HOLD_MS = 6e3;
 function resolveHostToast() {
   try {
@@ -6862,8 +6937,8 @@ function resolveHostToast() {
 }
 var hostToast = resolveHostToast();
 function ToastHost(props) {
-  const [notice, setNotice] = (0, import_react45.useState)(() => props.store.getSnapshot());
-  (0, import_react45.useEffect)(() => props.store.subscribe(() => setNotice(props.store.getSnapshot())), [props.store]);
+  const [notice, setNotice] = (0, import_react46.useState)(() => props.store.getSnapshot());
+  (0, import_react46.useEffect)(() => props.store.subscribe(() => setNotice(props.store.getSnapshot())), [props.store]);
   if (hostToast === void 0 || notice === null) return null;
   const dismiss = () => props.store.dismiss();
   const action = notice.action;
@@ -6876,10 +6951,10 @@ function ToastHost(props) {
       }
     }
   ];
-  return h28(hostToast, {
+  return h29(hostToast, {
     key: notice.seq,
     text: notice.text,
-    ...notice.success ? { tone: "success" } : { icon: h28(AlertIcon, { size: 16 }), holdMs: FAILURE_HOLD_MS },
+    ...notice.success ? { tone: "success" } : { icon: h29(AlertIcon, { size: 16 }), holdMs: FAILURE_HOLD_MS },
     ...actions === void 0 ? {} : { actions },
     onDone: dismiss
   });

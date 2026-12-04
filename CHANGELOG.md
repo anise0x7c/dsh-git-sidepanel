@@ -10,12 +10,17 @@ edge. It asks the Session's own model — the selection the conversation uses,
 otherwise the profile's default route — to summarize the uncommitted changes
 and fills the box with the answer. The prompt always asks for Simplified
 Chinese and carries only the changed paths plus capped diff hunks, so the
-feature needs no plugin setting. Generation takes no Git busy lock, so the box
-stays editable and a late answer never overwrites a message typed meanwhile;
-the answer arrives with an undo Toast, and the control reports its running
-state through `aria-busy` and a live region. A missing model route, a clean
-workspace, an empty answer and a timeout report as stable `model-unavailable`,
-`nothing-to-commit`, `model-failed` and `model-timeout` failures. The model
+feature needs no plugin setting; paths whose names look like credentials
+(`.env*`, `id_rsa*`, `*.pem`, `*.key`, `*.p12`, `credentials*`, `secrets.*`,
+`.npmrc`, `.netrc`, `.git-credentials` and similar) stay out of the request.
+Generation takes no Git busy lock, so the box stays editable, and an answer
+fills the box only while it still holds the text it had when generation
+started: a message typed meanwhile wins, an answer that arrives after a commit
+is discarded, a successful answer comes with an undo Toast that restores the
+earlier text, and the control reports its running state through `aria-busy`
+and a live region. A missing model route, a clean workspace, no readable text
+change, an empty answer, a token-limit stop and the 60-second timeout report
+through localized failure Toasts that leave the box unchanged. The model
 services are read per request and stay out of `static inject`, so a profile
 without a model backend keeps every other Git operation working.
 

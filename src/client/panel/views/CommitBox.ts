@@ -84,9 +84,11 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   const title = syncing ? t('commit.syncHint') : props.hint
   const suggestTitle = props.suggesting
     ? t('commit.suggesting')
-    : props.canSuggest
-      ? t('commit.suggestHint')
-      : t('commit.suggestUnavailable')
+    : props.busy !== null
+      ? t('menu.busy')
+      : props.canSuggest
+        ? t('commit.suggestHint')
+        : t('commit.suggestUnavailable')
   const primary = h(
     'button',
     {

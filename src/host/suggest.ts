@@ -30,6 +30,12 @@ const SUGGEST_TIMEOUT_MS = 60_000
 const MAX_OUTPUT_TOKENS = 400
 /** Providers that route a call by Session id. */
 const SESSION_ROUTED_PROVIDER = /opencode/i
+/** File-name endings that hold credential material. */
+const SENSITIVE_SUFFIXES = ['.pem', '.key', '.p12', '.pfx', '.keystore', '.jks', '.kdbx', '.ppk']
+/** SSH private-key names; their `.pub` companions are public. */
+const SENSITIVE_SSH_KEYS = new Set(['id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519'])
+/** Exact names that usually store credentials. */
+const SENSITIVE_BASENAMES = new Set(['.npmrc', '.netrc', '.pypirc', '.git-credentials'])
 
 /** Instructions the model must follow; the excerpt follows separately. */
 const SYSTEM_PROMPT = [
@@ -130,9 +136,7 @@ function excerptOf(entry: ChangeEntry, diff: WorkingTreeDiff): string {
   }
   if (changes.length === 0) {
     const renamed =
-      diff.renameFrom === undefined
-        ? ''
-        : `（从 ${diff.renameFrom} 重命名，可能没有内容改动）`
+      diff.renameFrom === undefined ? '' : `（从 ${diff.renameFrom} 重命名，可能没有内容改动）`
     return `文件: ${entry.path}（${status}，${diff.additions} 处新增、${diff.deletions} 处删除）${renamed}`
   }
   return [`文件: ${entry.path}（${status}）`, ...changes].join('\n')
@@ -158,19 +162,46 @@ async function readEntryDiff(root: string, entry: ChangeEntry): Promise<WorkingT
 }
 
 /**
+ * Whether a changed path looks like credential material.
+ *
+ * Every repository-relative segment is matched by its file name, so a file
+ * named `.env` is refused wherever it lives. Only the path is inspected; no
+ * file content is read for this decision.
+ * @param path - repository-relative path Git reported.
+ * @returns true when the path must not reach the prompt.
+ */
+export function isSensitiveChangePath(path: string): boolean {
+  return path.split('/').some((segment) => {
+    const name = segment.toLowerCase()
+    if (name === '') return false
+    if (SENSITIVE_BASENAMES.has(name)) return true
+    if (name === '.env' || name.startsWith('.env.')) return true
+    if (SENSITIVE_SSH_KEYS.has(name)) return true
+    if (name === 'secrets' || name.startsWith('secrets.')) return true
+    if (name.includes('credentials')) return true
+    return SENSITIVE_SUFFIXES.some((suffix) => name.endsWith(suffix))
+  })
+}
+
+/**
  * Describe every readable change, sharing one character budget.
  * @param root - repository root.
  * @param files - changed files in Git's order.
- * @returns one excerpt per file plus whether the budget cut it short.
+ * @returns one excerpt per file, whether the budget cut it short, and how many
+ * files were skipped as credential material.
  */
 async function describeChanges(
   root: string,
   files: readonly ChangeEntry[],
-): Promise<{ readonly excerpts: string[]; readonly truncated: boolean }> {
+): Promise<{ readonly excerpts: string[]; readonly truncated: boolean; readonly skipped: number }> {
   const budget: ExcerptBudget = { remaining: PROMPT_CHAR_BUDGET }
   const excerpts: string[] = []
   let truncated = files.length > FILE_ENTRY_CAP
+  // Count across every changed path, not only the ones the entry cap reaches,
+  // so the prompt never under-reports what stayed out of the request.
+  const skipped = files.filter((entry) => isSensitiveChangePath(entry.path)).length
   for (const entry of files.slice(0, FILE_ENTRY_CAP)) {
+    if (isSensitiveChangePath(entry.path)) continue
     if (budget.remaining <= 0) {
       truncated = true
       break
@@ -190,7 +221,7 @@ async function describeChanges(
     budget.remaining -= excerpt.length
     excerpts.push(excerpt)
   }
-  return { excerpts, truncated }
+  return { excerpts, truncated, skipped }
 }
 
 /**
@@ -213,6 +244,9 @@ function normalizeMessage(raw: string): string {
 
 /**
  * Report a finished stream that did not produce a usable message.
+ *
+ * This is the only place that turns a token-limit finish into a failure, so a
+ * truncated answer can never be returned as a commit message.
  * @param kind - finish reason kind.
  * @param message - provider failure message, when the stream carried one.
  * @returns the failure to throw.
@@ -258,7 +292,7 @@ export async function generateCommitMessage(
       409,
     )
 
-  const { excerpts, truncated } = await describeChanges(status.repo.root, status.files)
+  const { excerpts, truncated, skipped } = await describeChanges(status.repo.root, status.files)
   if (excerpts.length === 0)
     throw new GitGraphError(
       'no-readable-changes',
@@ -269,7 +303,7 @@ export async function generateCommitMessage(
   const branch = status.repo.branch ?? (status.repo.detached ? 'detached HEAD' : 'unborn')
   const prompt = [
     `当前分支: ${branch}`,
-    `更改文件: ${status.files.length} 个${truncated ? '（以下仅列出部分内容）' : ''}`,
+    `更改文件: ${status.files.length} 个${truncated ? '（以下仅列出部分内容）' : ''}${skipped > 0 ? `（已跳过 ${skipped} 个疑似凭据文件）` : ''}`,
     '<<<改动内容开始>>>',
     excerpts.join('\n\n'),
     '<<<改动内容结束>>>',
@@ -329,7 +363,15 @@ export async function generateCommitMessage(
     clearTimeout(timer)
   }
 
-  if (finishKind !== undefined && finishKind !== 'stop' && finishKind !== 'max-tokens')
+  // The runtime reports a deadline abort as a finish reason instead of an
+  // exception, so the signal decides whether that finish was our timeout.
+  if (finishKind === 'aborted' && controller.signal.aborted)
+    throw new GitGraphError(
+      'model-timeout',
+      `The model did not answer within ${SUGGEST_TIMEOUT_MS} ms.`,
+      504,
+    )
+  if (finishKind !== undefined && finishKind !== 'stop')
     throw finishFailure(finishKind, finishMessage)
   const message = normalizeMessage(output)
   if (message === '')

@@ -14,6 +14,30 @@ import type { CommitMode } from '../commit-mode.ts'
 import type { ConfirmState } from '../confirm.ts'
 import type { PanelRefs } from '../menu.ts'
 
+/** Upper bound of one generation request; the Host gives up after 60 s. */
+export const SUGGEST_TIMEOUT_MS = 75_000
+
+/**
+ * Bound one generation request, so a response that never lands cannot hold the
+ * control busy forever.
+ * @param operation - Host request.
+ * @returns the request value, or a `model-timeout` failure once it expires.
+ */
+async function withSuggestTimeout<Value>(operation: Promise<Value>): Promise<Value> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(makeFailure('model-timeout', 'The AI did not answer in time.')),
+      SUGGEST_TIMEOUT_MS,
+    )
+  })
+  try {
+    return await Promise.race([operation, timeout])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 /** Options of one busy-locked action. */
 export interface PerformOptions<Result> {
   /** Success Toast shown after the action resolves. */
@@ -104,9 +128,20 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   const { call, t, refs, files, stagedFiles, loadStatus, loadGraph, notify } = options
   const [actionFailure, setActionFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [message, setMessage] = useState('')
+  const [message, setMessageState] = useState('')
+  // Every message write goes through this ref first, so a generation that
+  // resolves between two renders still compares against the latest text.
+  const messageRef = useRef('')
+  const setMessage = useCallback<Dispatch<SetStateAction<string>>>((next) => {
+    const value = typeof next === 'function' ? next(messageRef.current) : next
+    messageRef.current = value
+    setMessageState(value)
+  }, [])
   const [suggesting, setSuggesting] = useState(false)
   const suggestingRef = useRef(false)
+  // A successful commit bumps this counter, invalidating a generation that was
+  // already in flight; its late answer must not refill the emptied box.
+  const suggestEpochRef = useRef(0)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   refs.busy.current = busy
   refs.confirm.current = confirm
@@ -160,16 +195,20 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     suggestingRef.current = true
     setSuggesting(true)
     setActionFailure(null)
-    const typed = message
+    const typed = messageRef.current
+    const epoch = suggestEpochRef.current
     void (async () => {
       try {
-        const result = await call('generate-commit-message')
+        const result = await withSuggestTimeout(call('generate-commit-message'))
         if (!refs.mounted.current) return
+        if (suggestEpochRef.current !== epoch || messageRef.current !== typed) return
         if (result.message === '') return
-        setMessage((current) => (current === typed ? result.message : current))
+        setMessage(result.message)
         notify(t('commit.suggestDone'), true, {
           label: t('commit.suggestUndo'),
-          run: () => setMessage(typed),
+          // Undo only restores the pre-generation draft while the box still
+          // holds the answer; text the user typed afterwards wins.
+          run: () => setMessage((current) => (current === result.message ? typed : current)),
         })
       } catch (error) {
         if (refs.mounted.current) setActionFailure(toFailure(error))
@@ -196,6 +235,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
       {
         graph: true,
         after: async (result: CommitResult) => {
+          suggestEpochRef.current += 1
           setMessage('')
           notify(t('commit.done', { hash: result.commit ?? '' }), true)
           if (mode === 'commit-push' || mode === 'commit-sync') {

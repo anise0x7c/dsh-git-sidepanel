@@ -20,6 +20,7 @@ import type {
   LlmStreamChunk,
   ModelRoute,
 } from '../src/host/context.ts'
+import { isSensitiveChangePath } from '../src/host/suggest.ts'
 import { withSessionServer } from './support/host-server.ts'
 
 const execFile = promisify(execFileCallback)
@@ -73,6 +74,70 @@ function streamingModel(reply: string, seen: LlmGenerateOptions[]): LlmService {
   }
 }
 
+/**
+ * Build a model service that streams a reply and finishes for another reason.
+ * @param kind - finish reason kind the fake reports.
+ * @param seen - list receiving every request the service receives.
+ * @returns the fake model service.
+ */
+function finishingModel(kind: string, seen: LlmGenerateOptions[]): LlmService {
+  return {
+    async *stream(options): AsyncIterable<LlmStreamChunk> {
+      seen.push(options)
+      yield { type: 'text-delta', text: '修复: 生成中的提交信息' }
+      yield { type: 'finish', reason: { kind } }
+    },
+  }
+}
+
+/**
+ * Build a model service that aborts the Host's own deadline signal and then
+ * reports the abort as a finish reason, the way the real runtime normalizes it.
+ *
+ * A signal cannot abort itself, so the test records the controller the Host
+ * creates and the fake aborts the one whose signal it received.
+ * @param seen - list receiving every request the service receives.
+ * @param controllers - controllers recorded while the request was served.
+ * @returns the fake model service.
+ */
+function abortingModel(seen: LlmGenerateOptions[], controllers: AbortController[]): LlmService {
+  return {
+    async *stream(options): AsyncIterable<LlmStreamChunk> {
+      seen.push(options)
+      controllers.find((controller) => controller.signal === options.signal)?.abort()
+      yield { type: 'finish', reason: { kind: 'aborted' } }
+    },
+  }
+}
+
+/**
+ * Record every `AbortController` created while running an operation.
+ *
+ * The Host keeps its deadline controller private, so the test substitutes the
+ * global constructor for the duration of one request and restores it after.
+ * This is not a fake timer: the real deadline stays armed and the fake model
+ * only exercises the runtime's aborted-finish path.
+ * @param operation - receives the recorded controllers.
+ * @returns the operation result.
+ */
+async function withRecordedControllers<T>(
+  operation: (controllers: AbortController[]) => Promise<T>,
+): Promise<T> {
+  const controllers: AbortController[] = []
+  const RealAbortController = globalThis.AbortController
+  globalThis.AbortController = class extends RealAbortController {
+    constructor() {
+      super()
+      controllers.push(this)
+    }
+  }
+  try {
+    return await operation(controllers)
+  } finally {
+    globalThis.AbortController = RealAbortController
+  }
+}
+
 /** One suggestion reply as the panel receives it. */
 interface SuggestReply {
   status: number
@@ -101,15 +166,11 @@ test('generates a message from the changes with the session model and a Chinese 
   const directory = await createRepository()
   const seen: LlmGenerateOptions[] = []
   const sessionSelection: ModelRoute = { provider: 'test-provider', model: 'test-model' }
-  const reply = await withSessionServer(
-    directory,
-    async (base) => suggest(base),
-    {
-      llm: streamingModel('修复: 提交框支持一键生成\n\n- 复用当前会话模型\n- 默认输出中文', seen),
-      sessionSelection,
-      defaultSelection: { provider: 'test-provider', model: 'fallback-model' },
-    },
-  )
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: streamingModel('修复: 提交框支持一键生成\n\n- 复用当前会话模型\n- 默认输出中文', seen),
+    sessionSelection,
+    defaultSelection: { provider: 'test-provider', model: 'fallback-model' },
+  })
 
   assert.equal(reply.status, 200)
   assert.equal(
@@ -125,19 +186,16 @@ test('generates a message from the changes with the session model and a Chinese 
   const text = request.messages[0]?.content[0]?.text ?? ''
   assert.match(text, /base\.txt/)
   assert.match(text, /added\.txt/)
+  assert.doesNotMatch(text, /已跳过/)
 })
 
 test('falls back to the profile default route when the session projects none', async () => {
   const directory = await createRepository()
   const seen: LlmGenerateOptions[] = []
-  const reply = await withSessionServer(
-    directory,
-    async (base) => suggest(base),
-    {
-      llm: streamingModel('修复: 回退到默认模型', seen),
-      defaultSelection: { provider: 'test-provider', model: 'fallback-model' },
-    },
-  )
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: streamingModel('修复: 回退到默认模型', seen),
+    defaultSelection: { provider: 'test-provider', model: 'fallback-model' },
+  })
 
   assert.equal(reply.status, 200)
   assert.equal(seen[0]?.model, 'fallback-model')
@@ -158,13 +216,124 @@ test('refuses to describe a clean workspace', async () => {
   await git(directory, 'checkout', '--', 'base.txt')
   await rm(join(directory, 'added.txt'))
   const seen: LlmGenerateOptions[] = []
-  const reply = await withSessionServer(
-    directory,
-    async (base) => suggest(base),
-    { llm: streamingModel('不会用到', seen), defaultSelection: { provider: 'p', model: 'm' } },
-  )
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: streamingModel('不会用到', seen),
+    defaultSelection: { provider: 'p', model: 'm' },
+  })
 
   assert.equal(reply.status, 409)
   assert.equal(reply.body.error?.code, 'nothing-to-commit')
   assert.equal(seen.length, 0)
+})
+
+test('fails the suggestion when the model stops at its token limit', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: finishingModel('max-tokens', seen),
+    defaultSelection: { provider: 'p', model: 'm' },
+  })
+
+  assert.equal(reply.status, 502)
+  assert.equal(reply.body.error?.code, 'model-failed')
+})
+
+test('reports an aborted stream on its own deadline as a timeout', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withRecordedControllers((controllers) =>
+    withSessionServer(directory, async (base) => suggest(base), {
+      llm: abortingModel(seen, controllers),
+      defaultSelection: { provider: 'p', model: 'm' },
+    }),
+  )
+
+  assert.equal(reply.status, 504)
+  assert.equal(reply.body.error?.code, 'model-timeout')
+  assert.equal(seen[0]?.signal?.aborted, true)
+})
+
+test('keeps credential files out of the prompt and mentions the skipped count', async () => {
+  const directory = await createRepository()
+  await writeFile(join(directory, '.env'), 'OPENAI_API_KEY=sk-live-not-for-prompts\n')
+  await writeFile(join(directory, 'id_rsa'), '-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n')
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: streamingModel('修复: 只描述普通文件', seen),
+    defaultSelection: { provider: 'p', model: 'm' },
+  })
+
+  assert.equal(reply.status, 200)
+  const text = seen[0]?.messages[0]?.content[0]?.text ?? ''
+  assert.doesNotMatch(text, /sk-live-not-for-prompts/)
+  assert.doesNotMatch(text, /BEGIN OPENSSH PRIVATE KEY/)
+  assert.doesNotMatch(text, /id_rsa/)
+  assert.doesNotMatch(text, /\.env/)
+  assert.match(text, /已跳过 2 个疑似凭据文件/)
+  assert.match(text, /base\.txt/)
+  assert.match(text, /added\.txt/)
+})
+
+test('reports no readable changes when only credential files changed', async () => {
+  const directory = await createRepository()
+  await git(directory, 'checkout', '--', 'base.txt')
+  await rm(join(directory, 'added.txt'))
+  await writeFile(join(directory, '.env'), 'TOKEN=secret\n')
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: streamingModel('不会用到', seen),
+    defaultSelection: { provider: 'p', model: 'm' },
+  })
+
+  assert.equal(reply.status, 409)
+  assert.equal(reply.body.error?.code, 'no-readable-changes')
+  assert.equal(seen.length, 0)
+})
+
+test('recognizes credential paths and leaves public files readable', () => {
+  const sensitive = [
+    '.env',
+    '.env.local',
+    '.env.production',
+    'config/.env.staging',
+    'docs/.env',
+    'server.pem',
+    'certs/tls.key',
+    'store.p12',
+    'store.pfx',
+    'app.keystore',
+    'app.jks',
+    'vault.kdbx',
+    'key.ppk',
+    'id_rsa',
+    'id_dsa',
+    'id_ecdsa',
+    'id_ed25519',
+    'deploy/keys/id_ed25519',
+    'aws-credentials.json',
+    'credentials.yml',
+    '.npmrc',
+    '.netrc',
+    '.pypirc',
+    '.git-credentials',
+    'secrets.yaml',
+    'secrets',
+    'CASE.PEM',
+  ]
+  for (const path of sensitive) {
+    assert.equal(isSensitiveChangePath(path), true, path)
+  }
+
+  const readable = [
+    'id_rsa.pub',
+    'deploy/keys/id_ed25519.pub',
+    'src/env.ts',
+    'docs/environment.md',
+    'README.md',
+    'secret.txt',
+    '',
+  ]
+  for (const path of readable) {
+    assert.equal(isSensitiveChangePath(path), false, path)
+  }
 })
