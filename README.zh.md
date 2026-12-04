@@ -2,7 +2,6 @@
 
 [![AI-DECLARATION: copilot](https://img.shields.io/badge/䷼%20AI--DECLARATION-copilot-fee2e2?labelColor=fee2e2)](https://ai-declaration.md)
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
-
 [![License: MIT](https://img.shields.io/badge/license-MIT-3da639?labelColor=555)](LICENSE)
 
 **中文** · [English](README.md)
@@ -43,8 +42,13 @@
 侧的更新行为取决于当前 DSH Web 的开发/重载设置。如果打开的页面没有更新，
 请刷新页面并核对实际提供的产物，而不是另起一个服务器。
 
-### DSH Market
-等待审核中
+### DSH Market/插件市场
+
+在 [dshmarket](https://github.com/dsh-market/dsh-market) 中搜索并安装
+`dsh-git-sidepanel`，需要安装插件市场。
+
+### DSH 自带的插件管理器
+点击有侧面板的插件按钮并选择右上角的 `添加插件`，在输入框内输入 `dsh-git-sidepanel` 并确定。
 
 ## 面板包含什么
 
@@ -124,7 +128,8 @@ CI 在 Node 22 和 24 上以冻结安装运行同一套门禁。`pnpm verify:con
 依赖不会运行安装脚本；平台二进制包直接提供 esbuild 与 Biome。
 
 模块边界、loader 契约与构建及质量门禁见[架构说明](<docs/ARCHITECTURE.md>)
-（英文）；功能与限制见[中文说明](<docs/DETAIL.zh.md>) /
+（英文）；贡献流程与审查规则见[贡献指南](<CONTRIBUTING.zh.md>) /
+[English](<CONTRIBUTING.md>)；功能与限制见[中文说明](<docs/DETAIL.zh.md>) /
 [Usage](<docs/DETAIL.md>)；已发布的改动见[变更日志](<CHANGELOG.md>)。
 
 ## 许可证

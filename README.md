@@ -2,7 +2,6 @@
 
 [![AI-DECLARATION: copilot](https://img.shields.io/badge/䷼%20AI--DECLARATION-copilot-fee2e2?labelColor=fee2e2)](https://ai-declaration.md)
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
-
 [![License: MIT](https://img.shields.io/badge/license-MIT-3da639?labelColor=555)](LICENSE)
 
 **English** · [中文](README.zh.md)
@@ -51,7 +50,13 @@ the served artifact rather than starting another server.
 
 ### DSH Market
 
-Pending review.
+Search and install `dsh-git-sidepanel` in
+[dshmarket](https://github.com/dsh-market/dsh-market) plugin, need install
+the market plugin first.
+
+### DSH built-in manager
+Click Plugin button on right sidebar of DSH and choose `Add plugin` on
+top right of the page, type `dsh-git-sidepanel` in the input box and confirm.
 
 ## What's in the panel
 
@@ -142,9 +147,10 @@ TypeScript loader or development dependencies. Development dependencies do not
 run install scripts; platform binary packages provide esbuild and Biome directly.
 
 See [Architecture](<docs/ARCHITECTURE.md>) for module boundaries, loader
-contracts and the build and quality gates, [Usage](<docs/DETAIL.md>) /
-[中文说明](<docs/DETAIL.zh.md>) for features and limitations, and
-[Changelog](<CHANGELOG.md>) for released changes.
+contracts and the build and quality gates, [Contributing](<CONTRIBUTING.md>) /
+[中文](<CONTRIBUTING.zh.md>) for the contributor path and review rules,
+[Usage](<docs/DETAIL.md>) / [中文说明](<docs/DETAIL.zh.md>) for features and
+limitations, and [Changelog](<CHANGELOG.md>) for released changes.
 
 ## License
 

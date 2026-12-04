@@ -1,0 +1,122 @@
+# 为 dsh-git-sidepanel 贡献代码
+
+**中文** · [English](CONTRIBUTING.md)
+
+`dsh-git-sidepanel` 是 DeepSeek Harness（DSH）Web GUI 的 Git 源代码管理侧栏。
+维护者设定方向并负责验收。环境准备、命令与每道门禁检查什么见
+[开发](README.zh.md#开发)；本指南只写压在它们之上的规则。
+
+## 动手之前先问
+
+以下情况请先开 issue，而不是直接交一份成品补丁：
+
+- 新增设置、RPC 操作或宿主服务；
+- 任何把仓库内容送出本机的功能；
+- 任何删除或改动确认流程的改动。
+
+## 改动放在哪里
+
+动逻辑跨模块边界之前先读[架构说明](docs/ARCHITECTURE.md)，它的
+[目录地图](docs/ARCHITECTURE.md#directory-map)与
+[依赖方向](docs/ARCHITECTURE.md#dependency-direction)决定新代码的归处。宿主与
+文件操作在 `src/host/`，浏览器代码在 `src/client/`，线上契约在 `src/shared/`。
+用户看到的东西写在[中文说明](docs/DETAIL.zh.md)与 [Usage](docs/DETAIL.md) 两处，
+不要写进 `docs/ARCHITECTURE.md`。
+
+## 改动流程
+
+1. **改所属模块。** 遵循下面的约定；不要为了绕开测试就跨运行时边界。
+2. **重新生成产物。** 用 `pnpm build`。产物生成后提交——切勿手改，也不要改入口名。
+3. **成对更新文档。** `docs/DETAIL.md` 配 `docs/DETAIL.zh.md`，
+   [README.md](README.md) 配 [README.zh.md](README.zh.md)，再加一条
+   [CHANGELOG.md](CHANGELOG.md) 记录。
+4. **跑 `pnpm check`**；动到注册、上下文菜单或 Slot 契约时再加
+   `pnpm verify:contract`。后一条跑不了就说明，不要写成已验证。
+
+## 在运行中的 GUI 里验证
+
+门禁全绿不等于面板渲染正确。使用现有的 Web GUI，不要另起服务器，并确认服务端
+提供的就是你构建的 bundle：`/plugins/events` 的 `graph.entries` 里有本插件的
+`url` 与 `rev`，拿来对照即可。
+
+改过的交互和它邻近的交互都要冒烟测试——菜单改动意味着指针与键盘两种调用方式、
+作用在选中行上的动作、以及关闭后的焦点。如果你无法操作页面，就报告手上的证据
+（产物、Slot 状态、契约检查），把点查留给审阅者。
+
+## 代码约定
+
+- 两空格缩进、单引号、不写分号、不用制表符；注释用英文；导出写简短 JSDoc。
+- 所有可见字符串都经 `ctx.locale.bind('gitSidepanel')`，key 在 `en.ts` 与 `zh.ts`
+  里同时存在且占位符一致。不要有英文原文、裸错误码或绝对路径出现在面板上。
+- 样式用 `--dsw-*` token；`.dshgg-row` 负责行高、内边距、hover 与焦点环。菜单
+  触发器保持键盘可达。
+- 运行时依赖保持为零。新增客户端 external 前先看 `engines.dsh` 与模块表上限。
+
+## 测试
+
+只用 `node:test`——不引入第三方测试框架，也不引入 DOM 库。
+
+- 纯规则：单元测试，不需要构建、DOM 或 Git 进程。
+- 宿主行为：真实 Git 夹具，在模块级 `after()` 里清理。
+- 渲染行为：`test/ui/<surface>.test.ts`，通过
+  [ui-panel](test/support/ui-panel.ts) 挂载；扩展
+  [mini-react](test/support/mini-react.ts)，不要去摸组件内部。
+- 替身照抄真实宿主的载荷与顺序，从
+  [fake context](test/support/fake-ctx.ts) 起步。
+
+优先先写会失败的回归测试；不要为了让改动通过而弱化断言，也不要把有意的架构违规
+改成通过用例。覆盖失败状态：新操作要有错误码、中止路径、空输入与超大输入的测试；
+新交互要有它禁用的状态、以及它绝不能覆盖的状态的测试。
+
+## 安全与隐私
+
+把每个路径、差异、文件名和模型回答都当成不可信输入。
+
+- **保持信任栅栏紧闭。** 两条路由都由 [http/trust.ts](src/host/http/trust.ts)
+  守卫：bundle 自带的请求头、未经代理的环回 socket、环回 Host 头、同源标记。
+  绝不要新增会放宽它的路由、代理路径或 CORS 例外。
+- **绝不从浏览器接收仓库路径。** 宿主从会话解析仓库；Git 走参数向量，绝不经过
+  shell。
+- **仓库内容留在本机**，除非这个功能明确就是关于外发它。那需要维护者同意、指南里
+  的一行说明、尺寸上限，以及对明显密钥文件的本地过滤；摘录只能发往配置好的模型
+  提供方。
+- **不要删掉确认却不补替代。** 全暂存、丢弃、在合并冲突中提交，要么保留显式确认，
+  要么补一个同等可见的守卫。过期的暂存判断必须失败关闭。
+- **用稳定错误码与本地化文案报告失败**，并且不得让仓库停在半改状态却不说明。
+
+## 拉取请求（PR）
+
+- 一个 PR 只做一件事。一个功能、一个被改的默认值、一个被删的确认框，就是三个 PR。
+- 写清用户可见的变化、失败状态、你验证了什么、哪部分你无法验证，并附上跑过的命令。
+- 提交信息用 Conventional Commits，主语用祈使句，例如
+  `feat(panel): add a More actions menu to the branch toolbar`；基于 `main` 变基。
+  不要改版本号或推 tag。
+- 审阅前 CI 必须全绿。
+- 欢迎 AI 辅助的工作，但必须按 [AI-DECLARATION.md](AI-DECLARATION.md) 声明。机器
+  翻译的指南必须通读：改动了已记录行为的翻译就是缺陷。
+
+### 审阅看什么
+
+| 维度 | 问题 |
+| --- | --- |
+| 范围 | 是不是只做了一件事？ |
+| 行为 | 改动与它的失败状态写清了吗？ |
+| 安全 | 放宽了栅栏、把内容送出本机，还是删掉了守卫？ |
+| 测试 | 覆盖了失败状态，还是只有正常路径？ |
+| 文档 | 中英文指南与 changelog 是否与代码同步？ |
+| 产物 | 是否由源重新生成并通过 `pnpm check`？ |
+| 规范 | locale key、`--dsw-*`、`.dshgg-row`、键盘可达性？ |
+
+## 发版
+
+维护者发版：SemVer 版本号与 changelog 条目写在同一个改动里，重新生成产物，然后
+打 tag。[LICENSE](LICENSE) 与 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+要在改变分发内容的同一个改动里保持最新。
+
+## 打开 PR 之前
+
+- [ ] `pnpm check` 通过；动过边界时 `pnpm verify:contract` 也通过。
+- [ ] 产物来自 `pnpm build`。
+- [ ] 中英文指南、changelog 与代码说法一致。
+- [ ] 失败状态有测试；没有删守卫却不补替代。
+- [ ] 声明了 AI 参与。
