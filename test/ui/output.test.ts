@@ -11,10 +11,12 @@ import { afterEach, test } from 'node:test'
 import { formatLogTimestamp } from '../../src/client/git/format.ts'
 import { COMMIT_OUTPUT, createStatus, OUTPUT } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
+import type { MountOptions } from '../support/ui-panel.ts'
 import {
   buttonByLabel,
   buttonContaining,
   collectElements,
+  deferred,
   disposeUiLifetimes,
   elementText,
   escapeKeydown,
@@ -198,6 +200,26 @@ test('the open card polls for entries written after its first read', async () =>
     'the new command is appended to the card',
   )
   assert.match(elementText(outputLines(mounted.harness).at(-1)), /git fetch/)
+  await mounted.harness.dispose()
+})
+
+test('a background poll does not replace an empty channel with the loading note', async () => {
+  const options: MountOptions = { output: { entries: [], cursor: 0, truncated: false } }
+  const mounted = await mountGit(options)
+  await openOutput(mounted)
+  const card = (): string => elementText(outputCard(mounted.harness))
+  assert.match(card(), /output\.empty/)
+
+  const gate = deferred()
+  options.pending = { op: 'output', until: gate.promise }
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  assert.match(card(), /output\.empty/, 'the empty note stays while the poll is in flight')
+  assert.doesNotMatch(card(), /output\.loading/)
+
+  gate.release()
+  await mounted.harness.flush()
+  assert.match(card(), /output\.empty/)
   await mounted.harness.dispose()
 })
 

@@ -64,41 +64,45 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
   const hasLines = useRef(false)
   hasLines.current = lines.length > 0
 
-  const load = useCallback(async (): Promise<void> => {
-    if (!refs.mounted.current || inFlight.current || clearing.current) return
-    inFlight.current = true
-    const current = generation.current
-    // Background polls with rows already on screen should not re-render the
-    // whole list twice a second; the initial read and an empty card do.
-    if (!hasLines.current) setLoading(true)
-    try {
-      const value = await call('output', { since: cursor.current, channel })
-      if (!refs.mounted.current || generation.current !== current) return
-      const incoming = Array.isArray(value.entries) ? value.entries : []
-      if (incoming.length > 0) {
-        setLines((previous) => {
-          const seen = new Set(previous.map((entry) => entry.seq))
-          const appended = incoming.filter((entry) => !seen.has(entry.seq))
-          return [...previous, ...appended].slice(-MAX_OUTPUT_LINES)
-        })
+  const load = useCallback(
+    async (announce: boolean): Promise<void> => {
+      if (!refs.mounted.current || inFlight.current || clearing.current) return
+      inFlight.current = true
+      const current = generation.current
+      // Only the opening read and an explicit Refresh announce themselves. A
+      // background poll must not replace the empty note with the loading note
+      // once a second.
+      if (announce && !hasLines.current) setLoading(true)
+      try {
+        const value = await call('output', { since: cursor.current, channel })
+        if (!refs.mounted.current || generation.current !== current) return
+        const incoming = Array.isArray(value.entries) ? value.entries : []
+        if (incoming.length > 0) {
+          setLines((previous) => {
+            const seen = new Set(previous.map((entry) => entry.seq))
+            const appended = incoming.filter((entry) => !seen.has(entry.seq))
+            return [...previous, ...appended].slice(-MAX_OUTPUT_LINES)
+          })
+        }
+        if (typeof value.cursor === 'number') cursor.current = value.cursor
+        if (value.truncated === true) setTruncated(true)
+        setFailure(null)
+      } catch (error) {
+        if (!refs.mounted.current || generation.current !== current) return
+        setFailure(toFailure(error))
+      } finally {
+        inFlight.current = false
+        if (refs.mounted.current && generation.current === current) setLoading(false)
       }
-      if (typeof value.cursor === 'number') cursor.current = value.cursor
-      if (value.truncated === true) setTruncated(true)
-      setFailure(null)
-    } catch (error) {
-      if (!refs.mounted.current || generation.current !== current) return
-      setFailure(toFailure(error))
-    } finally {
-      inFlight.current = false
-      if (refs.mounted.current && generation.current === current) setLoading(false)
-    }
-  }, [call, refs, channel])
+    },
+    [call, refs, channel],
+  )
 
   useEffect(() => {
     if (!open || !visible) return undefined
-    void load()
+    void load(true)
     const timer = setInterval(() => {
-      void load()
+      void load(false)
     }, OUTPUT_POLL_INTERVAL_MS)
     return () => clearInterval(timer)
   }, [open, visible, load])
@@ -112,7 +116,7 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
   }, [])
 
   const refresh = useCallback((): void => {
-    void load()
+    void load(true)
   }, [load])
 
   const clear = useCallback(async (): Promise<void> => {
