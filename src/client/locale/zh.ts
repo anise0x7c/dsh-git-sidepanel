@@ -92,7 +92,8 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'commit.syncHint': '将本地提交与上游分支同步',
   'commit.suggest': 'AI 生成提交信息',
   'commit.suggesting': '正在生成…',
-  'commit.suggestHint': '用当前会话的 AI 根据改动生成中文提交信息',
+  'commit.suggestHint':
+    '用当前会话的 AI 根据改动生成提交信息，语言跟随最近提交主题；没有历史提交时使用英文',
   'commit.suggestUnavailable': '没有可概括的改动，先修改文件再生成。',
   'commit.suggestDone': '已生成提交信息，可继续编辑',
   'commit.suggestUndo': '撤销',

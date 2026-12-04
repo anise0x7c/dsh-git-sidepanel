@@ -92,7 +92,8 @@ export const en = {
   'commit.syncHint': 'Syncs the local commits with the upstream',
   'commit.suggest': 'AI commit message',
   'commit.suggesting': 'Generating…',
-  'commit.suggestHint': 'Writes a Chinese commit message from the changes with this session’s AI',
+  'commit.suggestHint':
+    'Writes a commit message from the changes with this session’s AI, in the language of recent commits (English when the repository has no history)',
   'commit.suggestUnavailable': 'Nothing to describe: make a change first.',
   'commit.suggestDone': 'Commit message generated',
   'commit.suggestUndo': 'Undo',

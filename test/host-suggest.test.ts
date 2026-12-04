@@ -43,18 +43,32 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
 /**
  * Create a repository with one commit plus both a modified and an untracked
  * file, so the Host has working-tree and untracked changes to describe.
+ * @param subject - message of the repository's one commit.
  * @returns the repository directory.
  */
-async function createRepository(): Promise<string> {
+async function createRepository(subject = 'base commit'): Promise<string> {
   const directory = await mkdtemp(join(tmpRoot, 'repo-'))
   await git(directory, 'init', '-q', '-b', 'main')
   await git(directory, 'config', 'user.name', 'Suggestion Test')
   await git(directory, 'config', 'user.email', 'suggest@example.test')
   await writeFile(join(directory, 'base.txt'), 'base\n')
   await git(directory, 'add', '-A')
-  await git(directory, 'commit', '-q', '-m', 'base commit')
+  await git(directory, 'commit', '-q', '-m', subject)
   await writeFile(join(directory, 'base.txt'), 'base changed\n')
   await writeFile(join(directory, 'added.txt'), 'new line\n')
+  return directory
+}
+
+/**
+ * Create a repository with no commits but an untracked file to describe.
+ * @returns the repository directory.
+ */
+async function createUnbornRepository(): Promise<string> {
+  const directory = await mkdtemp(join(tmpRoot, 'unborn-'))
+  await git(directory, 'init', '-q', '-b', 'main')
+  await git(directory, 'config', 'user.name', 'Suggestion Test')
+  await git(directory, 'config', 'user.email', 'suggest@example.test')
+  await writeFile(join(directory, 'first.txt'), 'first line\n')
   return directory
 }
 
@@ -162,12 +176,12 @@ async function suggest(base: string): Promise<SuggestReply> {
   return { status: response.status, body: (await response.json()) as SuggestReply['body'] }
 }
 
-test('generates a message from the changes with the session model and a Chinese prompt', async () => {
+test('generates a message from the changes with the session model and the history language', async () => {
   const directory = await createRepository()
   const seen: LlmGenerateOptions[] = []
   const sessionSelection: ModelRoute = { provider: 'test-provider', model: 'test-model' }
   const reply = await withSessionServer(directory, async (base) => suggest(base), {
-    llm: streamingModel('修复: 提交框支持一键生成\n\n- 复用当前会话模型\n- 默认输出中文', seen),
+    llm: streamingModel('feat: generate a commit message\n\n- reuse the session model', seen),
     sessionSelection,
     defaultSelection: { provider: 'test-provider', model: 'fallback-model' },
   })
@@ -175,18 +189,54 @@ test('generates a message from the changes with the session model and a Chinese 
   assert.equal(reply.status, 200)
   assert.equal(
     reply.body.value?.message,
-    '修复: 提交框支持一键生成\n\n- 复用当前会话模型\n- 默认输出中文',
+    'feat: generate a commit message\n\n- reuse the session model',
   )
   assert.equal(seen.length, 1)
   const request = seen[0]
   assert.ok(request)
   assert.equal(request.provider, sessionSelection.provider)
   assert.equal(request.model, sessionSelection.model)
-  assert.match(request.system ?? '', /简体中文/)
+  assert.match(request.system ?? '', /最近提交主题中的主要语言/)
+  assert.match(request.system ?? '', /没有最近提交主题时，使用英文/)
+  assert.doesNotMatch(request.system ?? '', /必须使用简体中文/)
   const text = request.messages[0]?.content[0]?.text ?? ''
+  assert.match(text, /最近提交主题/)
+  assert.match(text, /base commit/)
   assert.match(text, /base\.txt/)
   assert.match(text, /added\.txt/)
   assert.doesNotMatch(text, /已跳过/)
+})
+
+test('carries the recent commit subjects into the prompt', async () => {
+  const directory = await createRepository('修复: 处理空输入')
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: streamingModel('修复: 处理空输入', seen),
+    defaultSelection: { provider: 'test-provider', model: 'test-model' },
+  })
+
+  assert.equal(reply.status, 200)
+  const text = seen[0]?.messages[0]?.content[0]?.text ?? ''
+  assert.match(text, /<<<提交主题开始>>>/)
+  assert.match(text, /修复: 处理空输入/)
+  assert.match(text, /<<<提交主题结束>>>/)
+})
+
+test('defaults to English when the repository has no commit history', async () => {
+  const directory = await createUnbornRepository()
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: streamingModel('feat: add the first file', seen),
+    defaultSelection: { provider: 'test-provider', model: 'test-model' },
+  })
+
+  assert.equal(reply.status, 200)
+  const request = seen[0]
+  assert.ok(request)
+  assert.match(request.system ?? '', /没有最近提交主题时，使用英文/)
+  const text = request.messages[0]?.content[0]?.text ?? ''
+  assert.doesNotMatch(text, /提交主题开始/)
+  assert.match(text, /first\.txt/)
 })
 
 test('falls back to the profile default route when the session projects none', async () => {

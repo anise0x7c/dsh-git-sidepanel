@@ -15,9 +15,11 @@ states remain per panel as before.
 The commit box gains a one-click **AI commit message** control at its trailing
 edge. It asks the Session's own model — the selection the conversation uses,
 otherwise the profile's default route — to summarize the uncommitted changes
-and fills the box with the answer. The prompt always asks for Simplified
-Chinese and carries only the changed paths plus capped diff hunks, so the
-feature needs no plugin setting; paths whose names look like credentials
+and fills the box with the answer. The prompt follows the language of the
+repository's recent commit subjects, defaulting to English when there is no
+history, and carries the changed paths, capped diff hunks, and up to ten recent
+subjects so the answer matches the repository's language and style; the
+feature needs no plugin setting. Paths whose names look like credentials
 (`.env*`, `id_rsa*`, `*.pem`, `*.key`, `*.p12`, `credentials*`, `secrets.*`,
 `.npmrc`, `.netrc`, `.git-credentials` and similar) stay out of the request.
 Generation takes no Git busy lock, so the box stays editable, and an answer
