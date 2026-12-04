@@ -109,9 +109,28 @@
 
 ## 发版
 
-维护者发版：SemVer 版本号与 changelog 条目写在同一个改动里，重新生成产物，然后
-打 tag。[LICENSE](LICENSE) 与 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
-要在改变分发内容的同一个改动里保持最新。
+维护者负责发版。预览版是同一个包的预发布版本，绝不是第二个包、第二个索引源或
+第二条目录条目。
+
+- **只有一个包名。** 发布的就是 `dsh-git-sidepanel`。不要发布 `-dev` 后缀的包，
+  也不要新增第二条插件索引条目：索引按包名去重，第二条会被当成另一个插件。
+- **`main` 是唯一长期分支。** 改动落在短命分支上，进入 `main` 后即删除。一个只
+  被 `main` 快进过去的 `dev/*` 分支本身不承载任何提交；哪些版本包含什么，tag 与
+  changelog 已经说清了。
+- **正式版用 `X.Y.Z`。** `version` 与 [CHANGELOG.md](CHANGELOG.md) 条目写在同一个
+  改动里，重新生成产物，打 `vX.Y.Z` tag，发布时不带 dist-tag，让注册表的
+  `latest` 前进。[LICENSE](LICENSE) 与
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 要在改变分发内容的同一个改动里
+  保持最新。
+- **预览版用下一个正式版的预发布号** —— `X.Y.Z-dev.N` —— 以
+  `npm publish --tag dev` 发布。`latest` 必须始终指向最新的正式版：每次发布后用
+  `npm dist-tag ls dsh-git-sidepanel` 确认；不要给已发布的版本重打 tag 或重新发布，
+  递增 `N` 即可。
+- **`engines.dsh` 描述该版本实际能跑的 Host 线。** 版本范围不含当前宿主时，自带的
+  管理器与 Discover 都会拒绝安装，所以写给尚未发布 DSH 线的预览版在那边装不上；
+  不要在那里宣传它，改为引导读者从源码目录安装。
+- **安装章节要说明预览版怎么取得** —— 插件的版本列表，或安装参数里的确切版本号。
+  dist-tag 或参数形式变了，这句话要跟着改。
 
 ## 打开 PR 之前
 

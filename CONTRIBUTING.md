@@ -129,10 +129,34 @@ Treat every path, diff, filename and model answer as untrusted input.
 
 ## Releases
 
-The maintainer cuts releases: a SemVer bump and its changelog entry in one
-change, artifacts regenerated, then a tag. [LICENSE](LICENSE) and
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) stay current in the same change
-that changes what ships.
+The maintainer cuts releases. A preview is a prerelease of the same package,
+never a second package, index source or catalog entry.
+
+- **One package name.** `dsh-git-sidepanel` is the only package published. Do
+  not publish a `-dev` package or a second plugin-index entry: an index is keyed
+  by package name, so a second entry would read as a second plugin.
+- **`main` is the only long-lived branch.** Work lands on short-lived branches
+  that are deleted once they reach `main`. A `dev/*` branch that `main` only
+  fast-forwards onto carries no commit of its own; the tags and the changelog
+  already say which release contains what.
+- **Stable releases use `X.Y.Z`.** Bump `version` and write the
+  [CHANGELOG.md](CHANGELOG.md) entry in the same change, regenerate the
+  artifacts, tag `vX.Y.Z`, and publish without a dist-tag so the registry's
+  `latest` moves. [LICENSE](LICENSE) and
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) stay current in the same
+  change that changes what ships.
+- **Previews use a prerelease of the next stable version** — `X.Y.Z-dev.N` —
+  published with `npm publish --tag dev`. `latest` keeps pointing at the newest
+  stable: confirm with `npm dist-tag ls dsh-git-sidepanel` after every publish,
+  and never retag or republish a version — bump `N` instead.
+- **`engines.dsh` describes the Host line the version really runs on.** The
+  built-in manager and the Discover tab refuse a version whose range excludes
+  the running Host, so a preview written for an unreleased DSH line cannot be
+  installed from either; do not advertise it there, and point readers at a
+  checkout instead.
+- **The install section says how to reach a preview** — the plugin's version
+  list or an exact version in the install spec. Keep that sentence true when the
+  dist-tag or the spec form changes.
 
 ## Before you open the pull request
 

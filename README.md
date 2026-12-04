@@ -58,6 +58,19 @@ the market plugin first.
 Click Plugin button on right sidebar of DSH and choose `Add plugin` on
 top right of the page, type `dsh-git-sidepanel` in the input box and confirm.
 
+### Preview builds
+
+Previews are prereleases of the same package, published under the `dev`
+dist-tag (for example `1.2.0-dev.1`). Give the exact version in **Add plugin**,
+`dsh-git-sidepanel@1.2.0-dev.1`, or pick it from the Discover tab's version
+list. Once a registry copy is installed, its page's **Versions** section lists
+newer prereleases after **Show prereleases** is on.
+`npm view dsh-git-sidepanel dist-tags` shows which tag the newest preview sits
+under. A preview usually targets one DSH line; the manager refuses a version
+whose `engines.dsh` excludes your Host, and pnpm may hold back a release younger
+than its 24-hour window, so a build published minutes ago can fail to resolve —
+retry later or install from a checkout.
+
 ## What's in the panel
 
 - **Branch header** — current branch, detached HEAD or no-commit state, upstream
