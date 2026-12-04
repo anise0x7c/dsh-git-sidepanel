@@ -39,6 +39,10 @@ line 24.22.3. CI runs its portable gate on Node 24 and 26 instead of 22 and 24,
 because no supported Host uses Node 22 and a 0.2.3 Host admits Node 26.13.1 or
 newer.
 
+Thanks to @lyw123www: the original AI commit message implementation enters this
+release as `ad60c81`, with its author and author date preserved, and the report
+that the chosen file view was not remembered shaped the view memory above.
+
 ## 1.1.0
 
 The Workspace and commit graph section headers now label their ellipsis button
