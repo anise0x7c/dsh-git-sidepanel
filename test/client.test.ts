@@ -46,6 +46,7 @@ function createElement(type: unknown, props: TestProps, ...children: TestNode[])
 const fakeReact: HarnessReact = {
   createElement,
   Fragment: Symbol('Fragment'),
+  version: '19.3.1',
   useState<T>(initial: T | (() => T)): [T, (value: T | ((previous: T) => T)) => void] {
     return [typeof initial === 'function' ? (initial as () => T)() : initial, () => {}]
   },

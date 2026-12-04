@@ -145,10 +145,6 @@
   color: var(--dsw-alias-file-diff-added-marker);
 }
 
-.dshgg-diffLine[data-type="+"] .dshgg-gutter:first-child {
-  box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-added-marker);
-}
-
 .dshgg-diffLine[data-type="-"] {
   background: var(--dsw-alias-file-diff-deleted-bg);
 }
@@ -159,6 +155,10 @@
 
 .dshgg-diffLine[data-type="-"] .dshgg-marker {
   color: var(--dsw-alias-file-diff-deleted-marker);
+}
+
+.dshgg-diffLine[data-type="+"] .dshgg-gutter:first-child {
+  box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-added-marker);
 }
 
 .dshgg-diffLine[data-type="-"] .dshgg-gutter:first-child {

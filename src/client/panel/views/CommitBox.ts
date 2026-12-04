@@ -27,7 +27,7 @@ export interface CommitBoxProps {
   /** Whether the action menu is open. */
   readonly menuOpen: boolean
   /** Wrapper the action menu renders inside for outside-press dismissal. */
-  readonly menuWrapRef: React.RefObject<HTMLDivElement>
+  readonly menuWrapRef: React.RefObject<HTMLDivElement | null>
   /** Toggle the action menu. */
   readonly onToggleMenu: () => void
   /** Run the chosen commit variant. */

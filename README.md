@@ -89,17 +89,18 @@ who is capable of reading such a wall of texts without feeling headache 🫡).
 - Tests: checked TypeScript on Node's built-in test runner, with real Git and
   loopback fixtures, pure unit tests, loader tests and a tiny React renderer.
 - Zero runtime dependencies. The two host modules the client bundle requires,
-  `react` and `@deepseek-ai/dsh-client-ui-primitives`, are declared as optional
-  peers because DSH supplies them. TypeScript, tsx, esbuild and Biome are
-  development-only.
+  `react` and `@deepseek-ai/dsh-client-ui-primitives`, are declared as peers
+  (the primitives entry optional) because DSH supplies them; `react` admits both
+  the 18.3 and 19.3 lines a supported Host can put in its module table.
+  TypeScript, tsx, esbuild and Biome are development-only.
 
 ## Development
 
 For development, use Node ≥ 22.13 and the pnpm version pinned in
-`packageManager` (12.21.0). The generated plugin's runtime requirement remains
+`packageManager` (12.26.0). The generated plugin's runtime requirement remains
 Node ≥ 22; the newer development minimum comes from pnpm itself. If the machine
-has no pnpm yet, install the pinned version once with `npm i -g pnpm@12.21.0`;
-the `packageManager` pin keeps every later command on 12.21.0.
+has no pnpm yet, install the pinned version once with `npm i -g pnpm@12.26.0`;
+the `packageManager` pin keeps every later command on 12.26.0.
 
 ```bash
 pnpm install --frozen-lockfile  # install exactly the committed dependency graph

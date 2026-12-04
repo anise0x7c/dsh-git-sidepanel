@@ -27,6 +27,26 @@ same binding gave a local upstream (`branch.<name>.remote = .`) the cloud icon
 instead of the branch icon. Both now read the full ref name, as Code OSS's Git
 extension does; ordinary branches, tags and every other badge are unchanged.
 
+The client bundle now declares `react` as `^18.2.0 || ^19.3.1` and compiles
+against `@types/react` 19.3. A 0.2.2 Host seeds React 18.3 in its module table
+and a 0.2.3 Host seeds React 19.3, and the bundle ships no React of its own, so
+one source has to serve both; compiling against the newer line keeps a
+React 19-only API from slipping in unnoticed. `inert` now carries the value
+each line honours — a boolean from React 19 on, the empty string React 18
+writes — because React 19 reads an empty string as false while React 18 drops
+a boolean, so the details card and a folded section stay unreachable on either
+Host. No runtime dependency was added and no Host restart is needed.
+
+Development toolchain: `@types/node` moves to 22.20.7, still on the Node 22 line
+`engines.node` promises, and the local `react` resolution follows the 19.3.1
+line. `@biomejs/biome` moves to 2.6.9, the newest patch outside pnpm's 24-hour
+window, and its config schema migrates with it. 2.6.9 reads `svg:first-child`
+and plain `svg` as one target for `noDescendingSpecificity`, so it reports two
+rules that cannot match the same element: the diff gutters now order their
+`:first-child` rules after the base rules, and the branch chip icon keeps a
+suppression comment because its rule belongs beside the chip. `pnpm` moves to
+12.26.0 and both READMEs follow the pin. No release-age exclusion was added.
+
 ## 1.0.3
 
 The DSH range is now `>=0.2.2-rc.5 <0.3.0-0` instead of `>=0.2.3-0`. 0.2.2-rc.5

@@ -325,7 +325,7 @@ test('View Details shows a commit and a file opens the commit diff', async () =>
   const content = mounted.harness.findAll((element) => hasClass(element, 'dshgg-content'))[0]
   assert.ok(content, 'the panel content stays mounted beneath the card')
   assert.equal(content.props['aria-hidden'], 'true', 'the underlay is hidden from the tree')
-  assert.equal(content.props.inert, '', 'the underlay takes no focus or input')
+  assert.equal(content.props.inert, true, 'the underlay takes no focus or input')
 
   const fileRows = collectElements(
     card,
@@ -378,7 +378,7 @@ test('the commit details view slides in from the right edge and back out', async
   assert.ok(card, 'the details view sits on the card surface')
   assert.equal(splitCount(), 1, 'the split stays mounted beneath the entering card')
   assert.equal(content().props['aria-hidden'], 'true', 'the entering card hides the underlay')
-  assert.equal(content().props.inert, '', 'the entering card makes the underlay inert')
+  assert.equal(content().props.inert, true, 'the entering card makes the underlay inert')
   mounted.harness.click(buttonByLabel(mounted.harness, 'commitDetails.back'))
   await mounted.harness.flush()
   const [leaving] = wrappers()
@@ -391,7 +391,7 @@ test('the commit details view slides in from the right edge and back out', async
   )
   assert.equal(splitCount(), 1, 'the split stays mounted while the card leaves')
   assert.equal(content().props['aria-hidden'], 'true', 'the leaving card still hides the underlay')
-  assert.equal(content().props.inert, '', 'the leaving card still makes the underlay inert')
+  assert.equal(content().props.inert, true, 'the leaving card still makes the underlay inert')
   await finishMotion(mounted.harness)
   assert.equal(wrappers().length, 0, 'the details view is removed once it has slid away')
   assert.equal(content().props['aria-hidden'], undefined)

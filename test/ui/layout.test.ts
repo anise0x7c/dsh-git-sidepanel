@@ -216,7 +216,7 @@ test('a collapsed section folds its pane to the header row and leaves the divide
   const foldedBody = sectionBody('graph')
   assert.ok(foldedBody, 'the graph rows stay mounted while the pane folds')
   assert.equal(foldedBody.props['aria-hidden'], 'true')
-  assert.equal(foldedBody.props.inert, '')
+  assert.equal(foldedBody.props.inert, true)
   const inertDivider = divider()
   assert.ok(inertDivider, 'the divider stays visible while the pane is collapsed')
   assert.equal(inertDivider.props['aria-disabled'], 'true')

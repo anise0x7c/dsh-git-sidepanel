@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const manifest: {
   packageManager: string
   dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
   engines: Record<string, string>
   exports: Record<string, string>
   files: string[]
@@ -64,6 +65,14 @@ test('the published DSH range admits the stable 0.2.2 line and matches the READM
     const text = await readFile(path.join(root, name), 'utf8')
     assert.ok(text.includes(manifest.engines.dsh), `${name} must state the engines.dsh range`)
   }
+})
+
+test('the react peer admits both Host lines and the types follow the newer one', () => {
+  // A 0.2.2 Host puts React 18.3 in the module table and a 0.2.3 Host puts
+  // React 19.3. The bundle bundles neither copy, so one source must serve
+  // both; compile against the newer line so a React 19-only API cannot slip in.
+  assert.equal(manifest.peerDependencies.react, '^18.2.0 || ^19.3.1')
+  assert.match(manifest.devDependencies?.['@types/react'] ?? '', /^~19\.3/)
 })
 
 test('all authored executable source, test and script files are TypeScript', async () => {

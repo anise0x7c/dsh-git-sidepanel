@@ -19,7 +19,7 @@ export interface BranchHeaderProps {
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Ref for the chip wrapper (outside-click dismissal). */
-  readonly wrapRef: React.RefObject<HTMLDivElement>
+  readonly wrapRef: React.RefObject<HTMLDivElement | null>
   /** Repository record, or null. */
   readonly repo: RepositoryStatus | null
   /** Resolved branch label. */

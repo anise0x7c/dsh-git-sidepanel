@@ -77,15 +77,16 @@
 - 测试：使用 Node 内置测试运行器的带类型检查 TypeScript，包含真实 Git 与
   loopback 夹具、纯单元测试、loader 测试以及一个极小的 React 渲染器。
 - 零运行时依赖。客户端包所需的两个宿主模块 `react` 与
-  `@deepseek-ai/dsh-client-ui-primitives` 声明为可选 peer，因为由 DSH 提供。
-  TypeScript、tsx、esbuild 与 Biome 仅在开发期使用。
+  `@deepseek-ai/dsh-client-ui-primitives` 声明为 peer（其中 primitives 为
+  可选），因为由 DSH 提供；`react` 同时接受受支持 Host 可能提供的 18.3 与
+  19.3 两条线。TypeScript、tsx、esbuild 与 Biome 仅在开发期使用。
 
 ## 开发
 
-开发时使用 Node ≥ 22.13 以及 `packageManager` 中锁定的 pnpm 版本（12.21.0）。
+开发时使用 Node ≥ 22.13 以及 `packageManager` 中锁定的 pnpm 版本（12.26.0）。
 生成的插件运行时要求仍是 Node ≥ 22；更高的开发门槛来自 pnpm 本身。若机器上
-还没有 pnpm，先执行一次 `npm i -g pnpm@12.21.0`；`packageManager` 锁定会让
-之后的所有命令都使用 12.21.0。
+还没有 pnpm，先执行一次 `npm i -g pnpm@12.26.0`；`packageManager` 锁定会让
+之后的所有命令都使用 12.26.0。
 
 ```bash
 pnpm install --frozen-lockfile  # 严格按提交的依赖图安装

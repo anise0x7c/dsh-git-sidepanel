@@ -176,6 +176,8 @@ export type TestComponent = (props: TestProps) => TestNode
 /** The slice of the React API the mini renderer provides. */
 export interface HarnessReact {
   Fragment: symbol
+  /** React's reported version, which the bundle reads for line-specific props. */
+  version: string
   createElement(type: unknown, props: TestProps, ...children: TestNode[]): TestElement
   useState<T>(initial: T | (() => T)): [T, (value: T | ((previous: T) => T)) => void]
   useRef<T>(initial: T): { current: T }

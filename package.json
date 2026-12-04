@@ -60,7 +60,7 @@
       ]
     }
   },
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "build": "node --import tsx scripts/build.ts",
     "dev": "node --import tsx scripts/build.ts --watch",
@@ -76,7 +76,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.2-rc.5 <0.3.0-0",
-    "react": "^18.2.0"
+    "react": "^18.2.0 || ^19.3.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-client-ui-primitives": {
@@ -84,9 +84,9 @@
     }
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.7",
-    "@types/node": "^22.19.0",
-    "@types/react": "^18.3.27",
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "^22.20.7",
+    "@types/react": "~19.3.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.20.6",
     "typescript": "~5.9.3"

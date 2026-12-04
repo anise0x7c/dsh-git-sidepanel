@@ -78,6 +78,7 @@ src/
       split.ts                pure split-ratio range, pointer mapping and key steps
       scroll.ts               pure near-end rule that pages the commit history
       autosize.ts             commit-message height rule and its one element pass
+      inert.ts                the `inert` value each supported React line honours
       hooks/                  state/request hooks: repository, history, branches, details,
                               expansion, changes, change view, commit menu, remotes, live
                               updates, failure notices, menu commands and transient UI
@@ -122,6 +123,7 @@ panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/a
                   host-file-icon, menu/trigger, git/format, git/graph, git/tree,
                   type-only hooks/types }
 pure git/menu/locale logic -> no React, no ctx
+panel/inert -> no React, no ctx
 host-file-icon -> { icons, react, one guarded host-module request }
 toast/ToastHost -> { toast/notify, icons, react, one guarded host-module request }
 toast/notify -> no React, no ctx
@@ -334,7 +336,15 @@ specifications. pnpm pins development resolution; no runtime dependencies or
 install scripts are added. The client bundle's two host modules, `react` and
 `@deepseek-ai/dsh-client-ui-primitives`, are declared in `peerDependencies` — the
 primitives entry optional, since it is not installed as a package of its own — so
-a profile keeps one runtime instead of a second copy. `engines.dsh` stays the
+a profile keeps one runtime instead of a second copy. The `react` peer admits
+both lines a supported Host can supply, `^18.2.0 || ^19.3.1`: a 0.2.2 Host seeds
+React 18.3 and a 0.2.3 Host seeds React 19.3, and the bundle ships no React of
+its own. The source compiles against `@types/react` 19.3, the newer line, so a
+React 19-only API cannot slip in unnoticed; it renders through `createElement`
+and hooks only, so the same source runs on either line. `panel/inert.ts` is the
+one place the lines disagree in the DOM: React 19 reads an empty string as false
+and React 18 drops a boolean, so the `inert` value follows `React.version`.
+`engines.dsh` stays the
 compatibility gate: DSH checks it before peer ranges and ignores the peers when it
 is present. Its range is `>=0.2.2-rc.5 <0.3.0-0`: 0.2.2-rc.5 is the current stable
 line and already provides every client service, Slot seat and module-table seed the

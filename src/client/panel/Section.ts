@@ -4,12 +4,16 @@
  */
 
 import type React from 'react'
-import { createElement, useEffect, useState } from 'react'
+import { createElement, version as reactVersion, useEffect, useState } from 'react'
 import { SPLIT_MOTION_MS } from '../constants.ts'
 import { ChevronRightIcon } from '../icons.ts'
 import type { MenuTarget, MenuTriggerFactory } from '../menu/trigger.ts'
+import { inertValue } from './inert.ts'
 
 const h = createElement
+
+/** `inert` value for the React line this Host supplies. */
+const INERT = inertValue(reactVersion)
 
 /** Props of the collapsible section. */
 export interface SectionProps {
@@ -122,9 +126,7 @@ export function Section(props: SectionProps): React.ReactElement {
             className: 'dshgg-sectionBody',
             // A folded body stays visible while the pane clips it, but its
             // rows must not take focus or be announced as available content.
-            ...(props.open === true
-              ? {}
-              : ({ 'aria-hidden': 'true', inert: '' } as React.HTMLAttributes<HTMLDivElement>)),
+            ...(props.open === true ? {} : { 'aria-hidden': 'true', inert: INERT }),
           },
           props.children,
         )

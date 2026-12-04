@@ -126,6 +126,7 @@
   transition: transform 150ms var(--ds-ease-in-out);
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: the branch chip icon and the section chevron are different subtrees. */
 .dshgg-chevron svg {
   width: 14px;
   height: 14px;

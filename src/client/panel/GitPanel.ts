@@ -6,7 +6,15 @@
  */
 
 import type React from 'react'
-import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createElement,
+  version as reactVersion,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   DETAILS_MOTION_MS,
   DIFF_KIND,
@@ -40,6 +48,7 @@ import { useMinimumVisible } from './hooks/useMinimumVisible.ts'
 import { usePresence } from './hooks/usePresence.ts'
 import { useRemoteActions } from './hooks/useRemoteActions.ts'
 import { useRepoStatus } from './hooks/useRepoStatus.ts'
+import { inertValue } from './inert.ts'
 import { createMenuTargets, usePanelRefs } from './menu.ts'
 import { isNearEnd } from './scroll.ts'
 import { allSectionsCollapsed, DEFAULT_SPLIT_RATIO } from './split.ts'
@@ -55,6 +64,9 @@ import { SplitView } from './views/SplitView.ts'
 import { WorkspaceSection } from './views/WorkspaceSection.ts'
 
 const h = createElement
+
+/** `inert` value for the React line this Host supplies. */
+const INERT = inertValue(reactVersion)
 
 /** Props of the source-control tab body. */
 export interface GitPanelProps {
@@ -783,9 +795,9 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
 
   // The details card overlays content that stays mounted and visible beneath
   // it. Marking that content inert and hidden keeps keyboard and assistive
-  // technology users in the card; React 18's types do not know `inert`.
+  // technology users in the card; the value follows the Host's React line.
   const underlayProps: React.HTMLAttributes<HTMLDivElement> = detailsPresence.mounted
-    ? ({ 'aria-hidden': 'true', inert: '' } as React.HTMLAttributes<HTMLDivElement>)
+    ? { 'aria-hidden': 'true', inert: INERT }
     : {}
 
   return h(
