@@ -52,7 +52,7 @@ export interface BranchHeaderProps {
   readonly onRetryBranches: () => void
   /** Refresh status and history. */
   readonly onRefresh: () => void
-  /** Open the Git output card. */
+  /** Open the output card. */
   readonly onShowOutput: () => void
   /** Whether the toolbar's More actions menu is open. */
   readonly toolbarMenu: boolean

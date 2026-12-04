@@ -39,6 +39,7 @@ export type {
   GraphReferences,
   HistoryResult,
   OkResult,
+  OutputChannel,
   OutputEntry,
   OutputLevel,
   OutputResult,

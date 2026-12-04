@@ -1,12 +1,14 @@
-/* ------------------------------------------------------------ git output --- */
+/* ----------------------------------------------------------- output log --- */
 
 /* The output card keeps the details card's border, frosted surface and motion,
  * but it scrolls its body instead of the whole card, so its toolbar stays put
- * while the log grows. */
+ * while the log grows. The body itself is a solid code surface so the rows stay
+ * readable while the frosted card floats over the list beneath it. */
 .dshgg-root .dshgg-commitCard.dshgg-outputCard {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding-bottom: 8px;
 }
 
 .dshgg-outputView {
@@ -15,17 +17,63 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 2px 0 4px;
+  padding: 2px 0 0;
+}
+
+/* The Git and AI commit channels share one card; these tabs swap the channel
+ * without leaving the surface. There is no track: the selected channel is a
+ * solid pill in the log's own surface color, and the other label sits directly
+ * on the card. The pill borrows the card's corner radius so the two rounded
+ * surfaces share one curve. */
+.dshgg-outputTabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  background: transparent;
+}
+
+.dshgg-outputTab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-lg);
+  cursor: pointer;
+}
+
+.dshgg-outputTab:hover {
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-markdown-code-block) 90%,
+    var(--dsw-static-neutral-900)
+  );
+}
+
+.dshgg-outputTab[aria-pressed="true"],
+.dshgg-outputTab[aria-pressed="true"]:hover {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+  background: var(--dsw-alias-markdown-code-block);
 }
 
 .dshgg-outputBody {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 2px 2px 8px;
+  padding: 6px 6px 8px;
   overflow: auto;
   font-family: var(--ds-font-family-code);
   font-size: 11px;
   line-height: 18px;
+  background: var(--dsw-alias-markdown-code-block);
+  border-radius: var(--dsw-radius-lg);
 }
 
 .dshgg-outputLine {

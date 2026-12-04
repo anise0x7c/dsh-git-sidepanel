@@ -15,6 +15,7 @@ import type {
   CommitDetails,
   GraphReferences,
   HistoryResult,
+  OutputChannel,
   OutputResult,
   RemotesResult,
   StatusResult,
@@ -27,7 +28,15 @@ import {
   translate,
 } from './fake-ctx.ts'
 import { createMenuMock } from './fake-menu.ts'
-import { BRANCHES, COMMIT_DETAILS, HISTORY, OUTPUT, REMOTES, STATUS } from './fixtures.ts'
+import {
+  BRANCHES,
+  COMMIT_DETAILS,
+  COMMIT_OUTPUT,
+  HISTORY,
+  OUTPUT,
+  REMOTES,
+  STATUS,
+} from './fixtures.ts'
 import { createHarness as createHarnessRuntime } from './mini-react.ts'
 import type {
   CapturedTarget,
@@ -87,6 +96,8 @@ export interface MountOptions {
   remotes?: RemotesResult
   /** Default `output` answer; the fake Host pages it by the request cursor. */
   output?: OutputResult
+  /** Default `output` answer for the AI commit channel. */
+  commitOutput?: OutputResult
   /** `remotes` responses in call order; the last repeats. */
   remotesPages?: RemotesResult[]
   /** Zero-based `remotes` request indexes that answer with a failure. */
@@ -289,8 +300,14 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   const remotesPages = options.remotesPages ?? [options.remotes ?? REMOTES]
   // A caller-provided result stays addressable, so a test can append an entry
   // between polls; the shared default is copied to keep mounts isolated.
-  let outputEntries = options.output === undefined ? [...OUTPUT.entries] : options.output.entries
-  const outputTruncated = (options.output ?? OUTPUT).truncated
+  const outputByChannel: Record<OutputChannel, OutputResult> = {
+    git:
+      options.output === undefined ? { ...OUTPUT, entries: [...OUTPUT.entries] } : options.output,
+    commit:
+      options.commitOutput === undefined
+        ? { ...COMMIT_OUTPUT, entries: [...COMMIT_OUTPUT.entries] }
+        : options.commitOutput,
+  }
   const harness = createHarness({
     fetch: async (_url: string, init: { body: string }): Promise<FetchResponseLike> => {
       const request = JSON.parse(init.body) as RpcRequestRecord
@@ -368,8 +385,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
       }
       if (request.op === 'output') {
+        const channel: OutputChannel = request.channel === 'commit' ? 'commit' : 'git'
+        const output = outputByChannel[channel]
         const since = typeof request.since === 'number' ? request.since : 0
-        const entries = outputEntries.filter((entry) => entry.seq > since).slice(0, 500)
+        const entries = output.entries.filter((entry) => entry.seq > since).slice(0, 500)
         return {
           ok: true,
           status: 200,
@@ -378,13 +397,14 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
             value: {
               entries,
               cursor: entries.at(-1)?.seq ?? since,
-              truncated: outputTruncated,
+              truncated: output.truncated,
             },
           }),
         }
       }
       if (request.op === 'clear-output') {
-        outputEntries = []
+        const channel: OutputChannel = request.channel === 'commit' ? 'commit' : 'git'
+        outputByChannel[channel] = { ...outputByChannel[channel], entries: [] }
         return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
       }
       if (request.op === 'history') {
@@ -710,10 +730,17 @@ export async function openOutput(mounted: MountedGit): Promise<void> {
   await mounted.harness.flush()
 }
 
-/** Find the Git output card that overlays the panel. */
+/** Open the output card and switch it to the AI commit tab. */
+export async function openCommitOutput(mounted: MountedGit): Promise<void> {
+  await openOutput(mounted)
+  mounted.harness.click(buttonContaining(mounted.harness, 'output.tabCommit'))
+  await mounted.harness.flush()
+}
+
+/** Find the output card that overlays the panel. */
 export function outputCard(harness: TestHarness): TestElement {
   const [card] = harness.findAll((element) => hasClass(element, 'dshgg-outputView'))
-  assert.ok(card, 'no Git output card rendered')
+  assert.ok(card, 'no output card rendered')
   return card
 }
 

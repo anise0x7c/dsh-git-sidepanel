@@ -927,7 +927,7 @@ var en = {
   "menu.tagCreated": "Created tag {name}",
   "menu.branchDeleted": "Deleted branch {name}",
   "menu.refreshHistory": "Refresh history",
-  "menu.showOutput": "Show Git Output",
+  "menu.showOutput": "Show Output",
   "menu.view": "Change view",
   "menu.viewList": "View as List",
   "menu.viewTree": "View as Tree",
@@ -985,10 +985,14 @@ var en = {
   "commitDetails.files": "Changed files",
   "commitDetails.empty": "This commit has no file changes.",
   "commitDetails.truncated": "Only the first {n} changed files are shown.",
-  "output.title": "Git Output",
+  "output.title": "Output Log",
+  "output.channelLabel": "Output channel",
+  "output.tabGit": "Git",
+  "output.tabCommit": "AI Commit",
   "output.back": "Back to changes",
   "output.loading": "Loading output…",
   "output.empty": "No output yet.",
+  "output.commitEmpty": "No AI commit log yet. Generate a commit message to record one.",
   "output.refresh": "Refresh output",
   "output.clear": "Clear output",
   "output.truncated": "Earlier output was dropped.",
@@ -1206,10 +1210,14 @@ var zh = {
   "commitDetails.files": "更改的文件",
   "commitDetails.empty": "该提交没有文件更改。",
   "commitDetails.truncated": "仅显示前 {n} 个更改的文件。",
-  "output.title": "Git 输出",
+  "output.title": "日志输出",
+  "output.channelLabel": "输出通道",
+  "output.tabGit": "Git",
+  "output.tabCommit": "AI 提交",
   "output.back": "返回更改列表",
   "output.loading": "正在加载日志…",
   "output.empty": "暂无日志输出。",
+  "output.commitEmpty": "暂无 AI 提交日志。使用“AI 生成提交信息”后会记录生成过程。",
   "output.refresh": "刷新输出",
   "output.clear": "清空输出",
   "output.truncated": "更早的日志已被丢弃。",
@@ -2735,7 +2743,7 @@ function useMinimumVisible(active, minimumMs) {
 // src/client/panel/hooks/useOutputLog.ts
 var import_react21 = require("react");
 function useOutputLog(options) {
-  const { call, refs, visible } = options;
+  const { call, refs, visible, channel } = options;
   const [open, setOpen] = (0, import_react21.useState)(false);
   const [lines, setLines] = (0, import_react21.useState)([]);
   const [loading, setLoading] = (0, import_react21.useState)(false);
@@ -2753,7 +2761,7 @@ function useOutputLog(options) {
     const current = generation.current;
     if (!hasLines.current) setLoading(true);
     try {
-      const value = await call("output", { since: cursor.current });
+      const value = await call("output", { since: cursor.current, channel });
       if (!refs.mounted.current || generation.current !== current) return;
       const incoming = Array.isArray(value.entries) ? value.entries : [];
       if (incoming.length > 0) {
@@ -2773,7 +2781,7 @@ function useOutputLog(options) {
       inFlight.current = false;
       if (refs.mounted.current && generation.current === current) setLoading(false);
     }
-  }, [call, refs]);
+  }, [call, refs, channel]);
   (0, import_react21.useEffect)(() => {
     if (!open || !visible) return void 0;
     void load();
@@ -2796,7 +2804,7 @@ function useOutputLog(options) {
     clearing.current = true;
     generation.current += 1;
     try {
-      await call("clear-output");
+      await call("clear-output", { channel });
       if (!refs.mounted.current) return;
       cursor.current = 0;
       setLines([]);
@@ -2809,7 +2817,7 @@ function useOutputLog(options) {
       clearing.current = false;
       if (refs.mounted.current) setLoading(false);
     }
-  }, [call, refs]);
+  }, [call, refs, channel]);
   return {
     open,
     lines,
@@ -4995,6 +5003,7 @@ var h21 = import_react39.createElement;
 function OutputPanel(props) {
   const t = props.t;
   const bodyRef = (0, import_react39.useRef)(null);
+  const title = t("output.title");
   (0, import_react39.useEffect)(() => {
     const body2 = bodyRef.current;
     if (body2 !== null) body2.scrollTop = body2.scrollHeight;
@@ -5016,7 +5025,11 @@ function OutputPanel(props) {
   } else if (props.loading && props.lines.length === 0) {
     body = h21("div", { key: "loading", className: "dshgg-outputNote" }, t("output.loading"));
   } else if (props.lines.length === 0) {
-    body = h21("div", { key: "empty", className: "dshgg-outputNote" }, t("output.empty"));
+    body = h21(
+      "div",
+      { key: "empty", className: "dshgg-outputNote" },
+      props.channel === "commit" ? t("output.commitEmpty") : t("output.empty")
+    );
   } else {
     body = props.lines.map(
       (entry) => h21(
@@ -5039,7 +5052,7 @@ function OutputPanel(props) {
       className: "dshgg-outputView",
       "data-output": "",
       role: "region",
-      "aria-label": t("output.title")
+      "aria-label": title
     },
     h21(
       "div",
@@ -5053,7 +5066,7 @@ function OutputPanel(props) {
         },
         h21(ArrowLeftIcon, { size: 14 })
       ),
-      h21("span", { className: "dshgg-commitSubject", title: t("output.title") }, t("output.title")),
+      h21("span", { className: "dshgg-commitSubject", title }, title),
       h21(
         IconButton,
         {
@@ -5072,6 +5085,36 @@ function OutputPanel(props) {
           onClick: props.onClear
         },
         h21(TrashIcon, { size: 14 })
+      )
+    ),
+    h21(
+      "div",
+      {
+        className: "dshgg-outputTabs",
+        role: "group",
+        "aria-label": t("output.channelLabel")
+      },
+      h21(
+        "button",
+        {
+          type: "button",
+          className: "dshgg-outputTab",
+          "data-channel": "git",
+          "aria-pressed": props.channel === "git",
+          onClick: () => props.onSelectChannel("git")
+        },
+        t("output.tabGit")
+      ),
+      h21(
+        "button",
+        {
+          type: "button",
+          className: "dshgg-outputTab",
+          "data-channel": "commit",
+          "aria-pressed": props.channel === "commit",
+          onClick: () => props.onSelectChannel("commit")
+        },
+        t("output.tabCommit")
       )
     ),
     props.truncated && props.lines.length > 0 ? h21("div", { className: "dshgg-outputTruncated", role: "status" }, t("output.truncated")) : null,
@@ -5599,7 +5642,9 @@ function GitPanel(props) {
   });
   const { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus } = statusState;
   const history = useHistory({ call, refs });
-  const output = useOutputLog({ call, refs, visible });
+  const gitOutput = useOutputLog({ call, refs, visible, channel: "git" });
+  const commitOutput = useOutputLog({ call, refs, visible, channel: "commit" });
+  const [outputChannel, setOutputChannel] = (0, import_react46.useState)("git");
   const { graph, references, graphLoading, graphFailure, loadGraph, refreshReferences } = history;
   const rootPane = (0, import_react46.useRef)(null);
   const graphPane = (0, import_react46.useRef)(null);
@@ -5771,7 +5816,24 @@ function GitPanel(props) {
     remoteActions.closeDialog();
     setActionFailure(null);
     commitState.closeCommit();
-    output.show();
+    if (outputChannel === "git") {
+      commitOutput.close();
+      gitOutput.show();
+    } else {
+      gitOutput.close();
+      commitOutput.show();
+    }
+  };
+  const selectOutputChannel = (channel) => {
+    if (channel === outputChannel) return;
+    setOutputChannel(channel);
+    if (channel === "git") {
+      commitOutput.close();
+      gitOutput.show();
+    } else {
+      gitOutput.close();
+      commitOutput.show();
+    }
   };
   const changeView = useChangeView();
   const retryGenerations = (0, import_react46.useRef)({});
@@ -5821,7 +5883,8 @@ function GitPanel(props) {
     props.notify
   );
   const selectedCommit = commitState.selected;
-  const cardOpen = selectedCommit !== null || output.open;
+  const outputOpen = gitOutput.open || commitOutput.open;
+  const cardOpen = selectedCommit !== null || outputOpen;
   (0, import_react46.useEffect)(() => {
     if (!visible || !cardOpen) return void 0;
     const closeOnEscape = (event) => {
@@ -5834,7 +5897,8 @@ function GitPanel(props) {
       if (!focusIsInside && root !== null) return;
       event.preventDefault();
       event.stopPropagation();
-      if (output.open) output.close();
+      if (gitOutput.open) gitOutput.close();
+      else if (commitOutput.open) commitOutput.close();
       else commitState.closeCommit();
     };
     document.addEventListener("keydown", closeOnEscape);
@@ -5848,8 +5912,10 @@ function GitPanel(props) {
     remoteActions.menuOpen,
     remoteActions.dialog,
     cardOpen,
-    output.open,
-    output.close,
+    gitOutput.open,
+    gitOutput.close,
+    commitOutput.open,
+    commitOutput.close,
     commitState.closeCommit
   ]);
   const commitRows = (0, import_react46.useMemo)(
@@ -5898,7 +5964,8 @@ function GitPanel(props) {
   const viewCommit = (oid) => {
     const commit = graph?.find((candidate) => candidate.oid === oid);
     if (commit === void 0) return false;
-    output.close();
+    gitOutput.close();
+    commitOutput.close();
     commitState.selectCommit(commit);
     return true;
   };
@@ -5912,7 +5979,8 @@ function GitPanel(props) {
     void loadStatus({ silent: true });
     void reloadHistory();
     if (selectedCommit !== null) commitState.retryCommit();
-    if (output.open) output.refresh();
+    if (gitOutput.open) gitOutput.refresh();
+    if (commitOutput.open) commitOutput.refresh();
   };
   const branchLabel = repo === null ? loading && status === null ? t("loading") : null : repo.detached === true ? t("branch.detached") : repo.unborn === true ? t("branch.unborn") : repo.branch;
   const ahead = repo?.ahead ?? 0;
@@ -6013,15 +6081,18 @@ function GitPanel(props) {
     }
     return null;
   };
-  const cardNode = output.open ? h28(OutputPanel, {
+  const activeOutput = gitOutput.open ? gitOutput : commitOutput.open ? commitOutput : null;
+  const cardNode = activeOutput !== null ? h28(OutputPanel, {
     t,
-    lines: output.lines,
-    loading: output.loading,
-    failure: output.failure,
-    truncated: output.truncated,
-    onBack: output.close,
-    onRefresh: output.refresh,
-    onClear: output.clear
+    channel: outputChannel,
+    onSelectChannel: selectOutputChannel,
+    lines: activeOutput.lines,
+    loading: activeOutput.loading,
+    failure: activeOutput.failure,
+    truncated: activeOutput.truncated,
+    onBack: activeOutput.close,
+    onRefresh: activeOutput.refresh,
+    onClear: activeOutput.clear
   }) : selectedCommit === null ? null : h28(CommitDetails, {
     t,
     summary: selectedCommit,
@@ -6040,10 +6111,10 @@ function GitPanel(props) {
   const cardPresence = usePresence(cardNode !== null, DETAILS_MOTION_MS);
   if (cardNode !== null) {
     lastCard.current = cardNode;
-    lastCardKind.current = output.open ? "output" : "details";
+    lastCardKind.current = activeOutput !== null ? "output" : "details";
   }
   const shownCard = cardNode ?? (cardPresence.mounted ? lastCard.current : null);
-  const outputCard = output.open || cardPresence.mounted && lastCardKind.current === "output";
+  const outputCard = activeOutput !== null || cardPresence.mounted && lastCardKind.current === "output";
   const cardMotion = shownCard === null ? null : h28(
     "div",
     { className: "dshgg-commitMotion", "data-phase": cardPresence.phase },
@@ -6544,15 +6615,17 @@ var motion_default = `/* -------------------------------------------------------
 `;
 
 // src/client/styles/output.css
-var output_default = `/* ------------------------------------------------------------ git output --- */
+var output_default = `/* ----------------------------------------------------------- output log --- */
 
 /* The output card keeps the details card's border, frosted surface and motion,
  * but it scrolls its body instead of the whole card, so its toolbar stays put
- * while the log grows. */
+ * while the log grows. The body itself is a solid code surface so the rows stay
+ * readable while the frosted card floats over the list beneath it. */
 .dshgg-root .dshgg-commitCard.dshgg-outputCard {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding-bottom: 8px;
 }
 
 .dshgg-outputView {
@@ -6561,17 +6634,63 @@ var output_default = `/* -------------------------------------------------------
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 2px 0 4px;
+  padding: 2px 0 0;
+}
+
+/* The Git and AI commit channels share one card; these tabs swap the channel
+ * without leaving the surface. There is no track: the selected channel is a
+ * solid pill in the log's own surface color, and the other label sits directly
+ * on the card. The pill borrows the card's corner radius so the two rounded
+ * surfaces share one curve. */
+.dshgg-outputTabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  background: transparent;
+}
+
+.dshgg-outputTab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-lg);
+  cursor: pointer;
+}
+
+.dshgg-outputTab:hover {
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-markdown-code-block) 90%,
+    var(--dsw-static-neutral-900)
+  );
+}
+
+.dshgg-outputTab[aria-pressed="true"],
+.dshgg-outputTab[aria-pressed="true"]:hover {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+  background: var(--dsw-alias-markdown-code-block);
 }
 
 .dshgg-outputBody {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 2px 2px 8px;
+  padding: 6px 6px 8px;
   overflow: auto;
   font-family: var(--ds-font-family-code);
   font-size: 11px;
   line-height: 18px;
+  background: var(--dsw-alias-markdown-code-block);
+  border-radius: var(--dsw-radius-lg);
 }
 
 .dshgg-outputLine {

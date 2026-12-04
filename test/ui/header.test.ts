@@ -189,7 +189,7 @@ test('the toolbar menu offers Refresh and closes on selection', async () => {
   assert.deepEqual(
     items.map((item) => elementText(item)),
     ['refresh', 'menu.showOutput'],
-    'the toolbar menu lists Refresh and Show Git Output',
+    'the toolbar menu lists Refresh and Show Output',
   )
   mounted.harness.click(items[0])
   await mounted.harness.flush()
@@ -267,7 +267,7 @@ test('the toolbar menu stays reachable without a repository', async () => {
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
   assert.equal(items.length, 2)
   assert.equal(items[0]?.props.disabled, true, 'Refresh has no repository to read')
-  assert.equal(items[1]?.props.disabled, false, 'Show Git Output only reads the Host log')
+  assert.equal(items[1]?.props.disabled, false, 'Show Output only reads the Host log')
   await mounted.harness.dispose()
 })
 
@@ -287,7 +287,7 @@ test('a running operation dims Refresh without closing the toolbar menu', async 
   assert.ok(item, 'the toolbar menu lists Refresh')
   assert.equal(item.props.disabled, true, 'a running operation disables Refresh')
   const [, showOutput] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  assert.ok(showOutput, 'the toolbar menu lists Show Git Output')
+  assert.ok(showOutput, 'the toolbar menu lists Show Output')
   assert.equal(showOutput.props.disabled, false, 'reading the log is not blocked by the lock')
   release()
   await mounted.harness.flush()

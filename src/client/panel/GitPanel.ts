@@ -25,7 +25,7 @@ import { errorText } from '../git/format.ts'
 import { sortChangeEntries } from '../git/list.ts'
 import { AlertIcon, GitBranchIcon } from '../icons.ts'
 import type { Notify } from '../toast/notify.ts'
-import type { ChangeEntry, CommitFileRow, CommitSummary } from '../types/domain.ts'
+import type { ChangeEntry, CommitFileRow, CommitSummary, OutputChannel } from '../types/domain.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
 import { changeRowLetter, groupChangeEntries, visibleChangeGroups } from './change-groups.ts'
 import type { CommitMode } from './commit-mode.ts'
@@ -105,7 +105,9 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   const { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus } =
     statusState
   const history = useHistory({ call, refs })
-  const output = useOutputLog({ call, refs, visible })
+  const gitOutput = useOutputLog({ call, refs, visible, channel: 'git' })
+  const commitOutput = useOutputLog({ call, refs, visible, channel: 'commit' })
+  const [outputChannel, setOutputChannel] = useState<OutputChannel>('git')
   const { graph, references, graphLoading, graphFailure, loadGraph, refreshReferences } = history
   const rootPane = useRef<HTMLDivElement | null>(null)
   const graphPane = useRef<HTMLDivElement | null>(null)
@@ -303,7 +305,26 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     remoteActions.closeDialog()
     setActionFailure(null)
     commitState.closeCommit()
-    output.show()
+    if (outputChannel === 'git') {
+      commitOutput.close()
+      gitOutput.show()
+    } else {
+      gitOutput.close()
+      commitOutput.show()
+    }
+  }
+  // The two channels share one card. Switching tabs keeps each channel's
+  // cursor and rows, closes the channel that was polling, and opens the other.
+  const selectOutputChannel = (channel: OutputChannel): void => {
+    if (channel === outputChannel) return
+    setOutputChannel(channel)
+    if (channel === 'git') {
+      commitOutput.close()
+      gitOutput.show()
+    } else {
+      gitOutput.close()
+      commitOutput.show()
+    }
   }
   // The chosen file view and the collapsed folders outlive refreshes, section
   // collapsing and the details card, and reset with the panel.
@@ -362,7 +383,8 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     props.notify,
   )
   const selectedCommit = commitState.selected
-  const cardOpen = selectedCommit !== null || output.open
+  const outputOpen = gitOutput.open || commitOutput.open
+  const cardOpen = selectedCommit !== null || outputOpen
   // Escape leaves whichever card is open like its back control. A prompt or
   // menu owns the key first, and a hidden tab must not react to keys pressed in
   // another tab.
@@ -390,7 +412,8 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
       if (!focusIsInside && root !== null) return
       event.preventDefault()
       event.stopPropagation()
-      if (output.open) output.close()
+      if (gitOutput.open) gitOutput.close()
+      else if (commitOutput.open) commitOutput.close()
       else commitState.closeCommit()
     }
     document.addEventListener('keydown', closeOnEscape)
@@ -404,8 +427,10 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     remoteActions.menuOpen,
     remoteActions.dialog,
     cardOpen,
-    output.open,
-    output.close,
+    gitOutput.open,
+    gitOutput.close,
+    commitOutput.open,
+    commitOutput.close,
     commitState.closeCommit,
   ])
   const commitRows = useMemo<CommitFileRow[]>(
@@ -459,7 +484,8 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   const viewCommit = (oid: string): boolean => {
     const commit = graph?.find((candidate) => candidate.oid === oid)
     if (commit === undefined) return false
-    output.close()
+    gitOutput.close()
+    commitOutput.close()
     commitState.selectCommit(commit)
     return true
   }
@@ -479,7 +505,8 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     void loadStatus({ silent: true })
     void reloadHistory()
     if (selectedCommit !== null) commitState.retryCommit()
-    if (output.open) output.refresh()
+    if (gitOutput.open) gitOutput.refresh()
+    if (commitOutput.open) commitOutput.refresh()
   }
 
   const branchLabel =
@@ -601,42 +628,48 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
 
   // The shared card slides in from the pane's right edge; the presence keeps
   // the last rendered surface visible while it slides back out. Only one of the
-  // two surfaces is ever composed, so the card's identity follows the open one.
-  const cardNode = output.open
-    ? h(OutputPanel, {
-        t,
-        lines: output.lines,
-        loading: output.loading,
-        failure: output.failure,
-        truncated: output.truncated,
-        onBack: output.close,
-        onRefresh: output.refresh,
-        onClear: output.clear,
-      })
-    : selectedCommit === null
-      ? null
-      : h(CommitDetails, {
+  // three surfaces is ever composed, so the card's identity follows the open
+  // one.
+  const activeOutput = gitOutput.open ? gitOutput : commitOutput.open ? commitOutput : null
+  const cardNode =
+    activeOutput !== null
+      ? h(OutputPanel, {
           t,
-          summary: selectedCommit,
-          details: commitState.details,
-          loading: commitState.loading,
-          failure: commitState.failure,
-          files: commitRows,
-          collapsedFolders: commitState.collapsedFolders,
-          onToggleFolder: commitState.toggleFolder,
-          onBack: commitState.closeCommit,
-          onRetry: commitState.retryCommit,
-          onOpenFile: openCommitDiff,
-          menuTrigger,
-          rowTarget: targets.rowTarget,
+          channel: outputChannel,
+          onSelectChannel: selectOutputChannel,
+          lines: activeOutput.lines,
+          loading: activeOutput.loading,
+          failure: activeOutput.failure,
+          truncated: activeOutput.truncated,
+          onBack: activeOutput.close,
+          onRefresh: activeOutput.refresh,
+          onClear: activeOutput.clear,
         })
+      : selectedCommit === null
+        ? null
+        : h(CommitDetails, {
+            t,
+            summary: selectedCommit,
+            details: commitState.details,
+            loading: commitState.loading,
+            failure: commitState.failure,
+            files: commitRows,
+            collapsedFolders: commitState.collapsedFolders,
+            onToggleFolder: commitState.toggleFolder,
+            onBack: commitState.closeCommit,
+            onRetry: commitState.retryCommit,
+            onOpenFile: openCommitDiff,
+            menuTrigger,
+            rowTarget: targets.rowTarget,
+          })
   const cardPresence = usePresence(cardNode !== null, DETAILS_MOTION_MS)
   if (cardNode !== null) {
     lastCard.current = cardNode
-    lastCardKind.current = output.open ? 'output' : 'details'
+    lastCardKind.current = activeOutput !== null ? 'output' : 'details'
   }
   const shownCard = cardNode ?? (cardPresence.mounted ? lastCard.current : null)
-  const outputCard = output.open || (cardPresence.mounted && lastCardKind.current === 'output')
+  const outputCard =
+    activeOutput !== null || (cardPresence.mounted && lastCardKind.current === 'output')
   const cardMotion =
     shownCard === null
       ? null

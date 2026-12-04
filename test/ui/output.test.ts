@@ -9,10 +9,11 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { formatLogTimestamp } from '../../src/client/git/format.ts'
-import { createStatus, OUTPUT } from '../support/fixtures.ts'
+import { COMMIT_OUTPUT, createStatus, OUTPUT } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import {
   buttonByLabel,
+  buttonContaining,
   collectElements,
   disposeUiLifetimes,
   elementText,
@@ -22,6 +23,7 @@ import {
   loadUiPanel,
   mountGit,
   openCommitDetails,
+  openCommitOutput,
   openOutput,
   openToolbarMenu,
   outputCard,
@@ -33,7 +35,7 @@ afterEach(disposeUiLifetimes)
 
 await loadUiPanel()
 
-test('Show Git Output opens the card with timestamped Host entries', async () => {
+test('Show Output opens the card with timestamped Git entries', async () => {
   const mounted = await mountGit()
   await openToolbarMenu(mounted)
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
@@ -47,7 +49,7 @@ test('Show Git Output opens the card with timestamped Host entries', async () =>
   assert.equal(
     toolbarButton(mounted, 'menu.more').props['aria-expanded'],
     false,
-    'choosing Show Git Output closes the toolbar menu',
+    'choosing Show Output closes the toolbar menu',
   )
   assert.ok(
     mounted.calls.some((call) => call.op === 'output'),
@@ -65,6 +67,93 @@ test('Show Git Output opens the card with timestamped Host entries', async () =>
   )
   assert.equal(rows[2]?.props['data-level'], 'warning', 'a failed command keeps its warning level')
   assert.match(elementText(rows[2]), /git fetch/)
+  await mounted.harness.dispose()
+})
+
+test('the AI commit tab reads the commit channel with its own rows', async () => {
+  const mounted = await mountGit()
+  await openCommitOutput(mounted)
+
+  assert.ok(
+    mounted.calls.some((call) => call.op === 'output' && call.channel === 'commit'),
+    'opening the card reads the commit channel',
+  )
+  const card = outputCard(mounted.harness)
+  assert.match(elementText(card), /output\.title/)
+  const tabs = mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputTab'))
+  assert.equal(tabs.length, 2, 'the card offers both channels')
+  assert.equal(tabs[0]?.props['aria-pressed'], false)
+  assert.equal(tabs[1]?.props['aria-pressed'], true)
+  const rows = outputLines(mounted.harness)
+  assert.equal(rows.length, COMMIT_OUTPUT.entries.length)
+  assert.match(elementText(rows[0]), /Commit message generation requested/)
+  assert.match(elementText(rows.at(-1)), /Commit message generated/)
+  await mounted.harness.dispose()
+})
+
+test('the AI commit card has its own empty state before the first generation', async () => {
+  const mounted = await mountGit({
+    commitOutput: { entries: [], cursor: 0, truncated: false },
+  })
+  await openCommitOutput(mounted)
+  const card = outputCard(mounted.harness)
+  assert.match(elementText(card), /output\.commitEmpty/)
+  assert.doesNotMatch(elementText(card), /output\.empty/)
+  await mounted.harness.dispose()
+})
+
+test('reopening the card keeps the last viewed tab', async () => {
+  const mounted = await mountGit()
+  await openCommitOutput(mounted)
+  mounted.harness.click(buttonByLabel(mounted.harness, 'output.back'))
+  await mounted.harness.flush()
+  await finishMotion(mounted.harness)
+  await openOutput(mounted)
+  const tabs = mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputTab'))
+  assert.equal(tabs[1]?.props['aria-pressed'], true, 'the AI Commit tab is still selected')
+  assert.match(
+    elementText(outputLines(mounted.harness)[0] ?? outputCard(mounted.harness)),
+    /Commit message generation requested/,
+  )
+  await mounted.harness.dispose()
+})
+
+test('the output card switches channels and clears them independently', async () => {
+  const mounted = await mountGit()
+  await openOutput(mounted)
+  assert.ok(outputLines(mounted.harness).length > 0)
+  mounted.harness.click(buttonContaining(mounted.harness, 'output.tabCommit'))
+  await mounted.harness.flush()
+  const tabs = (): TestElement[] =>
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputTab'))
+  assert.equal(tabs()[1]?.props['aria-pressed'], true)
+  assert.equal(
+    outputLines(mounted.harness).length,
+    COMMIT_OUTPUT.entries.length,
+    'the commit rows replace the Git rows in the same card',
+  )
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputView')).length,
+    1,
+    'the card stays mounted while the channel changes',
+  )
+
+  mounted.harness.click(buttonByLabel(mounted.harness, 'output.clear'))
+  await mounted.harness.flush()
+  assert.ok(
+    mounted.calls.some((call) => call.op === 'clear-output' && call.channel === 'commit'),
+    'Clear names the commit channel',
+  )
+  assert.equal(outputLines(mounted.harness).length, 0)
+
+  mounted.harness.click(buttonContaining(mounted.harness, 'output.tabGit'))
+  await mounted.harness.flush()
+  assert.equal(tabs()[0]?.props['aria-pressed'], true)
+  assert.equal(
+    outputLines(mounted.harness).length,
+    OUTPUT.entries.length,
+    'clearing the AI commit log leaves the Git channel intact',
+  )
   await mounted.harness.dispose()
 })
 
@@ -202,12 +291,9 @@ test('the toolbar menu opens without a repository and offers the log', async () 
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
   assert.equal(items.length, 2)
   assert.equal(items[0]?.props.disabled, true, 'Refresh needs a repository')
-  assert.equal(items[1]?.props.disabled, false, 'Show Git Output does not')
+  assert.equal(items[1]?.props.disabled, false, 'Show Output does not')
   mounted.harness.click(items[1])
   await mounted.harness.flush()
-  assert.equal(
-    mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputView')).length,
-    1,
-  )
+  assert.match(elementText(outputCard(mounted.harness)), /output\.title/)
   await mounted.harness.dispose()
 })

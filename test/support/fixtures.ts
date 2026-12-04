@@ -157,6 +157,43 @@ export const OUTPUT: OutputResult = {
   truncated: false,
 }
 
+/** Default `output` response for the AI commit channel. */
+export const COMMIT_OUTPUT: OutputResult = {
+  entries: [
+    {
+      seq: 1,
+      at: now * 1000 + 300,
+      level: 'info',
+      scope: 'suggest',
+      message: 'Commit message generation requested',
+    },
+    {
+      seq: 2,
+      at: now * 1000 + 304,
+      level: 'info',
+      scope: 'suggest',
+      message: 'Model route: test-provider/test-model',
+    },
+    {
+      seq: 3,
+      at: now * 1000 + 402,
+      level: 'info',
+      scope: 'suggest',
+      message:
+        'Prompt: 2 file excerpt(s), 1 recent subject(s), 3200 characters, truncated: no, skipped credential paths: 0',
+    },
+    {
+      seq: 4,
+      at: now * 1000 + 1214,
+      level: 'info',
+      scope: 'suggest',
+      message: 'Commit message generated: 42 characters in 910 ms',
+    },
+  ],
+  cursor: 4,
+  truncated: false,
+}
+
 /**
  * Build a repository record from the shared one.
  * @param overrides - fields to replace (`cwd`, `upstream`, ...).

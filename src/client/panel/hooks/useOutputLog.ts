@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MAX_OUTPUT_LINES, OUTPUT_POLL_INTERVAL_MS } from '../../constants.ts'
 import { toFailure } from '../../data/caller.ts'
-import type { Failure, OutputEntry, RpcCall } from '../../types/domain.ts'
+import type { Failure, OutputChannel, OutputEntry, RpcCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 
 /** Inputs of {@link useOutputLog}. */
@@ -18,6 +18,8 @@ export interface UseOutputLogOptions {
   readonly refs: PanelRefs
   /** Whether the tab is visible; polling stops while it is hidden. */
   readonly visible: boolean
+  /** Channel this hook reads and clears. */
+  readonly channel: OutputChannel
 }
 
 /** Git output card state and its controls. */
@@ -49,7 +51,7 @@ export interface OutputLogState {
  * @returns output card state and handlers.
  */
 export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
-  const { call, refs, visible } = options
+  const { call, refs, visible, channel } = options
   const [open, setOpen] = useState(false)
   const [lines, setLines] = useState<OutputEntry[]>([])
   const [loading, setLoading] = useState(false)
@@ -70,7 +72,7 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
     // whole list twice a second; the initial read and an empty card do.
     if (!hasLines.current) setLoading(true)
     try {
-      const value = await call('output', { since: cursor.current })
+      const value = await call('output', { since: cursor.current, channel })
       if (!refs.mounted.current || generation.current !== current) return
       const incoming = Array.isArray(value.entries) ? value.entries : []
       if (incoming.length > 0) {
@@ -90,7 +92,7 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
       inFlight.current = false
       if (refs.mounted.current && generation.current === current) setLoading(false)
     }
-  }, [call, refs])
+  }, [call, refs, channel])
 
   useEffect(() => {
     if (!open || !visible) return undefined
@@ -118,7 +120,7 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
     clearing.current = true
     generation.current += 1
     try {
-      await call('clear-output')
+      await call('clear-output', { channel })
       if (!refs.mounted.current) return
       cursor.current = 0
       setLines([])
@@ -131,7 +133,7 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
       clearing.current = false
       if (refs.mounted.current) setLoading(false)
     }
-  }, [call, refs])
+  }, [call, refs, channel])
 
   return {
     open,

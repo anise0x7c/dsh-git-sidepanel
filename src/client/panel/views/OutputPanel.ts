@@ -1,14 +1,14 @@
 /**
- * The Git output card: a back control, Refresh and Clear, and one monospace
- * row per Host log entry. The card overlays the panel like commit details and
- * scrolls itself, so its toolbar stays in place.
+ * The output card: one panel that switches between the Git channel and the AI
+ * commit channel, with a back control, Refresh and Clear, and one monospace row
+ * per Host log entry.
  */
 
 import type React from 'react'
 import { createElement, useEffect, useRef } from 'react'
 import { errorText, formatLogTimestamp } from '../../git/format.ts'
 import { ArrowLeftIcon, RefreshIcon, TrashIcon } from '../../icons.ts'
-import type { Failure, OutputEntry } from '../../types/domain.ts'
+import type { Failure, OutputChannel, OutputEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.ts'
 
@@ -18,6 +18,10 @@ const h = createElement
 export interface OutputPanelProps {
   /** Locale binder. */
   readonly t: LocaleBinder
+  /** Channel currently shown. */
+  readonly channel: OutputChannel
+  /** Switch to another channel without leaving the card. */
+  readonly onSelectChannel: (channel: OutputChannel) => void
   /** Entries read from the Host, oldest first. */
   readonly lines: readonly OutputEntry[]
   /** Whether a read is running. */
@@ -35,13 +39,14 @@ export interface OutputPanelProps {
 }
 
 /**
- * Render the Git output card.
+ * Render an output card.
  * @param props - output-card props.
  * @returns the output card element.
  */
 export function OutputPanel(props: OutputPanelProps): React.ReactElement {
   const t = props.t
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  const title = t('output.title')
 
   // Follow the newest line as entries arrive, like the Code OSS channel.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the effect scrolls whenever the rendered entry list changes.
@@ -71,7 +76,11 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
   } else if (props.loading && props.lines.length === 0) {
     body = h('div', { key: 'loading', className: 'dshgg-outputNote' }, t('output.loading'))
   } else if (props.lines.length === 0) {
-    body = h('div', { key: 'empty', className: 'dshgg-outputNote' }, t('output.empty'))
+    body = h(
+      'div',
+      { key: 'empty', className: 'dshgg-outputNote' },
+      props.channel === 'commit' ? t('output.commitEmpty') : t('output.empty'),
+    )
   } else {
     body = props.lines.map((entry) =>
       h(
@@ -95,7 +104,7 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
       className: 'dshgg-outputView',
       'data-output': '',
       role: 'region',
-      'aria-label': t('output.title'),
+      'aria-label': title,
     },
     h(
       'div',
@@ -109,7 +118,7 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
         },
         h(ArrowLeftIcon, { size: 14 }),
       ),
-      h('span', { className: 'dshgg-commitSubject', title: t('output.title') }, t('output.title')),
+      h('span', { className: 'dshgg-commitSubject', title }, title),
       h(
         IconButton,
         {
@@ -128,6 +137,36 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
           onClick: props.onClear,
         },
         h(TrashIcon, { size: 14 }),
+      ),
+    ),
+    h(
+      'div',
+      {
+        className: 'dshgg-outputTabs',
+        role: 'group',
+        'aria-label': t('output.channelLabel'),
+      },
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'dshgg-outputTab',
+          'data-channel': 'git',
+          'aria-pressed': props.channel === 'git',
+          onClick: () => props.onSelectChannel('git'),
+        },
+        t('output.tabGit'),
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'dshgg-outputTab',
+          'data-channel': 'commit',
+          'aria-pressed': props.channel === 'commit',
+          onClick: () => props.onSelectChannel('commit'),
+        },
+        t('output.tabCommit'),
       ),
     ),
     props.truncated && props.lines.length > 0
