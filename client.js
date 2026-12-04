@@ -2019,10 +2019,37 @@ function toggleCollapsedFolder(current, mode, path) {
   return { ...current, [mode]: next };
 }
 
+// src/client/panel/view-preference.ts
+var CHANGE_VIEW_STORAGE_KEY = "dsh-git-sidepanel:change-view";
+function changeViewStorage() {
+  try {
+    return typeof localStorage === "undefined" ? void 0 : localStorage;
+  } catch {
+    return void 0;
+  }
+}
+function readChangeView(storage = changeViewStorage()) {
+  try {
+    return storage?.getItem(CHANGE_VIEW_STORAGE_KEY) === "tree" ? "tree" : "list";
+  } catch {
+    return "list";
+  }
+}
+function writeChangeView(view, storage = changeViewStorage()) {
+  try {
+    storage?.setItem(CHANGE_VIEW_STORAGE_KEY, view);
+  } catch {
+  }
+}
+
 // src/client/panel/hooks/useChangeView.ts
 function useChangeView() {
-  const [view, setView] = (0, import_react12.useState)("list");
+  const [view, setViewState] = (0, import_react12.useState)(readChangeView);
   const [collapsedFolders, setCollapsedFolders] = (0, import_react12.useState)(NO_COLLAPSED_FOLDERS);
+  const setView = (0, import_react12.useCallback)((next) => {
+    writeChangeView(next);
+    setViewState(next);
+  }, []);
   const toggleFolder = (0, import_react12.useCallback)((mode, path) => {
     setCollapsedFolders((current) => toggleCollapsedFolder(current, mode, path));
   }, []);

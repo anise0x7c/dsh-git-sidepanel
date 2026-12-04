@@ -115,6 +115,8 @@ export interface MountOptions {
   /** Module-table entries beside React the bundle may request. */
   hostModules?: Record<string, unknown>
   tabInfo?: UiTabInfo
+  /** Browser storage the page exposes; defaults to a fresh in-memory one per mount. */
+  storage?: Storage
 }
 
 /** Components loaded from one bundle registration. */
@@ -193,6 +195,61 @@ export function trackLifetime(dispose: () => void | Promise<void>): void {
   lifetimes.push(dispose)
 }
 
+/** One in-memory `Storage` stand-in, so a test never touches a real browser store. */
+export interface MemoryStorage extends Storage {
+  /** Current key to value map, for assertions. */
+  readonly entries: ReadonlyMap<string, string>
+}
+
+/**
+ * Build the storage a mounted page exposes.
+ * @returns an empty storage that keeps its values in memory.
+ */
+export function createMemoryStorage(): MemoryStorage {
+  const values = new Map<string, string>()
+  return {
+    get entries(): ReadonlyMap<string, string> {
+      return values
+    },
+    get length(): number {
+      return values.size
+    },
+    clear(): void {
+      values.clear()
+    },
+    getItem(key: string): string | null {
+      return values.get(key) ?? null
+    },
+    key(index: number): string | null {
+      return [...values.keys()][index] ?? null
+    },
+    removeItem(key: string): void {
+      values.delete(key)
+    },
+    setItem(key: string, value: string): void {
+      values.set(key, value)
+    },
+  }
+}
+
+/**
+ * Expose one storage as the page's `localStorage`, as a browser does.
+ * @param storage - storage the mounted panel reads and writes.
+ * @returns the cleanup that puts the previous global back.
+ */
+export function installStorage(storage: Storage): () => void {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: storage,
+    configurable: true,
+    writable: true,
+  })
+  return () => {
+    if (previous === undefined) delete (globalThis as { localStorage?: Storage }).localStorage
+    else Object.defineProperty(globalThis, 'localStorage', previous)
+  }
+}
+
 /** Create one mini React harness and register its disposal as a fallback. */
 export function createHarness(options: Parameters<typeof createHarnessRuntime>[0]): TestHarness {
   const harness = createHarnessRuntime(options)
@@ -206,6 +263,9 @@ export function createHarness(options: Parameters<typeof createHarnessRuntime>[0
  * @returns mounted test context.
  */
 export async function mountGit(options: MountOptions = {}): Promise<MountedGit> {
+  // The page always provides a storage; a mount that does not pass one starts
+  // empty, so the remembered view never leaks between tests.
+  trackLifetime(installStorage(options.storage ?? createMemoryStorage()))
   const calls: RpcRequestRecord[] = []
   const statusPages = options.statusPages ?? [options.status ?? STATUS]
   const failedStatusPages = new Set(options.failStatusPages ?? [])

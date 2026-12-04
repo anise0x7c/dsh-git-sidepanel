@@ -5,6 +5,13 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+The Workspace view menu now remembers the chosen file view. Closing and
+reopening the panel, or reloading the Web application, shows the list or tree
+the user picked last instead of always returning to the flat list, because the
+GUI stores the choice in browser storage. The flat list stays the view of a
+first opening and the fallback when the page provides no usable storage; folder
+states remain per panel as before.
+
 The commit box gains a one-click **AI commit message** control at its trailing
 edge. It asks the Session's own model — the selection the conversation uses,
 otherwise the profile's default route — to summarize the uncommitted changes
