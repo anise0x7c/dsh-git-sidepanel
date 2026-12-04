@@ -329,6 +329,15 @@ test('the output channel opens outside a repository and rejects a bad cursor', a
   assert.equal(invalid.status, 400)
   assert.equal(invalid.body.ok, false)
   assert.equal(invalid.body.error.code, 'bad-request')
+
+  const commitChannel = await call('output', { channel: 'commit' })
+  assert.equal(commitChannel.status, 200)
+  assert.deepEqual(commitChannel.body.value.entries, [], 'the commit channel starts empty')
+
+  const invalidChannel = await call('output', { channel: 'other' })
+  assert.equal(invalidChannel.status, 400)
+  assert.equal(invalidChannel.body.ok, false)
+  assert.equal(invalidChannel.body.error.code, 'bad-request')
 })
 
 test('stage, unstage, diff, commit, and history work end to end', async () => {

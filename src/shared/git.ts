@@ -140,7 +140,16 @@ export interface CommitDetails {
 export type OutputLevel = 'info' | 'warning' | 'error'
 
 /**
- * One entry of the Host's bounded Git output channel.
+ * Output channel an entry belongs to.
+ *
+ * `git` holds the Git work and repository discovery; `commit` holds the
+ * commit-message generation diagnostics. The two are read and cleared
+ * independently, so Git noise cannot push a generation's trace out of the way.
+ */
+export type OutputChannel = 'git' | 'commit'
+
+/**
+ * One entry of one of the Host's bounded per-Session output channels.
  *
  * `seq` is a plugin-instance sequence, so a reader can ask for entries after
  * the last one it saw without depending on timestamps.
@@ -152,7 +161,7 @@ export interface OutputEntry {
   at: number
   /** Severity of the entry. */
   level: OutputLevel
-  /** Short source tag such as `git` or `model`. */
+  /** Short source tag such as `git`, `model` or `suggest`. */
   scope: string
   /** Human-readable line. */
   message: string
@@ -400,9 +409,12 @@ export interface GitGraphPayloads {
   /** `panel` identifies the subscribing panel for as long as it polls. */
   watch: { panel: string }
   unwatch: { panel: string }
-  /** `since` skips entries at or before that cursor; the first read omits it. */
-  output: { since?: number }
-  'clear-output': Record<never, never>
+  /**
+   * `since` skips entries at or before that cursor; the first read omits it.
+   * `channel` selects the Git channel when omitted.
+   */
+  output: { since?: number; channel?: OutputChannel }
+  'clear-output': { channel?: OutputChannel }
   'commit-details': { oid: string }
   branches: Record<never, never>
   stage: { paths: string[] }

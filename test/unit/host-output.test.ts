@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   clearOutput,
+  logCommitInfo,
   logInfo,
   logWarning,
   MAX_OUTPUT_ENTRIES,
@@ -26,7 +27,7 @@ test('output entries stay with the Session that wrote them, in cursor order', ()
     logInfo('model', 'another session')
   })
 
-  const first = readOutput('session-1', 0)
+  const first = readOutput('session-1', 'git', 0)
   assert.deepEqual(
     first.entries.map((entry) => entry.message),
     ['first line', 'second line'],
@@ -37,9 +38,9 @@ test('output entries stay with the Session that wrote them, in cursor order', ()
   )
   assert.equal(first.cursor, first.entries.at(-1)?.seq)
   assert.equal(first.truncated, false)
-  assert.deepEqual(readOutput('session-1', first.cursor).entries, [])
+  assert.deepEqual(readOutput('session-1', 'git', first.cursor).entries, [])
 
-  const other = readOutput('session-2', 0)
+  const other = readOutput('session-2', 'git', 0)
   assert.deepEqual(
     other.entries.map((entry) => entry.message),
     ['another session'],
@@ -49,17 +50,17 @@ test('output entries stay with the Session that wrote them, in cursor order', ()
 test('work outside a Session is not written to any channel', () => {
   resetOutput()
   logInfo('git', 'unowned')
-  assert.deepEqual(readOutput('session-1', 0).entries, [])
+  assert.deepEqual(readOutput('session-1', 'git', 0).entries, [])
 })
 
 test('clearing one Session leaves another Session entries intact', () => {
   resetOutput()
   runWithOutputSession('session-1', () => logInfo('git', 'one'))
   runWithOutputSession('session-2', () => logInfo('git', 'two'))
-  clearOutput('session-1')
-  assert.deepEqual(readOutput('session-1', 0).entries, [])
+  clearOutput('session-1', 'git')
+  assert.deepEqual(readOutput('session-1', 'git', 0).entries, [])
   assert.deepEqual(
-    readOutput('session-2', 0).entries.map((entry) => entry.message),
+    readOutput('session-2', 'git', 0).entries.map((entry) => entry.message),
     ['two'],
   )
 })
@@ -74,7 +75,7 @@ test('the channel keeps the newest bounded entries and reports dropped ones', ()
   const collected: OutputEntry[] = []
   let cursor = 0
   for (;;) {
-    const page = readOutput('session-1', cursor)
+    const page = readOutput('session-1', 'git', cursor)
     collected.push(...page.entries)
     if (page.entries.length === 0) break
     cursor = page.cursor
@@ -83,17 +84,67 @@ test('the channel keeps the newest bounded entries and reports dropped ones', ()
   assert.equal(collected[0]?.message, 'line 5')
   assert.equal(collected.at(-1)?.message, `line ${total - 1}`)
 
-  assert.equal(readOutput('session-1', 1).truncated, true)
-  assert.equal(readOutput('session-1', 6).truncated, false)
+  assert.equal(readOutput('session-1', 'git', 1).truncated, true)
+  assert.equal(readOutput('session-1', 'git', 6).truncated, false)
 })
 
 test('a cursor beyond the retained sequence reads the channel from the start', () => {
   resetOutput()
   runWithOutputSession('session-1', () => logInfo('git', 'after restart'))
-  const recovered = readOutput('session-1', 50)
+  const recovered = readOutput('session-1', 'git', 50)
   assert.deepEqual(
     recovered.entries.map((entry) => entry.message),
     ['after restart'],
   )
   assert.equal(recovered.cursor, 1)
+})
+
+test('the commit channel stays separate from the Git channel', () => {
+  resetOutput()
+  runWithOutputSession('session-1', () => {
+    logInfo('git', 'git row')
+    logCommitInfo('suggest', 'commit row')
+  })
+
+  assert.deepEqual(
+    readOutput('session-1', 'git', 0).entries.map((entry) => entry.message),
+    ['git row'],
+  )
+  assert.deepEqual(
+    readOutput('session-1', 'commit', 0).entries.map((entry) => entry.message),
+    ['commit row'],
+  )
+
+  clearOutput('session-1', 'commit')
+  assert.deepEqual(readOutput('session-1', 'commit', 0).entries, [])
+  assert.deepEqual(
+    readOutput('session-1', 'git', 0).entries.map((entry) => entry.message),
+    ['git row'],
+    'clearing the commit channel leaves the Git channel intact',
+  )
+})
+
+test('each channel keeps its own retention bound', () => {
+  resetOutput()
+  const total = MAX_OUTPUT_ENTRIES + 2
+  runWithOutputSession('session-1', () => {
+    for (let index = 0; index < total; index += 1) logCommitInfo('suggest', `commit ${index}`)
+    logInfo('git', 'git row')
+  })
+
+  const collected: OutputEntry[] = []
+  let cursor = 0
+  for (;;) {
+    const page = readOutput('session-1', 'commit', cursor)
+    collected.push(...page.entries)
+    if (page.entries.length === 0) break
+    cursor = page.cursor
+  }
+  assert.equal(collected.length, MAX_OUTPUT_ENTRIES)
+  assert.equal(collected[0]?.message, 'commit 2')
+  assert.deepEqual(
+    readOutput('session-1', 'git', 0).entries.map((entry) => entry.message),
+    ['git row'],
+    'the commit flood did not evict the Git row',
+  )
 })

@@ -18,6 +18,7 @@ import { GitGraphError } from './errors.ts'
 import { readDiff } from './git/diff.ts'
 import { runGit } from './git/exec.ts'
 import { readStatus } from './git/status.ts'
+import { logCommitError, logCommitInfo } from './output.ts'
 
 /** Characters of diff text one prompt may carry in total. */
 const PROMPT_CHAR_BUDGET = 24_000
@@ -33,6 +34,8 @@ const MAX_OUTPUT_TOKENS = 400
 const HISTORY_SUBJECT_LIMIT = 10
 /** Longest commit subject carried into one prompt. */
 const HISTORY_SUBJECT_CHAR_CAP = 120
+/** Longest failure text one commit-log line carries. */
+const LOG_DETAIL_CHAR_CAP = 300
 /** Providers that route a call by Session id. */
 const SESSION_ROUTED_PROVIDER = /opencode/i
 /** File-name endings that hold credential material. */
@@ -300,6 +303,23 @@ function finishFailure(kind: string, message: string | undefined): GitGraphError
 }
 
 /**
+ * Render a failure for the commit log without carrying repository content.
+ * @param error - thrown value.
+ * @returns one bounded display line.
+ */
+function failureText(error: unknown): string {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : 'Unknown generation error.'
+  return message.length > LOG_DETAIL_CHAR_CAP
+    ? `${message.slice(0, LOG_DETAIL_CHAR_CAP - 1)}…`
+    : message
+}
+
+/**
  * Generate one commit message for a Session's uncommitted changes.
  * @param ctx - Host context.
  * @param cwd - Session working directory.
@@ -311,6 +331,35 @@ export async function generateCommitMessage(
   cwd: string,
   sessionId: unknown,
 ): Promise<{ message: string }> {
+  const startedAt = Date.now()
+  const elapsed = (): number => Date.now() - startedAt
+  logCommitInfo('suggest', 'Commit message generation requested')
+  try {
+    return await generateMessage(ctx, cwd, sessionId, elapsed)
+  } catch (error) {
+    const code = error instanceof GitGraphError ? error.code : 'unexpected'
+    logCommitError(
+      'suggest',
+      `Generation failed [${code}] after ${elapsed()} ms: ${failureText(error)}`,
+    )
+    throw error
+  }
+}
+
+/**
+ * Run one generation inside the wrapper that owns its failure log.
+ * @param ctx - Host context.
+ * @param cwd - Session working directory.
+ * @param sessionId - wire identity, also used as the call's Session.
+ * @param elapsed - milliseconds since the request started.
+ * @returns the generated message.
+ */
+async function generateMessage(
+  ctx: HostContext,
+  cwd: string,
+  sessionId: unknown,
+  elapsed: () => number,
+): Promise<{ message: string }> {
   const llm = ctx.get('llm')
   const route = sessionRoute(ctx, sessionId) ?? defaultRoute(ctx)
   if (llm === undefined || route === undefined)
@@ -319,6 +368,12 @@ export async function generateCommitMessage(
       'No model route is available for commit-message generation.',
       503,
     )
+  logCommitInfo(
+    'suggest',
+    `Model route: ${route.provider}/${route.model}${
+      route.reasoningEffort === undefined ? '' : ` (${route.reasoningEffort})`
+    }`,
+  )
 
   const status = await readStatus(cwd)
   if (status.repo === null)
@@ -329,6 +384,10 @@ export async function generateCommitMessage(
       'There are no uncommitted changes to describe.',
       409,
     )
+  logCommitInfo(
+    'suggest',
+    `Repository: ${status.repo.branch ?? (status.repo.detached ? 'detached HEAD' : 'unborn')}; changed files: ${status.files.length}`,
+  )
 
   const [{ excerpts, truncated, skipped }, subjects] = await Promise.all([
     describeChanges(status.repo.root, status.files),
@@ -358,13 +417,19 @@ export async function generateCommitMessage(
     excerpts.join('\n\n'),
     '<<<改动内容结束>>>',
   ].join('\n')
+  logCommitInfo(
+    'suggest',
+    `Prompt: ${excerpts.length} file excerpt(s), ${subjects.length} recent subject(s), ${prompt.length} characters, truncated: ${truncated ? 'yes' : 'no'}, skipped credential paths: ${skipped}`,
+  )
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), SUGGEST_TIMEOUT_MS)
   let output = ''
   let finishKind: string | undefined
   let finishMessage: string | undefined
+  let sawText = false
   try {
+    logCommitInfo('suggest', `Model call started (deadline ${SUGGEST_TIMEOUT_MS} ms)`)
     for await (const chunk of llm.stream({
       provider: route.provider,
       model: route.model,
@@ -388,6 +453,10 @@ export async function generateCommitMessage(
         : {}),
     })) {
       if (chunk.type === 'text-delta') {
+        if (!sawText) {
+          sawText = true
+          logCommitInfo('suggest', `First text after ${elapsed()} ms`)
+        }
         output += chunk.text
         continue
       }
@@ -412,6 +481,10 @@ export async function generateCommitMessage(
   } finally {
     clearTimeout(timer)
   }
+  logCommitInfo(
+    'suggest',
+    `Model stream finished: ${finishKind ?? 'end'}, ${output.length} characters, ${elapsed()} ms`,
+  )
 
   // The runtime reports a deadline abort as a finish reason instead of an
   // exception, so the signal decides whether that finish was our timeout.
@@ -426,5 +499,10 @@ export async function generateCommitMessage(
   const message = normalizeMessage(output)
   if (message === '')
     throw new GitGraphError('model-failed', 'The model returned an empty message.', 502)
-  return { message: message.slice(0, MESSAGE_CHAR_CAP) }
+  const bounded = message.slice(0, MESSAGE_CHAR_CAP)
+  logCommitInfo(
+    'suggest',
+    `Commit message generated: ${bounded.length} characters in ${elapsed()} ms`,
+  )
+  return { message: bounded }
 }

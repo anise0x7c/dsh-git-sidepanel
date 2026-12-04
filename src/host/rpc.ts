@@ -49,6 +49,7 @@ import {
   historyOffsetOf,
   optionalFilePathOf,
   optionalRemoteNameOf,
+  outputChannelOf,
   outputSinceOf,
   panelOf,
   remoteBranchNameOf,
@@ -117,9 +118,10 @@ async function dispatchInSession(
   if (op === 'status') return readStatus(cwd)
   if (op === 'generate-commit-message') return generateCommitMessage(ctx, cwd, payload.sessionId)
   if (op === 'watch') return registry.watch(cwd, panelOf(payload))
-  if (op === 'output') return readOutput(sessionId, outputSinceOf(payload.since))
+  if (op === 'output')
+    return readOutput(sessionId, outputChannelOf(payload.channel), outputSinceOf(payload.since))
   if (op === 'clear-output') {
-    clearOutput(sessionId)
+    clearOutput(sessionId, outputChannelOf(payload.channel))
     return { ok: true }
   }
 

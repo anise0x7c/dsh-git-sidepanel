@@ -21,6 +21,7 @@ import type {
   ModelRoute,
 } from '../src/host/context.ts'
 import { isSensitiveChangePath } from '../src/host/suggest.ts'
+import type { OutputChannel, OutputResult } from '../src/shared/git.ts'
 import { withSessionServer } from './support/host-server.ts'
 
 const execFile = promisify(execFileCallback)
@@ -176,6 +177,26 @@ async function suggest(base: string): Promise<SuggestReply> {
   return { status: response.status, body: (await response.json()) as SuggestReply['body'] }
 }
 
+/**
+ * Read one output channel over the real route.
+ * @param base - loopback base URL of the test server.
+ * @param channel - channel to read.
+ * @returns the parsed output value.
+ */
+async function readChannel(base: string, channel: OutputChannel): Promise<OutputResult> {
+  const response = await fetch(`${base}/api/dsh-git-sidepanel/rpc`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
+    body: JSON.stringify({ sessionId: SESSION_ID, op: 'output', channel }),
+  })
+  assert.equal(response.status, 200)
+  const body = (await response.json()) as { ok?: boolean; value?: OutputResult }
+  assert.equal(body.ok, true)
+  const value = body.value
+  assert.ok(value, 'the output route returned a value')
+  return value
+}
+
 test('generates a message from the changes with the session model and the history language', async () => {
   const directory = await createRepository()
   const seen: LlmGenerateOptions[] = []
@@ -205,6 +226,69 @@ test('generates a message from the changes with the session model and the histor
   assert.match(text, /base\.txt/)
   assert.match(text, /added\.txt/)
   assert.doesNotMatch(text, /已跳过/)
+})
+
+test('records the generation in the AI commit log without carrying prompt text', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const outcome = await withSessionServer(
+    directory,
+    async (base) => {
+      const reply = await suggest(base)
+      return {
+        reply,
+        commit: await readChannel(base, 'commit'),
+        git: await readChannel(base, 'git'),
+      }
+    },
+    {
+      llm: streamingModel('feat: generate a commit message', seen),
+      defaultSelection: { provider: 'test-provider', model: 'test-model' },
+    },
+  )
+
+  assert.equal(outcome.reply.status, 200)
+  const messages = outcome.commit.entries.map((entry) => entry.message)
+  assert.match(messages[0] ?? '', /Commit message generation requested/)
+  assert.ok(messages.some((message) => message.includes('Model route: test-provider/test-model')))
+  assert.ok(messages.some((message) => message.includes('Prompt: 2 file excerpt(s)')))
+  assert.ok(messages.some((message) => message.includes('First text after')))
+  assert.match(messages.at(-1) ?? '', /Commit message generated/)
+  assert.ok(
+    outcome.commit.entries.every((entry) => entry.scope === 'suggest'),
+    'every row comes from the generation scope',
+  )
+  const joined = messages.join('\n')
+  assert.doesNotMatch(joined, /base changed/, 'the diff is not copied into the log')
+  assert.doesNotMatch(joined, /new line/, 'the added lines are not copied into the log')
+  assert.doesNotMatch(joined, /feat: generate a commit message/, 'the answer is not logged')
+  assert.ok(
+    outcome.git.entries.every((entry) => entry.scope !== 'suggest'),
+    'the Git channel keeps the generation rows out',
+  )
+  assert.ok(
+    outcome.git.entries.some((entry) => entry.scope === 'git'),
+    'the generation still used the Git channel for its reads',
+  )
+})
+
+test('records a failed generation in the AI commit log', async () => {
+  const directory = await createRepository()
+  const outcome = await withSessionServer(
+    directory,
+    async (base) => {
+      const reply = await suggest(base)
+      return { reply, log: await readChannel(base, 'commit') }
+    },
+    { defaultSelection: { provider: 'test-provider', model: 'test-model' } },
+  )
+
+  assert.equal(outcome.reply.status, 503)
+  const messages = outcome.log.entries.map((entry) => entry.message)
+  assert.match(messages[0] ?? '', /Commit message generation requested/)
+  assert.match(messages.at(-1) ?? '', /Generation failed \[model-unavailable\]/)
+  const failure = outcome.log.entries.at(-1)
+  assert.equal(failure?.level, 'error')
 })
 
 test('carries the recent commit subjects into the prompt', async () => {

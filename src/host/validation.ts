@@ -5,6 +5,8 @@
  * `bad-request`/domain failure. Repository-relative paths are validated in
  * `git/paths.ts` because Git needs their raw spelling.
  */
+
+import type { OutputChannel } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
 
@@ -77,6 +79,17 @@ export function outputSinceOf(value: unknown): number {
     throw new GitGraphError('bad-request', 'The output cursor must be a non-negative integer.', 400)
   }
   return value
+}
+
+/**
+ * Read the output channel a request selects.
+ * @param value - untrusted wire value.
+ * @returns the channel, defaulting to the Git channel.
+ */
+export function outputChannelOf(value: unknown): OutputChannel {
+  if (value === undefined) return 'git'
+  if (value === 'git' || value === 'commit') return value
+  throw new GitGraphError('bad-request', 'The output channel must be "git" or "commit".', 400)
 }
 
 /**

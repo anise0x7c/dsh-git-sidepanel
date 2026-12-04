@@ -114,29 +114,41 @@ function resetOutput() {
 function runWithOutputSession(sessionId, run) {
   return sessionScope.run({ sessionId }, run);
 }
-function logOutput(level, scope, message) {
+function logOutput(channel, level, scope, message) {
   const sessionId = sessionScope.getStore()?.sessionId;
   if (sessionId === void 0 || message === "") return;
-  entries.push({ seq: nextSequence, at: Date.now(), level, scope, message, sessionId });
+  entries.push({ seq: nextSequence, at: Date.now(), level, scope, message, sessionId, channel });
   nextSequence += 1;
-  if (entries.length > MAX_OUTPUT_ENTRIES) entries.splice(0, entries.length - MAX_OUTPUT_ENTRIES);
+  let channelEntries = 0;
+  for (const entry of entries) if (entry.channel === channel) channelEntries += 1;
+  if (channelEntries > MAX_OUTPUT_ENTRIES) {
+    const oldest = entries.findIndex((entry) => entry.channel === channel);
+    if (oldest !== -1) entries.splice(oldest, 1);
+  }
 }
 function logInfo(scope, message) {
-  logOutput("info", scope, message);
+  logOutput("git", "info", scope, message);
 }
 function logWarning(scope, message) {
-  logOutput("warning", scope, message);
+  logOutput("git", "warning", scope, message);
 }
 function logError(scope, message) {
-  logOutput("error", scope, message);
+  logOutput("git", "error", scope, message);
 }
-function readOutput(sessionId, since) {
-  const oldest = entries[0]?.seq;
-  const latest = entries.at(-1)?.seq ?? 0;
+function logCommitInfo(scope, message) {
+  logOutput("commit", "info", scope, message);
+}
+function logCommitError(scope, message) {
+  logOutput("commit", "error", scope, message);
+}
+function readOutput(sessionId, channel, since) {
+  const channelEntries = entries.filter((entry) => entry.channel === channel);
+  const oldest = channelEntries[0]?.seq;
+  const latest = channelEntries.at(-1)?.seq ?? 0;
   const effectiveSince = since > latest ? 0 : since;
   const truncated = effectiveSince > 0 && oldest !== void 0 && effectiveSince < oldest;
   const page = [];
-  for (const entry of entries) {
+  for (const entry of channelEntries) {
     if (entry.sessionId !== sessionId || entry.seq <= effectiveSince) continue;
     page.push({
       seq: entry.seq,
@@ -153,8 +165,8 @@ function readOutput(sessionId, since) {
     truncated
   };
 }
-function clearOutput(sessionId) {
-  entries = entries.filter((entry) => entry.sessionId !== sessionId);
+function clearOutput(sessionId, channel) {
+  entries = entries.filter((entry) => entry.sessionId !== sessionId || entry.channel !== channel);
 }
 
 // src/host/rpc.ts
@@ -1373,6 +1385,7 @@ var SUGGEST_TIMEOUT_MS = 6e4;
 var MAX_OUTPUT_TOKENS = 400;
 var HISTORY_SUBJECT_LIMIT = 10;
 var HISTORY_SUBJECT_CHAR_CAP = 120;
+var LOG_DETAIL_CHAR_CAP = 300;
 var SESSION_ROUTED_PROVIDER = /opencode/i;
 var SENSITIVE_SUFFIXES = [".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".kdbx", ".ppk"];
 var SENSITIVE_SSH_KEYS = /* @__PURE__ */ new Set(["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"]);
@@ -1519,7 +1532,26 @@ function finishFailure(kind, message) {
     502
   );
 }
+function failureText(error) {
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown generation error.";
+  return message.length > LOG_DETAIL_CHAR_CAP ? `${message.slice(0, LOG_DETAIL_CHAR_CAP - 1)}…` : message;
+}
 async function generateCommitMessage(ctx, cwd, sessionId) {
+  const startedAt = Date.now();
+  const elapsed = () => Date.now() - startedAt;
+  logCommitInfo("suggest", "Commit message generation requested");
+  try {
+    return await generateMessage(ctx, cwd, sessionId, elapsed);
+  } catch (error) {
+    const code = error instanceof GitGraphError ? error.code : "unexpected";
+    logCommitError(
+      "suggest",
+      `Generation failed [${code}] after ${elapsed()} ms: ${failureText(error)}`
+    );
+    throw error;
+  }
+}
+async function generateMessage(ctx, cwd, sessionId, elapsed) {
   const llm = ctx.get("llm");
   const route = sessionRoute(ctx, sessionId) ?? defaultRoute(ctx);
   if (llm === void 0 || route === void 0)
@@ -1528,6 +1560,10 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
       "No model route is available for commit-message generation.",
       503
     );
+  logCommitInfo(
+    "suggest",
+    `Model route: ${route.provider}/${route.model}${route.reasoningEffort === void 0 ? "" : ` (${route.reasoningEffort})`}`
+  );
   const status = await readStatus(cwd);
   if (status.repo === null)
     throw new GitGraphError("not-a-repository", `"${cwd}" is not inside a Git repository.`, 409);
@@ -1537,6 +1573,10 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
       "There are no uncommitted changes to describe.",
       409
     );
+  logCommitInfo(
+    "suggest",
+    `Repository: ${status.repo.branch ?? (status.repo.detached ? "detached HEAD" : "unborn")}; changed files: ${status.files.length}`
+  );
   const [{ excerpts, truncated, skipped }, subjects] = await Promise.all([
     describeChanges(status.repo.root, status.files),
     recentSubjects(status.repo.root)
@@ -1562,12 +1602,18 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
     excerpts.join("\n\n"),
     "<<<改动内容结束>>>"
   ].join("\n");
+  logCommitInfo(
+    "suggest",
+    `Prompt: ${excerpts.length} file excerpt(s), ${subjects.length} recent subject(s), ${prompt.length} characters, truncated: ${truncated ? "yes" : "no"}, skipped credential paths: ${skipped}`
+  );
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SUGGEST_TIMEOUT_MS);
   let output = "";
   let finishKind;
   let finishMessage;
+  let sawText = false;
   try {
+    logCommitInfo("suggest", `Model call started (deadline ${SUGGEST_TIMEOUT_MS} ms)`);
     for await (const chunk of llm.stream({
       provider: route.provider,
       model: route.model,
@@ -1587,6 +1633,10 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
       ...typeof sessionId === "string" && sessionId !== "" && SESSION_ROUTED_PROVIDER.test(route.provider) ? { sessionId } : {}
     })) {
       if (chunk.type === "text-delta") {
+        if (!sawText) {
+          sawText = true;
+          logCommitInfo("suggest", `First text after ${elapsed()} ms`);
+        }
         output += chunk.text;
         continue;
       }
@@ -1611,6 +1661,10 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
   } finally {
     clearTimeout(timer);
   }
+  logCommitInfo(
+    "suggest",
+    `Model stream finished: ${finishKind ?? "end"}, ${output.length} characters, ${elapsed()} ms`
+  );
   if (finishKind === "aborted" && controller.signal.aborted)
     throw new GitGraphError(
       "model-timeout",
@@ -1622,7 +1676,12 @@ async function generateCommitMessage(ctx, cwd, sessionId) {
   const message = normalizeMessage(output);
   if (message === "")
     throw new GitGraphError("model-failed", "The model returned an empty message.", 502);
-  return { message: message.slice(0, MESSAGE_CHAR_CAP) };
+  const bounded = message.slice(0, MESSAGE_CHAR_CAP);
+  logCommitInfo(
+    "suggest",
+    `Commit message generated: ${bounded.length} characters in ${elapsed()} ms`
+  );
+  return { message: bounded };
 }
 
 // src/host/validation.ts
@@ -1665,6 +1724,11 @@ function outputSinceOf(value) {
     throw new GitGraphError("bad-request", "The output cursor must be a non-negative integer.", 400);
   }
   return value;
+}
+function outputChannelOf(value) {
+  if (value === void 0) return "git";
+  if (value === "git" || value === "commit") return value;
+  throw new GitGraphError("bad-request", 'The output channel must be "git" or "commit".', 400);
 }
 function commitMessageOf(value) {
   const message = typeof value === "string" ? value.trim() : "";
@@ -1773,9 +1837,10 @@ async function dispatchInSession(ctx, payload, registry, cwd, sessionId) {
   if (op === "status") return readStatus(cwd);
   if (op === "generate-commit-message") return generateCommitMessage(ctx, cwd, payload.sessionId);
   if (op === "watch") return registry.watch(cwd, panelOf(payload));
-  if (op === "output") return readOutput(sessionId, outputSinceOf(payload.since));
+  if (op === "output")
+    return readOutput(sessionId, outputChannelOf(payload.channel), outputSinceOf(payload.since));
   if (op === "clear-output") {
-    clearOutput(sessionId);
+    clearOutput(sessionId, outputChannelOf(payload.channel));
     return { ok: true };
   }
   const root = await findRepositoryRoot(cwd);

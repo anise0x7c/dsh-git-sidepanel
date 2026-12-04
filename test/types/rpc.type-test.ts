@@ -22,7 +22,9 @@ export function assertRpcTypes(call: RpcCall, status: StatusResult): void {
   void call('sync')
   void call('output')
   void call('output', { since: 12 })
+  void call('output', { channel: 'commit' })
   void call('clear-output')
+  void call('clear-output', { channel: 'git' })
   void call('add-remote', { name: 'origin', url: 'https://example.test/repo.git' })
   void call('remove-remote', { name: 'origin' })
   void call('checkout-remote', { remote: 'origin', branch: 'main' })
@@ -37,6 +39,8 @@ export function assertRpcTypes(call: RpcCall, status: StatusResult): void {
   void call('stage')
   // @ts-expect-error The output cursor is a sequence number, not text.
   void call('output', { since: '12' })
+  // @ts-expect-error Only the Git and commit output channels exist.
+  void call('output', { channel: 'other' })
   // @ts-expect-error A diff always addresses a repository-relative path.
   void call('diff')
 
