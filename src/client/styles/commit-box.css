@@ -45,10 +45,14 @@
 }
 
 /* One-click generation: a quiet control inside the message box that only
-   brightens on hover, so an empty box still reads as an input. */
+   brightens on hover, so an empty box still reads as an input. Its centre sits
+   on the first line's centre rather than the box's: the message grows to ten
+   lines, and the control has to stay beside the first one. The offset is the
+   textarea's 0.5px border and 6px padding plus half a line, minus half the
+   24px button. */
 .dshgg-commitSuggest {
   position: absolute;
-  top: 3px;
+  top: calc(6.5px + (var(--dsw-font-xs-13-line-height, 20px) - 24px) / 2);
   right: 3px;
   display: inline-flex;
   align-items: center;
