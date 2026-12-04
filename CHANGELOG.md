@@ -33,6 +33,12 @@ through localized failure Toasts that leave the box unchanged. The model
 services are read per request and stay out of `static inject`, so a profile
 without a model backend keeps every other Git operation working.
 
+The plugin now declares Node ≥ 24.21.0 instead of ≥ 22, the runtime every
+supported Host actually runs: the 0.2.2 line bundles Node 24.21.0 and the 0.2.3
+line 24.22.3. CI runs its portable gate on Node 24 and 26 instead of 22 and 24,
+because no supported Host uses Node 22 and a 0.2.3 Host admits Node 26.13.1 or
+newer.
+
 ## 1.1.0
 
 The Workspace and commit graph section headers now label their ellipsis button

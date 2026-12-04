@@ -114,11 +114,13 @@ who is capable of reading such a wall of texts without feeling headache 🫡).
 
 ## Development
 
-For development, use Node ≥ 22.13 and the pnpm version pinned in
-`packageManager` (12.26.0). The generated plugin's runtime requirement remains
-Node ≥ 22; the newer development minimum comes from pnpm itself. If the machine
-has no pnpm yet, install the pinned version once with `npm i -g pnpm@12.26.0`;
-the `packageManager` pin keeps every later command on 12.26.0.
+For development, use Node ≥ 24.21 and the pnpm version pinned in
+`packageManager` (12.26.0). That floor is not a development preference: every
+supported Host runs Node 24 — the 0.2.2 line bundles 24.21.0 and the 0.2.3 line
+24.22.3 — and `engines.node` states the same range, so the Node that can load
+the plugin can also build it. If the machine has no pnpm yet, install the pinned
+version once with `npm i -g pnpm@12.26.0`; the `packageManager` pin keeps every
+later command on 12.26.0.
 
 ```bash
 pnpm install --frozen-lockfile  # install exactly the committed dependency graph
@@ -147,12 +149,14 @@ ignored `.temp/` folder.
 
 `pnpm check` deliberately does **not** build first: stale committed artifacts
 must fail rather than silently repair themselves. CI runs the same gate on Node
-22 and 24 after a frozen installation. `pnpm verify:contract` is separate because
-CI does not ship DSH; override its installation with `--dsh-root <directory>` or
-`DSH_ROOT`. The same gate checks unused declarations and the runtime import graph:
-Host/browser isolation, shared type-only contracts, pure-module boundaries,
-cycles and unreachable executable production modules. Architecture tests include
-intentional violations so these rules cannot silently become no-ops.
+24 and 26 after a frozen installation: 24 is the line every supported Host
+runs, and 26 is the newer line a 0.2.3 Host admits. `pnpm verify:contract` is
+separate because CI does not ship DSH; override its installation with
+`--dsh-root <directory>` or `DSH_ROOT`. The same gate checks unused
+declarations and the runtime import graph: Host/browser isolation, shared
+type-only contracts, pure-module boundaries, cycles and unreachable executable
+production modules. Architecture tests include intentional violations so these
+rules cannot silently become no-ops.
 
 `index.js`, `index.js.map`, `client.js` and `client.js.map` are generated and
 committed. Never hand-edit them. Installing a prepared directory needs no build,

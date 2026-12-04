@@ -75,6 +75,20 @@ test('the react peer admits both Host lines and the types follow the newer one',
   assert.match(manifest.devDependencies?.['@types/react'] ?? '', /^~19\.3/)
 })
 
+test('the declared Node range covers every supported Host and the CI matrix', async () => {
+  // The Host supplies the runtime, so this floor is the older supported Host's
+  // Node, not a development preference: the 0.2.2 line ships Node 24.21.0 and
+  // the 0.2.3 line 24.22.3, which also admits Node 26.13.1 or newer. No
+  // supported Host runs Node 22, so CI must not spend a job there.
+  assert.equal(manifest.engines.node, '>=24.21.0')
+  const workflow = await readFile(path.join(root, '.github/workflows/check.yml'), 'utf8')
+  assert.match(workflow, /node: \[24, 26\]/)
+  for (const name of ['README.md', 'README.zh.md']) {
+    const text = await readFile(path.join(root, name), 'utf8')
+    assert.ok(text.includes('24.21'), `${name} must state the runtime Node floor`)
+  }
+})
+
 test('all authored executable source, test and script files are TypeScript', async () => {
   async function verify(directory: string): Promise<void> {
     for (const entry of await readdir(directory, { withFileTypes: true })) {

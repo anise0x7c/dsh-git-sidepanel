@@ -354,8 +354,10 @@ On a 0.2.3-or-newer Host both routes' `auth: 'required'` admits an owner Peer
 before `http/trust.ts` runs as the second fence; a 0.2.2 Host ignores that field
 and dispatches straight to the handler, so there the trust fence is the only gate
 — it still requires the bundle header, an unproxied loopback socket and Host
-header, and same-origin browser markers. CI runs the portable gate on Node 22 and
-24. The real installed-DSH contract check remains an explicit local integration
+header, and same-origin browser markers. CI runs the portable gate on Node 24 and
+26: 24 is the line every supported Host runs (the 0.2.2 line ships 24.21.0, the
+0.2.3 line 24.22.3) and 26 is the newer line a 0.2.3 Host admits. The real
+installed-DSH contract check remains an explicit local integration
 gate: it drives the context-menu registry and the right-Sidebar tab registry of
 the installed Host, or of another extracted DSH root, so it proves the two tab
 kinds are admitted next to a foreign `git` type and that a duplicate kind is

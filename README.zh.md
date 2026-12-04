@@ -97,10 +97,11 @@
 
 ## 开发
 
-开发时使用 Node ≥ 22.13 以及 `packageManager` 中锁定的 pnpm 版本（12.26.0）。
-生成的插件运行时要求仍是 Node ≥ 22；更高的开发门槛来自 pnpm 本身。若机器上
-还没有 pnpm，先执行一次 `npm i -g pnpm@12.26.0`；`packageManager` 锁定会让
-之后的所有命令都使用 12.26.0。
+开发时使用 Node ≥ 24.21 以及 `packageManager` 中锁定的 pnpm 版本（12.26.0）。
+这个下限不是开发偏好：受支持的 Host 都跑在 Node 24 上——0.2.2 线自带 24.21.0，
+0.2.3 线是 24.22.3——`engines.node` 声明的也是同一范围，因此能加载本插件的
+Node 也能构建它。若机器上还没有 pnpm，先执行一次 `npm i -g pnpm@12.26.0`；
+`packageManager` 锁定会让之后的所有命令都使用 12.26.0。
 
 ```bash
 pnpm install --frozen-lockfile  # 严格按提交的依赖图安装
@@ -127,11 +128,12 @@ XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime" pnpm install --frozen-lockfile
 截图、探针 HTML）都放在被忽略的 `.temp/` 下。
 
 `pnpm check` 有意**不**先构建：过期的已提交产物必须失败，而不是悄悄自我修复。
-CI 在 Node 22 和 24 上以冻结安装运行同一套门禁。`pnpm verify:contract` 单独
-运行，因为 CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装
-位置。同一门禁还会检查未使用的声明与运行时导入图：Host/浏览器隔离、仅类型的
-共享契约、纯模块边界、循环依赖和不可达的生产模块。架构测试包含故意违规，以
-确保这些规则不会悄悄变成空操作。
+CI 在 Node 24 和 26 上以冻结安装运行同一套门禁：24 是受支持 Host 实际运行的
+版本线，26 是 0.2.3 Host 允许的更新线。`pnpm verify:contract` 单独运行，因为
+CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装位置。同一门禁
+还会检查未使用的声明与运行时导入图：Host/浏览器隔离、仅类型的共享契约、纯模块
+边界、循环依赖和不可达的生产模块。架构测试包含故意违规，以确保这些规则不会悄悄
+变成空操作。
 
 `index.js`、`index.js.map`、`client.js` 与 `client.js.map` 是生成并提交的产物，
 切勿手改。安装已准备好的目录不需要构建、TypeScript loader 或开发依赖。开发
