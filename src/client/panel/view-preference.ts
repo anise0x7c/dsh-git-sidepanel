@@ -1,0 +1,59 @@
+/**
+ * The change view the Workspace menu remembers between panel openings.
+ *
+ * The choice belongs to the GUI rather than to one repository or one Session,
+ * so it lives in browser storage. A page that provides no storage, a storage
+ * that refuses access or a record that names no known view all fall back to the
+ * flat list, which is what a first opening shows.
+ */
+import type { ChangeView } from '../types/domain.ts'
+
+/** Storage key that holds the remembered view. */
+export const CHANGE_VIEW_STORAGE_KEY = 'dsh-git-sidepanel:change-view'
+
+/**
+ * The page's own storage, when it exposes one.
+ *
+ * Access is guarded because a privacy mode can throw on the property read
+ * itself, not only on the item access.
+ * @returns the browser storage, or undefined outside a Web page.
+ */
+export function changeViewStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Read the remembered change view.
+ * @param storage - storage to read, defaulting to the page's.
+ * @returns the remembered view, or the flat list when nothing usable is stored.
+ */
+export function readChangeView(storage: Storage | undefined = changeViewStorage()): ChangeView {
+  try {
+    return storage?.getItem(CHANGE_VIEW_STORAGE_KEY) === 'tree' ? 'tree' : 'list'
+  } catch {
+    return 'list'
+  }
+}
+
+/**
+ * Remember one change view.
+ *
+ * A storage that refuses the write (private mode, a full quota) keeps the
+ * choice for the mounted panel only; the next opening falls back to the list.
+ * @param view - view the user chose.
+ * @param storage - storage to write, defaulting to the page's.
+ */
+export function writeChangeView(
+  view: ChangeView,
+  storage: Storage | undefined = changeViewStorage(),
+): void {
+  try {
+    storage?.setItem(CHANGE_VIEW_STORAGE_KEY, view)
+  } catch {
+    // The choice still applies to this panel; only the memory of it is lost.
+  }
+}

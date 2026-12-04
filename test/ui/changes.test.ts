@@ -8,6 +8,7 @@
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import { CHANGE_VIEW_STORAGE_KEY } from '../../src/client/panel/view-preference.ts'
 import type { ChangeEntry } from '../../src/shared/git.ts'
 import { createStatus, STATUS } from '../support/fixtures.ts'
 import type { TestComponent, TestElement } from '../support/types.ts'
@@ -17,6 +18,7 @@ import {
   buttonInside,
   collectElements,
   commitCard,
+  createMemoryStorage,
   dispatchDocumentPointerdown,
   disposeUiLifetimes,
   elementText,
@@ -666,5 +668,31 @@ test('a clean workspace still offers both views', async () => {
   await openViewSubmenu(mounted)
   assert.deepEqual(viewLabels(mounted), ['menu.viewList', 'menu.viewTree'])
   assert.deepEqual(markedItems(mounted), [1], 'a clean workspace keeps the view it chose')
+  await mounted.harness.dispose()
+})
+
+test('the chosen view is remembered when the panel is opened again', async () => {
+  const storage = createMemoryStorage()
+  const first = await mountGit({ storage })
+  await chooseView(first, 'menu.viewTree')
+  assert.ok(folderRows(first).length > 0, 'the tree renders folder rows')
+  assert.equal(storage.getItem(CHANGE_VIEW_STORAGE_KEY), 'tree', 'the choice is stored')
+  await first.harness.dispose()
+
+  const second = await mountGit({ storage })
+  assert.ok(folderRows(second).length > 0, 'the reopened panel shows the tree again')
+  assert.equal(fileRows(second, 'README.md').length, 1, 'the tree still lists the root-level file')
+  await openViewSubmenu(second)
+  assert.deepEqual(markedItems(second), [1], 'the menu marks the remembered tree view')
+  await second.harness.dispose()
+})
+
+test('a stored view the plugin does not know opens the flat list', async () => {
+  const storage = createMemoryStorage()
+  storage.setItem(CHANGE_VIEW_STORAGE_KEY, 'grid')
+  const mounted = await mountGit({ storage })
+  assert.equal(folderRows(mounted).length, 0, 'an unknown value renders the flat list')
+  await openViewSubmenu(mounted)
+  assert.deepEqual(markedItems(mounted), [0], 'the menu marks the flat list')
   await mounted.harness.dispose()
 })

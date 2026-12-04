@@ -3,6 +3,15 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The Workspace view menu now remembers the chosen file view. Closing and
+reopening the panel, or reloading the Web application, shows the list or tree
+the user picked last instead of always returning to the flat list, because the
+GUI stores the choice in browser storage. The flat list stays the view of a
+first opening and the fallback when the page provides no usable storage; folder
+states remain per panel as before.
+
 ## 1.1.0
 
 The Workspace and commit graph section headers now label their ellipsis button
