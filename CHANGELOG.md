@@ -3,75 +3,45 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.2.0
 
-The branch toolbar's **More actions...** menu now offers **Show Output**,
-mirroring Code OSS's output channels. It opens one card shaped like commit
-details with **Git** and **AI Commit** tabs. The Git tab lists the Host's
-bounded, per-Session Git log: every command with the time it finished, its
-level, duration and, on failure, its exit code and the first line of Git's
-error text, plus repository scan start, opened and completed notes. The AI
-Commit tab lists each commit-message generation: model route, branch and
-changed-file count, prompt shape (excerpt and recent-subject counts,
-characters, truncation and skipped credential paths), model call start,
-first-text latency, stream finish, generated message length and total duration;
-a failure adds its stable code and a bounded message. Command stdout, diff
-text, prompt text, the generated message and other Sessions' rows never appear.
-The card polls while it is open and visible, follows the newest row, and offers
-Refresh and Clear; the controls act on the visible tab, each channel keeps its
-own rows and cursor, and the last tab is remembered when the card is reopened.
-The log body sits on a solid code surface instead of the card's frosted
-material, so the rows stay readable over the list beneath the floating card.
-The **Git** and **AI Commit** tabs have no track and a small gap between them:
-both labels stay readable, the selected channel is a solid pill in the log's
-own surface color without a stroke, its corner radius matches the card, and the
-inactive label sits directly on the card. Hovering an inactive tab dims and
-desaturates that surface color. The tab row sits clear of the log body below,
-whose surface uses the same card radius and the card's 8px side and bottom
-inset.
-When the 1,000-entry cap dropped rows a tab had not read, it says so above the
-list, and the AI tab shows a generation-specific empty state. The card and
-commit details share one overlay surface, so opening either closes the other.
-The toolbar menu now opens even when no repository is resolved — Refresh stays
-unavailable there, but the log remains reachable while discovery itself is
-failing.
+The branch toolbar's **More actions...** menu now offers **Show Output**, which
+opens one card with **Git** and **AI Commit** tabs. The Git tab lists the Host's
+bounded Git log — each command with its finish time, duration and, on failure,
+exit code and Git's first error line, plus repository scan notes. The AI tab
+lists each commit-message generation's model route, prompt shape, timings and
+failure code. Command stdout, diffs, prompts, generated messages and other
+Sessions' rows never appear. Refresh and Clear act on the visible tab, each
+channel keeps its rows and cursor, the last tab is remembered, and dropped
+rows are reported; the AI tab has its own empty state. Opening the log closes
+commit details, and opening details closes the log. The toolbar menu now opens
+without a resolved repository, so the log stays reachable.
 
-The Workspace view menu now remembers the chosen file view. Closing and
-reopening the panel, or reloading the Web application, shows the list or tree
-the user picked last instead of always returning to the flat list, because the
-GUI stores the choice in browser storage. The flat list stays the view of a
-first opening and the fallback when the page provides no usable storage; folder
-states remain per panel as before.
+The Workspace view menu remembers the chosen list or tree view across panel
+reopens and page reloads through browser storage; a first opening or a page
+without usable storage falls back to the flat list.
 
-The commit box gains a one-click **AI commit message** control at its trailing
-edge. It asks the Session's own model — the selection the conversation uses,
-otherwise the profile's default route — to summarize the uncommitted changes
-and fills the box with the answer. The prompt follows the language of the
-repository's recent commit subjects, defaulting to English when there is no
-history, and carries the changed paths, capped diff hunks, and up to ten recent
-subjects so the answer matches the repository's language and style; the
-feature needs no plugin setting. Paths whose names look like credentials
-(`.env*`, `id_rsa*`, `*.pem`, `*.key`, `*.p12`, `credentials*`, `secrets.*`,
-`.npmrc`, `.netrc`, `.git-credentials` and similar) stay out of the request.
-Generation takes no Git busy lock, so the box stays editable, and an answer
-fills the box only while it still holds the text it had when generation
-started: a message typed meanwhile wins, an answer that arrives after a commit
-is discarded, a successful answer comes with an undo Toast that restores the
-earlier text, and the control reports its running state through `aria-busy`
-and a live region. While the model writes, the control keeps its sparkle and
-floats it up and down around its resting place instead of swapping in a
-spinner, and reduced motion holds it still. A missing model route, a clean
-workspace, no readable text change, an empty answer, a token-limit stop and the
-60-second timeout report through localized failure Toasts that leave the box
-unchanged. The model
-services are read per request and stay out of `static inject`, so a profile
-without a model backend keeps every other Git operation working.
+The commit box gains a one-click **AI commit message** control. It asks the
+Session's model to summarize the uncommitted changes in the language of the
+repository's recent subjects, carrying changed paths, capped diff hunks and up
+to ten recent subjects while leaving credential-looking paths out. The box
+stays editable during generation; an answer fills it only while it still holds
+the starting text, a typed message wins, a late answer after a commit is
+discarded, and a successful answer offers an undo Toast. The control reports
+progress through `aria-busy` and a live region and keeps its sparkle floating
+up and down while it waits, stilled under reduced motion. Missing model
+routes, a clean workspace, no readable change, empty answers, token-limit
+stops and the 60-second timeout report localized failures without changing the
+box. Model services are read per request, so a profile without a model backend
+keeps the rest of Git working.
 
 The plugin now declares Node ≥ 24.21.0 instead of ≥ 22, the runtime every
-supported Host actually runs: the 0.2.2 line bundles Node 24.21.0 and the 0.2.3
-line 24.22.3. CI runs its portable gate on Node 24 and 26 instead of 22 and 24,
-because no supported Host uses Node 22 and a 0.2.3 Host admits Node 26.13.1 or
-newer.
+supported Host runs: the 0.2.2 line bundles Node 24.21.0 and the 0.2.3 line
+24.22.3. CI runs on Node 24 and 26 instead of 22 and 24.
+
+The generated `index.js` and `client.js` bundles and their maps are no longer
+tracked in Git. A source checkout must run `pnpm build` before it can be
+installed; the published package still ships the built files.
 
 Thanks to @lyw123www: the original AI commit message implementation enters this
 release as `ad60c81`, with its author and author date preserved, and the report
