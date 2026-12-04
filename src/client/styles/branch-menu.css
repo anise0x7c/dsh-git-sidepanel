@@ -72,8 +72,9 @@
 
 /* ------------------------------------------------- menu triggers --- */
 
-/* A control that drops a menu below itself: the commit graph header's remote
- * overflow menu and the Workspace header's view menu. */
+/* A control that drops a menu below itself: the branch toolbar's, the commit
+ * graph header's remote and the Workspace header's view overflow menus. */
+.dshgg-toolbarMenuWrap,
 .dshgg-remoteWrap,
 .dshgg-viewWrap {
   position: relative;

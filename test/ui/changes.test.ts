@@ -388,6 +388,11 @@ test('the Workspace header keeps the views in a Change view submenu', async () =
   await openViewMenu(mounted)
   assert.equal(viewTrigger(mounted).props['aria-haspopup'], 'menu')
   assert.equal(viewTrigger(mounted).props['aria-expanded'], true)
+  assert.equal(
+    mounted.harness.findAll((element) => element.props.role === 'menu').length,
+    1,
+    'the Workspace view menu draws one popup',
+  )
   const submenu = viewSubmenu(mounted)
   assert.equal(submenu.props['aria-expanded'], false, 'the view submenu starts collapsed')
   assert.equal(viewItems(mounted).length, 0, 'the top level lists only the Change view row')

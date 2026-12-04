@@ -7,21 +7,25 @@
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { createBranches } from '../support/fixtures.ts'
+import { createBranches, createStatus } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import {
   buttonContaining,
   buttonInside,
   collectElements,
   deferred,
+  dispatchDocumentPointerdown,
   disposeUiLifetimes,
   elementText,
+  escapeKeydown,
   graphHeaderButton,
   graphSection,
   hasClass,
   loadUiPanel,
   mountGit,
   openRemoteMenu,
+  openToolbarMenu,
+  toolbarButton,
 } from '../support/ui-panel.ts'
 
 afterEach(disposeUiLifetimes)
@@ -99,8 +103,8 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
       toolbar,
       (element) => element.type === 'button' && element.props['aria-label'] === 'menu.more',
     ).length,
-    0,
-    'the toolbar no longer owns the overflow menu',
+    1,
+    'the toolbar owns its own More actions menu',
   )
   for (const label of ['remote.statusSync', 'remote.statusPublish', 'remote.fetch']) {
     assert.equal(
@@ -113,6 +117,11 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
     )
   }
   assert.ok(buttonInside(toolbar, 'refresh'), 'the refresh control stays in the toolbar')
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props.title,
+    'menu.more',
+    'the toolbar trigger names more actions',
+  )
   const [header] = collectElements(graphSection(mounted), (element) =>
     hasClass(element, 'dshgg-sectionHeader'),
   )
@@ -125,7 +134,14 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
     'the overflow trigger names more actions',
   )
   await openRemoteMenu(mounted)
-  const [overflowMenu] = mounted.harness.findAll((element) => element.props.role === 'menu')
+  const overflowMenus = mounted.harness.findAll((element) => element.props.role === 'menu')
+  assert.equal(overflowMenus.length, 1, 'the graph overflow menu draws one popup')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-menu')).length,
+    1,
+    'no menu popup nests inside another',
+  )
+  const [overflowMenu] = overflowMenus
   assert.ok(overflowMenu, 'the overflow menu did not open')
   assert.equal(overflowMenu.props['aria-label'], 'menu.more')
   assert.ok(
@@ -153,6 +169,120 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
   for (const label of ['remote.fetch', 'remote.pull', 'remote.push']) {
     assert.ok(graphHeaderButton(mounted, label), `${label} survives the collapse`)
   }
+  await mounted.harness.dispose()
+})
+
+test('the toolbar menu offers Refresh and closes on selection', async () => {
+  const mounted = await mountGit()
+  const callsBefore = mounted.calls.filter((call) => call.op === 'status').length
+  const trigger = toolbarButton(mounted, 'menu.more')
+  assert.equal(trigger.props['aria-haspopup'], 'menu')
+  assert.equal(trigger.props['aria-expanded'], false, 'the toolbar menu starts closed')
+  await openToolbarMenu(mounted)
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
+  const popups = mounted.harness.findAll((element) => element.props.role === 'menu')
+  assert.equal(popups.length, 1, 'the toolbar menu draws one popup')
+  const [menu] = popups
+  assert.ok(menu, 'the toolbar menu did not open')
+  assert.equal(menu.props['aria-label'], 'menu.more')
+  const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  assert.deepEqual(
+    items.map((item) => elementText(item)),
+    ['refresh'],
+    'the toolbar menu starts with Refresh',
+  )
+  mounted.harness.click(items[0])
+  await mounted.harness.flush()
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props['aria-expanded'],
+    false,
+    'choosing Refresh closes the toolbar menu',
+  )
+  assert.ok(
+    mounted.calls.filter((call) => call.op === 'status').length > callsBefore,
+    'Refresh re-reads the repository status',
+  )
+  await mounted.harness.dispose()
+})
+
+test('Escape and an outside press close the toolbar menu', async () => {
+  const mounted = await mountGit()
+  await openToolbarMenu(mounted)
+  const closed = escapeKeydown()
+  await mounted.harness.flush()
+  assert.equal(closed.prevented, false, 'the toolbar menu does not consume Escape')
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props['aria-expanded'],
+    false,
+    'Escape closes the toolbar menu',
+  )
+  await openToolbarMenu(mounted)
+  dispatchDocumentPointerdown({})
+  await mounted.harness.flush()
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props['aria-expanded'],
+    false,
+    'an outside pointerdown closes the toolbar menu',
+  )
+  await mounted.harness.dispose()
+})
+
+test('the toolbar menu and the branch picker exclude each other', async () => {
+  const mounted = await mountGit()
+  const chip = (): TestElement => {
+    const [found] = mounted.harness.findAll(
+      (element) => element.type === 'button' && hasClass(element, 'dshgg-branchChip'),
+    )
+    assert.ok(found, 'no branch chip rendered')
+    return found
+  }
+  await openToolbarMenu(mounted)
+  mounted.harness.click(chip())
+  await mounted.harness.flush()
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props['aria-expanded'],
+    false,
+    'opening the branch picker closes the toolbar menu',
+  )
+  assert.equal(chip().props['aria-expanded'], true, 'the branch picker stays open')
+  await openToolbarMenu(mounted)
+  assert.equal(
+    chip().props['aria-expanded'],
+    false,
+    'opening the toolbar menu closes the branch picker',
+  )
+  await mounted.harness.dispose()
+})
+
+test('the toolbar menu is unavailable without a repository', async () => {
+  const mounted = await mountGit({
+    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+  })
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props.disabled,
+    true,
+    'no repository leaves no global command to offer',
+  )
+  await mounted.harness.dispose()
+})
+
+test('a running operation dims Refresh without closing the toolbar menu', async () => {
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const mounted = await mountGit({ pending: { op: 'stage', until: pending } })
+  const [row] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-fileRow'))
+  assert.ok(row, 'no changed-file row rendered')
+  mounted.harness.click(buttonInside(row, 'actions.stage'))
+  await mounted.harness.flush()
+  await openToolbarMenu(mounted)
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
+  const [item] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  assert.ok(item, 'the toolbar menu lists Refresh')
+  assert.equal(item.props.disabled, true, 'a running operation disables Refresh')
+  release()
+  await mounted.harness.flush()
   await mounted.harness.dispose()
 })
 

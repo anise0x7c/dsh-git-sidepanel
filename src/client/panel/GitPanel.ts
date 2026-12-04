@@ -221,20 +221,30 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   const actionMenu = useCommitActionMenu({
     enabled: busy === null && message.trim() !== '',
   })
+  const [toolbarMenu, setToolbarMenu] = useState(false)
   const toggleBranchPicker = (): void => {
     actionMenu.close()
     remoteActions.closeMenu()
+    setToolbarMenu(false)
     toggleBranchMenu()
   }
   const toggleRemoteMenu = (): void => {
     actionMenu.close()
     closeBranchMenu()
+    setToolbarMenu(false)
     remoteActions.toggleMenu()
   }
   const toggleCommitActionMenu = (): void => {
     closeBranchMenu()
     remoteActions.closeMenu()
+    setToolbarMenu(false)
     actionMenu.toggle()
+  }
+  const toggleToolbarMenu = (): void => {
+    actionMenu.close()
+    closeBranchMenu()
+    remoteActions.closeMenu()
+    setToolbarMenu((open) => !open)
   }
   // Replace the other idle prompt at its entry point, rather than hiding it
   // behind a render priority that could reveal stale forms after cancellation.
@@ -331,6 +341,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if (
         branchMenu ||
+        toolbarMenu ||
         confirm !== null ||
         commitMenuActions.dialog !== null ||
         remoteActions.menuOpen ||
@@ -356,6 +367,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     visible,
     selectedCommit,
     branchMenu,
+    toolbarMenu,
     confirm,
     commitMenuActions.dialog,
     remoteActions.menuOpen,
@@ -619,7 +631,6 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     onPush: remoteActions.push,
     menuOpen: remoteActions.menuOpen,
     menuNode: remoteMenuNode,
-    wrapRef: refs.remoteWrap,
     onToggleMenu: toggleRemoteMenu,
   })
 
@@ -801,6 +812,8 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
         void loadBranches()
       },
       onRefresh: refreshAll,
+      toolbarMenu,
+      onToggleToolbarMenu: toggleToolbarMenu,
     }),
     h(
       'div',

@@ -10,6 +10,7 @@ import type { BranchInfo, Failure, RemoteBranchInfo, RepositoryStatus } from '..
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { BranchMenu } from '../BranchMenu.ts'
 import { IconButton } from '../controls.ts'
+import { MenuItem, MoreActionsMenu } from '../menu-popover.ts'
 
 const h = createElement
 
@@ -51,6 +52,10 @@ export interface BranchHeaderProps {
   readonly onRetryBranches: () => void
   /** Refresh status and history. */
   readonly onRefresh: () => void
+  /** Whether the toolbar's More actions menu is open. */
+  readonly toolbarMenu: boolean
+  /** Open or close the toolbar's More actions menu. */
+  readonly onToggleToolbarMenu: () => void
 }
 
 /**
@@ -137,6 +142,26 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
         onClick: props.onRefresh,
       },
       h(RefreshIcon, { size: 14 }),
+    ),
+    h(
+      MoreActionsMenu,
+      {
+        t,
+        open: props.toolbarMenu,
+        onOpenChange: (next: boolean) => {
+          if (next !== props.toolbarMenu) props.onToggleToolbarMenu()
+        },
+        wrapClassName: 'dshgg-toolbarMenuWrap',
+        disabled: repo === null,
+      },
+      h(MenuItem, {
+        label: t('refresh'),
+        disabled: props.busy !== null,
+        onSelect: () => {
+          props.onToggleToolbarMenu()
+          props.onRefresh()
+        },
+      }),
     ),
     props.progress
       ? h(

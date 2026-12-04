@@ -14,6 +14,11 @@ menu. The Workspace menu keeps **View as List** and **View as Tree** in a
 that cannot run now dim to the host menu's 40% opacity with a not-allowed
 pointer, instead of looking enabled.
 
+The branch toolbar now has its own **More actions...** menu, starting with
+**Refresh**. It shares its trigger, popup, rows and dismissal with the commit
+graph and Workspace overflow menus, so all three open, close and align the same
+way; the existing menus keep their behavior.
+
 Special-reference badges now take the icon of the reference family instead of
 the role that re-bound them. The base branch is always a remote-tracking branch
 (for example `origin/main`), but the live refresh rebuilt it as an ordinary

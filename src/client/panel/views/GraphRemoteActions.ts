@@ -6,9 +6,10 @@
 
 import type React from 'react'
 import { createElement, Fragment } from 'react'
-import { MoreIcon, RepoFetchIcon, RepoPullIcon, RepoPushIcon } from '../../icons.ts'
+import { RepoFetchIcon, RepoPullIcon, RepoPushIcon } from '../../icons.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.ts'
+import { MoreActionsMenu } from '../menu-popover.ts'
 
 const h = createElement
 
@@ -34,8 +35,6 @@ export interface GraphRemoteActionsProps {
   readonly menuOpen: boolean
   /** Overflow menu node, rendered under the ellipsis; null when closed. */
   readonly menuNode: React.ReactNode
-  /** Ref for the overflow wrapper (outside-click dismissal). */
-  readonly wrapRef: React.RefObject<HTMLDivElement>
   /** Open or close the overflow menu. */
   readonly onToggleMenu: () => void
 }
@@ -78,22 +77,16 @@ export function GraphRemoteActions(props: GraphRemoteActionsProps): React.ReactE
       h(RepoPushIcon, { size: 14 }),
     ),
     h(
-      'div',
-      { className: 'dshgg-remoteWrap', ref: props.wrapRef },
-      h(
-        'button',
-        {
-          type: 'button',
-          className: 'dshgg-iconBtn',
-          'aria-label': t('menu.more'),
-          title: t('menu.more'),
-          'aria-haspopup': 'menu',
-          'aria-expanded': props.menuOpen,
-          disabled: !props.hasRepo,
-          onClick: props.onToggleMenu,
+      MoreActionsMenu,
+      {
+        t,
+        open: props.menuOpen,
+        onOpenChange: (next: boolean) => {
+          if (next !== props.menuOpen) props.onToggleMenu()
         },
-        h(MoreIcon, { size: 14 }),
-      ),
+        wrapClassName: 'dshgg-remoteWrap',
+        disabled: !props.hasRepo,
+      },
       props.menuNode,
     ),
   )

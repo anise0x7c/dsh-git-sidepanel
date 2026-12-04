@@ -27,7 +27,9 @@ import {
   menuActions,
   mountGit,
   openCommitDetails,
+  openToolbarMenu,
   runMenuAction,
+  toolbarButton,
 } from '../support/ui-panel.ts'
 
 afterEach(disposeUiLifetimes)
@@ -438,6 +440,20 @@ test('Escape leaves an owned branch menu and a consumed host key alone', async (
   await mounted.harness.flush()
   assert.equal(branchEscape.prevented, false, 'the details card does not consume this Escape')
   assert.equal(branchChip().props['aria-expanded'], false, 'the branch menu closes instead')
+  assert.equal(wrappers().length, 1, 'the details card stays open')
+  assert.equal(wrappers()[0]?.props['data-phase'], 'enter')
+
+  // The toolbar's More actions menu owns the key the same way.
+  await openToolbarMenu(mounted)
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
+  const toolbarEscape = escapeKeydown()
+  await mounted.harness.flush()
+  assert.equal(toolbarEscape.prevented, false, 'the details card does not consume this Escape')
+  assert.equal(
+    toolbarButton(mounted, 'menu.more').props['aria-expanded'],
+    false,
+    'the toolbar menu closes instead',
+  )
   assert.equal(wrappers().length, 1, 'the details card stays open')
   assert.equal(wrappers()[0]?.props['data-phase'], 'enter')
 

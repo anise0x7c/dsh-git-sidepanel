@@ -4,11 +4,12 @@
  * outside-click/Escape dismissal, and checkout.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type { BranchInfo, Failure, RemoteBranchInfo, RpcCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
+import { useMenuDismiss } from '../menu-popover.ts'
 import type { Perform } from './useChangeActions.ts'
 
 /** Inputs of {@link useBranches}. */
@@ -79,23 +80,11 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
     }
   }, [call, refs])
 
-  useEffect(() => {
-    if (!branchMenu) return undefined
-    const onPointerDown = (event: PointerEvent): void => {
-      const wrap = refs.wrap.current
-      if (wrap !== null && event.target instanceof Node && wrap.contains(event.target)) return
-      setBranchMenu(false)
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setBranchMenu(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [branchMenu, refs])
+  useMenuDismiss({
+    open: branchMenu,
+    wrapRef: refs.wrap,
+    onClose: () => setBranchMenu(false),
+  })
 
   const toggleBranchMenu = (): void => {
     const next = !branchMenu

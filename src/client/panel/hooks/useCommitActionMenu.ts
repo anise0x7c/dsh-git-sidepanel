@@ -6,6 +6,7 @@
 
 import type { MutableRefObject } from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { useMenuDismiss } from '../menu-popover.ts'
 
 /** State and handlers of the commit action menu. */
 export interface CommitActionMenuState {
@@ -29,32 +30,7 @@ export function useCommitActionMenu(options: { readonly enabled: boolean }): Com
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement | null>(null)
 
-  // While open, a press outside the wrapper or Escape dismisses the menu. The
-  // listeners stay passive so an Escape that closes the menu can still reach
-  // the other panel surfaces.
-  useEffect(() => {
-    if (!open) return undefined
-    const onPointerDown = (event: PointerEvent): void => {
-      const element = wrap.current
-      if (
-        element !== null &&
-        typeof Node !== 'undefined' &&
-        event.target instanceof Node &&
-        element.contains(event.target)
-      )
-        return
-      setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [open])
+  useMenuDismiss({ open, wrapRef: wrap, onClose: () => setOpen(false) })
 
   // An unavailable commit action owns the panel, so the menu does not stay open
   // over a running operation or an emptied message.

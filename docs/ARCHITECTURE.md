@@ -72,6 +72,7 @@ src/
       feedback.ts             empty states
       FloatingPanel.ts        shared panel-local floating operation surface and actions
       BranchMenu.ts           branch picker
+      menu-popover.ts         shared More actions trigger, menu rows and dismissal
       confirm.ts              confirmation wording
       menu.ts                 panel-scoped command wiring
       split.ts                pure split-ratio range, pointer mapping and key steps
@@ -114,11 +115,12 @@ client-entry -> plugin -> { titles, panel/GitPanel, diff/DiffPanel, menu/*, loca
 GitPanel -> { panel/hooks/*, panel/views/*, panel/FloatingPanel, panel/change-groups, panel/confirm,
               panel/feedback, panel/menu, panel/scroll, panel/split, git/format, git/list, icons,
               constants }
-GitPanel -> panel/hooks/* -> { data/caller, panel/menu, menu/bus, git/*, constants }
+GitPanel -> panel/hooks/* -> { data/caller, panel/menu, panel/menu-popover, menu/bus, git/*, constants }
 panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/autosize,
                   panel/change-groups, panel/change-view, panel/commit-mode, panel/controls,
-                  panel/feedback, panel/rows, panel/split, icons, host-file-icon, menu/trigger,
-                  git/format, git/graph, git/tree, type-only hooks/types }
+                  panel/feedback, panel/menu-popover, panel/rows, panel/split, icons,
+                  host-file-icon, menu/trigger, git/format, git/graph, git/tree,
+                  type-only hooks/types }
 pure git/menu/locale logic -> no React, no ctx
 host-file-icon -> { icons, react, one guarded host-module request }
 toast/ToastHost -> { toast/notify, icons, react, one guarded host-module request }
@@ -223,6 +225,14 @@ every public export or semantic branch has a consumer.
    and a separate wrapping action footer. It does not enter the split's flex
    layout. `GitPanel` keeps prompts mutually exclusive; hooks retain all
    operation state and Git calls.
+   Every panel-drawn dropdown shares `panel/menu-popover.ts`: the More actions
+   trigger and popup (branch toolbar, commit graph header, Workspace header), the
+   row, disclosure, group, separator and note primitives, and one dismissal rule
+   that closes on an outside pointer press or `Escape` without consuming the key.
+   The popup belongs to the trigger, so a menu view renders rows only; wrapping a
+   second popup inside it would nest one dropdown in another.
+   Menu open state stays in the owning hook or view, so `GitPanel` can still
+   layer `Escape` and make the menus mutually exclusive.
    Success and failure notices use a stable callback passed through the Git and
    diff bodies' Slot injection faces. `plugin.ts` owns one single-notice store;
    when the shell's frozen module table provides the native `Toast` component,

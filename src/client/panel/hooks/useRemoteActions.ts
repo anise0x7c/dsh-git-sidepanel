@@ -5,7 +5,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { makeFailure, toFailure } from '../../data/caller.ts'
 import type {
   Failure,
@@ -151,30 +151,6 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
     pendingLoad.current = task
     return task
   }, [call, refs, t])
-
-  useEffect(() => {
-    if (!menuOpen) return undefined
-    const onPointerDown = (event: PointerEvent): void => {
-      const wrap = refs.remoteWrap.current
-      if (
-        wrap !== null &&
-        typeof Node !== 'undefined' &&
-        event.target instanceof Node &&
-        wrap.contains(event.target)
-      )
-        return
-      setMenuOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setMenuOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [menuOpen, refs])
 
   const toggleMenu = (): void => {
     const next = !menuOpen

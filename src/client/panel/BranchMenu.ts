@@ -6,9 +6,10 @@
 import type React from 'react'
 import { createElement } from 'react'
 import { errorText } from '../git/format.ts'
-import { CheckIcon, CloudIcon } from '../icons.ts'
+import { CloudIcon } from '../icons.ts'
 import type { BranchInfo, Failure, RemoteBranchInfo } from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
+import { MenuItem, MenuNote, MenuSurface } from './menu-popover.ts'
 
 const h = createElement
 
@@ -43,11 +44,11 @@ export function BranchMenu(props: BranchMenuProps): React.ReactElement {
   const remote = props.remoteBranches ?? []
   let content: React.ReactNode
   if (props.loading === true && props.branches === null && props.remoteBranches === null) {
-    content = h('div', { className: 'dshgg-menuNote' }, t('branch.loading'))
+    content = h(MenuNote, null, t('branch.loading'))
   } else if (props.failure !== null) {
     content = h(
-      'div',
-      { className: 'dshgg-menuNote' },
+      MenuNote,
+      null,
       errorText(t, props.failure),
       ' ',
       h(
@@ -57,58 +58,35 @@ export function BranchMenu(props: BranchMenuProps): React.ReactElement {
       ),
     )
   } else if (local.length === 0 && remote.length === 0) {
-    content = h('div', { className: 'dshgg-menuNote' }, t('branch.empty'))
+    content = h(MenuNote, null, t('branch.empty'))
   } else {
     const items: React.ReactNode[] = local.map((branch) =>
-      h(
-        'button',
-        {
-          key: branch.name,
-          type: 'button',
-          className: 'dshgg-menuItem',
-          role: 'menuitemradio',
-          'aria-checked': branch.current === true,
-          disabled: branch.current === true,
-          onClick: () => props.onPick(branch.name),
-        },
-        h(
-          'span',
-          { className: 'dshgg-menuCheck' },
-          branch.current === true ? h(CheckIcon, { size: 12 }) : null,
-        ),
-        h('span', { className: 'dshgg-menuLabel' }, branch.name),
-      ),
+      h(MenuItem, {
+        key: branch.name,
+        label: branch.name,
+        checked: branch.current === true,
+        disabled: branch.current === true,
+        onSelect: () => props.onPick(branch.name),
+      }),
     )
     if (local.length === 0) {
-      items.push(h('div', { key: 'local-empty', className: 'dshgg-menuNote' }, t('branch.empty')))
+      items.push(h(MenuNote, { key: 'local-empty' }, t('branch.empty')))
     }
     if (remote.length > 0) {
-      items.push(
-        h('div', { key: 'remote-heading', className: 'dshgg-menuNote' }, t('branch.remoteHeading')),
-      )
+      items.push(h(MenuNote, { key: 'remote-heading' }, t('branch.remoteHeading')))
       for (const branch of remote) {
         items.push(
-          h(
-            'button',
-            {
-              key: `remote:${branch.name}`,
-              type: 'button',
-              className: 'dshgg-menuItem',
-              role: 'menuitem',
-              title: branch.name,
-              onClick: () => props.onPickRemote(branch.remote, branch.branch),
-            },
-            h('span', { className: 'dshgg-menuCheck' }, h(CloudIcon, { size: 12 })),
-            h('span', { className: 'dshgg-menuLabel' }, branch.name),
-          ),
+          h(MenuItem, {
+            key: `remote:${branch.name}`,
+            label: branch.name,
+            check: h(CloudIcon, { size: 12 }),
+            title: branch.name,
+            onSelect: () => props.onPickRemote(branch.remote, branch.branch),
+          }),
         )
       }
     }
     content = items
   }
-  return h(
-    'div',
-    { className: 'dshgg-menu', role: 'menu', 'aria-label': t('branch.menu') },
-    content,
-  )
+  return h(MenuSurface, { label: t('branch.menu') }, content)
 }

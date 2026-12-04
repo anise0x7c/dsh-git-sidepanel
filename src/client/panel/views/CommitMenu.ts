@@ -7,6 +7,7 @@ import type React from 'react'
 import { createElement } from 'react'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitMode } from '../commit-mode.ts'
+import { MenuItem, MenuSeparator, MenuSurface } from '../menu-popover.ts'
 
 const h = createElement
 
@@ -35,29 +36,20 @@ export function CommitMenu(props: CommitMenuProps): React.ReactElement {
     disabled: boolean,
     title?: string,
   ): React.ReactElement =>
-    h(
-      'button',
-      {
-        type: 'button',
-        className: 'dshgg-menuItem',
-        role: 'menuitem',
-        'data-action': action,
-        disabled,
-        ...(title === undefined ? {} : { title }),
-        onClick: () => props.onChoose(action),
-      },
-      h('span', { className: 'dshgg-menuLabel' }, label),
-    )
+    h(MenuItem, {
+      key: action,
+      label,
+      dataAction: action,
+      disabled,
+      ...(title === undefined ? {} : { title }),
+      onSelect: () => props.onChoose(action),
+    })
   return h(
-    'div',
-    {
-      className: 'dshgg-menu dshgg-menuEnd dshgg-commitMenu',
-      role: 'menu',
-      'aria-label': t('commit.menu'),
-    },
+    MenuSurface,
+    { label: t('commit.menu'), alignEnd: true, className: 'dshgg-commitMenu' },
     item('commit', t('commit.action'), props.blocked),
     item('amend', t('commit.amend'), props.blocked),
-    h('div', { className: 'dshgg-menuSeparator', role: 'separator' }),
+    h(MenuSeparator, { key: 'separator' }),
     item(
       'commit-push',
       t('commit.push'),

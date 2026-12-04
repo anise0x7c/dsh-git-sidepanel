@@ -593,6 +593,19 @@ export function graphHeaderButton(mounted: MountedGit, label: string): TestEleme
   return buttonInside(graphSection(mounted), label)
 }
 
+/** Find one button inside the panel toolbar. */
+export function toolbarButton(mounted: MountedGit, label: string): TestElement {
+  const [toolbar] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-toolbar'))
+  assert.ok(toolbar, 'no panel toolbar rendered')
+  return buttonInside(toolbar, label)
+}
+
+/** Open the toolbar's More actions menu. */
+export async function openToolbarMenu(mounted: MountedGit): Promise<void> {
+  mounted.harness.click(toolbarButton(mounted, 'menu.more'))
+  await mounted.harness.flush()
+}
+
 export function buttonByText(harness: TestHarness, text: string): TestElement {
   const buttons = harness.findAll((element) => {
     if (element.type !== 'button' && element.type !== 'div') return false
