@@ -58,9 +58,12 @@ fills the box only while it still holds the text it had when generation
 started: a message typed meanwhile wins, an answer that arrives after a commit
 is discarded, a successful answer comes with an undo Toast that restores the
 earlier text, and the control reports its running state through `aria-busy`
-and a live region. A missing model route, a clean workspace, no readable text
-change, an empty answer, a token-limit stop and the 60-second timeout report
-through localized failure Toasts that leave the box unchanged. The model
+and a live region. While the model writes, the control keeps its sparkle and
+floats it up and down around its resting place instead of swapping in a
+spinner, and reduced motion holds it still. A missing model route, a clean
+workspace, no readable text change, an empty answer, a token-limit stop and the
+60-second timeout report through localized failure Toasts that leave the box
+unchanged. The model
 services are read per request and stay out of `static inject`, so a profile
 without a model backend keeps every other Git operation working.
 

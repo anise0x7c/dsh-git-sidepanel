@@ -106,7 +106,9 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   // stays out of the typed text. A running generation keeps the control
   // focusable — it only reports `aria-disabled` — so keyboard focus never
   // falls back to the document, and a second press is guarded instead of
-  // disabling the element under the pointer.
+  // disabling the element under the pointer. The sparkle stays and floats up
+  // and down while the model writes (see `styles/commit-box.css`), so the
+  // control keeps the identity it invites the click with.
   const suggestBusy = props.suggesting
   const suggest = h(
     'button',
@@ -122,7 +124,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
         if (!suggestBusy) props.onSuggest()
       },
     },
-    h(suggestBusy ? RefreshIcon : SparkleIcon, { size: 13 }),
+    h(SparkleIcon, { size: 13 }),
   )
   // The running state is the one piece of progress a screen reader cannot get
   // from the icon, and the answer itself lands in the message box that keeps

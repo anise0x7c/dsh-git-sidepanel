@@ -2878,7 +2878,12 @@ generated answer. A late answer that arrives after the user typed, or after a
 commit cleared the box, SHALL be discarded without changing the box. The control
 SHALL be unavailable while another Git operation runs or while the working tree
 has nothing to describe, SHALL report its running state to assistive technology,
-and SHALL leave the request free of credential-looking paths.
+and SHALL leave the request free of credential-looking paths. While a generation
+runs, the control SHALL keep the sparkle icon it shows at rest and drift that
+icon up and down around its resting place in a smooth wave, so it rises above
+and sinks below that place instead of only lifting from it; the control SHALL
+NOT replace the icon with a progress glyph, and SHALL hold the icon still when
+the user prefers reduced motion.
 
 #### Scenario: Generating a message for the changes
 
@@ -2938,6 +2943,22 @@ and SHALL leave the request free of credential-looking paths.
 - **WHEN** the user activates the control
 - **THEN** the panel reports that no model route is available and every other Git
   operation keeps working
+
+#### Scenario: The waiting control bounces its own icon
+
+- **GIVEN** the working tree has uncommitted changes and the Session has a model
+  route
+- **WHEN** a generation has started and has not finished
+- **THEN** the control still shows its sparkle icon, drifts that icon above and
+  below its resting place in a smooth wave, and keeps reporting that it is
+  generating
+
+#### Scenario: Reduced motion keeps the waiting icon still
+
+- **GIVEN** the user prefers reduced motion
+- **WHEN** a generation runs
+- **THEN** the control still reports that it is generating, but its sparkle does
+  not move
 
 ### Requirement: Git output log
 

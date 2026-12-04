@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { createRepo, createStatus, STATUS } from '../support/fixtures.ts'
+import type { TestElement } from '../support/types.ts'
 import {
   buttonByLabel,
   buttonByText,
@@ -32,6 +33,13 @@ import {
 afterEach(disposeUiLifetimes)
 
 await loadUiPanel()
+
+/** Path geometry of the icon inside one control. */
+function iconPaths(element: TestElement): string[] {
+  return collectElements(element, (child) => child.type === 'path').map((path) =>
+    String(path.props.d),
+  )
+}
 
 test('the commit button follows the message and posts a commit', async () => {
   const mounted = await mountGit()
@@ -532,12 +540,19 @@ test('a running generation leaves the box usable and reports its state', async (
     await mounted.harness.dispose()
   })
   const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
-  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  const suggestControl = buttonByLabel(mounted.harness, 'commit.suggest')
+  const restingIcon = iconPaths(suggestControl)
+  mounted.harness.click(suggestControl)
   await mounted.harness.flush()
   const [suggest] = mounted.harness.findAll(
     (element) => element.type === 'button' && element.props['aria-busy'] === 'true',
   )
   assert.equal(suggest?.props['aria-busy'], 'true', 'the control reports its running state')
+  assert.deepEqual(
+    suggest === undefined ? [] : iconPaths(suggest),
+    restingIcon,
+    'the running control keeps its sparkle icon',
+  )
   assert.equal(
     suggest?.props['aria-disabled'],
     'true',

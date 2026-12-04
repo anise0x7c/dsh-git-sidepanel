@@ -11,12 +11,14 @@ const readSheet = (name: string): string =>
     '',
   )
 
-// The details card's surface and the toolbar's activity bar live in their own
-// sheets, so every sheet that can change their motion is searched.
+// The details card's surface, the toolbar's activity bar and the AI commit
+// control live in their own sheets, so every sheet that can change their motion
+// is searched.
 const css = [
   readSheet('motion.css'),
   readSheet('commit-detail.css'),
   readSheet('toolbar.css'),
+  readSheet('commit-box.css'),
 ].join('\n')
 
 /**
@@ -142,6 +144,24 @@ test('the toolbar loading bar sweeps its track and stills under reduced motion',
     declarations('.dshgg-progressBar', reduced),
     /\banimation:\s*none\s*;/,
     'reduced motion holds the bar still',
+  )
+})
+
+test('the AI commit control floats its own sparkle while it waits', () => {
+  const busy = declarations('.dshgg-commitSuggest[aria-busy="true"] svg')
+  assert.match(busy, /\banimation:\s*dshgg-suggest-float\s+[^;]+\s+infinite\s*;/)
+  assert.doesNotMatch(busy, /dshgg-spin/, 'the waiting motion turns nothing')
+  assert.doesNotMatch(busy, /\bscale\(/, 'the waiting motion never squashes the icon')
+  const float = keyframes('dshgg-suggest-float')
+  assert.match(float, /translateY\(-3px\)/, 'the sparkle rises above its resting place')
+  assert.match(float, /translateY\(3px\)/, 'and sinks below it')
+  assert.match(float, /translateY\(0\)/, 'the wave passes through the resting place')
+  assert.doesNotMatch(float, /\bscale\(/, 'the waiting motion drifts instead of hopping')
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
+  assert.match(
+    declarations('.dshgg-commitSuggest[aria-busy="true"] svg', reduced),
+    /\banimation:\s*none\s*;/,
+    'reduced motion holds the waiting sparkle still',
   )
 })
 

@@ -84,8 +84,33 @@
   }
 }
 
+/* While the model writes, the sparkle stays itself and drifts up and down
+   around its resting place like something floating on a ripple: it rises three
+   pixels above the line, sinks the same distance below it, and eases through
+   each crest and trough. The 13px icon sits in a 24px button, so the drift
+   stays inside its hover surface, and transforming the icon touches no layout
+   or hit area. */
 .dshgg-commitSuggest[aria-busy="true"] svg {
-  animation: dshgg-spin 1s linear infinite;
+  animation: dshgg-suggest-float 2.4s infinite;
+}
+
+@keyframes dshgg-suggest-float {
+  0%,
+  50%,
+  100% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.4, 0.6, 0.6, 1);
+  }
+
+  25% {
+    transform: translateY(-3px);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 0.4);
+  }
+
+  75% {
+    transform: translateY(3px);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 0.4);
+  }
 }
 
 /* The split button: the main commit control and its action-menu chevron share

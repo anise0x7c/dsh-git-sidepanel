@@ -102,8 +102,8 @@
     animation: none;
   }
 
-  /* The generation control still reports its running state; the icon just
-     stops turning. */
+  /* The generation control still reports its running state; the sparkle just
+     stops drifting. */
   .dshgg-commitSuggest[aria-busy="true"] svg {
     animation: none;
   }
