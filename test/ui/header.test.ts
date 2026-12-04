@@ -172,9 +172,8 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
   await mounted.harness.dispose()
 })
 
-test('the toolbar menu offers Refresh and closes on selection', async () => {
+test('the toolbar menu offers Show Output and closes on selection', async () => {
   const mounted = await mountGit()
-  const callsBefore = mounted.calls.filter((call) => call.op === 'status').length
   const trigger = toolbarButton(mounted, 'menu.more')
   assert.equal(trigger.props['aria-haspopup'], 'menu')
   assert.equal(trigger.props['aria-expanded'], false, 'the toolbar menu starts closed')
@@ -188,19 +187,19 @@ test('the toolbar menu offers Refresh and closes on selection', async () => {
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
   assert.deepEqual(
     items.map((item) => elementText(item)),
-    ['refresh', 'menu.showOutput'],
-    'the toolbar menu lists Refresh and Show Output',
+    ['menu.showOutput'],
+    'the toolbar menu lists only Show Output',
   )
   mounted.harness.click(items[0])
   await mounted.harness.flush()
   assert.equal(
     toolbarButton(mounted, 'menu.more').props['aria-expanded'],
     false,
-    'choosing Refresh closes the toolbar menu',
+    'choosing Show Output closes the toolbar menu',
   )
   assert.ok(
-    mounted.calls.filter((call) => call.op === 'status').length > callsBefore,
-    'Refresh re-reads the repository status',
+    mounted.calls.some((call) => call.op === 'output'),
+    'Show Output opens the output card',
   )
   await mounted.harness.dispose()
 })
@@ -265,13 +264,15 @@ test('the toolbar menu stays reachable without a repository', async () => {
   )
   await openToolbarMenu(mounted)
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  assert.equal(items.length, 2)
-  assert.equal(items[0]?.props.disabled, true, 'Refresh has no repository to read')
-  assert.equal(items[1]?.props.disabled, false, 'Show Output only reads the Host log')
+  assert.deepEqual(
+    items.map((item) => elementText(item)),
+    ['menu.showOutput'],
+  )
+  assert.equal(items[0]?.props.disabled, false, 'Show Output only reads the Host log')
   await mounted.harness.dispose()
 })
 
-test('a running operation dims Refresh without closing the toolbar menu', async () => {
+test('a running operation dims the refresh control but not Show Output', async () => {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
     release = resolve
@@ -281,14 +282,16 @@ test('a running operation dims Refresh without closing the toolbar menu', async 
   assert.ok(row, 'no changed-file row rendered')
   mounted.harness.click(buttonInside(row, 'actions.stage'))
   await mounted.harness.flush()
+  assert.equal(
+    toolbarButton(mounted, 'refresh').props.disabled,
+    true,
+    'a running operation disables the refresh control',
+  )
   await openToolbarMenu(mounted)
   assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
   const [item] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  assert.ok(item, 'the toolbar menu lists Refresh')
-  assert.equal(item.props.disabled, true, 'a running operation disables Refresh')
-  const [, showOutput] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  assert.ok(showOutput, 'the toolbar menu lists Show Output')
-  assert.equal(showOutput.props.disabled, false, 'reading the log is not blocked by the lock')
+  assert.ok(item, 'the toolbar menu lists Show Output')
+  assert.equal(item.props.disabled, false, 'reading the log is not blocked by the lock')
   release()
   await mounted.harness.flush()
   await mounted.harness.dispose()

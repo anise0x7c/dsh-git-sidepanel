@@ -10,7 +10,7 @@ import type { BranchInfo, Failure, RemoteBranchInfo, RepositoryStatus } from '..
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { BranchMenu } from '../BranchMenu.ts'
 import { IconButton } from '../controls.ts'
-import { MenuItem, MenuSeparator, MoreActionsMenu } from '../menu-popover.ts'
+import { MenuItem, MoreActionsMenu } from '../menu-popover.ts'
 
 const h = createElement
 
@@ -155,15 +155,6 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
         },
         wrapClassName: 'dshgg-toolbarMenuWrap',
       },
-      h(MenuItem, {
-        label: t('refresh'),
-        disabled: repo === null || props.busy !== null,
-        onSelect: () => {
-          props.onToggleToolbarMenu()
-          props.onRefresh()
-        },
-      }),
-      h(MenuSeparator),
       h(MenuItem, {
         label: t('menu.showOutput'),
         onSelect: () => {

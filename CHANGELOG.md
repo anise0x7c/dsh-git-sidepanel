@@ -5,6 +5,11 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+The branch toolbar's **More actions...** menu now lists only **Show Output**;
+the refresh control beside it is the one way to re-read the repository summary
+and commit history. The menu and the command still work when no repository is
+resolved, and the command stays available while a Git operation runs.
+
 The npm package no longer publishes the `src/` tree. Each generated source map
 already embeds the TypeScript sources it came from, so the duplicate tree was
 dead weight: the tarball drops from 1.08 MB in 140 files to 911 KB in 20, and

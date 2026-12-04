@@ -43,9 +43,9 @@ test('Show Output opens the card with timestamped Git entries', async () => {
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
   assert.deepEqual(
     items.map((item) => elementText(item)),
-    ['refresh', 'menu.showOutput'],
+    ['menu.showOutput'],
   )
-  mounted.harness.click(items[1])
+  mounted.harness.click(items[0])
   await mounted.harness.flush()
 
   assert.equal(
@@ -311,10 +311,12 @@ test('the toolbar menu opens without a repository and offers the log', async () 
   assert.equal(toolbarButton(mounted, 'menu.more').props.disabled, false)
   await openToolbarMenu(mounted)
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  assert.equal(items.length, 2)
-  assert.equal(items[0]?.props.disabled, true, 'Refresh needs a repository')
-  assert.equal(items[1]?.props.disabled, false, 'Show Output does not')
-  mounted.harness.click(items[1])
+  assert.deepEqual(
+    items.map((item) => elementText(item)),
+    ['menu.showOutput'],
+  )
+  assert.equal(items[0]?.props.disabled, false, 'Show Output does not')
+  mounted.harness.click(items[0])
   await mounted.harness.flush()
   assert.match(elementText(outputCard(mounted.harness)), /output\.title/)
   await mounted.harness.dispose()

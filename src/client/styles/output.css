@@ -24,7 +24,8 @@
  * without leaving the surface. There is no track: the selected channel is a
  * solid pill in the log's own surface color, and the other label sits directly
  * on the card. The pill borrows the card's corner radius so the two rounded
- * surfaces share one curve. */
+ * surfaces share one curve. Hover draws an inset outline instead of a fill, so
+ * an unselected tab never reads as selected. */
 .dshgg-outputTabs {
   display: flex;
   flex: none;
@@ -48,17 +49,14 @@
   cursor: pointer;
 }
 
-.dshgg-outputTab:hover {
-  color: var(--dsw-alias-label-primary);
-  background: color-mix(
-    in srgb,
-    var(--dsw-alias-markdown-code-block) 90%,
-    var(--dsw-static-neutral-900)
-  );
+/* A selected tab is filled, so the outline is only for the label waiting for a
+ * click. Focus keeps the host ring, which the outline would otherwise replace. */
+.dshgg-outputTab:not([aria-pressed="true"]):not(:focus-visible):hover {
+  outline: 1px solid var(--dsw-alias-border-l3);
+  outline-offset: -1px;
 }
 
-.dshgg-outputTab[aria-pressed="true"],
-.dshgg-outputTab[aria-pressed="true"]:hover {
+.dshgg-outputTab[aria-pressed="true"] {
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
   background: var(--dsw-alias-markdown-code-block);
