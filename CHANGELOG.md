@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.1.0
 
 The Workspace and commit graph section headers now label their ellipsis button
 **More actions...** instead of **Change view** and **Remote actions**. The commit
