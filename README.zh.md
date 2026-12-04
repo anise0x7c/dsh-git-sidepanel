@@ -31,12 +31,14 @@
 ## 安装与打开
 
 ### 从源码仓库添加
-克隆本仓库，然后在 DSH 的**插件 → 添加插件**中安装该目录，或直接对该目录
-调用 `install_bundle`。插件要求 DSH `>=0.2.2-rc.5 <0.3.0-0`；安装已就绪的
-检出目录会使用仓库中已提交的构建产物，不需要构建步骤。从右侧栏的引导页
-打开，或在桌面应用以及 Windows/macOS 的 Web 界面中按 `Ctrl+Shift+G`
-（macOS 为 `Cmd+Shift+G`）；Linux 浏览器没有默认快捷键，请在 DSH 的快捷键
-设置中自行指定。
+克隆本仓库后，先用锁定的 pnpm 安装并构建
+（`pnpm install --frozen-lockfile && pnpm build`），再在 DSH 的
+**插件 → 添加插件**中安装该目录，或直接对该目录调用 `install_bundle`。
+生成的入口不提交到 Git，因此未构建的检出目录无法加载；发布到 npm 的包
+已包含产物，从 npm 安装不需要构建。插件要求 DSH
+`>=0.2.2-rc.5 <0.3.0-0`。从右侧栏的引导页打开，或在桌面应用以及
+Windows/macOS 的 Web 界面中按 `Ctrl+Shift+G`（macOS 为 `Cmd+Shift+G`）；
+Linux 浏览器没有默认快捷键，请在 DSH 的快捷键设置中自行指定。
 
 修改源码后需要重新构建产物。Host 侧的改动只有在 Host 重启后才会生效；浏览器
 侧的更新行为取决于当前 DSH Web 的开发/重载设置。如果打开的页面没有更新，
@@ -131,17 +133,19 @@ XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime" pnpm install --frozen-lockfile
 终端以及 macOS/Windows 使用上面的原命令。项目的所有临时输出（缓存、日志、
 截图、探针 HTML）都放在被忽略的 `.temp/` 下。
 
-`pnpm check` 有意**不**先构建：过期的已提交产物必须失败，而不是悄悄自我修复。
-CI 在 Node 24 和 26 上以冻结安装运行同一套门禁：24 是受支持 Host 实际运行的
-版本线，26 是 0.2.3 Host 允许的更新线。`pnpm verify:contract` 单独运行，因为
+`pnpm check` 有意**不**先构建：缺失或过期的生成产物必须失败，而不是悄悄自我
+修复。CI 在冻结安装后运行 `pnpm build`，再于 Node 24 和 26 上运行同一套门禁：
+24 是受支持 Host 实际运行的版本线，26 是 0.2.3 Host 允许的更新线。
+`pnpm verify:contract` 单独运行，因为
 CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装位置。同一门禁
 还会检查未使用的声明与运行时导入图：Host/浏览器隔离、仅类型的共享契约、纯模块
 边界、循环依赖和不可达的生产模块。架构测试包含故意违规，以确保这些规则不会悄悄
 变成空操作。
 
-`index.js`、`index.js.map`、`client.js` 与 `client.js.map` 是生成并提交的产物，
-切勿手改。安装已准备好的目录不需要构建、TypeScript loader 或开发依赖。开发
-依赖不会运行安装脚本；平台二进制包直接提供 esbuild 与 Biome。
+`index.js`、`index.js.map`、`client.js` 与 `client.js.map` 由 `pnpm build`
+生成，被 Git 忽略，并包含在发布包中；切勿手改。从源码目录安装或运行测试前
+必须先构建；安装已发布的包不需要构建、TypeScript loader 或开发依赖。开发依赖
+不会运行安装脚本；平台二进制包直接提供 esbuild 与 Biome。
 
 模块边界、loader 契约与构建及质量门禁见[架构说明](<docs/ARCHITECTURE.md>)
 （英文）；贡献流程与审查规则见[贡献指南](<CONTRIBUTING.zh.md>) /

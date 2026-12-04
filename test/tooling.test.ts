@@ -100,7 +100,7 @@ test('all authored executable source, test and script files are TypeScript', asy
   for (const directory of ['src', 'scripts', 'test']) await verify(path.join(root, directory))
 })
 
-test('both committed maps contain TypeScript sources and no bundled dependencies', async () => {
+test('both generated maps contain TypeScript sources and no bundled dependencies', async () => {
   for (const name of ['index.js', 'client.js']) {
     assert.ok(manifest.files.includes(name))
     assert.ok(manifest.files.includes(`${name}.map`))
@@ -118,6 +118,20 @@ test('both committed maps contain TypeScript sources and no bundled dependencies
   }
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client.js')
+})
+
+test('generated artifacts ship in the package but stay out of the source repository', async () => {
+  const ignore = (await readFile(path.join(root, '.gitignore'), 'utf8')).split(/\r?\n/)
+  for (const name of ['index.js', 'index.js.map', 'client.js', 'client.js.map']) {
+    assert.ok(manifest.files.includes(name), `the published package includes ${name}`)
+    assert.ok(ignore.includes(`/${name}`), `.gitignore must ignore generated ${name}`)
+  }
+  const workflow = await readFile(path.join(root, '.github/workflows/check.yml'), 'utf8')
+  assert.match(
+    workflow,
+    /- run: pnpm build\s*\n\s*- run: pnpm check/,
+    'CI builds the ignored artifacts before the read-only gate',
+  )
 })
 
 test('the distributed Host entry loads and disposes without a compiler or node_modules', async () => {

@@ -152,7 +152,7 @@ export async function loadClientBundle(): Promise<LoadedBrowser> {
     throw new Error('fetch is not exercised here')
   }
   // A variable URL keeps TypeScript from resolving the generated artifact as a
-  // source module; the runtime still executes the committed bundle.
+  // source module; the runtime still executes the built bundle.
   await import(new URL('../../client.js', import.meta.url).href)
   assert.ok(registration !== undefined, 'the artifact did not call window.__ModuleLoader__.load')
   browser = { registration, styleTags }

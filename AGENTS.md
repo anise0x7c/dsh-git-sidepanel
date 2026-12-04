@@ -21,8 +21,10 @@ use the linked docs for behavior and implementation details.
 ## Development workflow
 
 1. Follow the [README setup](README.md#development) for Node, pinned pnpm, and
-   frozen installation. Use its Linux sandbox workaround only when the pnpm
-   store lock is blocked. For bundle installation, see [Install and open](README.md#install-and-open).
+   frozen installation. Build with `pnpm build` before testing or installing a
+   checkout; the generated entries are not tracked. Use its Linux sandbox
+   workaround only when the pnpm store lock is blocked. For bundle installation,
+   see [Install and open](README.md#install-and-open).
 2. Make changes in the owning source module. Follow the architecture guide's
    [Adding code](docs/ARCHITECTURE.md#adding-code) checklist for new hooks,
    views, pure rules, and RPC operations.
@@ -34,7 +36,9 @@ use the linked docs for behavior and implementation details.
    not run as unverified, not as a pass.
 
 - Never hand-edit generated artifacts or rename package entry points such as
-  `./client`. Regenerate the bundles and source maps from source.
+  `./client`. The four distribution files (`index.js`, `index.js.map`,
+  `client.js`, `client.js.map`) are built by `pnpm build`, ignored by Git, and
+  shipped only in the npm package; regenerate them from source.
 - Keep runtime dependencies at zero. Before adding a client external, check
   `engines.dsh` in [package.json](package.json) and the module-table limits in
   the runtime contracts. Do not use release-age exclusions to bypass pnpm's

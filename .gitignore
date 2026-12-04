@@ -1,6 +1,13 @@
 node_modules/
 *~
 
+# Generated distribution artifacts; `pnpm build` recreates them and only the
+# published package ships them.
+/index.js
+/index.js.map
+/client.js
+/client.js.map
+
 # Every project scratch/temporary folder lives under .temp/ (never at the root)
 .temp/
 

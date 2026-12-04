@@ -29,8 +29,9 @@ new code goes. Host and file operations live in `src/host/`, browser code in
 
 1. **Change the owning module.** Follow the conventions below; do not hop a
    runtime boundary to avoid a test.
-2. **Regenerate the artifacts** with `pnpm build`. They are generated and
-   committed — never hand-edit them, and never rename the entry points.
+2. **Regenerate the artifacts** with `pnpm build`. They are generated, ignored
+   by Git, and shipped in the npm package — never hand-edit them, and never
+   rename the entry points.
 3. **Update the docs in pairs.** `docs/DETAIL.md` with `docs/DETAIL.zh.md`,
    [README.md](README.md) with [README.zh.md](README.zh.md), plus an entry in
    [CHANGELOG.md](CHANGELOG.md).
@@ -141,8 +142,8 @@ never a second package, index source or catalog entry.
   already say which release contains what.
 - **Stable releases use `X.Y.Z`.** Bump `version` and write the
   [CHANGELOG.md](CHANGELOG.md) entry in the same change, regenerate the
-  artifacts, tag `vX.Y.Z`, and publish without a dist-tag so the registry's
-  `latest` moves. [LICENSE](LICENSE) and
+  artifacts (they are not tracked), tag `vX.Y.Z`, and publish without a
+  dist-tag so the registry's `latest` moves. [LICENSE](LICENSE) and
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) stay current in the same
   change that changes what ships.
 - **Previews use a prerelease of the next stable version** — `X.Y.Z-dev.N` —

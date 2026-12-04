@@ -26,7 +26,8 @@
 ## 改动流程
 
 1. **改所属模块。** 遵循下面的约定；不要为了绕开测试就跨运行时边界。
-2. **重新生成产物。** 用 `pnpm build`。产物生成后提交——切勿手改，也不要改入口名。
+2. **重新生成产物。** 用 `pnpm build`。产物被 Git 忽略，只随 npm 包发布——切勿
+   手改，也不要改入口名。
 3. **成对更新文档。** `docs/DETAIL.md` 配 `docs/DETAIL.zh.md`，
    [README.md](README.md) 配 [README.zh.md](README.zh.md)，再加一条
    [CHANGELOG.md](CHANGELOG.md) 记录。
@@ -118,8 +119,8 @@
   被 `main` 快进过去的 `dev/*` 分支本身不承载任何提交；哪些版本包含什么，tag 与
   changelog 已经说清了。
 - **正式版用 `X.Y.Z`。** `version` 与 [CHANGELOG.md](CHANGELOG.md) 条目写在同一个
-  改动里，重新生成产物，打 `vX.Y.Z` tag，发布时不带 dist-tag，让注册表的
-  `latest` 前进。[LICENSE](LICENSE) 与
+  改动里，重新生成产物（产物不进入 Git），打 `vX.Y.Z` tag，发布时不带
+  dist-tag，让注册表的 `latest` 前进。[LICENSE](LICENSE) 与
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 要在改变分发内容的同一个改动里
   保持最新。
 - **预览版用下一个正式版的预发布号** —— `X.Y.Z-dev.N` —— 以
