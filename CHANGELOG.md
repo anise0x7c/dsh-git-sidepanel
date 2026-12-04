@@ -3,6 +3,16 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The npm package no longer publishes the `src/` tree. Each generated source map
+already embeds the TypeScript sources it came from, so the duplicate tree was
+dead weight: the tarball drops from 1.08 MB in 140 files to 911 KB in 20, and
+debugging still resolves the original sources. The published runtime files —
+both entries and their maps, `cordis.patch.yml`, `icon.svg` and `locale/*.json`
+— plus the READMEs, their `assets/` images and the `docs/` guides stay as they
+were.
+
 ## 1.2.0
 
 The branch toolbar's **More actions...** menu now offers **Show Output**, which

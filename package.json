@@ -30,7 +30,6 @@
     "cordis.patch.yml",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
-    "src",
     "locale/*.json",
     "docs",
     "README.md",

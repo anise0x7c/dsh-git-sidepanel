@@ -118,6 +118,8 @@ test('both generated maps contain TypeScript sources and no bundled dependencies
   }
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client.js')
+  // The maps carry the sources, so the package ships no duplicate source tree.
+  assert.ok(!manifest.files.includes('src'))
 })
 
 test('generated artifacts ship in the package but stay out of the source repository', async () => {
