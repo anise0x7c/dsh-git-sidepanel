@@ -5,18 +5,36 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
-The branch toolbar's **More actions...** menu now offers **Show Git Output**,
-mirroring Code OSS's Git output channel. It opens a card shaped like commit
-details that lists the Host's bounded, per-Session log: every Git command with
-the time it finished, its level, duration and, on failure, its exit code and
-the first line of Git's error text, plus repository scan start, opened and
-completed notes. Command stdout and other Sessions' commands never appear. The
-card polls while it is open and visible, follows the newest row, and offers
-Refresh and Clear; when the 1,000-entry cap dropped rows the card had not read,
-it says so above the list. The card and commit details share one overlay
-surface, so opening either closes the other. The toolbar menu now opens even
-when no repository is resolved — Refresh stays unavailable there, but the log
-remains reachable while discovery itself is failing.
+The branch toolbar's **More actions...** menu now offers **Show Output**,
+mirroring Code OSS's output channels. It opens one card shaped like commit
+details with **Git** and **AI Commit** tabs. The Git tab lists the Host's
+bounded, per-Session Git log: every command with the time it finished, its
+level, duration and, on failure, its exit code and the first line of Git's
+error text, plus repository scan start, opened and completed notes. The AI
+Commit tab lists each commit-message generation: model route, branch and
+changed-file count, prompt shape (excerpt and recent-subject counts,
+characters, truncation and skipped credential paths), model call start,
+first-text latency, stream finish, generated message length and total duration;
+a failure adds its stable code and a bounded message. Command stdout, diff
+text, prompt text, the generated message and other Sessions' rows never appear.
+The card polls while it is open and visible, follows the newest row, and offers
+Refresh and Clear; the controls act on the visible tab, each channel keeps its
+own rows and cursor, and the last tab is remembered when the card is reopened.
+The log body sits on a solid code surface instead of the card's frosted
+material, so the rows stay readable over the list beneath the floating card.
+The **Git** and **AI Commit** tabs have no track and a small gap between them:
+both labels stay readable, the selected channel is a solid pill in the log's
+own surface color without a stroke, its corner radius matches the card, and the
+inactive label sits directly on the card. Hovering an inactive tab dims and
+desaturates that surface color. The tab row sits clear of the log body below,
+whose surface uses the same card radius and the card's 8px side and bottom
+inset.
+When the 1,000-entry cap dropped rows a tab had not read, it says so above the
+list, and the AI tab shows a generation-specific empty state. The card and
+commit details share one overlay surface, so opening either closes the other.
+The toolbar menu now opens even when no repository is resolved — Refresh stays
+unavailable there, but the log remains reachable while discovery itself is
+failing.
 
 The Workspace view menu now remembers the chosen file view. Closing and
 reopening the panel, or reloading the Web application, shows the list or tree

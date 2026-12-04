@@ -46,7 +46,7 @@ src/
     git/diff.ts               working-tree/commit diffs and unified parser
     watch/classify.ts         watch-event classification (pure)
     watch/registry.ts         shared repository watchers and change counters
-    output.ts                 bounded per-Session Git output channel and request scoping
+    output.ts                 bounded per-Session Git and AI commit channels, request scoping
     session.ts                resolve Session working directory
     suggest.ts                commit-message prompt, session model route and streaming
     errors.ts                 typed failure normalization
@@ -87,7 +87,7 @@ src/
       views/                  the Workspace section, its view menu and its nested change
                               groups, the branch/commit/graph sections, the commit action
                               menu, remote controls, reference/remote dialogs, the
-                              commit-details and Git output cards and the split view
+                              commit-details card, the two-channel output card and the split view
         graph/                shared SVG artwork, commit row/badge and expanded change-row presentation
       GitPanel.ts             hook and view assembly
     diff/                     diff panel and pure diff rendering
@@ -134,6 +134,7 @@ host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors }
       git/ignore -> errors; session -> { context (type-only), errors }
       readers -> { exec, paths, files and errors as needed }
+      suggest -> { output, errors, git/{diff,exec,status} }
       validation -> { errors, git/exec }; output -> shared types only
       watch/registry -> { git/exec, output, watch/classify }
       watch/classify -> nothing
@@ -259,12 +260,16 @@ every public export or semantic branch has a consumer.
    cancels. Ignoring appends a literal escaped path rule at the repository root,
    not in the Session's subdirectory. A no-follow descriptor rejects links and
    non-regular targets, then reads and appends through one regular-file handle.
-8. The branch toolbar's **Show Git Output** command reads the Host's bounded
-   output channel through `output` and clears this Session's entries through
-   `clear-output`. `dispatch` tags each request with its Session, `runGit`
-   records one entry per invocation (command line, duration, exit code and the
-   first stderr line, never stdout), and the watch registry records discovery
-   milestones. The card polls while it is open and visible; it shares the
+8. The branch toolbar's **Show Output** command opens one output card on the
+   last viewed tab. The card reads the selected Host channel through `output`
+   and clears this Session's entries in that channel through `clear-output`;
+   its Git and AI Commit tabs swap the channel in place without leaving the
+   card. `dispatch` tags each request with its Session, `runGit` records one
+   entry per invocation in the Git channel (command line, duration, exit code
+   and the first stderr line, never stdout), the watch registry records
+   discovery milestones there, and `generateCommitMessage` records its route,
+   prompt shape, stream timing and failures in the commit channel. The card
+   polls the visible channel while it is open and visible, and shares the
    details card's overlay surface, so only one of the two is ever composed.
 
 ## Remote data flow
@@ -296,12 +301,15 @@ refreshes the status so conflicts and partially fetched refs appear.
   and both previews and deletion recheck Git's current untracked classification.
   Normal Git hooks/configuration and local-account trust remain unchanged; these
   checks do not sandbox concurrent local replacement of ancestor directories.
-- The Git output channel is per plugin instance and per Session. `output` reads
-  entries after a browser cursor without running Git, and `clear-output`
-  removes only the calling Session's entries. Entries carry command lines,
-  durations, exit codes and the first stderr line; command stdout is never
-  recorded, and the channel is capped at 1,000 entries. The browser card asks
-  only for its own Session's entries and never sends a repository path.
+- The output channels are per plugin instance, per Session and per channel
+  (`git` or `commit`; an omitted channel means `git`). `output` reads entries
+  after a browser cursor without running Git, and `clear-output` removes only
+  the calling Session's entries in the selected channel. Git entries carry
+  command lines, durations, exit codes and the first stderr line; generation
+  entries carry route, counts, timing and failure text. Command stdout, diff
+  text, prompt text and generated messages are never recorded, and each channel
+  is capped at 1,000 entries independently. The browser card asks only for its
+  own Session's channel and never sends a repository path.
 - The browser factory calls `window.__ModuleLoader__.load({id, factory})` and
   returns `{inject, apply}`. It registers nothing and touches no DOM outside
   `apply`; besides `react`, its only host access outside `apply` is the two
