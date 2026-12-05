@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type {
   AgentDefaultModelService,
+  ConnectionService,
   HostContext,
   LlmService,
   ModelRoute,
@@ -40,8 +41,15 @@ export interface FakeModelServices {
   readonly sessionSelection?: ModelRoute
 }
 
+/** Optional Host services beyond the Session and model ones. */
+export interface FakeHostServices {
+  /** Connection service the 0.2.2 admission fallback reads. */
+  readonly connection?: ConnectionService | undefined
+}
+
 /** Every service the fake context's `get` may return. */
 type FakeService =
+  | ConnectionService
   | SessionsService
   | WorkingDirectoryService
   | SessionPersistenceService
@@ -54,10 +62,16 @@ type FakeService =
  * @param cwd - Session working directory the fake services report.
  * @param models - optional model services, so suggestion tests can stream a
  * deterministic completion instead of calling a provider.
+ * @param services - optional Connection service the admission fallback reads.
  * @returns the registered routes and their disposer.
  */
-export function createFakeContext(cwd: string, models: FakeModelServices = {}): TestHostServer {
+export function createFakeContext(
+  cwd: string,
+  models: FakeModelServices = {},
+  services: FakeHostServices = {},
+): TestHostServer {
   const routes = new Map<string, WebServerRoute>()
+  function get(name: 'connection'): ConnectionService | undefined
   function get(name: 'sessions'): SessionsService | undefined
   function get(name: 'workingDirectory'): WorkingDirectoryService | undefined
   function get(name: 'sessionPersistence'): SessionPersistenceService | undefined
@@ -66,6 +80,7 @@ export function createFakeContext(cwd: string, models: FakeModelServices = {}): 
   function get(name: 'llm'): LlmService | undefined
   function get(name: string): unknown
   function get(name: string): FakeService | undefined {
+    if (name === 'connection') return services.connection
     if (name === 'sessions')
       return { get: (id: string) => (id === 'session-1' ? { header: { cwd } } : undefined) }
     if (name === 'workingDirectory') return { get: () => cwd }
@@ -109,9 +124,10 @@ export function createFakeContext(cwd: string, models: FakeModelServices = {}): 
 /**
  * Serve the registered routes through a real loopback server.
  * @param routes - routes returned by `createFakeContext`.
+ * @param peer - Peer a 0.2.3-style Host passes to the handler; omit for 0.2.2.
  * @returns the unstarted server.
  */
-export function routeServer(routes: Map<string, WebServerRoute>): Server {
+export function routeServer(routes: Map<string, WebServerRoute>, peer?: unknown): Server {
   return createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://localhost').pathname
     const route = routes.get(path)
@@ -120,7 +136,7 @@ export function routeServer(routes: Map<string, WebServerRoute>): Server {
       response.end()
       return
     }
-    void route.handler(request, response)
+    void route.handler(request, response, peer)
   })
 }
 

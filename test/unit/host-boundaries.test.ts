@@ -135,6 +135,7 @@ interface SessionServices {
  * @returns a Host context for the lookup.
  */
 function contextWith(services: SessionServices): HostContext {
+  function get(name: 'connection'): undefined
   function get(name: 'sessions'): SessionsService | undefined
   function get(name: 'workingDirectory'): WorkingDirectoryService | undefined
   function get(name: 'sessionPersistence'): SessionPersistenceService | undefined
@@ -143,6 +144,7 @@ function contextWith(services: SessionServices): HostContext {
   function get(name: 'llm'): LlmService | undefined
   function get(name: string): unknown
   function get(name: string): unknown {
+    if (name === 'connection') return undefined
     if (name === 'sessions') return services.sessions
     if (name === 'workingDirectory') return services.workingDirectory
     if (name === 'sessionPersistence') return services.sessionPersistence

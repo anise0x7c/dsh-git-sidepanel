@@ -34,6 +34,7 @@ src/
   host-entry.ts               inject + apply; routes and failure envelopes
   shared/git.ts               wire DTOs and operation/result relationships
   host/
+    admission.ts             0.2.2 Host Connection admission fallback
     context.ts                minimal structural DSH service contracts
     http/respond.ts           JSON response + bounded request-body reader
     http/trust.ts             loopback / same-origin fence
@@ -144,8 +145,9 @@ host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       validation -> { errors, git/exec }; output -> shared types only
       watch/registry -> { git/exec, output, watch/classify }
       watch/classify -> nothing
+      admission -> context (type-only)
       rpc -> { validation, session, errors, output, git/exec, readers, changes, mutations, remotes, watch (type-only) }
-      host-entry -> { rpc, http/*, watch, errors }
+      host-entry -> { rpc, http/*, admission, watch, errors }
 either half -- import type --> shared/git
 ```
 
@@ -299,7 +301,10 @@ refreshes the status so conflicts and partially fetched refs appear.
 - Routes stay `POST /api/dsh-git-sidepanel/rpc` and
   `GET`/`HEAD /api/dsh-git-sidepanel/health`. Accept only loopback sockets/Host,
   bundle header `x-dsh-git-sidepanel: 1`, no `x-forwarded-for` or
-  `cf-connecting-ip` forwarding headers, and same-origin markers.
+  `cf-connecting-ip` forwarding headers, and same-origin markers. A Host that
+  dispatches without an admitted Peer — the 0.2.2 line — is also asked to admit
+  the request through `requestRejection`, falling back to `admit`, and its
+  rejection is answered before the body is read.
   Git never runs through a shell and file arguments are literal pathspecs.
   Browser requests contain Session ids and repository-relative paths, never a
   repository root supplied by the browser. Direct filesystem operations reject
@@ -381,12 +386,15 @@ is present. Its range is `>=0.2.2-rc.5 <0.3.0-0`: 0.2.2-rc.5 is the current stab
 line and already provides every client service, Slot seat and module-table seed the
 bundle uses, so the route-admission difference alone does not justify rejecting it.
 On a 0.2.3-or-newer Host both routes' `auth: 'required'` admits an owner Peer
-before `http/trust.ts` runs as the second fence; a 0.2.2 Host ignores that field
-and dispatches straight to the handler, so there the trust fence is the only gate
-— it still requires the bundle header, an unproxied loopback socket and Host
-header, and same-origin browser markers. CI runs the portable gate on Node 24 and
-26: 24 is the line every supported Host runs (the 0.2.2 line ships 24.21.0, the
-0.2.3 line 24.22.3) and 26 is the newer line a 0.2.3 Host admits. The real
+before `http/trust.ts` runs as the second fence. A 0.2.2 Host ignores that field
+and dispatches without a Peer, so after the trust fence the handler reads the
+optional `ctx.connection` and applies the Host's own admission —
+`requestRejection`, falling back to `admit` — answering its 401/403/503 before
+any body read or Git work; a composition without Connection keeps the fence-only
+gate. The fence still requires the bundle header, an unproxied loopback socket
+and Host header, and same-origin browser markers. CI runs the portable gate on
+Node 24 and 26: 24 is the line every supported Host runs (the 0.2.2 line ships
+24.21.0, the 0.2.3 line 24.22.3) and 26 is the newer line a 0.2.3 Host admits. The real
 installed-DSH contract check remains an explicit local integration
 gate: it drives the context-menu registry and the right-Sidebar tab registry of
 the installed Host, or of another extracted DSH root, so it proves the two tab

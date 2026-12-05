@@ -5,6 +5,15 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+On the 0.2.2 line the Host ignores a route's `auth: 'required'` and dispatches
+directly to the handler without admitting an owner Peer. Both routes now apply
+that Host's own Connection admission after the local trust fence: when the Host
+passes no Peer, they call `connection.requestRejection`, or `connection.admit`
+when the 0.2.2 build exposes only the newer entry point, and answer its 401,
+403 or 503 with the usual refusal envelope before reading the body or running
+Git. A 0.2.3-or-newer Host still admits before the handler and is never asked
+twice, and a composition without Connection keeps the fence-only gate.
+
 The branch toolbar's **More actions...** menu now lists only **Show Output**;
 the refresh control beside it is the one way to re-read the repository summary
 and commit history. The menu and the command still work when no repository is
