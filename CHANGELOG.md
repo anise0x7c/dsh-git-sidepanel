@@ -34,6 +34,18 @@ channel list `output` and `clear-output` accept now includes `plugin`, and the
 400 for an unknown channel names it. Each channel keeps its own rows, cursor,
 retention bound and Clear.
 
+Failure classification now separates a negative answer from a failure.
+`show-ref --verify --quiet`, `rev-parse --verify --quiet` and
+`symbolic-ref --quiet` exit 1 to mean "no such ref", "no commit yet" and
+"detached HEAD", and `rev-parse --show-toplevel` reports a directory outside a
+work tree or a bare repository with its own fatal message; everything else —
+Git missing from PATH or not executable, a timed-out command, a working tree
+Git refuses to trust — surfaces as `git-unavailable` or `git-command-failed`
+with Git's own message instead of being answered as "not a repository", 404
+"No local branch", "no upstream" or "no commit yet". Status, checkout, pull,
+push, sync and publish therefore explain what Git actually refused to do, while
+genuine negative answers keep their existing behavior and codes.
+
 ## 1.3.0
 
 On the 0.2.2 line the Host ignores a route's `auth: 'required'` and dispatches

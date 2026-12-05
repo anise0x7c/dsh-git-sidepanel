@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict'
 import { execFile as execFileCallback } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1074,6 +1074,30 @@ test('a directory outside a repository reports no repository', async () => {
       other.close(() => resolve())
     })
     host.dispose()
+  }
+})
+
+test('a Host that cannot run Git reports that failure instead of an empty repository', async () => {
+  const bin = await mkdtemp(join(tmpRoot, 'no-git-'))
+  await writeFile(join(bin, 'git'), '#!/bin/sh\nexit 0\n')
+  // Git is found on PATH but cannot be executed, so the spawn fails with EACCES
+  // rather than ENOENT.
+  await chmod(join(bin, 'git'), 0o644)
+  const savedPath = process.env.PATH
+  process.env.PATH = bin
+  try {
+    await withSessionServer(repo, async (baseUrl) => {
+      const status = await callAt(baseUrl, 'status')
+      assert.equal(status.body.ok, false)
+      assert.equal(status.body.error.code, 'git-unavailable')
+      assert.equal(status.status, 503)
+      const checkout = await callAt(baseUrl, 'checkout', { branch: 'main' })
+      assert.equal(checkout.body.ok, false)
+      assert.equal(checkout.body.error.code, 'git-unavailable')
+    })
+  } finally {
+    if (savedPath === undefined) delete process.env.PATH
+    else process.env.PATH = savedPath
   }
 })
 

@@ -14,7 +14,7 @@ The Git tab and its diff tabs live in the right Sidebar's normal docking surface
 
 The two tab types register under kinds of their own (`dsh-git-sidepanel` and `dsh-git-sidepanel-diff`) rather than a generic `git`, so another sidebar plugin that ships a Git tab of its own — `dsh-better-sidebar`, for instance — can be installed alongside: neither panel claims the other's tab, and both stay available in the Sidebar.
 
-When the Session's working directory is not inside a Git repository, the panel names that directory and offers a refresh; its toolbar menu still opens **Show Output**, so discovery failures remain inspectable. If the Host cannot run Git, it explains how to make Git available and offers retry.
+When the Session's working directory is not inside a Git repository, the panel names that directory and offers a refresh; its toolbar menu still opens **Show Output**, so discovery failures remain inspectable. If the Host cannot run Git, it explains how to make Git available and offers retry. A repository Git refuses to trust — for example a working tree owned by another user — reports Git's own failure instead of being presented as not a repository, and a branch switch, pull, push or publish that could not ask Git reports that failure rather than claiming the branch is missing, has no upstream or has no commit yet.
 
 ## What it shows
 

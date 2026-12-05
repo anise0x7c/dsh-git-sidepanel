@@ -50,18 +50,19 @@
 
 ## 4. P1：失败被折叠成正常空值
 
-这些位置不会有异常逃逸，但**调用方看到的结果与“本来就没有数据”完全相同**。`runGit` 会在 GUI 的 Git 输出频道留一行 warning，但浏览器拿到的是正常空值。
+这些位置不会有异常逃逸，但**调用方看到的结果与“本来就没有数据”完全相同**。`runGit` 会在 GUI 的 Git 输出频道留一行 warning，但浏览器拿到的是正常空值。P1-01、P1-03～P1-05 与复查时新增的 P1-09 已在批次 4 改为区分“Git 自己定义的空答案”和“Git 失败”；下表保留基线描述以便回溯。
 
 | 编号 | 位置 | 失败被当成 | 建议 | 状态 |
 | --- | --- | --- | --- | --- |
-| P1-01 | [exec.ts:162-171](../src/host/git/exec.ts#L162-L171) `findRepositoryRoot` | 非 `ENOENT` 失败 → `null` → 面板显示“不是仓库” | 至少记录 warning；错误码修正另做 | 不改 · `runGit` 已记 Git 频道 warning；错误码待批次 4 |
+| P1-01 | [exec.ts:162-171](../src/host/git/exec.ts#L162-L171) `findRepositoryRoot` | 非 `ENOENT` 失败 → `null` → 面板显示“不是仓库” | 至少记录 warning；错误码修正另做 | 已修复 · 仅 `not a git repository` / `must be run in a work tree` 当空答案；其余走 `gitFailure`（503/409），`runGit` 已记 warning |
 | P1-02 | [exec.ts:178-183](../src/host/git/exec.ts#L178-L183) `readGitDirectory` | 任意失败 → `null` → watcher 静默关闭 | 记录 warning，与 P0-02 串成一条可读链路 | 已修复 · `watch`（Git 频道）+ `runGit` warning |
-| P1-03 | [branches.ts:95-98](../src/host/git/branches.ts#L95-L98) `branchExists` | 任意失败 → `false` → 404 “No local branch” | 记录 warning；`ENOENT` 应映射 `git-unavailable`（行为修正单独提交） | 不改 · `runGit` 已记 Git 频道 warning；错误码待批次 4 |
-| P1-04 | [remotes.ts:105-110](../src/host/git/remotes.ts#L105-L110) `currentBranch` | 失败 → `null` → 误判 detached HEAD | 同上 | 不改 · `runGit` 已记 Git 频道 warning；错误码待批次 4 |
-| P1-05 | [remotes.ts:126-139](../src/host/git/remotes.ts#L126-L139) `upstreamOf` | 失败 → `null` → 误判“无 upstream” | 同上 | 不改 · `runGit` 已记 Git 频道 warning；错误码待批次 4 |
-| P1-06 | [references.ts:132-161](../src/host/git/references.ts#L132-L161) `readGraphReferences` | `!refs.ok` → `NO_GRAPH_REFERENCES` → 丢颜色 | 记录 warning，保持返回值不变 | 不改 · `runGit` 已记 Git 频道 warning；错误码待批次 4 |
+| P1-03 | [branches.ts:95-98](../src/host/git/branches.ts#L95-L98) `branchExists` | 任意失败 → `false` → 404 “No local branch” | 记录 warning；`ENOENT` 应映射 `git-unavailable`（行为修正单独提交） | 已修复 · 退出码 1 = 不存在；其余走 `gitFailure`（spawn 失败 503，其余 409） |
+| P1-04 | [remotes.ts:105-110](../src/host/git/remotes.ts#L105-L110) `currentBranch` | 失败 → `null` → 误判 detached HEAD | 同上 | 已修复 · `symbolic-ref --quiet` 退出码 1 = detached HEAD；其余走 `gitFailure` |
+| P1-05 | [remotes.ts:126-139](../src/host/git/remotes.ts#L126-L139) `upstreamOf` | 失败 → `null` → 误判“无 upstream” | 同上 | 已修复 · 空输出 = 无 upstream；读取失败走 `gitFailure`，不再回 409 `no-upstream` |
+| P1-06 | [references.ts:132-161](../src/host/git/references.ts#L132-L161) `readGraphReferences` | `!refs.ok` → `NO_GRAPH_REFERENCES` → 丢颜色 | 记录 warning，保持返回值不变 | 不改 · 保留降级；`runGit` 已记且仅记一条 Git warning，再记会重复（批次 4 结论） |
 | P1-07 | [suggest.ts:244-266](../src/host/suggest.ts#L244-L266) `recentSubjects` | `!result.ok` → `[]` → 英文回退 | commit 频道记一条 warning | 已修复 · commit 频道 warning |
 | P1-08 | [trigger.ts:89-100](../src/client/menu/trigger.ts#L89-L100) `bindMenuTrigger` | 返回形状不符 → `null` → 菜单静默不可用 | 与抛错分支一致补 `console.warn` | 已修复 · `console.warn` |
+| P1-09 | [remotes.ts:123-131](../src/host/git/remotes.ts#L123-L131) `headExists` | 任意失败 → `false` → 误判 unborn（批次 4 复查发现，与 P1-03 同类） | 与 P1-03 同规则：退出码 1 = 没有 HEAD | 已修复 · 退出码 1 = 无 HEAD；其余走 `gitFailure` |
 
 ## 5. P2：有意的软降级
 
@@ -111,10 +112,15 @@
 - 文档同步：`docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/ARCHITECTURE.md`、`CHANGELOG.md`。
 - 测试：`test/unit/host-output.test.ts`（插件频道可见性/清空）、`test/unit/host-boundaries.test.ts`（trust/body/admission/session reporter）、`test/host-watch-lifecycle.test.ts`（三类 watcher 失败）、`test/host.test.ts`（坏请求体与 dispatch 失败）、`test/host-suggest.test.ts`（双路由失败、不可读文件数）、`test/ui/output.test.ts`（第三个标签）、`test/unit/client-wiring.test.ts`（形状不符时 warn）。
 
-### 批次 4：失败分类修正（行为变更，单独提交）
+### 批次 4：失败分类修正（已完成，未提交）
 
-- 仍然待办：P1-01、P1-03～P1-06。
-- 这类改动会改变错误码（例如 `branchExists` 的 `ENOENT` 应回 `git-unavailable`），需要同步 `test/host.test.ts`、`test/unit/host-remotes.test.ts` 与相关 UI 测试。建议在批次 1～3 合并后再做。
+- 覆盖 P1-01、P1-03～P1-05，并修复复查时发现的 P1-09（`headExists`，与 P1-03 同类）。
+- 规则集中到 [exec.ts](../src/host/git/exec.ts) 的 `gitFailure`：spawn 失败（`ENOENT`、`EACCES` 等字符串退出码）→ `git-unavailable`(503)；超时（`timedOut`）→ `git-command-failed`(409)；其它非零退出 → `git-command-failed`(409)，消息保留 Git 自己打印的 stderr/stdout。只有 Git 用来表达“否”的退出码才被调用方当作答案：`show-ref --verify --quiet` 与 `rev-parse --verify --quiet` 的 1、`symbolic-ref --quiet` 的 1、`for-each-ref` 的成功空输出。
+- `findRepositoryRoot` 只把 `fatal: not a git repository` 与 `fatal: this operation must be run in a work tree`（bare 仓库）当作“不是仓库”，其余 128（如 `detected dubious ownership`）按失败上报。Git 对损坏或不可读的仓库也报 `not a git repository`，这种情况无法从消息上区分，仍按“不是仓库”处理，`runGit` 会留下 warning。
+- 用户可见变化：Host 无法执行 Git 或仓库不可读时，`status` 回 503/409 而不是 `repo: null`；`checkout` 回 `git-unavailable`/`git-command-failed` 而不是 404 `unknown-branch`；`pull`/`push`/`sync` 回真实失败而不是 409 `no-upstream`；`publish` 回真实失败而不是 409 `no-current-branch`/`unborn-branch`。真正的否定答案（缺失 ref、detached HEAD、unborn、无 upstream、非仓库目录、bare 仓库）行为不变。
+- P1-06 不改：`readGraphReferences` 保持降级（丢掉特殊配色以免历史读取失败），因为 `runGit` 已为该失败写了一条 Git warning；历史读取本身在 Git 不可用时仍会失败。
+- 每处失败仍由 `runGit` 写一条 Git 频道 warning；`gitFailure` 只做分类，不重复记录，符合“每条失败路径恰好一条日志”。
+- 测试：[host-exec.test.ts](../test/unit/host-exec.test.ts)（spawn/超时/异常退出分类）、[host-git-answers.test.ts](../test/host-git-answers.test.ts)（真实仓库的否定答案 + 不可执行 Git 时五个查找全部回 `git-unavailable`）、[host.test.ts](../test/host.test.ts)（PATH 指向不可执行 Git 时 `status` 与 `checkout` 回 503，不再返回空仓库）。
 
 ### 统一验收标准
 
@@ -169,6 +175,15 @@ watcher 的 `error` 事件是另一条边界：事件在 `fs.watch` 回调里到
 | [host-output.test.ts](../test/unit/host-output.test.ts) | 插件频道的无会话可见性、会话隔离与清空边界 | 是（新增 3 个用例） |
 | [host.test.ts](../test/host.test.ts) | 坏请求体留一行、未预期 dispatch 异常留一行且已命名失败不重复记录 | 是（新增 3 个用例） |
 | [output.test.ts](../test/ui/output.test.ts) | 第三个标签、独立空状态与清空 | 是（新增 2 个用例） |
+| [host-git-answers.test.ts](../test/host-git-answers.test.ts) | 否定答案（缺 ref、detached、unborn、无 upstream、非仓库、bare）与 Git 失败的区分 | 否 |
+| [host-exec.test.ts](../test/unit/host-exec.test.ts) | `gitFailure` 对 spawn 失败、超时与异常退出的分类 | 否 |
+
+### 9.5 “否定答案”与“Git 失败”的区分
+
+新增读取 Git 的辅助函数时先回答两个问题：
+
+1. **这个退出状态是不是 Git 用来表达“否”的？** 只有下面几种属于答案，其余都是失败：`show-ref --verify --quiet`、`rev-parse --verify --quiet` 与 `symbolic-ref --quiet` 的退出码 1；`for-each-ref` 的成功空输出；`rev-parse --show-toplevel` 的 `not a git repository` / `must be run in a work tree`。
+2. **失败该回什么？** 统一用 `gitFailure(result, '<子命令>')`：无法执行 Git → `git-unavailable`(503)，其余 → `git-command-failed`(409) 并保留 Git 的 stderr。不要自己拼错误码，也不要在失败分支里再写一条日志——`runGit` 已经为该调用写过一行。
 
 ## 10. 附录 A：全量 `catch` 清单（50 处）
 
@@ -243,7 +258,7 @@ watcher 的 `error` 事件是另一条边界：事件在 `fs.watch` 回调里到
 
 ## 12. 维护说明
 
-- 修复某一项时，把对应行的状态改为 `已修复（提交 <sha>）`，并在 §3～§5 的表格中保留原记录，便于回溯。本次修复记录于 2026-12-05 的工作区（基线 `36c7bc1`），提交 sha 待补充。
+- 修复某一项时，把对应行的状态改为 `已修复（提交 <sha>）`，并在 §3～§5 的表格中保留原记录，便于回溯。本次修复记录于 2026-12-05 的工作区（基线 `36c7bc1`），提交 sha 待补充；批次 1～4 都在同一个未提交的工作区里。
 - 表格中的 `#L` 锚点指向基线 `36c7bc1` 的行号；修复后行号有偏移，需要逐条定位时请以符号名（函数名、错误码）为准。
 - 新发现的同类问题追加新编号（P0-16、P1-09…），不要复用或重排既有编号。
 - 本次没有新增独立日志模块：截断规则在 `output.ts`（`reasonLine` / `clipFailureText`），插件频道也在同一模块。若以后再抽 `src/host/diagnostics.ts`，请在 `docs/ARCHITECTURE.md` 的目录图中登记，并同步更新本文 §9.1。

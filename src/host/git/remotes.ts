@@ -8,7 +8,7 @@
  */
 import type { RemoteInfo } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
-import { gitOrThrow, runGit } from './exec.ts'
+import { gitFailure, gitOrThrow, runGit } from './exec.ts'
 
 /** Bound for one network-facing Git command. */
 const REMOTE_TIMEOUT_MS = 120_000
@@ -101,27 +101,38 @@ export async function removeRemote(root: string, name: string): Promise<void> {
  * Read the checked-out branch name.
  * @param root - repository root.
  * @returns branch name, or null for a detached HEAD.
+ * @throws GitGraphError when Git cannot answer.
  */
 export async function currentBranch(root: string): Promise<string | null> {
   const result = await runGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
-  if (!result.ok) return null
-  const branch = result.stdout.trim()
-  return branch === '' ? null : branch
+  if (result.ok) {
+    const branch = result.stdout.trim()
+    return branch === '' ? null : branch
+  }
+  // `symbolic-ref --quiet` exits 1 for a detached HEAD; that is its answer.
+  if (result.code === 1) return null
+  throw gitFailure(result, 'symbolic-ref')
 }
 
 /**
  * Whether the checked-out branch has at least one commit.
  * @param root - repository root.
  * @returns true when HEAD resolves.
+ * @throws GitGraphError when Git cannot answer.
  */
 export async function headExists(root: string): Promise<boolean> {
-  return (await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok
+  const result = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
+  if (result.ok) return true
+  // `rev-parse --verify --quiet` exits 1 for a branch with no commit yet.
+  if (result.code === 1) return false
+  throw gitFailure(result, 'rev-parse')
 }
 
 /**
  * Read the upstream of the checked-out branch.
  * @param root - repository root.
  * @returns upstream such as `origin/main`, or null when there is none.
+ * @throws GitGraphError when Git cannot answer.
  */
 export async function upstreamOf(root: string): Promise<string | null> {
   const branch = await currentBranch(root)
@@ -133,7 +144,8 @@ export async function upstreamOf(root: string): Promise<string | null> {
     '--format=%(upstream:short)',
     `refs/heads/${branch}`,
   ])
-  if (!result.ok) return null
+  // An empty answer means the branch has no upstream; a failed read is not one.
+  if (!result.ok) throw gitFailure(result, 'for-each-ref')
   const upstream = result.stdout.trim().split('\n')[0]?.trim() ?? ''
   return upstream === '' ? null : upstream
 }

@@ -155,9 +155,33 @@ export async function gitOrThrow(
 }
 
 /**
+ * Classify one invocation that had to answer.
+ *
+ * A spawn failure means Git cannot run on the Host at all, and a killed
+ * command never answers. Every other non-zero exit is an unexpected Git
+ * failure. Callers that accept a negative answer — a missing ref, a detached
+ * HEAD — check that exit code first and only pass the rest here.
+ * @param result - finished invocation.
+ * @param command - Git subcommand used when Git printed no detail.
+ * @returns stable failure describing the abnormal exit.
+ */
+export function gitFailure(result: GitResult, command: string): GitGraphError {
+  if (typeof result.code === 'string')
+    return new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+  if (result.timedOut)
+    return new GitGraphError('git-command-failed', `git ${command} did not finish in time.`, 409)
+  const detail = result.stderr.trim() || result.stdout.trim()
+  return new GitGraphError('git-command-failed', detail || `git ${command} failed`, 409)
+}
+
+/** Stderr Git prints when the directory simply is not a work tree. */
+const NOT_A_WORK_TREE = /not a git repository|must be run in a work tree/i
+
+/**
  * The repository root that contains one directory.
  * @param cwd - directory to inspect.
- * @returns absolute root, or null outside a repository.
+ * @returns absolute root, or null when the directory is not a work tree.
+ * @throws GitGraphError when Git cannot run or fails for another reason.
  */
 export async function findRepositoryRoot(cwd: string): Promise<string | null> {
   const result = await runGit(cwd, ['rev-parse', '--show-toplevel'])
@@ -165,9 +189,11 @@ export async function findRepositoryRoot(cwd: string): Promise<string | null> {
     const root = result.stdout.trim().split('\n')[0]?.trim()
     return root === undefined || root === '' ? null : root
   }
-  if (result.code === 'ENOENT')
-    throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-  return null
+  // A directory outside a work tree and a bare repository are legitimate
+  // negative answers; every other 128 — dubious ownership, a bad config, an
+  // unreadable metadata directory — must not read as "not a repository".
+  if (result.code === 128 && NOT_A_WORK_TREE.test(result.stderr)) return null
+  throw gitFailure(result, 'rev-parse')
 }
 
 /**

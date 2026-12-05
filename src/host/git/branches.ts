@@ -2,7 +2,7 @@
  * Local and remote-tracking branch listing and lookup.
  */
 import type { BranchInfo, RemoteBranchInfo } from '../../shared/git.ts'
-import { gitOrThrow, runGit } from './exec.ts'
+import { gitFailure, gitOrThrow, runGit } from './exec.ts'
 
 /** Prefix every remote-tracking ref shares. */
 const REMOTE_PREFIX = 'refs/remotes/'
@@ -91,8 +91,12 @@ export async function readRemoteBranches(
  * @param root - repository root.
  * @param name - candidate branch.
  * @returns true when present.
+ * @throws GitGraphError when Git cannot answer.
  */
 export async function branchExists(root: string, name: string): Promise<boolean> {
   const result = await runGit(root, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`])
-  return result.ok
+  if (result.ok) return true
+  // `show-ref` exits 1 for an absent ref; that is its answer, not a failure.
+  if (result.code === 1) return false
+  throw gitFailure(result, 'show-ref')
 }
