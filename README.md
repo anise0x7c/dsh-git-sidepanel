@@ -91,11 +91,12 @@ retry later or install from a checkout.
   and a folder tree of changed files, plus unified diff tabs in the regular dock
   area.
 - **Output log** — **Show Output** in the branch toolbar's **More actions...**
-  menu opens one card with **Git** and **AI Commit** tabs: this Session's Git
-  commands and discovery notes, plus each commit-message generation's model
-  route, prompt shape, stream timing, answer length and bounded failure reason.
-  Each tab keeps its own rows and Clear control, and the card stays live while
-  it is open.
+  menu opens one card with **Git**, **AI Commit** and **Plugin** tabs: this
+  Session's Git commands and discovery notes, each commit-message generation's
+  model route, prompt shape, stream timing, answer length and bounded failure
+  reason, plus the plugin's own refusals, dispatch crashes and watcher
+  failures. Each tab keeps its own rows and Clear control, and the card stays
+  live while it is open.
 - **Remotes and branches** — fetch, pull, push and an overflow menu for
   pull (rebase), sync, publish, and adding or removing remotes.
 - **Context menus** — on change rows, commit rows, group headers and diff

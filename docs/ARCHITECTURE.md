@@ -53,7 +53,7 @@ src/
     git/diff.ts               working-tree/commit diffs and unified parser
     watch/classify.ts         watch-event classification (pure)
     watch/registry.ts         shared repository watchers and change counters
-    output.ts                 bounded per-Session Git and AI commit channels, request scoping
+    output.ts                 bounded Git, AI commit and plugin channels, request scoping and failure text
     session.ts                resolve Session working directory
     suggest.ts                commit-message prompt, session model route and streaming
     errors.ts                 typed failure normalization
@@ -94,7 +94,7 @@ src/
       views/                  the Workspace section, its view menu and its nested change
                               groups, the branch/commit/graph sections, the commit action
                               menu, remote controls, reference/remote dialogs, the
-                              commit-details card, the two-channel output card and the split view
+                              commit-details card, the three-channel output card and the split view
         graph/                shared SVG artwork, commit row/badge and expanded change-row presentation
       GitPanel.ts             hook and view assembly
     diff/                     diff panel and pure diff rendering
@@ -137,9 +137,9 @@ host-file-icon -> { icons, react, one guarded host-module request }
 toast/ToastHost -> { toast/notify, icons, react, one guarded host-module request }
 toast/notify -> no React, no ctx
 host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
-      git/files -> { exec, paths, errors }; git/changes -> { exec, paths, files, ignore, errors }
+      git/files -> { exec, paths, errors, output }; git/changes -> { exec, paths, files, ignore, errors }
       git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors }
-      git/ignore -> errors; session -> { context (type-only), errors }
+      git/ignore -> { errors, output }; session -> { context (type-only), errors }
       readers -> { exec, paths, files and errors as needed }
       suggest -> { output, errors, git/{diff,exec,status} }
       validation -> { errors, git/exec }; output -> shared types only
@@ -152,6 +152,12 @@ either half -- import type --> shared/git
 ```
 
 Arrows list runtime edges; a type-only edge is named as such.
+
+The trust fence, the body reader, Host admission and Session resolution stay
+leaves: each takes an optional reporter callback instead of importing `output`,
+and the entry or the dispatcher decides where the reason is recorded. A failed
+read or append that cannot close its descriptor records the close failure in the
+Git channel instead of letting it replace the operation's own failure.
 
 Pure logic stays directly importable in Node. Views never call `fetch`; hooks
 own requests and state. DSH interfaces are local structural subsets of the
@@ -271,14 +277,18 @@ every public export or semantic branch has a consumer.
 8. The branch toolbar's **Show Output** command opens one output card on the
    last viewed tab. The card reads the selected Host channel through `output`
    and clears this Session's entries in that channel through `clear-output`;
-   its Git and AI Commit tabs swap the channel in place without leaving the
-   card. `dispatch` tags each request with its Session, `runGit` records one
+   its Git, AI Commit and Plugin tabs swap the channel in place without leaving
+   the card. `dispatch` tags each request with its Session, `runGit` records one
    entry per invocation in the Git channel (command line, duration, exit code
    and the first stderr line, never stdout), the watch registry records
    discovery milestones there, and `generateCommitMessage` records its route,
-   prompt shape, stream timing and failures in the commit channel. The card
-   polls the visible channel while it is open and visible, and shares the
-   details card's overlay surface, so only one of the two is ever composed.
+   prompt shape, stream timing and failures in the commit channel. The plugin
+   channel takes the work that has no Session: the trust fence, Host admission,
+   body reading, Session resolution and an unexpected dispatch exception report
+   a stable reason, and a watcher error reported from the filesystem callback lands there
+   because its request's scope is long gone. The card polls the visible channel
+   while it is open and visible, and shares the details card's overlay surface,
+   so only one of the two is ever composed.
 
 ## Remote data flow
 
@@ -313,14 +323,19 @@ refreshes the status so conflicts and partially fetched refs appear.
   Normal Git hooks/configuration and local-account trust remain unchanged; these
   checks do not sandbox concurrent local replacement of ancestor directories.
 - The output channels are per plugin instance, per Session and per channel
-  (`git` or `commit`; an omitted channel means `git`). `output` reads entries
-  after a browser cursor without running Git, and `clear-output` removes only
-  the calling Session's entries in the selected channel. Git entries carry
+  (`git`, `commit` or `plugin`; an omitted channel means `git`). `output` reads
+  entries after a browser cursor without running Git, and `clear-output` removes
+  the calling Session's entries in the selected channel, together with the
+  unowned plugin rows, which belong to no panel. Git entries carry
   command lines, durations, exit codes and the first stderr line; generation
-  entries carry route, counts, timing and failure text. Command stdout, diff
-  text, prompt text and generated messages are never recorded, and each channel
-  is capped at 1,000 entries independently. The browser card asks only for its
-  own Session's channel and never sends a repository path.
+  entries carry route, counts, timing and failure text; plugin entries carry a
+  stage and a stable reason with a code or size, never a header or body value.
+  Plugin entries with no Session are readable from every panel, because the
+  guard and dispatch failures they describe happen before a Session exists; an
+  entry tagged with a Session stays private to it. Command stdout, diff text,
+  prompt text and generated messages are never recorded, and each channel is
+  capped at 1,000 entries independently. The browser card asks only for its own
+  Session's channel and never sends a repository path.
 - The browser factory calls `window.__ModuleLoader__.load({id, factory})` and
   returns `{inject, apply}`. It registers nothing and touches no DOM outside
   `apply`; besides `react`, its only host access outside `apply` is the two

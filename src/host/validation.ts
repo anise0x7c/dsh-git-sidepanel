@@ -88,8 +88,12 @@ export function outputSinceOf(value: unknown): number {
  */
 export function outputChannelOf(value: unknown): OutputChannel {
   if (value === undefined) return 'git'
-  if (value === 'git' || value === 'commit') return value
-  throw new GitGraphError('bad-request', 'The output channel must be "git" or "commit".', 400)
+  if (value === 'git' || value === 'commit' || value === 'plugin') return value
+  throw new GitGraphError(
+    'bad-request',
+    'The output channel must be "git", "commit" or "plugin".',
+    400,
+  )
 }
 
 /**

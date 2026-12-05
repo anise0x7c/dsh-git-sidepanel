@@ -37,7 +37,13 @@ import {
   syncBranch,
 } from './git/remotes.ts'
 import { readStatus } from './git/status.ts'
-import { clearOutput, readOutput, runWithOutputSession } from './output.ts'
+import {
+  clearOutput,
+  logPluginWarning,
+  readOutput,
+  reasonLine,
+  runWithOutputSession,
+} from './output.ts'
 import { resolveSessionDirectory } from './session.ts'
 import { generateCommitMessage } from './suggest.ts'
 import {
@@ -83,7 +89,15 @@ export async function dispatch(
     registry.unwatch(panelOf(payload))
     return { ok: true }
   }
-  const cwd = await resolveSessionDirectory(ctx, payload.sessionId)
+  const cwd = await resolveSessionDirectory(ctx, payload.sessionId, (reason, detail) => {
+    // Resolution runs before the output scope exists, so the entry is tagged
+    // with the wire identity instead of the active Session.
+    logPluginWarning(
+      'session',
+      reasonLine(reason, detail),
+      typeof payload.sessionId === 'string' ? payload.sessionId : undefined,
+    )
+  })
   if (!existsSync(cwd))
     throw new GitGraphError(
       'workspace-not-found',

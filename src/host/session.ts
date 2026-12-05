@@ -5,14 +5,23 @@ import type { HostContext } from './context.ts'
 import { GitGraphError } from './errors.ts'
 
 /**
+ * Receives a working-directory lookup that failed before the header fallback.
+ * @param reason - stable reason code.
+ * @param detail - bounded failure text; never a path or a header value.
+ */
+export type SessionReporter = (reason: string, detail?: string) => void
+
+/**
  * Resolve a Session's working directory without activating its Agent.
  * @param ctx - Host context.
  * @param sessionId - wire identity.
+ * @param report - receives a failed working-directory lookup.
  * @returns absolute directory.
  */
 export async function resolveSessionDirectory(
   ctx: HostContext,
   sessionId: unknown,
+  report?: SessionReporter,
 ): Promise<string> {
   if (typeof sessionId !== 'string' || sessionId === '') {
     throw new GitGraphError('bad-request', 'A Session identity is required.', 400)
@@ -24,8 +33,12 @@ export async function resolveSessionDirectory(
     try {
       const directory = workingDirectory?.get?.(session)
       if (typeof directory === 'string' && directory !== '') return directory
-    } catch {
+    } catch (error) {
       // Fall through to the Session header.
+      report?.(
+        'working-directory-failed',
+        error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      )
     }
     const headerDirectory = session.header?.cwd
     if (typeof headerDirectory === 'string' && headerDirectory !== '') return headerDirectory

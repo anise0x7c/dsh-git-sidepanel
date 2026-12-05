@@ -145,8 +145,13 @@ export type OutputLevel = 'info' | 'warning' | 'error'
  * `git` holds the Git work and repository discovery; `commit` holds the
  * commit-message generation diagnostics. The two are read and cleared
  * independently, so Git noise cannot push a generation's trace out of the way.
+ * `plugin` holds the plugin's own plumbing failures — the trust fence, Host
+ * admission, request bodies, Session resolution, dispatch and the watch
+ * registry — and is the one channel that also records work done before a
+ * Session is known. Its unowned entries are readable from every panel, which is
+ * the only way a refused request or a failed discovery can be inspected.
  */
-export type OutputChannel = 'git' | 'commit'
+export type OutputChannel = 'git' | 'commit' | 'plugin'
 
 /**
  * One entry of one of the Host's bounded per-Session output channels.

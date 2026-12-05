@@ -1,7 +1,7 @@
 /**
- * The output card: one panel that switches between the Git channel and the AI
- * commit channel, with a back control, Refresh and Clear, and one monospace row
- * per Host log entry.
+ * The output card: one panel that switches between the Git channel, the AI
+ * commit channel and the plugin channel, with a back control, Refresh and
+ * Clear, and one monospace row per Host log entry.
  */
 
 import type React from 'react'
@@ -13,6 +13,13 @@ import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.ts'
 
 const h = createElement
+
+/** Empty note each channel shows before the first entry. */
+const EMPTY_NOTE: Readonly<Record<OutputChannel, string>> = {
+  git: 'output.empty',
+  commit: 'output.commitEmpty',
+  plugin: 'output.pluginEmpty',
+}
 
 /** Props of the output card. */
 export interface OutputPanelProps {
@@ -76,11 +83,7 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
   } else if (props.loading && props.lines.length === 0) {
     body = h('div', { key: 'loading', className: 'dshgg-outputNote' }, t('output.loading'))
   } else if (props.lines.length === 0) {
-    body = h(
-      'div',
-      { key: 'empty', className: 'dshgg-outputNote' },
-      props.channel === 'commit' ? t('output.commitEmpty') : t('output.empty'),
-    )
+    body = h('div', { key: 'empty', className: 'dshgg-outputNote' }, t(EMPTY_NOTE[props.channel]))
   } else {
     body = props.lines.map((entry) =>
       h(
@@ -167,6 +170,17 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
           onClick: () => props.onSelectChannel('commit'),
         },
         t('output.tabCommit'),
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'dshgg-outputTab',
+          'data-channel': 'plugin',
+          'aria-pressed': props.channel === 'plugin',
+          onClick: () => props.onSelectChannel('plugin'),
+        },
+        t('output.tabPlugin'),
       ),
     ),
     props.truncated && props.lines.length > 0

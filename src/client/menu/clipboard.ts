@@ -30,8 +30,9 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     try {
       await clipboard.writeText(text)
       return true
-    } catch {
+    } catch (error) {
       // Fall through to the selection based copy used by older WebViews.
+      console.warn('[git-sidepanel] the asynchronous clipboard failed; using the fallback', error)
     }
   }
   try {
@@ -48,7 +49,8 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     } finally {
       document.body.removeChild(area)
     }
-  } catch {
+  } catch (error) {
+    console.warn('[git-sidepanel] the clipboard copy failed', error)
     return false
   }
 }

@@ -95,7 +95,15 @@ export function bindMenuTrigger(useContextMenu: unknown): MenuTriggerFactory | n
     console.warn('[git-sidepanel] context menus are unavailable', error)
     return null
   }
-  if (!isContextMenuBindings(bindings)) return null
+  if (!isContextMenuBindings(bindings)) {
+    // The hook exists but answers with something this build cannot bind, which
+    // otherwise looks exactly like a Host that offers no menus at all.
+    console.warn(
+      '[git-sidepanel] context menus are unavailable: the host hook returned no trigger bindings',
+      bindings,
+    )
+    return null
+  }
   return (target, handlers) => bindings.getTriggerProps(target, handlers)
 }
 

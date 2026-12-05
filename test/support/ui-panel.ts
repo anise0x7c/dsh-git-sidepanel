@@ -34,6 +34,7 @@ import {
   COMMIT_OUTPUT,
   HISTORY,
   OUTPUT,
+  PLUGIN_OUTPUT,
   REMOTES,
   STATUS,
 } from './fixtures.ts'
@@ -98,6 +99,8 @@ export interface MountOptions {
   output?: OutputResult
   /** Default `output` answer for the AI commit channel. */
   commitOutput?: OutputResult
+  /** Default `output` answer for the plugin channel. */
+  pluginOutput?: OutputResult
   /** `remotes` responses in call order; the last repeats. */
   remotesPages?: RemotesResult[]
   /** Zero-based `remotes` request indexes that answer with a failure. */
@@ -307,6 +310,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
       options.commitOutput === undefined
         ? { ...COMMIT_OUTPUT, entries: [...COMMIT_OUTPUT.entries] }
         : options.commitOutput,
+    plugin:
+      options.pluginOutput === undefined
+        ? { ...PLUGIN_OUTPUT, entries: [...PLUGIN_OUTPUT.entries] }
+        : options.pluginOutput,
   }
   const harness = createHarness({
     fetch: async (_url: string, init: { body: string }): Promise<FetchResponseLike> => {
@@ -385,7 +392,8 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
       }
       if (request.op === 'output') {
-        const channel: OutputChannel = request.channel === 'commit' ? 'commit' : 'git'
+        const channel: OutputChannel =
+          request.channel === 'commit' ? 'commit' : request.channel === 'plugin' ? 'plugin' : 'git'
         const output = outputByChannel[channel]
         const since = typeof request.since === 'number' ? request.since : 0
         const entries = output.entries.filter((entry) => entry.seq > since).slice(0, 500)
@@ -403,7 +411,8 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         }
       }
       if (request.op === 'clear-output') {
-        const channel: OutputChannel = request.channel === 'commit' ? 'commit' : 'git'
+        const channel: OutputChannel =
+          request.channel === 'commit' ? 'commit' : request.channel === 'plugin' ? 'plugin' : 'git'
         outputByChannel[channel] = { ...outputByChannel[channel], entries: [] }
         return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
       }
@@ -734,6 +743,13 @@ export async function openOutput(mounted: MountedGit): Promise<void> {
 export async function openCommitOutput(mounted: MountedGit): Promise<void> {
   await openOutput(mounted)
   mounted.harness.click(buttonContaining(mounted.harness, 'output.tabCommit'))
+  await mounted.harness.flush()
+}
+
+/** Open the output card and switch it to the plugin tab. */
+export async function openPluginOutput(mounted: MountedGit): Promise<void> {
+  await openOutput(mounted)
+  mounted.harness.click(buttonContaining(mounted.harness, 'output.tabPlugin'))
   await mounted.harness.flush()
 }
 

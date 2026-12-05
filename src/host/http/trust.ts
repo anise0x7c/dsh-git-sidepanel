@@ -9,6 +9,14 @@
 import type { IncomingMessage } from 'node:http'
 
 /**
+ * Receives the reason one request was refused for a malformed browser marker.
+ *
+ * The fence stays a leaf: it never imports the plugin's log module, and the
+ * caller decides where the reason is recorded.
+ */
+export type TrustReporter = (reason: string) => void
+
+/**
  * Whether a socket address names loopback.
  * @param address - socket remote address.
  * @returns true for 127/8, ::1, and IPv4-mapped loopback.
@@ -40,9 +48,11 @@ export function isLoopbackHostname(hostname: string): boolean {
  * loopback socket, a loopback Host header, same-origin browser markers, and the
  * bundle's own request header so a cross-site form post cannot forge a call.
  * @param request - Node request.
+ * @param report - receives the reason a malformed Host or Origin was refused;
+ *   the raw header value is deliberately not passed on.
  * @returns whether the request may enter.
  */
-export function isTrustedRequest(request: IncomingMessage): boolean {
+export function isTrustedRequest(request: IncomingMessage, report?: TrustReporter): boolean {
   if (request.headers['x-dsh-git-sidepanel'] !== '1') return false
   if (
     request.headers['x-forwarded-for'] !== undefined ||
@@ -56,6 +66,7 @@ export function isTrustedRequest(request: IncomingMessage): boolean {
   try {
     hostUrl = new URL(`http://${host}`)
   } catch {
+    report?.('host-header')
     return false
   }
   if (!isLoopbackHostname(hostUrl.hostname)) return false
@@ -66,6 +77,7 @@ export function isTrustedRequest(request: IncomingMessage): boolean {
   try {
     return new URL(origin).host === hostUrl.host
   } catch {
+    report?.('origin')
     return false
   }
 }

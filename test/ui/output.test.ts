@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { formatLogTimestamp } from '../../src/client/git/format.ts'
-import { COMMIT_OUTPUT, createStatus, OUTPUT } from '../support/fixtures.ts'
+import { COMMIT_OUTPUT, createStatus, OUTPUT, PLUGIN_OUTPUT } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import type { MountOptions } from '../support/ui-panel.ts'
 import {
@@ -27,6 +27,7 @@ import {
   openCommitDetails,
   openCommitOutput,
   openOutput,
+  openPluginOutput,
   openToolbarMenu,
   outputCard,
   outputLines,
@@ -83,9 +84,10 @@ test('the AI commit tab reads the commit channel with its own rows', async () =>
   const card = outputCard(mounted.harness)
   assert.match(elementText(card), /output\.title/)
   const tabs = mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputTab'))
-  assert.equal(tabs.length, 2, 'the card offers both channels')
+  assert.equal(tabs.length, 3, 'the card offers every channel')
   assert.equal(tabs[0]?.props['aria-pressed'], false)
   assert.equal(tabs[1]?.props['aria-pressed'], true)
+  assert.equal(tabs[2]?.props['aria-pressed'], false)
   const rows = outputLines(mounted.harness)
   assert.equal(rows.length, COMMIT_OUTPUT.entries.length)
   assert.match(elementText(rows[0]), /Commit message generation requested/)
@@ -101,6 +103,54 @@ test('the AI commit card has its own empty state before the first generation', a
   const card = outputCard(mounted.harness)
   assert.match(elementText(card), /output\.commitEmpty/)
   assert.doesNotMatch(elementText(card), /output\.empty/)
+  await mounted.harness.dispose()
+})
+
+test('the plugin tab reads the plugin channel and keeps its own rows', async () => {
+  const mounted = await mountGit()
+  await openPluginOutput(mounted)
+
+  assert.ok(
+    mounted.calls.some((call) => call.op === 'output' && call.channel === 'plugin'),
+    'opening the tab reads the plugin channel',
+  )
+  const tabs = mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputTab'))
+  assert.equal(tabs[2]?.props['aria-pressed'], true)
+  const rows = outputLines(mounted.harness)
+  assert.equal(rows.length, PLUGIN_OUTPUT.entries.length)
+  assert.equal(rows[0]?.props['data-level'], 'warning')
+  assert.match(elementText(rows[0]), /\[trust\] origin/)
+  assert.equal(rows[1]?.props['data-level'], 'error')
+  assert.match(elementText(rows[1]), /\[dispatch\]/)
+
+  mounted.harness.click(buttonByLabel(mounted.harness, 'output.clear'))
+  await mounted.harness.flush()
+  assert.ok(
+    mounted.calls.some((call) => call.op === 'clear-output' && call.channel === 'plugin'),
+    'Clear names the plugin channel',
+  )
+  assert.equal(outputLines(mounted.harness).length, 0)
+  assert.match(elementText(outputCard(mounted.harness)), /output\.pluginEmpty/)
+
+  mounted.harness.click(buttonContaining(mounted.harness, 'output.tabGit'))
+  await mounted.harness.flush()
+  assert.equal(
+    outputLines(mounted.harness).length,
+    OUTPUT.entries.length,
+    'clearing the plugin log leaves the Git channel intact',
+  )
+  await mounted.harness.dispose()
+})
+
+test('the plugin card has its own empty state before the first failure', async () => {
+  const mounted = await mountGit({
+    pluginOutput: { entries: [], cursor: 0, truncated: false },
+  })
+  await openPluginOutput(mounted)
+  const card = outputCard(mounted.harness)
+  assert.match(elementText(card), /output\.pluginEmpty/)
+  assert.doesNotMatch(elementText(card), /output\.empty/)
+  assert.doesNotMatch(elementText(card), /output\.commitEmpty/)
   await mounted.harness.dispose()
 })
 

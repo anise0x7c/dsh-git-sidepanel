@@ -56,6 +56,9 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
   const { call, panelId, visible, repoRoot, refs, onWorktreeChange, onReferencesChange } = options
   const [watching, setWatching] = useState(false)
   const baseline = useRef<SignalBaseline | null>(null)
+  // One warning per fallback episode: the poll keeps retrying, so a Host that
+  // cannot watch must not print a line every five seconds.
+  const fallbackWarned = useRef(false)
   // The command bus pattern: the interval keeps one stable identity and reads
   // the handlers of the newest render through this ref.
   const handlers = useRef({ onWorktreeChange, onReferencesChange })
@@ -72,8 +75,13 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
       baseline.current = { worktree: state.worktree, references: state.references }
       refs.watching.current = state.watching === true
       setWatching(state.watching === true)
-    } catch {
+      if (state.watching === true) fallbackWarned.current = false
+    } catch (error) {
       // An older Host or a failed subscription: keep the periodic fallback.
+      if (!fallbackWarned.current) {
+        fallbackWarned.current = true
+        console.warn('[git-sidepanel] live updates are unavailable; falling back to polling', error)
+      }
       if (refs.mounted.current) {
         baseline.current = null
         refs.watching.current = false
@@ -89,7 +97,12 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
       // A dependency change resubscribes; only unmounting the panel stops the
       // status fallback too.
       if (!refs.mounted.current) refs.watching.current = false
-      void call('unwatch', { panel: panelId }).catch(() => {})
+      void call('unwatch', { panel: panelId }).catch((error: unknown) => {
+        console.warn(
+          '[git-sidepanel] the repository watcher subscription could not be released',
+          error,
+        )
+      })
     }
   }, [subscribe, call, panelId, repoRoot, refs])
 
@@ -101,7 +114,14 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
       let state: WatchState
       try {
         state = await call('watch', { panel: panelId })
-      } catch {
+      } catch (error) {
+        if (active && !fallbackWarned.current) {
+          fallbackWarned.current = true
+          console.warn(
+            '[git-sidepanel] live updates are unavailable; falling back to polling',
+            error,
+          )
+        }
         if (active && refs.mounted.current) {
           baseline.current = null
           refs.watching.current = false
@@ -110,6 +130,7 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
         return
       }
       if (!active || !refs.mounted.current) return
+      if (state.watching === true) fallbackWarned.current = false
       if (state.watching !== true) {
         baseline.current = null
         refs.watching.current = false

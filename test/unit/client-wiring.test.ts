@@ -166,13 +166,27 @@ describe('bindMenuTrigger', () => {
   })
 
   test('returns null when the hook does not expose getTriggerProps', () => {
-    for (const bindings of [undefined, null, {}, { getTriggerProps: 'not a function' }]) {
-      assert.equal(
-        bindMenuTrigger(() => bindings),
-        null,
-        `bindings ${JSON.stringify(bindings)}`,
-      )
+    const originalWarn = console.warn
+    const warnings: unknown[][] = []
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args)
     }
+    try {
+      for (const bindings of [undefined, null, {}, { getTriggerProps: 'not a function' }]) {
+        assert.equal(
+          bindMenuTrigger(() => bindings),
+          null,
+          `bindings ${JSON.stringify(bindings)}`,
+        )
+      }
+    } finally {
+      console.warn = originalWarn
+    }
+    assert.equal(warnings.length, 4, 'every unbindable hook shape is reported once')
+    assert.equal(
+      warnings[0]?.[0],
+      '[git-sidepanel] context menus are unavailable: the host hook returned no trigger bindings',
+    )
   })
 
   test('returns null and warns when the hook throws', () => {

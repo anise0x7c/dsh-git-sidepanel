@@ -21,7 +21,10 @@ export const CHANGE_VIEW_STORAGE_KEY = 'dsh-git-sidepanel:change-view'
 export function changeViewStorage(): Storage | undefined {
   try {
     return typeof localStorage === 'undefined' ? undefined : localStorage
-  } catch {
+  } catch (error) {
+    // A privacy mode can refuse the property read itself; the panel still works
+    // with the flat list, but the reason should be readable in the console.
+    console.warn('[git-sidepanel] browser storage is unavailable', error)
     return undefined
   }
 }
@@ -34,7 +37,8 @@ export function changeViewStorage(): Storage | undefined {
 export function readChangeView(storage: Storage | undefined = changeViewStorage()): ChangeView {
   try {
     return storage?.getItem(CHANGE_VIEW_STORAGE_KEY) === 'tree' ? 'tree' : 'list'
-  } catch {
+  } catch (error) {
+    console.warn('[git-sidepanel] the remembered change view could not be read', error)
     return 'list'
   }
 }
@@ -53,7 +57,8 @@ export function writeChangeView(
 ): void {
   try {
     storage?.setItem(CHANGE_VIEW_STORAGE_KEY, view)
-  } catch {
+  } catch (error) {
     // The choice still applies to this panel; only the memory of it is lost.
+    console.warn('[git-sidepanel] the chosen change view could not be remembered', error)
   }
 }

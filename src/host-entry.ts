@@ -13,13 +13,19 @@
  * This entry owns only the guard, the HTTP method checks, and the wire
  * envelope; the operations themselves live under `src/host/`.
  */
-import type { ServerResponse } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { requestAdmissionRejection } from './host/admission.ts'
 import type { HostContext } from './host/context.ts'
-import { normalizeFailure } from './host/errors.ts'
+import { GitGraphError, normalizeFailure } from './host/errors.ts'
 import { readJsonBody, sendJson } from './host/http/respond.ts'
 import { isTrustedRequest } from './host/http/trust.ts'
-import { resetOutput } from './host/output.ts'
+import {
+  logPluginError,
+  logPluginInfo,
+  logPluginWarning,
+  reasonLine,
+  resetOutput,
+} from './host/output.ts'
 import { dispatch, HEALTH_PATH, RPC_PATH } from './host/rpc.ts'
 import { createRepositoryWatchRegistry } from './host/watch/registry.ts'
 
@@ -43,6 +49,43 @@ function refuse(response: ServerResponse, status = 403): void {
 }
 
 /**
+ * Run the guard both routes share: the local trust fence first, then the Host
+ * Connection admission a 0.2.2 WebServer leaves to the handler.
+ *
+ * Every refusal that is not a plain rejection is recorded in the plugin
+ * channel. The raw Host and Origin values never are: they are attacker
+ * controlled, and the reason code is enough to tell a malformed request from a
+ * cross-origin one.
+ * @param ctx - Host context.
+ * @param request - Node request.
+ * @param response - Node response, answered when the request is refused.
+ * @param peer - Peer the WebServer admitted, when it did.
+ * @returns true when the request was refused and the response is complete.
+ */
+function guardRequest(
+  ctx: HostContext,
+  request: IncomingMessage,
+  response: ServerResponse,
+  peer: unknown,
+): boolean {
+  if (!isTrustedRequest(request, (reason) => logPluginWarning('trust', reason))) {
+    refuse(response)
+    return true
+  }
+  const rejection = requestAdmissionRejection(
+    ctx.get('connection'),
+    request,
+    peer,
+    (reason, detail) => logPluginWarning('admission', reasonLine(reason, detail)),
+  )
+  if (rejection !== undefined) {
+    refuse(response, rejection)
+    return true
+  }
+  return false
+}
+
+/**
  * Register the guarded route family.
  * @param ctx - Host context.
  * @returns disposer removing both routes.
@@ -50,6 +93,12 @@ function refuse(response: ServerResponse, status = 403): void {
 export function apply(ctx: HostContext): () => void {
   // Each loaded plugin instance starts a fresh output channel.
   resetOutput()
+  // The first row proves the channel works and when this instance loaded; the
+  // plugin tab would otherwise stay blank until something failed.
+  logPluginInfo(
+    'lifecycle',
+    'Plugin instance started; refused requests and unexpected failures are recorded here',
+  )
   // One registry per plugin instance: every panel of every Session shares the
   // watchers of a repository, and unloading the plugin closes all of them.
   const registry = createRepositoryWatchRegistry()
@@ -62,9 +111,7 @@ export function apply(ctx: HostContext): () => void {
         path: HEALTH_PATH,
         auth: 'required',
         handler: (request, response, peer) => {
-          if (!isTrustedRequest(request)) return refuse(response)
-          const rejection = requestAdmissionRejection(ctx.get('connection'), request, peer)
-          if (rejection !== undefined) return refuse(response, rejection)
+          if (guardRequest(ctx, request, response, peer)) return
           if (request.method !== 'GET' && request.method !== 'HEAD') {
             response.writeHead(405, { allow: 'GET, HEAD' })
             response.end()
@@ -83,15 +130,15 @@ export function apply(ctx: HostContext): () => void {
         path: RPC_PATH,
         auth: 'required',
         handler: async (request, response, peer) => {
-          if (!isTrustedRequest(request)) return refuse(response)
-          const rejection = requestAdmissionRejection(ctx.get('connection'), request, peer)
-          if (rejection !== undefined) return refuse(response, rejection)
+          if (guardRequest(ctx, request, response, peer)) return
           if (request.method !== 'POST') {
             response.writeHead(405, { allow: 'POST' })
             response.end()
             return
           }
-          const payload = await readJsonBody(request)
+          const payload = await readJsonBody(request, (reason, detail) =>
+            logPluginWarning('body', reasonLine(reason, detail)),
+          )
           if (payload === null) {
             sendJson(response, 400, {
               ok: false,
@@ -104,6 +151,21 @@ export function apply(ctx: HostContext): () => void {
             sendJson(response, 200, { ok: true, value })
           } catch (error) {
             const failure = normalizeFailure(error)
+            // A failure the plugin named was answered from a known cause: the
+            // browser shows its message and, for Git work, the Git channel
+            // already recorded the command. Only an unexpected exception would
+            // otherwise leave no Host-side trace — and logging the named ones
+            // would let a broken workspace fill the channel with one repeated
+            // poll failure.
+            if (!(error instanceof GitGraphError)) {
+              // This catch runs outside `runWithOutputSession`, so the entry
+              // carries the Session id itself.
+              logPluginError(
+                'dispatch',
+                reasonLine(failure.code, failure.message),
+                typeof payload.sessionId === 'string' ? payload.sessionId : undefined,
+              )
+            }
             sendJson(response, failure.status, {
               ok: false,
               error: { code: failure.code, message: failure.message },

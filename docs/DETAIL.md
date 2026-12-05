@@ -27,27 +27,39 @@ When the Session's working directory is not inside a Git repository, the panel n
 - **Expanded commits**: click a commit row in the graph (or focus it and press `Enter` / `Space`) to list the files it changed directly below the row, as Code OSS's Source Control Graph does. Each file takes one 22-pixel row with the Web application's own file-type icon for its path (the glyph and color its file explorer uses, with the plugin's plain document icon as the fallback when the application provides none), its name, its dimmed directory and its colored status letter at the end, in path order; a renamed file's tooltip names its original path. The graph keeps running through the expanded rows: every line leaving the commit continues straight down, the commit's own line is drawn three pixels wide from its node down through the listed rows, and the commits below keep their shapes and colors. Several commits can stay expanded, and activating an expanded row collapses it. Click a file (or press `Enter`) to open its commit-scoped diff. While the list loads, when the commit changed nothing, when the read fails (with an inline retry) or when the list is capped, a single note row says so. Expanding never changes the repository, the change list or the commit box.
 - **Commit details**: choose **View Details** at the top of a commit row's context menu to open that commit's details as a bordered, frosted card above the panel, using the same theme-derived translucency and backdrop blur as the bottom operation prompt and a solid fallback where filtering is unavailable. The change list, graph and commit box stay in place beneath it; while the card is open they accept no pointer or keyboard input and are hidden from assistive technology, and the card shows short ID, subject, author, relative time, message body, and the files the commit changed as a folder tree. Each folder appears once as a row above its contents, one indentation level per depth; a folder whose subtree is a single unbranched chain of folders collapses into one row that joins the names with `/` (for example `aa/bb/cc`), so the chain costs one indentation level instead of one per folder, and a file inside a folder or more than one child ends the collapse there. Within a folder, subfolders come before files, both ordered by name case-insensitively with numeric runs compared as numbers. Each folder row shows an expansion arrow in place of a folder glyph, pointing right while collapsed and down while expanded, and starts expanded for each commit; clicking it or pressing Enter or Space hides or shows its whole subtree, and a folder row opens no diff and no menu. Each file row keeps its own file-type icon, its rename source, and its status letter at the row's end in that status's color. Click a changed file to open its commit-scoped diff. The card slides in from the pane's right edge and back out that way, revealing the content beneath it. The back control returns to the change list and graph at the previous split ratio and scroll positions, with the same commits expanded, without touching the repository. Escape does the same while the card is open, unless an operation prompt or the branch menu is open and owns the key. A commit that changed nothing relative to its first parent says so, a failure is reported with retry, and at most 1,000 changed files are listed.
 - **Output log**: choose **Show Output** from the branch toolbar's **More
-  actions...** menu to open one card shaped like commit details with two channel
-  tabs, **Git** and **AI Commit**. The Git tab lists the Host's bounded Git
-  channel for this Session: one timestamped row per Git command with its level,
-  source and duration, plus repository scan start, opened and completed notes; a
-  failed command also shows its exit code and the first line of Git's error
-  text. The AI Commit tab lists the bounded generation channel: request start,
-  model route, branch and changed-file count, prompt shape (excerpt and
-  recent-subject counts, characters, truncation and skipped credential paths),
-  model call start, first-text latency, stream finish, generated message length
-  and total duration, or on failure the stable failure code and a bounded
-  message. Stdout, diff text, prompt text, generated messages, other Sessions'
-  rows and the other channel's rows never appear. Both tabs share the card's
+  actions...** menu to open one card shaped like commit details with three
+  channel tabs, **Git**, **AI Commit** and **Plugin**. The Git tab lists the
+  Host's bounded Git channel for this Session: one timestamped row per Git
+  command with its level, source and duration, plus repository scan start,
+  opened and completed notes; a failed command also shows its exit code and the
+  first line of Git's error text, and a watcher that cannot start, a watcher
+  error or an unreadable Git metadata directory says why live updates fell back
+  to the periodic check. The AI Commit tab lists the bounded generation channel:
+  request start, model route, branch and changed-file count, prompt shape
+  (excerpt and recent-subject counts, characters, truncation, skipped credential
+  paths and unreadable files), model call start, first-text latency, stream
+  finish, generated message length and total duration, or on failure the stable
+  failure code and a bounded message; a model route that cannot be read and a
+  staged diff that had to fall back to the worktree side are recorded there too.
+  The Plugin tab lists the plugin's own plumbing: a refused browser marker, an
+  admission step that threw, an oversized or malformed request body, a Session
+  directory that could not be resolved, an operation that failed unexpectedly out
+  of dispatch and a watcher that died, each with a stable reason and the code or size that
+  explains it. The tab opens with the loaded plugin instance's start row, so a
+  reload is visible, and Clear leaves it empty until the next failure. Its rows
+  without a Session are readable from every panel, because such a failure has
+  no panel of its own. Stdout, diff text, prompt
+  text, generated messages, header and body values, other Sessions' rows and
+  the other channels' rows never appear. All three tabs share the card's
   polling, newest-row following, truncation and failure notes, and the back
   control; the tab buttons swap the channel in place, keep each channel's rows
   and cursor while the panel remains mounted, and remember the last tab when the
   card is reopened. **Refresh** and **Clear** act on the visible tab only, so
-  clearing one channel leaves the other intact; the AI tab has its own empty
-  state before the first generation. The back control, `Escape` when no menu or
-  prompt owns it, or opening commit details closes the card, and opening the log
-  closes commit details. Opening it runs no Git command and triggers no
-  generation.
+  clearing one channel leaves the others intact; the AI and Plugin tabs have
+  their own empty states before the first generation and the first failure. The
+  back control, `Escape` when no menu or prompt owns it, or opening commit
+  details closes the card, and opening the log closes commit details. Opening it
+  runs no Git command and triggers no generation.
 - **Diff tab**: click any changed file. Staged entries compare the index with the committed version, unstaged entries compare the working tree with the index, and untracked entries render as additions. A file opened from an expanded commit or a commit's details compares that commit with its first parent — the empty tree for a root commit — and the header names the commit; a pure rename is explained instead of showing an empty diff. Binary and oversized files are identified rather than decoded.
 
 ## Remote operations

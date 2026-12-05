@@ -3,6 +3,37 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The output card gains a third **Plugin** tab, and the plugin stops swallowing
+failures. Every guard-stage refusal that used to be answered with a generic
+403 and no trace now writes one row to the plugin channel: a Host or Origin
+header that cannot be parsed, a Host Connection admission step that throws, a
+body that is oversized, malformed or not a JSON object, a Session whose working
+directory cannot be resolved, and an operation that fails unexpectedly out of
+`dispatch`; a failure the plugin itself named is answered to the browser instead,
+so a broken workspace cannot fill the channel with one repeated poll failure.
+The watch registry joins it: a watcher that cannot start, a watcher error that
+arrives long after the request which opened it, and a repository whose Git
+metadata directory cannot be read now say why live updates fell back to the
+periodic check. Commit-message generation records a Session or default model
+route that could not be read, a staged diff that had to fall back to the
+worktree side, an unreadable recent-history read, and how many files the prompt
+could not read. In the browser, a failed live-update subscription, a rejected
+`unwatch`, an unreadable graph-reference refresh, an unbindable context-menu
+hook, an unreadable remembered change view, a failed clipboard copy and a
+non-JSON Host response now warn in the console instead of disappearing.
+
+The Plugin tab opens with the loaded instance's start row, so a reload is visible, and
+Clear leaves it empty until the next failure. The plugin channel is the one
+channel that also records work with no Session:
+its unowned rows are readable from every panel, because a refused request or a
+failed discovery has no panel of its own, while a row tagged with a Session
+stays private to that Session. Wire statuses and error codes are unchanged; the
+channel list `output` and `clear-output` accept now includes `plugin`, and the
+400 for an unknown channel names it. Each channel keeps its own rows, cursor,
+retention bound and Clear.
+
 ## 1.3.0
 
 On the 0.2.2 line the Host ignores a route's `auth: 'required'` and dispatches

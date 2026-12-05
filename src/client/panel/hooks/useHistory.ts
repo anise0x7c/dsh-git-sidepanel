@@ -113,9 +113,10 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
       if (!refs.mounted.current) return null
       setReferences(value)
       return value
-    } catch {
+    } catch (error) {
       // The fixed colors only; a failed read keeps the previous references and
       // lets the next change or the manual refresh try again.
+      console.warn('[git-sidepanel] graph references could not be refreshed', error)
       return null
     }
   }, [call, refs])

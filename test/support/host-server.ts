@@ -39,12 +39,22 @@ export interface FakeModelServices {
   readonly defaultSelection?: ModelRoute
   /** Route the live Session projects; missing means the Session projects none. */
   readonly sessionSelection?: ModelRoute
+  /** Failure a broken Session projection service throws instead of answering. */
+  readonly sessionSelectionError?: Error
+  /** Failure a broken default-model service throws instead of answering. */
+  readonly defaultSelectionError?: Error
 }
 
 /** Optional Host services beyond the Session and model ones. */
 export interface FakeHostServices {
   /** Connection service the 0.2.2 admission fallback reads. */
   readonly connection?: ConnectionService | undefined
+  /**
+   * Failure the Session registry throws instead of answering, once. The next
+   * lookup succeeds, so a test can record an unexpected dispatch failure and
+   * then read the channel with the same Session.
+   */
+  readonly sessionsError?: Error
 }
 
 /** Every service the fake context's `get` may return. */
@@ -71,6 +81,7 @@ export function createFakeContext(
   services: FakeHostServices = {},
 ): TestHostServer {
   const routes = new Map<string, WebServerRoute>()
+  let sessionsFailure = services.sessionsError
   function get(name: 'connection'): ConnectionService | undefined
   function get(name: 'sessions'): SessionsService | undefined
   function get(name: 'workingDirectory'): WorkingDirectoryService | undefined
@@ -82,20 +93,46 @@ export function createFakeContext(
   function get(name: string): FakeService | undefined {
     if (name === 'connection') return services.connection
     if (name === 'sessions')
-      return { get: (id: string) => (id === 'session-1' ? { header: { cwd } } : undefined) }
+      return {
+        get: (id: string) => {
+          if (sessionsFailure !== undefined) {
+            const failure = sessionsFailure
+            sessionsFailure = undefined
+            throw failure
+          }
+          return id === 'session-1' ? { header: { cwd } } : undefined
+        },
+      }
     if (name === 'workingDirectory') return { get: () => cwd }
     if (name === 'sessionPersistence')
       return { stat: async (id: string) => (id === 'session-1' ? { header: { cwd } } : undefined) }
     if (name === 'sessionProjections') {
+      const failure = models.sessionSelectionError
+      if (failure !== undefined) {
+        return {
+          snapshot: () => {
+            throw failure
+          },
+        }
+      }
       const selection = models.sessionSelection
       return selection === undefined
         ? undefined
         : { snapshot: () => ({ values: { modelSelection: { next: selection } } }) }
     }
     if (name === 'agentDefaultModel')
-      return models.defaultSelection === undefined
-        ? undefined
-        : { currentSelection: () => models.defaultSelection }
+      if (models.defaultSelectionError !== undefined) {
+        const failure = models.defaultSelectionError
+        return {
+          currentSelection: () => {
+            throw failure
+          },
+        }
+      } else {
+        return models.defaultSelection === undefined
+          ? undefined
+          : { currentSelection: () => models.defaultSelection }
+      }
     if (name === 'llm') return models.llm
     return undefined
   }

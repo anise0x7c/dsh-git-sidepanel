@@ -80,7 +80,15 @@ export function createCaller(sessionId: string): RpcCall {
     let data: unknown
     try {
       data = await response.json()
-    } catch {
+    } catch (error) {
+      // A proxy error page or a truncated response loses the Host's own
+      // explanation; the status and content type are all that is left to read.
+      console.warn(
+        '[git-sidepanel] the Host answered with a non-JSON response',
+        response.status,
+        response.headers.get('content-type'),
+        error,
+      )
       throw makeFailure(
         'bad-response',
         `The Host answered HTTP ${response.status}.`,

@@ -9,7 +9,7 @@
 
 import assert from 'node:assert/strict'
 import { execFile as execFileCallback } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -333,6 +333,70 @@ test('falls back to the profile default route when the session projects none', a
 
   assert.equal(reply.status, 200)
   assert.equal(seen[0]?.model, 'fallback-model')
+})
+
+test('records both broken model routes before reporting the model unavailable', async () => {
+  const directory = await createRepository()
+  const outcome = await withSessionServer(
+    directory,
+    async (base) => {
+      const reply = await suggest(base)
+      return { reply, commit: await readChannel(base, 'commit') }
+    },
+    {
+      llm: streamingModel('unused', []),
+      sessionSelectionError: new Error('projection store offline'),
+      defaultSelectionError: new Error('profile store offline'),
+    },
+  )
+
+  assert.equal(outcome.reply.status, 503)
+  assert.equal(outcome.reply.body.error?.code, 'model-unavailable')
+  const messages = outcome.commit.entries.map((entry) => entry.message)
+  assert.ok(
+    messages.some((message) =>
+      message.startsWith(
+        'Route: the Session model selection could not be read (unexpected): projection store offline',
+      ),
+    ),
+    'the Session projection failure is recorded',
+  )
+  assert.ok(
+    messages.some((message) =>
+      message.startsWith(
+        'Route: the configured default model could not be read (unexpected): profile store offline',
+      ),
+    ),
+    'the default-route failure is recorded',
+  )
+  assert.ok(
+    outcome.commit.entries.every((entry) => entry.scope === 'suggest'),
+    'the route rows stay in the generation scope',
+  )
+})
+
+test('records how many files the prompt could not read', async () => {
+  const directory = await createRepository()
+  await symlink('/nonexistent-suggestion-target', join(directory, 'linked.txt'))
+  const seen: LlmGenerateOptions[] = []
+  const outcome = await withSessionServer(
+    directory,
+    async (base) => {
+      const reply = await suggest(base)
+      return { reply, commit: await readChannel(base, 'commit') }
+    },
+    {
+      llm: streamingModel('feat: describe the change', seen),
+      defaultSelection: { provider: 'test-provider', model: 'test-model' },
+    },
+  )
+
+  assert.equal(outcome.reply.status, 200)
+  const prompt = outcome.commit.entries.find((entry) => entry.message.startsWith('Prompt:'))
+  assert.ok(prompt, 'the prompt is recorded')
+  assert.match(prompt.message, /unreadable files: 1/)
+  const text = seen[0]?.messages[0]?.content[0]?.text ?? ''
+  assert.doesNotMatch(text, /linked\.txt/, 'an unreadable path stays out of the prompt')
 })
 
 test('reports an unavailable model instead of failing the route', async () => {

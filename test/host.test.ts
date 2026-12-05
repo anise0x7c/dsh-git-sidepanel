@@ -340,6 +340,67 @@ test('the output channel opens outside a repository and rejects a bad cursor', a
   assert.equal(invalidChannel.body.error.code, 'bad-request')
 })
 
+test('a refused request body is recorded in the plugin channel', async () => {
+  const response = await fetch(`${base}/api/dsh-git-sidepanel/rpc`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
+    body: '{',
+  })
+  assert.equal(response.status, 400)
+  const plugin = await call('output', { channel: 'plugin' })
+  assert.ok(
+    plugin.body.value.entries.some(
+      (entry) =>
+        entry.level === 'warning' &&
+        entry.scope === 'body' &&
+        entry.message === 'json-parse: 1 bytes',
+    ),
+    'the refused body names its stage and size, never its text',
+  )
+})
+
+test('an unexpected dispatch failure is recorded in the plugin channel', async () => {
+  // The Session registry throws once, so the failed request has no Host-side
+  // explanation of its own; the following read resolves normally.
+  const host = createFakeContext(repo, {}, { sessionsError: new Error('session registry offline') })
+  const extra = routeServer(host.routes)
+  await new Promise<void>((resolve) => extra.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${serverPort(extra)}`
+  try {
+    const failed = await callAt(url, 'status')
+    assert.equal(failed.status, 500)
+    assert.equal(failed.body.ok, false)
+    assert.equal(failed.body.error.code, 'internal')
+    const plugin = await callAt(url, 'output', { channel: 'plugin' })
+    assert.equal(plugin.status, 200)
+    assert.ok(
+      plugin.body.value.entries.some(
+        (entry) =>
+          entry.level === 'error' &&
+          entry.scope === 'dispatch' &&
+          entry.message === 'internal: session registry offline',
+      ),
+      'the crashed dispatch leaves a Host-side row',
+    )
+  } finally {
+    await new Promise<void>((resolve) => extra.close(() => resolve()))
+    host.dispose()
+  }
+})
+
+test('a named dispatch failure is not duplicated into the plugin channel', async () => {
+  const failed = await callUnknown('not-an-operation')
+  assert.equal(failed.status, 400)
+  assert.equal(failed.body.ok, false)
+  const plugin = await call('output', { channel: 'plugin' })
+  assert.ok(
+    !plugin.body.value.entries.some(
+      (entry) => entry.scope === 'dispatch' && entry.message.includes('unknown-operation'),
+    ),
+    'an explained failure is answered to the browser, not logged again',
+  )
+})
+
 test('stage, unstage, diff, commit, and history work end to end', async () => {
   const staged = await call('stage', { paths: ['alpha.txt'] })
   assert.equal(staged.body.ok, true)

@@ -15,16 +15,27 @@ import type { ConnectionService } from './context.ts'
 export type AdmissionRejection = 401 | 403 | 503
 
 /**
+ * Receives an admission step that failed unexpectedly.
+ *
+ * A returned rejection status is a normal refusal and is not reported; only a
+ * Connection service that throws or exposes neither entry point is, because
+ * those turn every request into a generic 403.
+ */
+export type AdmissionReporter = (reason: string, detail?: string) => void
+
+/**
  * Decide whether a Host that dispatched no Peer refuses one route request.
  * @param connection - optional Host Connection service.
  * @param request - Node request whose headers Connection trusts and authenticates.
  * @param peer - Peer the WebServer passed; a defined value means it already admitted.
+ * @param report - receives an admission failure worth recording.
  * @returns the refusal status, or undefined when the request may enter.
  */
 export function requestAdmissionRejection(
   connection: ConnectionService | undefined,
   request: IncomingMessage,
   peer: unknown,
+  report?: AdmissionReporter,
 ): AdmissionRejection | undefined {
   // A defined Peer is the 0.2.3+ admission result; never ask the Host twice.
   if (peer !== undefined) return undefined
@@ -39,10 +50,15 @@ export function requestAdmissionRejection(
       if ('peer' in admission) return undefined
       return admission.rejection
     }
-  } catch {
+  } catch (error) {
     // A broken credential store must not open the route.
+    report?.(
+      'connection-failed',
+      error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+    )
     return 403
   }
   // A Connection service with neither entry point is unknown to this bundle.
+  report?.('connection-unusable')
   return 403
 }

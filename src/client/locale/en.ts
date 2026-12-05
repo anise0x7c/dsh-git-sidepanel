@@ -202,10 +202,13 @@ export const en = {
   'output.channelLabel': 'Output channel',
   'output.tabGit': 'Git',
   'output.tabCommit': 'AI Commit',
+  'output.tabPlugin': 'Plugin',
   'output.back': 'Back to changes',
   'output.loading': 'Loading output…',
   'output.empty': 'No output yet.',
   'output.commitEmpty': 'No AI commit log yet. Generate a commit message to record one.',
+  'output.pluginEmpty':
+    'No plugin log yet. Refused requests, dispatch failures and live-update fallbacks are recorded here.',
   'output.refresh': 'Refresh output',
   'output.clear': 'Clear output',
   'output.truncated': 'Earlier output was dropped.',

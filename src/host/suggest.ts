@@ -18,7 +18,7 @@ import { GitGraphError } from './errors.ts'
 import { readDiff } from './git/diff.ts'
 import { runGit } from './git/exec.ts'
 import { readStatus } from './git/status.ts'
-import { logCommitError, logCommitInfo } from './output.ts'
+import { clipFailureText, logCommitError, logCommitInfo, logCommitWarning } from './output.ts'
 
 /** Characters of diff text one prompt may carry in total. */
 const PROMPT_CHAR_BUDGET = 24_000
@@ -34,8 +34,6 @@ const MAX_OUTPUT_TOKENS = 400
 const HISTORY_SUBJECT_LIMIT = 10
 /** Longest commit subject carried into one prompt. */
 const HISTORY_SUBJECT_CHAR_CAP = 120
-/** Longest failure text one commit-log line carries. */
-const LOG_DETAIL_CHAR_CAP = 300
 /** Providers that route a call by Session id. */
 const SESSION_ROUTED_PROVIDER = /opencode/i
 /** File-name endings that hold credential material. */
@@ -102,7 +100,13 @@ function sessionRoute(ctx: HostContext, sessionId: unknown): ModelRoute | undefi
   try {
     const projected = snapshot(session, ['modelSelection'])
     return routeOf(projected?.values?.modelSelection?.next)
-  } catch {
+  } catch (error) {
+    // The projection service is expected to answer; a throw here used to look
+    // exactly like "the Session projects no selection".
+    logCommitError(
+      'suggest',
+      `Route: the Session model selection could not be read (${errorCode(error)}): ${failureText(error)}`,
+    )
     return undefined
   }
 }
@@ -115,7 +119,11 @@ function sessionRoute(ctx: HostContext, sessionId: unknown): ModelRoute | undefi
 function defaultRoute(ctx: HostContext): ModelRoute | undefined {
   try {
     return routeOf(ctx.get('agentDefaultModel')?.currentSelection())
-  } catch {
+  } catch (error) {
+    logCommitError(
+      'suggest',
+      `Route: the configured default model could not be read (${errorCode(error)}): ${failureText(error)}`,
+    )
     return undefined
   }
 }
@@ -162,9 +170,15 @@ async function readEntryDiff(root: string, entry: ChangeEntry): Promise<WorkingT
   if (!entry.untracked && inIndex) {
     try {
       return await readDiff(root, entry.path, true, false)
-    } catch {
+    } catch (error) {
       // A staged path whose index comparison is empty still has a worktree
       // diff; read that instead of dropping the file from the prompt.
+      // The failure line carries the stable code only: a Git error message can
+      // repeat the path, and paths never reach the commit channel.
+      logCommitWarning(
+        'suggest',
+        `Prompt: a staged diff could not be read (${errorCode(error)}); the worktree side was used instead`,
+      )
     }
   }
   return readDiff(root, entry.path, false, entry.untracked)
@@ -202,10 +216,16 @@ export function isSensitiveChangePath(path: string): boolean {
 async function describeChanges(
   root: string,
   files: readonly ChangeEntry[],
-): Promise<{ readonly excerpts: string[]; readonly truncated: boolean; readonly skipped: number }> {
+): Promise<{
+  readonly excerpts: string[]
+  readonly truncated: boolean
+  readonly skipped: number
+  readonly unreadable: number
+}> {
   const budget: ExcerptBudget = { remaining: PROMPT_CHAR_BUDGET }
   const excerpts: string[] = []
   let truncated = files.length > FILE_ENTRY_CAP
+  let unreadable = 0
   // Count across every changed path, not only the ones the entry cap reaches,
   // so the prompt never under-reports what stayed out of the request.
   const skipped = files.filter((entry) => isSensitiveChangePath(entry.path)).length
@@ -221,6 +241,8 @@ async function describeChanges(
     } catch {
       // One unreadable file (a submodule or a path Git refuses) must not stop
       // the whole suggestion: the remaining files still describe the change.
+      // Only the count is recorded, never the path.
+      unreadable += 1
       continue
     }
     if (excerpt.length > budget.remaining) {
@@ -230,7 +252,7 @@ async function describeChanges(
     budget.remaining -= excerpt.length
     excerpts.push(excerpt)
   }
-  return { excerpts, truncated, skipped }
+  return { excerpts, truncated, skipped, unreadable }
 }
 
 /**
@@ -251,7 +273,15 @@ async function recentSubjects(root: string): Promise<string[]> {
     '-n',
     String(HISTORY_SUBJECT_LIMIT),
   ])
-  if (!result.ok) return []
+  if (!result.ok) {
+    // A failed read only costs the answer its language match, but the fallback
+    // to English used to be indistinguishable from an empty history.
+    logCommitWarning(
+      'suggest',
+      'History: recent commit subjects could not be read; the prompt falls back to English',
+    )
+    return []
+  }
   return result.stdout
     .split('\n')
     .map((line) => line.trim())
@@ -314,9 +344,16 @@ function failureText(error: unknown): string {
       : typeof error === 'string'
         ? error
         : 'Unknown generation error.'
-  return message.length > LOG_DETAIL_CHAR_CAP
-    ? `${message.slice(0, LOG_DETAIL_CHAR_CAP - 1)}…`
-    : message
+  return clipFailureText(message)
+}
+
+/**
+ * Stable code of a thrown value, for a log line that must not carry content.
+ * @param error - thrown value.
+ * @returns the stable failure code, or `unexpected`.
+ */
+function errorCode(error: unknown): string {
+  return error instanceof GitGraphError ? error.code : 'unexpected'
 }
 
 /**
@@ -389,16 +426,21 @@ async function generateMessage(
     `Repository: ${status.repo.branch ?? (status.repo.detached ? 'detached HEAD' : 'unborn')}; changed files: ${status.files.length}`,
   )
 
-  const [{ excerpts, truncated, skipped }, subjects] = await Promise.all([
+  const [{ excerpts, truncated, skipped, unreadable }, subjects] = await Promise.all([
     describeChanges(status.repo.root, status.files),
     recentSubjects(status.repo.root),
   ])
-  if (excerpts.length === 0)
+  if (excerpts.length === 0) {
+    logCommitWarning(
+      'suggest',
+      `Prompt: no file excerpt could be read (${unreadable} unreadable file(s))`,
+    )
     throw new GitGraphError(
       'no-readable-changes',
       'No text change could be read for the suggestion.',
       409,
     )
+  }
 
   const branch = status.repo.branch ?? (status.repo.detached ? 'detached HEAD' : 'unborn')
   const prompt = [
@@ -419,7 +461,7 @@ async function generateMessage(
   ].join('\n')
   logCommitInfo(
     'suggest',
-    `Prompt: ${excerpts.length} file excerpt(s), ${subjects.length} recent subject(s), ${prompt.length} characters, truncated: ${truncated ? 'yes' : 'no'}, skipped credential paths: ${skipped}`,
+    `Prompt: ${excerpts.length} file excerpt(s), ${subjects.length} recent subject(s), ${prompt.length} characters, truncated: ${truncated ? 'yes' : 'no'}, skipped credential paths: ${skipped}, unreadable files: ${unreadable}`,
   )
 
   const controller = new AbortController()

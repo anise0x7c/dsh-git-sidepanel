@@ -12,13 +12,18 @@
  * are shared, and a subscription that stops polling expires so a crashed tab
  * cannot keep the Host watching forever. A watcher that cannot start (or dies)
  * reports `watching: false`, which tells the panel to fall back to its periodic
- * status check; watcher failures are never user-visible.
+ * status check; the fallback itself is silent in the panel, so every failed
+ * open, every watcher error and a Git directory that cannot be resolved also
+ * write one warning with the path and the failure code. A failed open and a
+ * missing Git directory happen inside the request, so they reach the Session's
+ * Git channel; a watcher error arrives from the filesystem callback after that
+ * request finished, so it is recorded in the plugin channel instead.
  */
 import { watch as fsWatch } from 'node:fs'
 import { join } from 'node:path'
 import type { WatchState } from '../../shared/git.ts'
 import { findRepositoryRoot, readGitDirectory } from '../git/exec.ts'
-import { logInfo } from '../output.ts'
+import { clipFailureText, logInfo, logPluginWarning, logWarning } from '../output.ts'
 import { classifyGitDirectoryEntry, classifyWorktreeEntry, type WatchChange } from './classify.ts'
 
 /** Quiet period before a burst of filesystem events becomes one update. */
@@ -40,7 +45,23 @@ export interface WatcherHandle {
   /** Close the watcher, ignoring an already-closed one. */
   close(): void
   /** Listen for watcher failures. */
-  on(event: 'error', listener: () => void): unknown
+  on(event: 'error', listener: (error: unknown) => void): unknown
+}
+
+/**
+ * Render a watcher failure for one log line.
+ * @param error - thrown or emitted value.
+ * @returns a bounded `code: message` line.
+ */
+function failureDetail(error: unknown): string {
+  let line: string
+  if (error instanceof Error) {
+    const code = (error as { code?: unknown }).code
+    line = typeof code === 'string' ? `${code}: ${error.message}` : error.message
+  } else {
+    line = String(error)
+  }
+  return clipFailureText(line)
 }
 
 /**
@@ -220,9 +241,15 @@ export function createRepositoryWatchRegistry(
       const watcher = startWatch(path, { recursive, persistent: false }, (_event, filename) => {
         onEvent(filename)
       })
-      watcher.on('error', onFailure)
+      watcher.on('error', (error: unknown) => {
+        // The event arrives from the fs callback, outside any request's output
+        // scope; only the plugin channel can keep it.
+        logPluginWarning('watch', `Repository watcher failed: ${path} (${failureDetail(error)})`)
+        onFailure()
+      })
       return watcher
-    } catch {
+    } catch (error) {
+      logWarning('watch', `Could not watch ${path}: ${failureDetail(error)}`)
       return null
     }
   }
@@ -435,6 +462,12 @@ export function createRepositoryWatchRegistry(
         }
         // Only a current request may replace the old subscription; an obsolete
         // one returning idle must never detach the newer subscription.
+        if (gitDirectory === null) {
+          logWarning(
+            'watch',
+            `Git metadata directory could not be read for ${root}; live updates fall back to the periodic check`,
+          )
+        }
         detach(panel)
         const repo = obtain(root, gitDirectory)
         logInfo(

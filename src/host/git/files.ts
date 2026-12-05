@@ -13,6 +13,7 @@ import { constants, type Stats } from 'node:fs'
 import { type FileHandle, lstat, open, unlink } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { GitGraphError } from '../errors.ts'
+import { clipFailureText, logWarning } from '../output.ts'
 import { runGit } from './exec.ts'
 import { resolveRepositoryPath } from './paths.ts'
 
@@ -174,7 +175,15 @@ export async function readUntrackedPreview(
     if (error instanceof GitGraphError) throw error
     throw unreadable(path)
   } finally {
-    await descriptor?.close()
+    // A close failure must not replace the read's own failure with its own.
+    await descriptor?.close().catch((error: unknown) => {
+      logWarning(
+        'files',
+        `Could not close the untracked preview read: ${clipFailureText(
+          error instanceof Error ? error.message : String(error),
+        )}`,
+      )
+    })
   }
 }
 

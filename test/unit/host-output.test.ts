@@ -9,6 +9,8 @@ import {
   clearOutput,
   logCommitInfo,
   logInfo,
+  logPluginError,
+  logPluginWarning,
   logWarning,
   MAX_OUTPUT_ENTRIES,
   readOutput,
@@ -146,5 +148,58 @@ test('each channel keeps its own retention bound', () => {
     readOutput('session-1', 'git', 0).entries.map((entry) => entry.message),
     ['git row'],
     'the commit flood did not evict the Git row',
+  )
+})
+
+test('the plugin channel records work that has no Session', () => {
+  resetOutput()
+  // The guard, body reading and Session resolution all run before a Session
+  // is known; those entries must still be readable.
+  logPluginWarning('trust', 'origin')
+  logPluginError('dispatch', '[internal] boom')
+  logInfo('git', 'unowned git line')
+
+  const plugin = readOutput('session-1', 'plugin', 0)
+  assert.deepEqual(
+    plugin.entries.map((entry) => `${entry.level}:${entry.scope}:${entry.message}`),
+    ['warning:trust:origin', 'error:dispatch:[internal] boom'],
+  )
+  assert.equal(plugin.cursor, 2)
+  assert.deepEqual(
+    readOutput('session-2', 'plugin', 0).entries.map((entry) => entry.message),
+    ['origin', '[internal] boom'],
+    'an unowned entry has no panel to belong to, so every panel reads it',
+  )
+  assert.deepEqual(readOutput('session-1', 'git', 0).entries, [], 'the Git channel stays owned')
+})
+
+test('a Session-tagged plugin entry stays with its Session', () => {
+  resetOutput()
+  runWithOutputSession('session-1', () => logPluginError('dispatch', 'linking failed'))
+  logPluginWarning('body', 'json-parse: 7 bytes')
+
+  assert.deepEqual(
+    readOutput('session-1', 'plugin', 0).entries.map((entry) => entry.message),
+    ['linking failed', 'json-parse: 7 bytes'],
+  )
+  assert.deepEqual(
+    readOutput('session-2', 'plugin', 0).entries.map((entry) => entry.message),
+    ['json-parse: 7 bytes'],
+    'another panel sees the unowned entry only',
+  )
+})
+
+test('clearing the plugin channel keeps another Session entries', () => {
+  resetOutput()
+  logPluginWarning('trust', 'host-header')
+  runWithOutputSession('session-1', () => logPluginError('dispatch', 'one'))
+  runWithOutputSession('session-2', () => logPluginError('dispatch', 'two'))
+
+  clearOutput('session-1', 'plugin')
+  assert.deepEqual(readOutput('session-1', 'plugin', 0).entries, [])
+  assert.deepEqual(
+    readOutput('session-2', 'plugin', 0).entries.map((entry) => entry.message),
+    ['two'],
+    'the unowned entry went with the panel that cleared the channel',
   )
 })

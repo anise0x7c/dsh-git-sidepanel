@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { type FileHandle, lstat, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GitGraphError } from '../errors.ts'
+import { clipFailureText, logWarning } from '../output.ts'
 
 /**
  * Reject an ignore target Git itself would not read as a normal working-tree file.
@@ -74,6 +75,14 @@ export async function appendGitignoreRule(root: string, path: string): Promise<b
     if ((error as NodeJS.ErrnoException).code === 'ELOOP') throw notAFile()
     throw error
   } finally {
-    await descriptor?.close()
+    // A close failure must not replace the append's own failure with its own.
+    await descriptor?.close().catch((error: unknown) => {
+      logWarning(
+        'ignore',
+        `Could not close .gitignore: ${clipFailureText(
+          error instanceof Error ? error.message : String(error),
+        )}`,
+      )
+    })
   }
 }

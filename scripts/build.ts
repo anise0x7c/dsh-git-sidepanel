@@ -127,7 +127,17 @@ function validateResult(result: BuildResult): OutputFile[] {
 async function publish(outputs: OutputFile[]): Promise<void> {
   for (const file of outputs) {
     if (check) {
-      const actual = await readFile(file.path, 'utf8').catch(() => '')
+      // A missing artifact is the expected "stale" case; any other read failure
+      // (permissions, a directory in the way) must not be reported as stale.
+      const actual = await readFile(file.path, 'utf8').catch((error: unknown) => {
+        const code = (error as { code?: unknown }).code
+        if (code === 'ENOENT') return ''
+        throw new Error(
+          `${path.basename(file.path)} could not be read to check freshness: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        )
+      })
       if (actual !== file.text)
         throw new Error(`${path.basename(file.path)} is stale; run pnpm build`)
     } else {

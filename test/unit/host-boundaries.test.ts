@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
 import { describe, test } from 'node:test'
+import { requestAdmissionRejection } from '../../src/host/admission.ts'
 import type {
   AgentDefaultModelService,
   HostContext,
@@ -262,6 +263,37 @@ describe('isTrustedRequest', () => {
     assert.equal(isTrustedRequest(trustRequest({ origin: undefined })), true)
     assert.equal(isTrustedRequest(trustRequest({ origin: '' })), true)
   })
+
+  test('reports only the malformed browser markers, never a plain refusal', () => {
+    const reported: string[] = []
+    assert.equal(
+      isTrustedRequest(trustRequest({ host: '[::1' }), (reason) => reported.push(reason)),
+      false,
+    )
+    assert.deepEqual(reported, ['host-header'])
+
+    reported.length = 0
+    assert.equal(
+      isTrustedRequest(trustRequest({ origin: 'not a URL' }), (reason) => reported.push(reason)),
+      false,
+    )
+    assert.deepEqual(reported, ['origin'])
+
+    reported.length = 0
+    for (const refusal of [
+      trustRequest({ 'x-dsh-git-sidepanel': undefined }),
+      trustRequest({ 'x-forwarded-for': '203.0.113.5' }),
+      trustRequest({}, '10.1.2.3'),
+      trustRequest({ 'sec-fetch-site': 'cross-site' }),
+      trustRequest({ origin: 'https://example.test' }),
+    ]) {
+      assert.equal(
+        isTrustedRequest(refusal, (reason) => reported.push(reason)),
+        false,
+      )
+    }
+    assert.deepEqual(reported, [], 'a plain refusal is not a malformed marker')
+  })
 })
 
 describe('readJsonBody', () => {
@@ -308,6 +340,93 @@ describe('readJsonBody', () => {
     const pending = readJsonBody(request)
     request.destroy(new Error('stream failed'))
     assert.equal(await pending, null)
+  })
+
+  test('reports why a body was refused without carrying its text', async () => {
+    const reported: Array<[string, string | undefined]> = []
+    const report = (reason: string, detail?: string): void => {
+      reported.push([reason, detail])
+    }
+
+    assert.equal(await readJsonBody(bodyRequest(['{"a":']), report), null)
+    assert.deepEqual(reported, [['json-parse', '5 bytes']])
+
+    reported.length = 0
+    assert.equal(await readJsonBody(bodyRequest(['[1,2]']), report), null)
+    assert.deepEqual(reported, [['json-shape', undefined]])
+
+    reported.length = 0
+    const filler = 'a'.repeat(MAX_BODY_BYTES + 1)
+    assert.equal(await readJsonBody(bodyRequest([filler]), report), null)
+    assert.deepEqual(
+      reported.map(([reason]) => reason),
+      ['body-too-large'],
+    )
+    assert.match(reported[0]?.[1] ?? '', /^\d+ bytes$/)
+
+    reported.length = 0
+    const errored = requestWith()
+    const pendingError = readJsonBody(errored, report)
+    errored.destroy(new Error('stream failed'))
+    assert.equal(await pendingError, null)
+    assert.deepEqual(reported, [['request-error', undefined]])
+  })
+
+  test('reports nothing for a body it accepts', async () => {
+    const reported: string[] = []
+    assert.deepEqual(
+      await readJsonBody(bodyRequest(['{"a":1}']), (reason) => reported.push(reason)),
+      {
+        a: 1,
+      },
+    )
+    assert.deepEqual(reported, [])
+  })
+})
+
+describe('requestAdmissionRejection', () => {
+  const request = requestWith()
+
+  test('reports a Connection that throws and still refuses the request', () => {
+    const reported: string[] = []
+    const status = requestAdmissionRejection(
+      {
+        requestRejection: () => {
+          throw new Error('credential store unreadable')
+        },
+      },
+      request,
+      undefined,
+      (reason, detail) => reported.push(`${reason}|${detail}`),
+    )
+    assert.equal(status, 403)
+    assert.deepEqual(reported, ['connection-failed|Error: credential store unreadable'])
+  })
+
+  test('reports a Connection service with neither entry point', () => {
+    const reported: string[] = []
+    const status = requestAdmissionRejection({}, request, undefined, (reason) =>
+      reported.push(reason),
+    )
+    assert.equal(status, 403)
+    assert.deepEqual(reported, ['connection-unusable'])
+  })
+
+  test('does not report an admitted Peer or a normal rejection', () => {
+    const reported: string[] = []
+    const report = (reason: string): void => {
+      reported.push(reason)
+    }
+    assert.equal(
+      requestAdmissionRejection({ requestRejection: () => 401 }, request, {}, report),
+      undefined,
+    )
+    assert.equal(
+      requestAdmissionRejection({ requestRejection: () => 401 }, request, undefined, report),
+      401,
+    )
+    assert.equal(requestAdmissionRejection(undefined, request, undefined, report), undefined)
+    assert.deepEqual(reported, [], 'a returned status is a normal refusal')
   })
 })
 
@@ -373,6 +492,25 @@ describe('resolveSessionDirectory', () => {
       workingDirectory: { get: () => '' },
     })
     assert.equal(await resolveSessionDirectory(context, 'session-1'), '/header')
+  })
+
+  test('reports a working-directory lookup that threw, then falls back', async () => {
+    const reported: string[] = []
+    const context = contextWith({
+      sessions: { get: () => ({ header: { cwd: '/header' } }) },
+      workingDirectory: {
+        get: () => {
+          throw new Error('no live directory')
+        },
+      },
+    })
+    assert.equal(
+      await resolveSessionDirectory(context, 'session-1', (reason, detail) =>
+        reported.push(`${reason}|${detail}`),
+      ),
+      '/header',
+    )
+    assert.deepEqual(reported, ['working-directory-failed|Error: no live directory'])
   })
 
   test('falls back to the Session header when the working directory service is absent', async () => {

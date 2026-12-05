@@ -194,6 +194,28 @@ export const COMMIT_OUTPUT: OutputResult = {
   truncated: false,
 }
 
+/** Default `output` response for the plugin channel. */
+export const PLUGIN_OUTPUT: OutputResult = {
+  entries: [
+    {
+      seq: 1,
+      at: now * 1000 + 640,
+      level: 'warning',
+      scope: 'trust',
+      message: 'origin',
+    },
+    {
+      seq: 2,
+      at: now * 1000 + 900,
+      level: 'error',
+      scope: 'dispatch',
+      message: '[git-command-failed] git status --porcelain=v2 failed',
+    },
+  ],
+  cursor: 2,
+  truncated: false,
+}
+
 /**
  * Build a repository record from the shared one.
  * @param overrides - fields to replace (`cwd`, `upstream`, ...).

@@ -107,6 +107,9 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   const history = useHistory({ call, refs })
   const gitOutput = useOutputLog({ call, refs, visible, channel: 'git' })
   const commitOutput = useOutputLog({ call, refs, visible, channel: 'commit' })
+  const pluginOutput = useOutputLog({ call, refs, visible, channel: 'plugin' })
+  // One log per channel; the card shows one at a time.
+  const outputLogs = { git: gitOutput, commit: commitOutput, plugin: pluginOutput }
   const [outputChannel, setOutputChannel] = useState<OutputChannel>('git')
   const { graph, references, graphLoading, graphFailure, loadGraph, refreshReferences } = history
   const rootPane = useRef<HTMLDivElement | null>(null)
@@ -295,6 +298,14 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   const expansion = useCommitExpansion({ call, refs })
   // The output card shares the details surface: opening one closes the other,
   // and opening it also retires any idle prompt that would otherwise stack.
+  // Every channel has its own cursor and rows, so opening one closes the
+  // others; the card itself stays mounted and just swaps its contents.
+  const openOutputCard = (channel: OutputChannel): void => {
+    for (const [name, log] of Object.entries(outputLogs)) {
+      if (name === channel) log.show()
+      else log.close()
+    }
+  }
   const showOutput = (): void => {
     setToolbarMenu(false)
     closeBranchMenu()
@@ -305,26 +316,14 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     remoteActions.closeDialog()
     setActionFailure(null)
     commitState.closeCommit()
-    if (outputChannel === 'git') {
-      commitOutput.close()
-      gitOutput.show()
-    } else {
-      gitOutput.close()
-      commitOutput.show()
-    }
+    openOutputCard(outputChannel)
   }
-  // The two channels share one card. Switching tabs keeps each channel's
-  // cursor and rows, closes the channel that was polling, and opens the other.
+  // Switching tabs keeps each channel's cursor and rows, closes the channel
+  // that was polling, and opens the other.
   const selectOutputChannel = (channel: OutputChannel): void => {
     if (channel === outputChannel) return
     setOutputChannel(channel)
-    if (channel === 'git') {
-      commitOutput.close()
-      gitOutput.show()
-    } else {
-      gitOutput.close()
-      commitOutput.show()
-    }
+    openOutputCard(channel)
   }
   // The chosen file view and the collapsed folders outlive refreshes, section
   // collapsing and the details card, and reset with the panel.
@@ -383,7 +382,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     props.notify,
   )
   const selectedCommit = commitState.selected
-  const outputOpen = gitOutput.open || commitOutput.open
+  const outputOpen = gitOutput.open || commitOutput.open || pluginOutput.open
   const cardOpen = selectedCommit !== null || outputOpen
   // Escape leaves whichever card is open like its back control. A prompt or
   // menu owns the key first, and a hidden tab must not react to keys pressed in
@@ -414,6 +413,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
       event.stopPropagation()
       if (gitOutput.open) gitOutput.close()
       else if (commitOutput.open) commitOutput.close()
+      else if (pluginOutput.open) pluginOutput.close()
       else commitState.closeCommit()
     }
     document.addEventListener('keydown', closeOnEscape)
@@ -431,6 +431,8 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     gitOutput.close,
     commitOutput.open,
     commitOutput.close,
+    pluginOutput.open,
+    pluginOutput.close,
     commitState.closeCommit,
   ])
   const commitRows = useMemo<CommitFileRow[]>(
@@ -486,6 +488,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     if (commit === undefined) return false
     gitOutput.close()
     commitOutput.close()
+    pluginOutput.close()
     commitState.selectCommit(commit)
     return true
   }
@@ -507,6 +510,7 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
     if (selectedCommit !== null) commitState.retryCommit()
     if (gitOutput.open) gitOutput.refresh()
     if (commitOutput.open) commitOutput.refresh()
+    if (pluginOutput.open) pluginOutput.refresh()
   }
 
   const branchLabel =
@@ -630,7 +634,13 @@ export function GitPanel(props: GitPanelProps): React.ReactElement {
   // the last rendered surface visible while it slides back out. Only one of the
   // three surfaces is ever composed, so the card's identity follows the open
   // one.
-  const activeOutput = gitOutput.open ? gitOutput : commitOutput.open ? commitOutput : null
+  const activeOutput = gitOutput.open
+    ? gitOutput
+    : commitOutput.open
+      ? commitOutput
+      : pluginOutput.open
+        ? pluginOutput
+        : null
   const cardNode =
     activeOutput !== null
       ? h(OutputPanel, {
