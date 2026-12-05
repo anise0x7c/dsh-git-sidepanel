@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.3.0
 
 On the 0.2.2 line the Host ignores a route's `auth: 'required'` and dispatches
 directly to the handler without admitting an owner Peer. Both routes now apply
