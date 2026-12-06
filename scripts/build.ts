@@ -55,6 +55,13 @@ const targets: BuildOptions[] = [
     outfile: 'client.js',
     platform: 'neutral',
     format: 'cjs',
+    // The classic transform keeps React external and emits the host's own
+    // createElement/Fragment. The automatic runtime would add a second
+    // specifier (`react/jsx-runtime`) that the frozen host module table does
+    // not seed. The Host target stays without JSX options: it is authored `.ts`.
+    jsx: 'transform',
+    jsxFactory: 'React.createElement',
+    jsxFragment: 'React.Fragment',
     external: CLIENT_EXTERNALS,
     loader: { '.css': 'text' },
     banner: {
@@ -95,6 +102,9 @@ function validateResult(result: BuildResult): OutputFile[] {
     if (!text.includes('require("@deepseek-ai/dsh-client-ui-primitives")')) {
       problems.push('the guarded host primitives request is not external')
     }
+    if (text.includes('jsx-runtime')) {
+      problems.push('the automatic JSX runtime is not allowed; use the classic React transform')
+    }
   }
   for (const output of Object.values(result.metafile.outputs)) {
     for (const dependency of output.imports) {
@@ -114,8 +124,15 @@ function validateResult(result: BuildResult): OutputFile[] {
   if (map.sources.some((source) => source.includes('node_modules'))) {
     problems.push('source map contains bundled dependencies')
   }
-  if (name === 'index.js' && map.sources.some((source) => !source.endsWith('.ts'))) {
-    problems.push('Host source map contains non-TypeScript code')
+  // The Host stays authored as `.ts`. The browser half may carry `.tsx`, and its
+  // text CSS modules stay valid source-map entries under the `text` loader.
+  const allowedSources = name === 'index.js' ? /\.ts$/ : /\.(?:ts|tsx|css)$/
+  if (map.sources.some((source) => !allowedSources.test(source))) {
+    problems.push(
+      name === 'index.js'
+        ? 'Host source map contains non-TypeScript code'
+        : 'browser source map contains code other than TypeScript or text CSS',
+    )
   }
   if (map.sourcesContent.length !== map.sources.length)
     problems.push('missing embedded source content')

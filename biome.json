@@ -4,9 +4,11 @@
   "files": {
     "includes": [
       "src/**/*.ts",
+      "src/**/*.tsx",
       "src/**/*.css",
       "scripts/**/*.ts",
       "test/**/*.ts",
+      "test/**/*.tsx",
       "*.json",
       "locale/*.json"
     ]
@@ -17,8 +19,10 @@
     "lineWidth": 100
   },
   "javascript": {
+    "jsxRuntime": "reactClassic",
     "formatter": {
       "quoteStyle": "single",
+      "jsxQuoteStyle": "single",
       "semicolons": "asNeeded",
       "trailingCommas": "all"
     }
