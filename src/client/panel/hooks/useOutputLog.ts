@@ -1,7 +1,8 @@
 /**
- * Git output state: whether the card is open, the lines read so far, the
- * cursor for the next read, and the polling that appends entries written while
- * the card stays open.
+ * Git output state for one channel: the lines read so far, the cursor for the
+ * next read, and the polling that appends entries written while the channel's
+ * card is showing. The panel owns whether the card is open; the hook only reads
+ * when the panel says this channel is the active one.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -18,14 +19,14 @@ export interface UseOutputLogOptions {
   readonly refs: PanelRefs
   /** Whether the tab is visible; polling stops while it is hidden. */
   readonly visible: boolean
+  /** Whether this channel's card is the one showing. */
+  readonly active: boolean
   /** Channel this hook reads and clears. */
   readonly channel: OutputChannel
 }
 
-/** Git output card state and its controls. */
+/** One channel's output cache and its controls. */
 export interface OutputLogState {
-  /** Whether the output card is showing. */
-  readonly open: boolean
   /** Entries read from the Host, oldest first. */
   readonly lines: readonly OutputEntry[]
   /** Whether a read is running. */
@@ -34,10 +35,6 @@ export interface OutputLogState {
   readonly failure: Failure | null
   /** Whether the Host dropped entries the card had not read. */
   readonly truncated: boolean
-  /** Open the output card. */
-  readonly show: () => void
-  /** Close the output card. */
-  readonly close: () => void
   /** Ask for entries newer than the current cursor. */
   readonly refresh: () => void
   /** Remove the Session's entries and empty the card. */
@@ -45,14 +42,16 @@ export interface OutputLogState {
 }
 
 /**
- * Read the Session's Git output on demand and poll while the card is open.
- * Lines survive closing the card; reopening catches up from the last cursor.
+ * Read one channel's Git output on demand and poll while it stays active.
+ *
+ * Lines survive the card closing; becoming active again catches up from the last
+ * cursor. Only the active and visible channel polls, so swapping channels closes
+ * the previous channel's cursor without discarding its cached lines.
  * @param options - hook inputs.
- * @returns output card state and handlers.
+ * @returns output cache and handlers.
  */
 export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
-  const { call, refs, visible, channel } = options
-  const [open, setOpen] = useState(false)
+  const { call, refs, visible, active, channel } = options
   const [lines, setLines] = useState<OutputEntry[]>([])
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
@@ -99,21 +98,13 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
   )
 
   useEffect(() => {
-    if (!open || !visible) return undefined
+    if (!active || !visible) return undefined
     void load(true)
     const timer = setInterval(() => {
       void load(false)
     }, OUTPUT_POLL_INTERVAL_MS)
     return () => clearInterval(timer)
-  }, [open, visible, load])
-
-  const show = useCallback((): void => {
-    setOpen(true)
-  }, [])
-
-  const close = useCallback((): void => {
-    setOpen(false)
-  }, [])
+  }, [active, visible, load])
 
   const refresh = useCallback((): void => {
     void load(true)
@@ -140,13 +131,10 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
   }, [call, refs, channel])
 
   return {
-    open,
     lines,
     loading,
     failure,
     truncated,
-    show,
-    close,
     refresh,
     clear: () => {
       void clear()

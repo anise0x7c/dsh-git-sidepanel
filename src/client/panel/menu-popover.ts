@@ -14,6 +14,12 @@ import { CheckIcon, ChevronDownIcon, MoreIcon } from '../icons.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
 
 const h = createElement
+const menuEscapeKeys = new WeakSet<KeyboardEvent>()
+
+/** Whether a panel dropdown already handled this key without consuming it. */
+export function isMenuEscape(event: KeyboardEvent): boolean {
+  return menuEscapeKeys.has(event)
+}
 
 /**
  * Flatten nested children arrays into the direct child list.
@@ -60,6 +66,7 @@ export function useMenuDismiss(options: MenuDismissOptions): void {
     const onKeyDown = (event: KeyboardEvent): void => {
       // Escape only closes the menu; the host still sees the key.
       if (event.key !== 'Escape') return
+      menuEscapeKeys.add(event)
       onClose()
       focusRef?.current?.focus()
     }

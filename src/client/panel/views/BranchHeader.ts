@@ -58,6 +58,8 @@ export interface BranchHeaderProps {
   readonly toolbarMenu: boolean
   /** Open or close the toolbar's More actions menu. */
   readonly onToggleToolbarMenu: () => void
+  /** Dismiss the toolbar without affecting another menu. */
+  readonly onCloseToolbarMenu: () => void
 }
 
 /**
@@ -151,16 +153,14 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
         t,
         open: props.toolbarMenu,
         onOpenChange: (next: boolean) => {
-          if (next !== props.toolbarMenu) props.onToggleToolbarMenu()
+          if (!next) props.onCloseToolbarMenu()
+          else if (!props.toolbarMenu) props.onToggleToolbarMenu()
         },
         wrapClassName: 'dshgg-toolbarMenuWrap',
       },
       h(MenuItem, {
         label: t('menu.showOutput'),
-        onSelect: () => {
-          props.onToggleToolbarMenu()
-          props.onShowOutput()
-        },
+        onSelect: props.onShowOutput,
       }),
     ),
     props.progress

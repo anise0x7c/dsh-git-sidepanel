@@ -4,7 +4,7 @@
  * outside-click/Escape dismissal, and checkout.
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type { BranchInfo, Failure, RemoteBranchInfo, RpcCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
@@ -22,12 +22,14 @@ export interface UseBranchesOptions {
   readonly refs: PanelRefs
   /** Busy-locked action wrapper. */
   readonly perform: Perform
+  /** Whether the panel shows this dropdown open. */
+  readonly open: boolean
+  /** Ask the panel to close the dropdown. */
+  readonly closeMenu: () => void
 }
 
 /** Branch-picker state and handlers. */
 export interface BranchesState {
-  /** Whether the dropdown is open. */
-  readonly branchMenu: boolean
   /** Local branch list, or null before it has loaded. */
   readonly branches: BranchInfo[] | null
   /** Remote-tracking branch list, or null before it has loaded. */
@@ -38,10 +40,6 @@ export interface BranchesState {
   readonly branchFailure: Failure | null
   /** Load the branch list. */
   readonly loadBranches: () => Promise<void>
-  /** Open or close the dropdown. */
-  readonly toggleBranchMenu: () => void
-  /** Close the dropdown without toggling it. */
-  readonly closeBranchMenu: () => void
   /** Check out one local branch. */
   readonly checkout: (branch: string) => void
   /** Check out a local branch for one remote-tracking branch. */
@@ -57,8 +55,7 @@ export interface BranchesState {
  * @returns branch state and handlers.
  */
 export function useBranches(options: UseBranchesOptions): BranchesState {
-  const { call, t, refs, perform } = options
-  const [branchMenu, setBranchMenu] = useState(false)
+  const { call, t, refs, perform, open, closeMenu } = options
   const [branches, setBranches] = useState<BranchInfo[] | null>(null)
   const [remoteBranches, setRemoteBranches] = useState<RemoteBranchInfo[] | null>(null)
   const [branchLoading, setBranchLoading] = useState(false)
@@ -81,20 +78,20 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   }, [call, refs])
 
   useMenuDismiss({
-    open: branchMenu,
+    open,
     wrapRef: refs.wrap,
-    onClose: () => setBranchMenu(false),
+    onClose: closeMenu,
   })
 
-  const toggleBranchMenu = (): void => {
-    const next = !branchMenu
-    setBranchMenu(next)
-    if (next && branches === null && branchFailure === null) void loadBranches()
-  }
-
-  const closeBranchMenu = (): void => {
-    setBranchMenu(false)
-  }
+  // Opening is the only load trigger. The effect deliberately watches just the
+  // open edge, so a failed read is not retried by a state update and resetting
+  // the cache (checkout) does not start a read while the menu is already open.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the open edge may start a read.
+  useEffect(() => {
+    if (!open) return
+    if (branches !== null || branchFailure !== null) return
+    void loadBranches()
+  }, [open])
 
   const resetBranches = useCallback((): void => {
     setBranches(null)
@@ -103,7 +100,7 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   }, [])
 
   const checkout = (branch: string): void => {
-    setBranchMenu(false)
+    closeMenu()
     void perform('checkout', () => call('checkout', { branch }), {
       graph: true,
       after: resetBranches,
@@ -111,7 +108,7 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   }
 
   const checkoutRemote = (remote: string, branch: string): void => {
-    setBranchMenu(false)
+    closeMenu()
     void perform('checkout-remote', () => call('checkout-remote', { remote, branch }), {
       graph: true,
       after: resetBranches,
@@ -120,14 +117,11 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   }
 
   return {
-    branchMenu,
     branches,
     remoteBranches,
     branchLoading,
     branchFailure,
     loadBranches,
-    toggleBranchMenu,
-    closeBranchMenu,
     checkout,
     checkoutRemote,
     resetBranches,

@@ -1,0 +1,495 @@
+/** Compose the source-control tab for one Session. */
+import * as React from 'react'
+import { PROGRESS_MIN_VISIBLE_MS } from '../constants.ts'
+import { sortChangeEntries } from '../git/list.ts'
+import type { Notify } from '../toast/notify.ts'
+import type { CommitFileRow } from '../types/domain.ts'
+import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
+import type { CommitMode } from './commit-mode.ts'
+import type { ConfirmState } from './confirm.ts'
+import { useBranches } from './hooks/useBranches.ts'
+import { useCardEscape } from './hooks/useCardEscape.ts'
+import { useChangeActions } from './hooks/useChangeActions.ts'
+import { useChangeView } from './hooks/useChangeView.ts'
+import { useCommitActionMenu } from './hooks/useCommitActionMenu.ts'
+import { useCommitDetails } from './hooks/useCommitDetails.ts'
+import { useCommitExpansion } from './hooks/useCommitExpansion.ts'
+import { useCommitMenuActions } from './hooks/useCommitMenuActions.ts'
+import { useMenuCommands } from './hooks/useMenuCommands.ts'
+import { useMinimumVisible } from './hooks/useMinimumVisible.ts'
+import { useOutputLog } from './hooks/useOutputLog.ts'
+import { usePanelDiffTabs } from './hooks/usePanelDiffTabs.ts'
+import { usePanelFeedback } from './hooks/usePanelFeedback.ts'
+import { pageGraphOnScroll, panelFoldState, usePanelLayout } from './hooks/usePanelLayout.ts'
+import { usePanelRepository } from './hooks/usePanelRepository.ts'
+import { usePanelSurfaces } from './hooks/usePanelSurfaces.ts'
+import { useRemoteActions } from './hooks/useRemoteActions.ts'
+import { createMenuTargets, usePanelRefs } from './menu.ts'
+import { BranchHeader } from './views/BranchHeader.ts'
+import { CommitBox } from './views/CommitBox.ts'
+import { CommitDetails } from './views/CommitDetails.tsx'
+import { GraphSection } from './views/GraphSection.ts'
+import { InitialPanelState, initialPanelPhase } from './views/InitialPanelState.tsx'
+import { OutputPanel } from './views/OutputPanel.tsx'
+import { PanelStage, PromptLayer } from './views/PanelLayers.tsx'
+import { PanelPrompt } from './views/PanelPrompt.tsx'
+import { PanelRemoteControls } from './views/PanelRemoteControls.tsx'
+import { SplitView } from './views/SplitView.ts'
+import { WorkspaceSection } from './views/WorkspaceSection.ts'
+
+/** Host-provided capabilities for one tab. */
+export interface GitPanelProps {
+  readonly sessionId: string
+  readonly t: LocaleBinder
+  readonly useTabInfo: TabInfoHook
+  readonly useContextMenu?: UseContextMenu
+  readonly notify: Notify
+}
+
+/** Render and wire the Session's toolbar, split, and transient surfaces. */
+export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: GitPanelProps) {
+  const tab = useTabInfo().tab
+  const visible = tab.visible !== false
+  const root = React.useRef<HTMLDivElement | null>(null)
+  const refs = usePanelRefs()
+  const layout = usePanelLayout()
+  const { graphPane, openSections, toggleSection } = layout
+  const surfaces = usePanelSurfaces(refs, visible)
+  const { state, dispatch } = surfaces
+  const { menu, prompt, card, channel } = state
+  const {
+    statusState,
+    history,
+    reloadHistory,
+    repo,
+    sessionDirectory,
+    repoRoot,
+    files,
+    groups,
+    changeGroups,
+    clean,
+  } = usePanelRepository({ sessionId, useContextMenu, visible, refs, graphPane })
+  const { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus } =
+    statusState
+  const { graph, graphLoading, graphFailure } = history
+  const { mergeRows, stagedRows, changedRows } = groups
+  const actions = useChangeActions({
+    call,
+    t,
+    refs,
+    files,
+    stagedFiles: stagedRows,
+    loadStatus,
+    loadGraph: reloadHistory,
+    notify,
+    setConfirm: surfaces.setConfirm,
+  })
+  const { busy, message, perform, setActionFailure } = actions
+  const branch = useBranches({
+    call,
+    t,
+    refs,
+    perform,
+    open: menu === 'branch',
+    closeMenu: surfaces.closeBranchMenu,
+  })
+  const reference = useCommitMenuActions({
+    call,
+    t,
+    refs,
+    perform,
+    onReferencesChanged: branch.resetBranches,
+    prompt: prompt?.kind === 'reference' ? prompt.value : null,
+    openPrompt: surfaces.openReference,
+    closePrompt: surfaces.closeReference,
+    updateDialog: surfaces.updateReference,
+    isCurrentPrompt: surfaces.isCurrentReference,
+  })
+  const remote = useRemoteActions({
+    call,
+    t,
+    refs,
+    repo,
+    perform,
+    setActionFailure,
+    menuOpen: menu === 'remote',
+    closeMenu: surfaces.closeRemoteMenu,
+    dialog: prompt?.kind === 'remote' ? prompt.value : null,
+    openDialog: surfaces.openRemote,
+    closeDialog: surfaces.closeRemote,
+    updateDialog: surfaces.updateRemote,
+    clearForAction: () => {
+      surfaces.prepareRemote()
+      setActionFailure(null)
+    },
+    startIntent: () => {
+      setActionFailure(null)
+      return surfaces.startRemoteIntent()
+    },
+    isCurrentIntent: surfaces.isCurrentRemoteIntent,
+    finishIntent: surfaces.finishRemoteIntent,
+  })
+  const commitEnabled = busy === null && message.trim() !== ''
+  const commitMenu = useCommitActionMenu({
+    enabled: commitEnabled,
+    open: menu === 'commit',
+    closeMenu: surfaces.closeCommitMenu,
+  })
+  const commandOptions = useMenuCommands()
+
+  const isOutput = card?.kind === 'output'
+  const gitOutput = useOutputLog({
+    call,
+    refs,
+    visible,
+    channel: 'git',
+    active: isOutput && channel === 'git',
+  })
+  const commitOutput = useOutputLog({
+    call,
+    refs,
+    visible,
+    channel: 'commit',
+    active: isOutput && channel === 'commit',
+  })
+  const pluginOutput = useOutputLog({
+    call,
+    refs,
+    visible,
+    channel: 'plugin',
+    active: isOutput && channel === 'plugin',
+  })
+  const output = { git: gitOutput, commit: commitOutput, plugin: pluginOutput }[channel]
+  const selected = card?.kind === 'details' ? card : null
+  const details = useCommitDetails({ call, refs, selection: selected })
+  const expansion = useCommitExpansion({ call, refs })
+  const changeView = useChangeView()
+  const { openDiff, openFileAtCommit } = usePanelDiffTabs(tab.actions, repoRoot)
+
+  useCardEscape({
+    visible,
+    root,
+    cardOpen: card !== null,
+    obstructed: menu !== null || prompt !== null,
+    close: () => {
+      if (card !== null) dispatch({ type: 'close-card', kind: card.kind })
+    },
+  })
+  usePanelFeedback({
+    t,
+    notify,
+    hasStatus: status !== null,
+    statusFailure: loadFailure,
+    actionFailure: actions.actionFailure,
+    historyFailure: graphFailure,
+    detailsFailure: details.failure,
+    retryStatus: () => {
+      setLoadFailure(null)
+      void loadStatus()
+    },
+    retryHistory: () => {
+      void reloadHistory()
+    },
+    retryDetails: details.retryCommit,
+  })
+  const progress = useMinimumVisible(
+    loading || graphLoading || history.moreLoading || busy !== null,
+    PROGRESS_MIN_VISIBLE_MS,
+  )
+
+  const requestConfirmation = (next: ConfirmState | null): void => {
+    if (refs.busy.current !== null) return
+    if (next !== null) setActionFailure(null)
+    surfaces.setConfirm(next)
+  }
+  const requestReference = (open: () => void): void => {
+    if (refs.busy.current !== null) return
+    setActionFailure(null)
+    open()
+  }
+  const requestCommit = (mode: CommitMode): void => {
+    if (refs.busy.current !== null || message.trim() === '') return
+    dispatch({ type: 'prepare-commit' })
+    setActionFailure(null)
+    actions.requestCommit(mode)
+  }
+  const refreshAll = (): void => {
+    setActionFailure(null)
+    void loadStatus({ silent: true })
+    void reloadHistory()
+    if (selected !== null) details.retryCommit()
+    if (isOutput) output.refresh()
+  }
+  const targets = createMenuTargets({
+    sessionId,
+    panelId,
+    busy,
+    ...(repoRoot === undefined ? {} : { cwd: repoRoot }),
+  })
+  commandOptions.current = {
+    sessionId,
+    panelId,
+    repo,
+    busyRef: refs.busy,
+    t,
+    files,
+    stagedFiles: stagedRows,
+    changedFiles: changedRows,
+    mergeFiles: mergeRows,
+    refreshAll,
+    stage: actions.stage,
+    unstage: actions.unstage,
+    ignore: actions.ignore,
+    checkout: branch.checkout,
+    checkoutDetached: reference.checkoutDetached,
+    createBranch: (oid) => requestReference(() => reference.createBranch(oid)),
+    createTag: (oid) => requestReference(() => reference.createTag(oid)),
+    deleteBranch: (name) => requestReference(() => reference.deleteBranch(name)),
+    viewCommit: (oid) => {
+      const commit = graph?.find((candidate) => candidate.oid === oid)
+      if (commit === undefined) return false
+      dispatch({ type: 'show-details', commit })
+      return true
+    },
+    setConfirm: requestConfirmation,
+    notify,
+    openDiff,
+  }
+
+  const branchLabel =
+    repo === null
+      ? loading && status === null
+        ? t('loading')
+        : null
+      : repo.detached === true
+        ? t('branch.detached')
+        : repo.unborn === true
+          ? t('branch.unborn')
+          : repo.branch
+  const ahead = repo?.ahead ?? 0
+  const fold = panelFoldState(openSections, changeGroups)
+  const initialPhase = initialPanelPhase({
+    loading,
+    hasStatus: status !== null,
+    hasRepository: repo !== null,
+    failure: loadFailure,
+  })
+  const commitRows = React.useMemo<CommitFileRow[]>(
+    () =>
+      sortChangeEntries(details.details?.files ?? []).map((file) => ({ ...file, kind: 'commit' })),
+    [details.details],
+  )
+  const cardNode = isOutput ? (
+    <OutputPanel
+      t={t}
+      channel={channel}
+      onSelectChannel={(next) => dispatch({ type: 'select-output-channel', channel: next })}
+      lines={output.lines}
+      loading={output.loading}
+      failure={output.failure}
+      truncated={output.truncated}
+      onBack={() => dispatch({ type: 'close-card', kind: 'output' })}
+      onRefresh={output.refresh}
+      onClear={output.clear}
+    />
+  ) : selected === null ? null : (
+    <CommitDetails
+      t={t}
+      summary={selected.commit}
+      details={details.details}
+      loading={details.loading}
+      failure={details.failure}
+      files={commitRows}
+      collapsedFolders={details.collapsedFolders}
+      onToggleFolder={details.toggleFolder}
+      onBack={() => dispatch({ type: 'close-card', kind: 'details' })}
+      onRetry={details.retryCommit}
+      onOpenFile={(entry) => openFileAtCommit(selected.commit, entry)}
+      menuTrigger={menuTrigger}
+      rowTarget={targets.rowTarget}
+    />
+  )
+
+  return (
+    <div className='dshgg-root' data-dsh-git-sidepanel='' ref={root}>
+      <BranchHeader
+        t={t}
+        wrapRef={refs.wrap}
+        repo={repo}
+        branchLabel={branchLabel}
+        ahead={ahead}
+        behind={repo?.behind ?? 0}
+        busy={busy}
+        progress={progress}
+        branchMenu={menu === 'branch'}
+        branches={branch.branches}
+        remoteBranches={branch.remoteBranches}
+        branchLoading={branch.branchLoading}
+        branchFailure={branch.branchFailure}
+        onToggleMenu={() => dispatch({ type: 'toggle-menu', menu: 'branch' })}
+        onPickBranch={branch.checkout}
+        onPickRemote={branch.checkoutRemote}
+        onRetryBranches={() => {
+          void branch.loadBranches()
+        }}
+        onRefresh={refreshAll}
+        toolbarMenu={menu === 'toolbar'}
+        onToggleToolbarMenu={() => dispatch({ type: 'toggle-menu', menu: 'toolbar' })}
+        onCloseToolbarMenu={() => dispatch({ type: 'close-menu', menu: 'toolbar' })}
+        onShowOutput={() => {
+          setActionFailure(null)
+          dispatch({ type: 'show-output' })
+        }}
+      />
+      <PanelStage card={cardNode} output={isOutput}>
+        {repo === null ? null : (
+          <CommitBox
+            t={t}
+            message={message}
+            hint={t(stagedRows.length > 0 ? 'commit.hint' : 'commit.hintNone')}
+            placeholder={t('commit.placeholder', { branch: branchLabel ?? '' })}
+            busy={busy}
+            menuOpen={menu === 'commit'}
+            menuWrapRef={commitMenu.wrap}
+            onToggleMenu={() => {
+              if (commitEnabled && refs.busy.current === null)
+                dispatch({ type: 'toggle-menu', menu: 'commit' })
+            }}
+            onChoose={requestCommit}
+            syncCount={clean && ahead > 0 && remote.hasUpstream ? ahead : 0}
+            onSync={remote.sync}
+            canPush={remote.hasUpstream}
+            canSuggest={files.length > 0}
+            suggesting={actions.suggesting}
+            onChange={actions.setMessage}
+            onSuggest={actions.suggest}
+          />
+        )}
+        {initialPhase !== null ? (
+          <div className='dshgg-scroll'>
+            <InitialPanelState
+              t={t}
+              phase={initialPhase}
+              sessionDirectory={sessionDirectory}
+              onRetry={() => {
+                void loadStatus()
+              }}
+              onRefresh={refreshAll}
+            />
+          </div>
+        ) : (
+          <SplitView
+            ratio={layout.splitRatio}
+            onRatioChange={layout.setSplitRatio}
+            label={t('split.label')}
+            hint={t('split.hint')}
+            groupSections={changeGroups.length}
+            groupsCollapsed={fold.groupsCollapsed}
+            workspaceCollapsed={fold.workspaceCollapsed}
+            graphCollapsed={fold.graphCollapsed}
+            onGraphScroll={(event) => pageGraphOnScroll(event, history.loadMore)}
+            graphRef={graphPane}
+            workspace={
+              <WorkspaceSection
+                t={t}
+                open={!fold.workspaceCollapsed}
+                retainBody={fold.workspaceRetainBody}
+                onToggle={() => toggleSection('workspace')}
+                clean={clean}
+                mergeRows={mergeRows}
+                stagedRows={stagedRows}
+                changedRows={changedRows}
+                view={changeView.view}
+                collapsedFolders={changeView.collapsedFolders}
+                onToggleFolder={changeView.toggleFolder}
+                onSetView={changeView.setView}
+                openSections={openSections}
+                foldBodies={fold.groupRetainBody}
+                busy={busy !== null}
+                canAct={repo !== null && busy === null}
+                onToggleSection={toggleSection}
+                onStage={actions.stage}
+                onUnstage={actions.unstage}
+                onOpenDiff={openDiff}
+                onDiscard={(entry) => requestConfirmation({ kind: 'discard', entry })}
+                onDiscardAll={() =>
+                  requestConfirmation({ kind: 'discardAll', entries: changedRows })
+                }
+                menuTrigger={menuTrigger}
+                sectionTarget={targets.sectionTarget}
+                rowTarget={targets.rowTarget}
+              />
+            }
+            graph={
+              <GraphSection
+                t={t}
+                commits={graph}
+                references={history.references}
+                graphId={panelId}
+                loading={graphLoading}
+                failure={graphFailure}
+                hasMore={history.hasMore}
+                moreLoading={history.moreLoading}
+                moreFailure={history.moreFailure}
+                onLoadMore={() => {
+                  void history.loadMore()
+                }}
+                open={!fold.graphCollapsed}
+                actions={
+                  <PanelRemoteControls
+                    t={t}
+                    hasRepo={repo !== null}
+                    busy={busy !== null}
+                    remote={remote}
+                    onRefreshHistory={refreshAll}
+                    onToggle={() => dispatch({ type: 'toggle-menu', menu: 'remote' })}
+                    onClose={surfaces.closeRemoteMenu}
+                  />
+                }
+                onActivate={expansion.toggleCommit}
+                expanded={expansion.expanded}
+                onOpenChange={openFileAtCommit}
+                onRetryChanges={expansion.retryCommit}
+                onToggle={() => toggleSection('graph')}
+                onRetry={() => {
+                  void reloadHistory()
+                }}
+                menu={{
+                  trigger: menuTrigger,
+                  commitTarget: targets.commitTarget,
+                  fileTarget: (path) =>
+                    targets.rowTarget('commitFile', { section: 'commit', path }),
+                  onInvoke: reference.rememberTrigger,
+                }}
+              />
+            }
+          />
+        )}
+      </PanelStage>
+      <PromptLayer
+        prompt={
+          prompt === null ? null : prompt.kind === 'confirm' ? (
+            <PanelPrompt
+              t={t}
+              busy={busy}
+              kind='confirm'
+              value={prompt.value}
+              cancel={() => requestConfirmation(null)}
+              submit={actions.confirmAction}
+            />
+          ) : prompt.kind === 'reference' ? (
+            <PanelPrompt t={t} busy={busy} kind='reference' model={reference} />
+          ) : (
+            <PanelPrompt
+              t={t}
+              busy={busy}
+              kind='remote'
+              model={remote}
+              branch={branchLabel ?? repo?.branch ?? ''}
+            />
+          )
+        }
+      />
+    </div>
+  )
+}

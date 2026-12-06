@@ -5,8 +5,7 @@
  * returns here with new props for every load, so it only renders.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
+import * as React from 'react'
 import { formatAgo } from '../../git/format.ts'
 import { buildFileTree } from '../../git/tree.ts'
 import { ArrowLeftIcon } from '../../icons.ts'
@@ -21,8 +20,6 @@ import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.ts'
 import type { CommitSummaryPreview, LoadedCommitDetails } from '../hooks/useCommitDetails.ts'
 import { renderFileTree } from '../rows.ts'
-
-const h = createElement
 
 /** Props of the commit-details view. */
 export interface CommitDetailsProps {
@@ -74,27 +71,28 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
 
   let filesBody: React.ReactNode
   if (props.loading === true && !hasDetails) {
-    filesBody = h(
-      'div',
-      { key: 'loading', className: 'dshgg-commitNote' },
-      t('commitDetails.loading'),
+    filesBody = (
+      <div key='loading' className='dshgg-commitNote'>
+        {t('commitDetails.loading')}
+      </div>
     )
   } else if (props.failure !== null && props.failure !== undefined) {
     // The Toast carries the failure text and icon; this note keeps the retry
     // reachable after the notice fades.
-    filesBody = h(
-      'div',
-      { key: 'error', className: 'dshgg-commitNote' },
-      t('error.title'),
-      ' ',
-      h(
-        'button',
-        { type: 'button', className: 'dshgg-linkBtn', onClick: props.onRetry },
-        t('retry'),
-      ),
+    filesBody = (
+      <div key='error' className='dshgg-commitNote'>
+        {t('error.title')}{' '}
+        <button type='button' className='dshgg-linkBtn' onClick={props.onRetry}>
+          {t('retry')}
+        </button>
+      </div>
     )
   } else if (files.length === 0) {
-    filesBody = h('div', { key: 'empty', className: 'dshgg-commitNote' }, t('commitDetails.empty'))
+    filesBody = (
+      <div key='empty' className='dshgg-commitNote'>
+        {t('commitDetails.empty')}
+      </div>
+    )
   } else {
     filesBody = renderFileTree(buildFileTree(files, { collapsed: props.collapsedFolders }), {
       t,
@@ -110,51 +108,43 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
     })
   }
 
-  return h(
-    'div',
-    { className: 'dshgg-commitView', 'data-commit': commit.oid ?? '' },
-    h(
-      'div',
-      { className: 'dshgg-commitToolbar' },
-      h(
-        IconButton,
-        {
-          label: t('commitDetails.back'),
-          title: t('commitDetails.back'),
-          onClick: props.onBack,
-        },
-        h(ArrowLeftIcon, { size: 14 }),
-      ),
-      h(
-        'span',
-        { className: 'dshgg-commitHash', title: typeof commit.oid === 'string' ? commit.oid : '' },
-        typeof commit.shortOid === 'string' ? commit.shortOid : '',
-      ),
-      h('span', { className: 'dshgg-commitSubject', title: subject }, subject),
-    ),
-    h(
-      'div',
-      { className: 'dshgg-commitMeta' },
-      author === '' ? null : h('span', { key: 'author' }, author),
-      author === '' ? null : h('span', { key: 'dot', className: 'dshgg-dot' }, '\u00b7'),
-      h('span', { key: 'time' }, formatAgo(t, Number(commit.authoredAt) || 0)),
-    ),
-    body === '' ? null : h('pre', { className: 'dshgg-commitBody' }, body),
-    h(
-      'div',
-      { className: 'dshgg-commitFilesHeader' },
-      h('span', { className: 'dshgg-sectionTitle' }, t('commitDetails.files')),
-      files.length === 0
-        ? null
-        : h('span', { className: 'dshgg-sectionCount' }, String(files.length)),
-    ),
-    props.details !== null && props.details.truncated === true
-      ? h(
-          'div',
-          { className: 'dshgg-commitNote' },
-          t('commitDetails.truncated', { n: files.length }),
-        )
-      : null,
-    filesBody,
+  return (
+    <div className='dshgg-commitView' data-commit={commit.oid ?? ''}>
+      <div className='dshgg-commitToolbar'>
+        <IconButton
+          label={t('commitDetails.back')}
+          title={t('commitDetails.back')}
+          onClick={props.onBack}
+        >
+          <ArrowLeftIcon size={14} />
+        </IconButton>
+        <span className='dshgg-commitHash' title={typeof commit.oid === 'string' ? commit.oid : ''}>
+          {typeof commit.shortOid === 'string' ? commit.shortOid : ''}
+        </span>
+        <span className='dshgg-commitSubject' title={subject}>
+          {subject}
+        </span>
+      </div>
+      <div className='dshgg-commitMeta'>
+        {author === '' ? null : <span key='author'>{author}</span>}
+        {author === '' ? null : (
+          <span key='dot' className='dshgg-dot'>
+            {'\u00b7'}
+          </span>
+        )}
+        <span key='time'>{formatAgo(t, Number(commit.authoredAt) || 0)}</span>
+      </div>
+      {body === '' ? null : <pre className='dshgg-commitBody'>{body}</pre>}
+      <div className='dshgg-commitFilesHeader'>
+        <span className='dshgg-sectionTitle'>{t('commitDetails.files')}</span>
+        {files.length === 0 ? null : (
+          <span className='dshgg-sectionCount'>{String(files.length)}</span>
+        )}
+      </div>
+      {props.details?.truncated === true ? (
+        <div className='dshgg-commitNote'>{t('commitDetails.truncated', { n: files.length })}</div>
+      ) : null}
+      {filesBody}
+    </div>
   )
 }

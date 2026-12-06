@@ -101,12 +101,12 @@ export function usePanelRefs(): PanelRefs {
   const mounted = useRef(true)
   const watching = useRef(false)
   const wrap = useRef<HTMLDivElement | null>(null)
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true
+    return () => {
       mounted.current = false
-    },
-    [],
-  )
+    }
+  }, [])
   return useMemo(
     () => ({ inFlight, busy, confirm, mounted, watching, wrap }),
     // Every field is a ref, so the identities never change; the object can be

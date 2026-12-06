@@ -37,6 +37,8 @@ export interface GraphRemoteActionsProps {
   readonly menuNode: React.ReactNode
   /** Open or close the overflow menu. */
   readonly onToggleMenu: () => void
+  /** Dismiss this menu without toggling any other menu. */
+  readonly onCloseMenu: () => void
 }
 
 /**
@@ -82,7 +84,8 @@ export function GraphRemoteActions(props: GraphRemoteActionsProps): React.ReactE
         t,
         open: props.menuOpen,
         onOpenChange: (next: boolean) => {
-          if (next !== props.menuOpen) props.onToggleMenu()
+          if (!next) props.onCloseMenu()
+          else if (!props.menuOpen) props.onToggleMenu()
         },
         wrapClassName: 'dshgg-remoteWrap',
         disabled: !props.hasRepo,

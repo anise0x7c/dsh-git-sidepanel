@@ -1,10 +1,11 @@
 /**
- * Commit-details state: the commit row the user activated, the metadata and
- * file list read for it, the loading/failure flags, and the back/retry
- * transitions the details view needs.
+ * Commit-details state for the commit the panel selected: the metadata and
+ * file list read for it, the loading/failure flags, the folder tree state, and
+ * the retry transition. The panel owns the selection; the hook reads the commit
+ * it is handed and never exposes an answer that belongs to another selection.
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type {
   ChangedFile,
@@ -20,6 +21,12 @@ export type CommitSummaryPreview = Pick<
   CommitSummary,
   'oid' | 'shortOid' | 'subject' | 'author' | 'authoredAt'
 >
+
+/** One open commit selection. */
+export interface CommitSelection {
+  /** Graph row the user activated. */
+  readonly commit: CommitSummary
+}
 
 /** The commit metadata and files the Host answered for the selected commit. */
 export interface LoadedCommitDetails {
@@ -40,118 +47,160 @@ export interface UseCommitDetailsOptions {
   readonly call: RpcCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
+  /**
+   * The commit whose details the panel shows, or null while the change list
+   * shows. The panel passes a new wrapper to open a commit again, even when the
+   * oid is unchanged; keep the wrapper stable across unrelated renders.
+   */
+  readonly selection: CommitSelection | null
 }
 
-/** Commit selection and the details read. */
+/** The details state derived for the current selection. */
 export interface CommitDetailsState {
-  /** Activated graph row, or null while the change list shows. */
-  readonly selected: CommitSummaryPreview | null
-  /** Fetched details, or null while loading or before a selection. */
+  /** Fetched details, or null while loading, before a selection, or on failure. */
   readonly details: LoadedCommitDetails | null
-  /** Whether the details read is running. */
+  /** Whether the read for the current selection is running. */
   readonly loading: boolean
-  /** Failed details read. */
+  /** Failed details read for the current selection. */
   readonly failure: Failure | null
   /** Folder paths whose subtrees the open details tree hides. */
   readonly collapsedFolders: ReadonlySet<string>
-  /** Open one commit's details. */
-  readonly selectCommit: (commit: CommitSummary | null | undefined) => void
-  /** Return to the change list. */
-  readonly closeCommit: () => void
-  /** Retry the failed details read for the selected commit. */
+  /** Retry the failed details read for the current selection. */
   readonly retryCommit: () => void
   /** Collapse or expand one folder of the open details tree. */
   readonly toggleFolder: (path: string) => void
 }
 
+/** The details answer stored for the selection that produced it. */
+interface ScopedCommitDetails {
+  /** Selection this answer belongs to; compared by identity. */
+  readonly selection: CommitSelection
+  /** Fetched details, or null while loading or after a failure. */
+  readonly details: LoadedCommitDetails | null
+  /** Whether the read for this selection is running. */
+  readonly loading: boolean
+  /** Failed read for this selection. */
+  readonly failure: Failure | null
+  /** Folder paths this selection's tree hides. */
+  readonly collapsedFolders: ReadonlySet<string>
+}
+
 /**
- * Read one commit's details on demand and expose the selection state.
- * Selecting a new commit discards the previous answer; a slow answer for a
- * commit the user already left is ignored.
+ * Read one commit's details on demand and expose the selection's state.
+ *
+ * A new selection hides the previous answer from its first render: the exposed
+ * fields are derived from the selection identity, so the panel never paints the
+ * last commit's metadata, failure or loading flag over the new one. A slow
+ * answer for a selection the user already left is dropped by its request token.
  * @param options - hook inputs.
- * @returns commit selection, details, flags and handlers.
+ * @returns details, flags and handlers for the current selection.
  */
 export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetailsState {
-  const { call, refs } = options
-  const [selected, setSelected] = useState<CommitSummaryPreview | null>(null)
-  const [details, setDetails] = useState<LoadedCommitDetails | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [failure, setFailure] = useState<Failure | null>(null)
-  const [collapsedFolders, setCollapsedFolders] =
-    useState<ReadonlySet<string>>(NO_COLLAPSED_FOLDERS)
+  const { call, refs, selection } = options
+  const [snapshot, setSnapshot] = useState<ScopedCommitDetails | null>(null)
   const requestToken = useRef(0)
 
-  const loadCommit = useCallback(
-    async (commit: { readonly oid: string }): Promise<void> => {
+  const load = useCallback(
+    async (target: CommitSelection, resetFolders: boolean): Promise<void> => {
       requestToken.current += 1
       const token = requestToken.current
-      setLoading(true)
-      setFailure(null)
-      setDetails(null)
+      // The new selection's answer replaces whatever the panel showed before;
+      // a retry keeps the folder tree the user already collapsed.
+      setSnapshot((current) => ({
+        selection: target,
+        details: null,
+        loading: true,
+        failure: null,
+        collapsedFolders:
+          resetFolders || current === null || current.selection !== target
+            ? NO_COLLAPSED_FOLDERS
+            : current.collapsedFolders,
+      }))
       try {
-        const value = await call('commit-details', { oid: commit.oid })
+        const value = await call('commit-details', { oid: target.commit.oid })
         if (!refs.mounted.current || requestToken.current !== token) return
-        setDetails({
-          commit: value.commit ?? null,
-          files: Array.isArray(value.files) ? value.files : [],
-          truncated: value.truncated === true,
-        })
+        setSnapshot((current) =>
+          current !== null && current.selection === target
+            ? {
+                ...current,
+                details: {
+                  commit: value.commit ?? null,
+                  files: Array.isArray(value.files) ? value.files : [],
+                  truncated: value.truncated === true,
+                },
+                loading: false,
+              }
+            : current,
+        )
       } catch (error) {
         if (!refs.mounted.current || requestToken.current !== token) return
-        setFailure(toFailure(error))
-      } finally {
-        if (refs.mounted.current && requestToken.current === token) setLoading(false)
+        setSnapshot((current) =>
+          current !== null && current.selection === target
+            ? { ...current, failure: toFailure(error), loading: false }
+            : current,
+        )
       }
     },
     [call, refs],
   )
 
-  const selectCommit = useCallback(
-    (commit: CommitSummary | null | undefined): void => {
-      if (commit === null || commit === undefined) return
-      // Every folder starts expanded for the commit being opened.
-      setCollapsedFolders(NO_COLLAPSED_FOLDERS)
-      setSelected({
-        oid: commit.oid,
-        shortOid: commit.shortOid,
-        subject: commit.subject,
-        author: commit.author,
-        authoredAt: commit.authoredAt,
-      })
-      void loadCommit(commit)
-    },
-    [loadCommit],
-  )
+  // Latest committed retry target. Stored retry actions (for example the one a
+  // Toast keeps) compare against this snapshot instead of their own render.
+  const latest = useRef({ selection, call, load })
+  useLayoutEffect(() => {
+    latest.current = { selection, call, load }
+  }, [selection, call, load])
 
-  const closeCommit = useCallback((): void => {
-    requestToken.current += 1
-    setSelected(null)
-    setDetails(null)
-    setFailure(null)
-    setLoading(false)
-  }, [])
+  useEffect(() => {
+    if (selection === null) {
+      // Drop the closed selection's answer, including one still in flight.
+      requestToken.current += 1
+      setSnapshot(null)
+      return undefined
+    }
+    void load(selection, true)
+    return () => {
+      requestToken.current += 1
+    }
+  }, [selection, load])
 
   const retryCommit = useCallback((): void => {
-    if (selected !== null) void loadCommit(selected)
-  }, [loadCommit, selected])
+    if (selection === null) return
+    // The panel may keep a Toast's retry action from a failure of an earlier
+    // selection. That action must not reopen the old commit or supersede the
+    // read of whatever is selected now, so it only runs while the selection
+    // and caller it was created for are still the committed ones.
+    const current = latest.current
+    if (current.selection !== selection || current.call !== call || current.load !== load) return
+    void load(selection, false)
+  }, [call, load, selection])
 
-  const toggleFolder = useCallback((path: string): void => {
-    setCollapsedFolders((current) => {
-      const next = new Set(current)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
-      return next
-    })
-  }, [])
+  const toggleFolder = useCallback(
+    (path: string): void => {
+      setSnapshot((current) => {
+        if (current === null || selection === null || current.selection !== selection) {
+          return current
+        }
+        const next = new Set(current.collapsedFolders)
+        if (next.has(path)) next.delete(path)
+        else next.add(path)
+        return { ...current, collapsedFolders: next }
+      })
+    },
+    [selection],
+  )
 
+  // Only an answer stored for this exact selection is exposed; everything else
+  // reads as the initial state even before the reading effect has run.
+  const current =
+    selection !== null && snapshot !== null && snapshot.selection === selection ? snapshot : null
   return {
-    selected,
-    details,
-    loading,
-    failure,
-    collapsedFolders,
-    selectCommit,
-    closeCommit,
+    details: current === null ? null : current.details,
+    // A selection without a stored answer is still being read: its effect
+    // starts the read after the render that changed the selection.
+    loading: selection !== null && (current === null || current.loading),
+    failure: current === null ? null : current.failure,
+    collapsedFolders: current === null ? NO_COLLAPSED_FOLDERS : current.collapsedFolders,
     retryCommit,
     toggleFolder,
   }

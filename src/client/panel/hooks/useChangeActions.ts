@@ -81,6 +81,8 @@ export interface UseChangeActionsOptions {
   readonly loadGraph: () => Promise<void>
   /** Host Toast callback, a no-op when the service is unavailable. */
   readonly notify: Notify
+  /** Set or clear the panel's confirmation prompt, which owns `refs.confirm`. */
+  readonly setConfirm: (confirm: ConfirmState | null) => void
 }
 
 /** Action state and handlers. */
@@ -97,10 +99,6 @@ export interface ChangeActionsState {
   readonly message: string
   /** Update the commit message. */
   readonly setMessage: Dispatch<SetStateAction<string>>
-  /** Open confirmation dialog. */
-  readonly confirm: ConfirmState | null
-  /** Set or clear the confirmation dialog. */
-  readonly setConfirm: Dispatch<SetStateAction<ConfirmState | null>>
   /** Busy-locked action wrapper. */
   readonly perform: Perform
   /** Stage entries. */
@@ -125,7 +123,7 @@ export interface ChangeActionsState {
  * @returns action state and handlers.
  */
 export function useChangeActions(options: UseChangeActionsOptions): ChangeActionsState {
-  const { call, t, refs, files, stagedFiles, loadStatus, loadGraph, notify } = options
+  const { call, t, refs, files, stagedFiles, loadStatus, loadGraph, notify, setConfirm } = options
   const [actionFailure, setActionFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessageState] = useState('')
@@ -142,9 +140,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   // A successful commit bumps this counter, invalidating a generation that was
   // already in flight; its late answer must not refill the emptied box.
   const suggestEpochRef = useRef(0)
-  const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   refs.busy.current = busy
-  refs.confirm.current = confirm
 
   const perform = useCallback<Perform>(
     async (name, operation, actionOptions = {}) => {
@@ -265,6 +261,10 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   }
 
   const confirmAction = (): void => {
+    // The prompt registry mirrors the open confirmation in `refs.confirm`
+    // before React renders, so a click queued behind another write must not
+    // clear a newer prompt or start a second write.
+    if (refs.busy.current !== null) return
     const current = refs.confirm.current
     if (current === null) return
     setConfirm(null)
@@ -294,8 +294,6 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     suggesting,
     message,
     setMessage,
-    confirm,
-    setConfirm,
     perform,
     stage,
     unstage,
