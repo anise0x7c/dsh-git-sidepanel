@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.3.1
 
 The Git panel now owns its menus, operation prompts and details/output card in
 one set of explicit transitions. A remote-list read superseded by another
