@@ -126,6 +126,7 @@ test('the operation prompt rises into place and lowers away before it is removed
   const [leaving] = wrappers()
   assert.ok(leaving)
   assert.equal(leaving.props['data-phase'], 'leave', 'a dismissed prompt lowers away')
+  assert.equal(leaving.props.inert, true, 'a dismissed prompt accepts no keyboard input')
   assert.match(
     mounted.harness.text(),
     /confirm\.discardTitle/,

@@ -222,6 +222,7 @@ export interface HarnessOptions {
   fetch: FetchLike
   component: TestComponent | null
   props: TestProps
+  reactVersion?: string
 }
 
 /** Public surface of the mini React harness. */
@@ -264,8 +265,8 @@ export interface StyleTagStub {
 /** Browser document stand-in installed before the artifact is evaluated. */
 export interface DocumentStub {
   querySelector(selector: string): StyleTagStub | null
-  addEventListener(type: string, listener: unknown): void
-  removeEventListener(type: string, listener: unknown): void
+  addEventListener(type: string, listener: unknown, capture?: boolean): void
+  removeEventListener(type: string, listener: unknown, capture?: boolean): void
   createElement(tag: string): StyleTagStub
   head: {
     appendChild(tag: StyleTagStub): void

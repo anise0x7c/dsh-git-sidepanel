@@ -150,7 +150,7 @@ export function createHarness(options: HarnessOptions): TestHarness {
 
   const react: HarnessReact = {
     Fragment: FRAGMENT,
-    version: '19.3.1',
+    version: options.reactVersion ?? '19.3.1',
     createElement(type, props, ...children) {
       return { type, props: props ?? {}, children }
     },

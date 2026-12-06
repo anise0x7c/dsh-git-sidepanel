@@ -384,6 +384,7 @@ test('the commit details view slides in from the right edge and back out', async
   const [leaving] = wrappers()
   assert.ok(leaving)
   assert.equal(leaving.props['data-phase'], 'leave', 'returning slides the details view out')
+  assert.equal(leaving.props.inert, true, 'the exiting card accepts no keyboard input')
   assert.match(
     elementText(leaving),
     /commitDetails\.files/,
@@ -479,6 +480,51 @@ test('Escape without details leaves the panel alone', async (t) => {
     0,
     'no details view is opened',
   )
+})
+
+test('a hidden tab does not close its details card on Escape', async () => {
+  const tab = { visible: true, actions: {} }
+  const mounted = await mountGit({ tabInfo: () => ({ tab }) })
+  await openCommitDetails(mounted)
+  tab.visible = false
+  await mounted.harness.render()
+  assert.deepEqual(escapeKeydown(), { prevented: false, stopped: false })
+  await mounted.harness.flush()
+  assert.ok(commitCard(mounted.harness))
+  tab.visible = true
+  await mounted.harness.render()
+  assert.deepEqual(escapeKeydown(), { prevented: true, stopped: true })
+  await finishMotion(mounted.harness)
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion')).length,
+    0,
+  )
+})
+
+test('the built card still passes a string inert attribute to a React 18 Host', async () => {
+  const mounted = await mountGit({ reactVersion: '18.3.1' })
+  await openCommitDetails(mounted)
+  const [underlay] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-content'))
+  assert.ok(underlay)
+  assert.equal(underlay.props.inert, '')
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commitDetails.back'))
+  await mounted.harness.flush()
+  const [leaving] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion'))
+  assert.ok(leaving)
+  assert.equal(leaving.props.inert, '')
+})
+
+test('reopening details during exit keeps the new card after the old exit deadline', async () => {
+  const mounted = await mountGit()
+  await openCommitDetails(mounted)
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commitDetails.back'))
+  await mounted.harness.flush()
+  await openCommitDetails(mounted, 1)
+  await finishMotion(mounted.harness)
+  const [motion] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion'))
+  assert.ok(motion)
+  assert.equal(motion.props['data-phase'], 'enter')
+  assert.equal(motion.props.inert, undefined)
 })
 
 test('View Details stays available while an operation runs', async () => {

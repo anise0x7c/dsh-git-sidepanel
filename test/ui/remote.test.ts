@@ -11,8 +11,10 @@ import type { RemotesResult } from '../../src/shared/git.ts'
 import { createRepo, createStatus, REMOTES, STATUS } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import {
+  buttonByLabel,
   buttonContaining,
   collectElements,
+  deferred,
   dialogInput,
   dispatchDocumentPointerdown,
   disposeUiLifetimes,
@@ -26,8 +28,10 @@ import {
   loadUiPanel,
   mountGit,
   openDiscard,
+  openOutput,
   openRemoteGroup,
   openRemoteMenu,
+  outputCard,
   remoteMenuItem,
   remotesCalls,
 } from '../support/ui-panel.ts'
@@ -595,4 +599,213 @@ test('fetch and remote configuration work without a current branch', async () =>
   await unborn.harness.flush()
   assert.equal(unborn.calls.filter((call) => call.op === 'fetch').length, 1)
   await unborn.harness.dispose()
+})
+
+test('a delayed Remove Remote is replaced by a newer confirmation', async (t) => {
+  const gate = deferred()
+  t.after(() => gate.release())
+  const mounted = await mountGit({ remotesGates: [undefined, gate.promise] })
+  const dialogs = (): TestElement[] =>
+    mounted.harness.findAll((element) => element.props.role === 'alertdialog')
+  await openRemoteMenu(mounted)
+  await openRemoteGroup(mounted)
+  mounted.harness.click(remoteMenuItem(mounted, 'remote.remove'))
+  await mounted.harness.flush()
+  assert.equal(dialogs().length, 0, 'the remove form waits for its remote list')
+
+  await openDiscard(mounted)
+  assert.equal(dialogs().length, 1, 'the discard confirmation opened')
+  assert.match(elementText(elementOf(dialogs()[0])), /confirm\.discardTitle/)
+
+  gate.release()
+  await mounted.harness.flush()
+  assert.equal(dialogs().length, 1, 'the superseded request opens no second prompt')
+  assert.match(elementText(elementOf(dialogs()[0])), /confirm\.discardTitle/)
+  assert.equal(
+    elementText(elementOf(dialogs()[0])).includes('remote.removeTitle'),
+    false,
+    'the remove form does not replace the confirmation',
+  )
+
+  mounted.harness.click(buttonContaining(mounted.harness, 'action.cancel'))
+  await finishMotion(mounted.harness)
+  assert.equal(dialogs().length, 0, 'cancelling the confirmation does not reveal the old form')
+})
+
+test('Show Output supersedes a pending single-remote publish', async (t) => {
+  const gate = deferred()
+  t.after(() => gate.release())
+  const mounted = await mountGit({
+    status: createStatus({ repo: createRepo({ upstream: null }) }),
+    remotesGates: [gate.promise],
+  })
+  await openRemoteMenu(mounted)
+  assert.match(mounted.harness.text(), /remote\.loading/)
+  mounted.harness.click(remoteMenuItem(mounted, 'remote.publishBranch'))
+  await mounted.harness.flush()
+
+  await openOutput(mounted)
+  gate.release()
+  await mounted.harness.flush()
+
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'publish').length,
+    0,
+    'the superseded single-remote publish sends no write',
+  )
+  assert.equal(
+    mounted.harness.findAll((element) => element.props.role === 'alertdialog').length,
+    0,
+    'the superseded publish opens no form',
+  )
+  assert.match(elementText(outputCard(mounted.harness)), /output\.title/)
+})
+
+test('a newer prompt supersedes a pending multi-remote publish', async (t) => {
+  const gate = deferred()
+  t.after(() => gate.release())
+  const many: RemotesResult = {
+    remotes: [
+      {
+        name: 'origin',
+        fetchUrl: 'https://example.test/repo.git',
+        pushUrl: 'https://example.test/repo.git',
+      },
+      {
+        name: 'upstream',
+        fetchUrl: 'https://example.test/up.git',
+        pushUrl: 'https://example.test/up.git',
+      },
+    ],
+  }
+  const mounted = await mountGit({
+    status: createStatus({ repo: createRepo({ upstream: null }), files: STATUS.files }),
+    remotes: many,
+    remotesGates: [gate.promise],
+  })
+  await openRemoteMenu(mounted)
+  mounted.harness.click(remoteMenuItem(mounted, 'remote.publishBranch'))
+  await mounted.harness.flush()
+
+  await openDiscard(mounted)
+  gate.release()
+  await mounted.harness.flush()
+
+  const dialogs = (): TestElement[] =>
+    mounted.harness.findAll((element) => element.props.role === 'alertdialog')
+  assert.equal(dialogs().length, 1, 'the newer prompt stays the only prompt')
+  assert.match(elementText(elementOf(dialogs()[0])), /confirm\.discardTitle/)
+  assert.equal(
+    elementText(elementOf(dialogs()[0])).includes('remote.publishTitle'),
+    false,
+    'the old publish form does not replace the newer prompt',
+  )
+
+  mounted.harness.click(buttonContaining(mounted.harness, 'action.cancel'))
+  await finishMotion(mounted.harness)
+  assert.equal(dialogs().length, 0, 'cancelling the newer prompt does not reveal the publish form')
+})
+
+test('a superseded remote-list failure does not raise a Toast', async (t) => {
+  const gate = deferred()
+  t.after(() => gate.release())
+  const mounted = await mountGit({
+    remotesGates: [undefined, gate.promise],
+    failRemotesPages: [1],
+  })
+  await openRemoteMenu(mounted)
+  await openRemoteGroup(mounted)
+  mounted.harness.click(remoteMenuItem(mounted, 'remote.remove'))
+  await mounted.harness.flush()
+
+  await openOutput(mounted)
+  gate.release()
+  await mounted.harness.flush()
+
+  assert.equal(
+    mounted.components.notifications.filter((notification) => !notification.success).length,
+    0,
+    'the late failure is not reported',
+  )
+  assert.equal(
+    mounted.harness.findAll((element) => element.props.role === 'alertdialog').length,
+    0,
+    'the failed old request opens no form',
+  )
+  assert.match(elementText(outputCard(mounted.harness)), /output\.title/)
+})
+
+test('unmounting discards a pending publish', async (t) => {
+  const gate = deferred()
+  t.after(() => gate.release())
+  const mounted = await mountGit({
+    status: createStatus({ repo: createRepo({ upstream: null }) }),
+    remotesGates: [gate.promise],
+  })
+  await openRemoteMenu(mounted)
+  mounted.harness.click(remoteMenuItem(mounted, 'remote.publishBranch'))
+  await mounted.harness.flush()
+
+  await mounted.harness.dispose()
+  gate.release()
+  await mounted.harness.flush()
+
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'publish').length,
+    0,
+    'the unmounted panel starts no publish',
+  )
+  assert.deepEqual(mounted.components.notifications, [])
+})
+
+test('a pending publish does not revive when its tab becomes visible again', async (t) => {
+  const gate = deferred()
+  t.after(() => gate.release())
+  const tab = { visible: true, actions: {} }
+  const mounted = await mountGit({
+    status: createStatus({ repo: createRepo({ upstream: null }) }),
+    remotesGates: [gate.promise],
+    tabInfo: () => ({ tab }),
+  })
+  await openRemoteMenu(mounted)
+  mounted.harness.click(remoteMenuItem(mounted, 'remote.publishBranch'))
+  await mounted.harness.flush()
+
+  tab.visible = false
+  await mounted.harness.render()
+  tab.visible = true
+  await mounted.harness.render()
+  gate.release()
+  await mounted.harness.flush()
+
+  assert.equal(mounted.calls.filter((call) => call.op === 'publish').length, 0)
+  assert.deepEqual(mounted.components.notifications, [])
+})
+
+test('a repository change discards a pending Remove Remote intent', async (t) => {
+  const gate = deferred()
+  t.after(() => gate.release())
+  const moved = createStatus({
+    repo: createRepo({ root: '/other-repo', cwd: '/other-repo', branch: 'other' }),
+    files: STATUS.files,
+  })
+  const mounted = await mountGit({
+    statusPages: [STATUS, moved],
+    remotesGates: [undefined, gate.promise],
+  })
+  await openRemoteMenu(mounted)
+  await openRemoteGroup(mounted)
+  mounted.harness.click(remoteMenuItem(mounted, 'remote.remove'))
+  await mounted.harness.flush()
+
+  mounted.harness.click(buttonByLabel(mounted.harness, 'refresh'))
+  await mounted.harness.flush()
+
+  gate.release()
+  await mounted.harness.flush()
+  assert.equal(
+    mounted.harness.findAll((element) => element.props.role === 'alertdialog').length,
+    0,
+    'the old repository request opens no form after the panel moved',
+  )
 })

@@ -105,6 +105,8 @@ export interface MountOptions {
   remotesPages?: RemotesResult[]
   /** Zero-based `remotes` request indexes that answer with a failure. */
   failRemotesPages?: number[]
+  /** Deferred fences awaited before the matching zero-based `remotes` call answers. */
+  remotesGates?: (Promise<void> | undefined)[]
   /** Current `watch` counters; defaults to a watching repository with zero counters. */
   watchState?: () => WatchState
   /** `references` responses in call order; the last repeats. */
@@ -131,6 +133,8 @@ export interface MountOptions {
   menuService?: boolean
   /** Module-table entries beside React the bundle may request. */
   hostModules?: Record<string, unknown>
+  /** React version reported by the Host module-table stand-in. */
+  reactVersion?: string
   tabInfo?: UiTabInfo
   /** Browser storage the page exposes; defaults to a fresh in-memory one per mount. */
   storage?: Storage
@@ -186,19 +190,19 @@ export function installPointerdownRecorder(): void {
   if (doc === undefined) return
   const add = doc.addEventListener.bind(doc)
   const remove = doc.removeEventListener.bind(doc)
-  doc.addEventListener = (type: string, listener: unknown): void => {
+  doc.addEventListener = (type: string, listener: unknown, capture?: boolean): void => {
     if (type === 'pointerdown') {
       documentPointerdownListeners.add(listener as (event: { target?: unknown }) => void)
       return
     }
-    add(type, listener)
+    add(type, listener, capture)
   }
-  doc.removeEventListener = (type: string, listener: unknown): void => {
+  doc.removeEventListener = (type: string, listener: unknown, capture?: boolean): void => {
     if (type === 'pointerdown') {
       documentPointerdownListeners.delete(listener as (event: { target?: unknown }) => void)
       return
     }
-    remove(type, listener)
+    remove(type, listener, capture)
   }
 }
 
@@ -316,6 +320,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         : options.pluginOutput,
   }
   const harness = createHarness({
+    ...(options.reactVersion === undefined ? {} : { reactVersion: options.reactVersion }),
     fetch: async (_url: string, init: { body: string }): Promise<FetchResponseLike> => {
       const request = JSON.parse(init.body) as RpcRequestRecord
       calls.push(request)
@@ -331,7 +336,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
             status: 409,
             json: async () => ({
               ok: false,
-              error: { code: 'git-command-failed', message: 'git said no' },
+              error: {
+                code: options.failCode ?? 'git-command-failed',
+                message: options.failMessage ?? 'git said no',
+              },
             }),
           }
         }
@@ -369,6 +377,8 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
       if (request.op === 'remotes') {
         const index = remotesPage
         remotesPage += 1
+        const gate = options.remotesGates?.[index]
+        if (gate !== undefined) await gate
         if (failedRemotesPages.has(index) || options.failOp === 'remotes') {
           return {
             ok: false,
@@ -866,7 +876,9 @@ export function escapeKeydown(defaultPrevented = false): { prevented: boolean; s
   const result = { prevented: false, stopped: false }
   dispatchDocumentKeydown({
     key: 'Escape',
-    defaultPrevented,
+    get defaultPrevented() {
+      return defaultPrevented || result.prevented
+    },
     preventDefault: () => {
       result.prevented = true
     },

@@ -39,7 +39,7 @@ async function collectSources(
     const virtual = `${prefix}${entry.name}`
     if (entry.isDirectory()) {
       await collectSources(path.join(directory, entry.name), `${virtual}/`, files)
-    } else if (entry.name.endsWith('.ts')) {
+    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
       files.set(virtual, await readFile(path.join(directory, entry.name), 'utf8'))
     }
   }
@@ -99,6 +99,23 @@ test('the real src tree satisfies the architecture rules', async () => {
   assert.deepEqual(report.violations, [])
   assert.ok(report.modules.includes(HOST_ENTRY))
   assert.ok(report.modules.includes(CLIENT_ENTRY))
+  assert.ok(report.modules.every((module) => /\.tsx?$/.test(module)))
+  assert.ok(
+    report.modules
+      .filter((module) => module === HOST_ENTRY || module.startsWith('src/host/'))
+      .every((module) => module.endsWith('.ts')),
+    'the Host half stays authored as TypeScript `.ts`',
+  )
+  assert.ok(
+    report.modules
+      .filter((module) => module.startsWith('src/shared/'))
+      .every((module) => module.endsWith('.ts')),
+    'the shared wire module stays `.ts`',
+  )
+  assert.ok(
+    report.modules.some((module) => module.endsWith('.tsx')),
+    'the browser half scans its TSX modules',
+  )
 })
 
 test('a valid tree permits erased type imports and the allowed externals', () => {
@@ -443,5 +460,339 @@ test('only the two guarded host-primitive wrappers may request the shared primit
     },
     'external-runtime',
     /'@deepseek-ai\/dsh-client-ui-sidebar-files' is not allowed in the client half/,
+  )
+})
+
+test('browser TSX resolves explicit, extensionless and index specifiers', () => {
+  const report = check({
+    [HOST_ENTRY]: `export const inject = []\nexport function apply(): void {}`,
+    [CLIENT_ENTRY]: `
+      import { PanelView } from './client/panel/PanelView.tsx'
+      import { Toolbar } from './client/panel/Toolbar'
+      import { Body } from './client/panel/parts'
+      export function apply(): unknown { return [PanelView(), Toolbar(), Body()] }
+    `,
+    'src/client/panel/PanelView.tsx': `
+      import * as React from 'react'
+      export function PanelView(): React.ReactElement { return <div>panel</div> }
+    `,
+    'src/client/panel/Toolbar.tsx': `
+      import * as React from 'react'
+      export function Toolbar(): React.ReactElement { return <button type="button">go</button> }
+    `,
+    'src/client/panel/parts/index.tsx': `
+      import * as React from 'react'
+      export function Body(): React.ReactElement { return <><span>body</span></> }
+    `,
+  })
+  assert.deepEqual(report.violations, [])
+  for (const module of ['PanelView.tsx', 'Toolbar.tsx', 'parts/index.tsx']) {
+    assert.ok(report.modules.includes(`src/client/panel/${module}`), `${module} is scanned`)
+  }
+})
+
+test('the parser picks ScriptKind by extension, so JSX is not read as a type assertion', () => {
+  // The `.ts` fixture only parses with ScriptKind.TS; the `.tsx` dynamic import
+  // is only reached inside JSX with ScriptKind.TSX. Both edges must be seen.
+  const report = check({
+    [CLIENT_ENTRY]: `
+      import { View } from './client/panel/View.tsx'
+      import { asNumber } from './client/git/cast.ts'
+      export function apply(): unknown { return [View(), asNumber('1')] }
+    `,
+    'src/client/panel/View.tsx': `
+      import * as React from 'react'
+      export function View(): React.ReactElement {
+        return <div>{void import('./lazy.ts').then((module) => module.lazy())}</div>
+      }
+    `,
+    'src/client/panel/lazy.ts': `
+      import { View } from './View.tsx'
+      export function lazy(): unknown { return View }
+    `,
+    'src/client/git/cast.ts': `
+      export function asNumber(value: unknown): number { return <number>value }
+    `,
+  })
+  // Parsed as TSX, `<number>value` would be a JSX element and trigger the
+  // missing-classic-factory rule. It must stay a type assertion in `.ts`.
+  assert.equal(
+    report.violations.filter((violation) => violation.rule === 'jsx-binding').length,
+    0,
+    JSON.stringify(report.violations),
+  )
+  assert.ok(
+    report.violations.some(
+      (violation) =>
+        violation.rule === 'runtime-cycle' &&
+        /src\/client\/panel\/View\.tsx -> src\/client\/panel\/lazy\.ts -> src\/client\/panel\/View\.tsx/.test(
+          violation.message,
+        ),
+    ),
+    JSON.stringify(report.violations),
+  )
+})
+
+test('a runtime cycle through TSX is reported with its complete path', () => {
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { first } from './client/panel/first.tsx'\nexport const value = first`,
+      'src/client/panel/first.tsx': `
+        import * as React from 'react'
+        import { second } from './second.ts'
+        export function first(): React.ReactElement { return <div>{second()}</div> }
+      `,
+      'src/client/panel/second.ts': `
+        import { first } from './first.tsx'
+        export function second(): unknown { return first }
+      `,
+    },
+    'runtime-cycle',
+    /src\/client\/panel\/first\.tsx -> src\/client\/panel\/second\.ts -> src\/client\/panel\/first\.tsx/,
+  )
+})
+
+test('an orphaned TSX module is rejected while its type-only sibling is exempt', () => {
+  const report = check({
+    [HOST_ENTRY]: `export const inject = []\nexport function apply(): void {}`,
+    [CLIENT_ENTRY]: `
+      import * as React from 'react'
+      export const element = React.createElement('div')
+    `,
+    'src/client/panel/Orphan.tsx': `
+      import * as React from 'react'
+      export function Orphan(): React.ReactElement { return <div /> }
+    `,
+    'src/client/panel/orphan-types.ts': `export interface OrphanProps { readonly id: string }`,
+  })
+  const orphans = report.violations.filter((violation) => violation.rule === 'orphan-module')
+  assert.ok(
+    orphans.some((violation) => /panel\/Orphan\.tsx/.test(violation.message)),
+    JSON.stringify(report.violations),
+  )
+  assert.ok(!orphans.some((violation) => /orphan-types\.ts/.test(violation.message)))
+})
+
+test('a TSX module is fenced by the runtime half and the external allowlist', () => {
+  assertViolation(
+    {
+      [HOST_ENTRY]: `
+        import { View } from './client/panel/View.tsx'
+        export function apply(): unknown { return View() }
+      `,
+      'src/client/panel/View.tsx': `
+        import * as React from 'react'
+        export function View(): React.ReactElement { return <div /> }
+      `,
+    },
+    'cross-runtime',
+    /src\/host-entry\.ts -> src\/client\/panel\/View\.tsx \(runtime import/,
+  )
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { View } from './client/panel/View.tsx'\nexport const view = View`,
+      'src/client/panel/View.tsx': `
+        import * as React from 'react'
+        import { readFile } from 'node:fs/promises'
+        export function View(): React.ReactElement { return <div>{String(readFile)}</div> }
+      `,
+    },
+    'external-runtime',
+    /'node:fs\/promises' is not allowed in the client half/,
+  )
+})
+
+test('TSX requires the classic React binding and rejects the automatic runtime', () => {
+  const allowed = check({
+    [CLIENT_ENTRY]: `import { View } from './client/panel/View.tsx'\nexport const view = View`,
+    'src/client/panel/View.tsx': `
+      import * as React from 'react'
+      export function View(): React.ReactElement { return <div>ok</div> }
+    `,
+  })
+  assert.deepEqual(allowed.violations, [])
+
+  const missing = check({
+    [CLIENT_ENTRY]: `import { View } from './client/panel/View.tsx'\nexport const view = View`,
+    'src/client/panel/View.tsx': `
+      import { createElement } from 'react'
+      export function View(): unknown { return <div>{createElement('b')}</div> }
+    `,
+  })
+  assert.ok(
+    missing.violations.some(
+      (violation) =>
+        violation.rule === 'jsx-binding' &&
+        /add `import \* as React from 'react'`/.test(violation.message),
+    ),
+    JSON.stringify(missing.violations),
+  )
+
+  const typeOnly = check({
+    [CLIENT_ENTRY]: `import { view } from './client/panel/View.tsx'\nexport const element = view`,
+    'src/client/panel/View.tsx': `
+      import type * as React from 'react'
+      export const view = <div>ok</div>
+    `,
+  })
+  assert.ok(typeOnly.violations.some((violation) => violation.rule === 'jsx-binding'))
+
+  const automatic = check({
+    [CLIENT_ENTRY]: `import { view } from './client/panel/View.tsx'\nexport const element = view`,
+    'src/client/panel/View.tsx': `
+      import { jsx } from 'react/jsx-runtime'
+      export const view = jsx('div', {})
+    `,
+  })
+  assert.ok(
+    automatic.violations.some(
+      (violation) =>
+        violation.rule === 'jsx-binding' && /automatic JSX runtime/.test(violation.message),
+    ),
+    JSON.stringify(automatic.violations),
+  )
+  assert.ok(
+    automatic.violations.some(
+      (violation) =>
+        violation.rule === 'external-runtime' &&
+        /'react\/jsx-runtime' is not allowed in the client half/.test(violation.message),
+    ),
+    JSON.stringify(automatic.violations),
+  )
+})
+
+test('the pure zone includes the surfaces state module and keeps React and requests out', () => {
+  const valid = check({
+    [CLIENT_ENTRY]: `
+      import { initialSurfaces } from './client/panel/surfaces.ts'
+      export const state = initialSurfaces
+    `,
+    'src/client/panel/surfaces.ts': `export const initialSurfaces = { menu: null }`,
+  })
+  assert.deepEqual(valid.violations, [])
+
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `
+        import { initialSurfaces } from './client/panel/surfaces.ts'
+        export const state = initialSurfaces
+      `,
+      'src/client/panel/surfaces.ts': `
+        import { createElement } from 'react'
+        export const initialSurfaces = createElement('div')
+      `,
+    },
+    'pure-dependency',
+    /panel\/surfaces\.ts.*runtime dependency on 'react'/,
+  )
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `
+        import { initialSurfaces } from './client/panel/surfaces.ts'
+        export const state = initialSurfaces
+      `,
+      'src/client/panel/surfaces.ts': `
+        import { toFailure } from '../data/caller.ts'
+        export const initialSurfaces = toFailure(null)
+      `,
+      'src/client/data/caller.ts': `export function toFailure(error: unknown): unknown { return error }`,
+    },
+    'pure-dependency',
+    /panel\/surfaces\.ts.*data\/caller\.ts/,
+  )
+  // The pure set is keyed by module identity, not by the `.ts` spelling: a
+  // future `.tsx` rename must not become an escape hatch for React.
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `
+        import { label } from './client/panel/scroll.tsx'
+        export const value = label
+      `,
+      'src/client/panel/scroll.tsx': `
+        import * as React from 'react'
+        export const label = <div>scroll</div>
+      `,
+    },
+    'pure-dependency',
+    /panel\/scroll\.tsx.*runtime dependency on 'react'/,
+  )
+})
+
+test('views receive the request layer only as types, while hooks may own the caller', () => {
+  const allowed = check({
+    [CLIENT_ENTRY]: `
+      import { View } from './client/panel/views/View.tsx'
+      import { useThing } from './client/panel/hooks/useThing.ts'
+      export const all = [View, useThing]
+    `,
+    'src/client/panel/views/View.tsx': `
+      import * as React from 'react'
+      import type { RpcCall } from '../../data/caller.ts'
+      export interface ViewProps { readonly call?: RpcCall }
+      export function View(): React.ReactElement { return <div>view</div> }
+    `,
+    'src/client/panel/hooks/useThing.ts': `
+      import { toFailure } from '../../data/caller.ts'
+      export function useThing(): unknown { return toFailure(null) }
+    `,
+    'src/client/data/caller.ts': `
+      export interface RpcCall { (op: string): Promise<unknown> }
+      export function toFailure(error: unknown): unknown { return error }
+    `,
+  })
+  assert.deepEqual(allowed.violations, [])
+
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { View } from './client/panel/views/View.tsx'\nexport const view = View`,
+      'src/client/panel/views/View.tsx': `
+        import * as React from 'react'
+        import { toFailure } from '../../data/caller.ts'
+        export function View(): React.ReactElement { return <div>{String(toFailure)}</div> }
+      `,
+      'src/client/data/caller.ts': `export function toFailure(error: unknown): unknown { return error }`,
+    },
+    'view-request',
+    /views\/View\.tsx.*imports the request layer src\/client\/data\/caller\.ts at runtime/,
+  )
+})
+
+test('panel submodules cannot depend on the GitPanel entry at runtime', () => {
+  const allowed = check({
+    [CLIENT_ENTRY]: `
+      import { GitPanel } from './client/panel/GitPanel.tsx'
+      import { useThing } from './client/panel/hooks/useThing.ts'
+      export const all = [GitPanel, useThing]
+    `,
+    'src/client/panel/GitPanel.tsx': `
+      import * as React from 'react'
+      export interface GitPanelProps { readonly id: string }
+      export function GitPanel(): React.ReactElement { return <div>panel</div> }
+    `,
+    'src/client/panel/hooks/useThing.ts': `
+      import type { GitPanelProps } from '../GitPanel.tsx'
+      export function useThing(): GitPanelProps | undefined { return undefined }
+    `,
+  })
+  assert.deepEqual(allowed.violations, [])
+
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `
+        import { GitPanel } from './client/panel/GitPanel.tsx'
+        import { useThing } from './client/panel/hooks/useThing.ts'
+        export const all = [GitPanel, useThing]
+      `,
+      'src/client/panel/GitPanel.tsx': `
+        import * as React from 'react'
+        export function GitPanel(): React.ReactElement { return <div>panel</div> }
+      `,
+      'src/client/panel/hooks/useThing.ts': `
+        import { GitPanel } from '../GitPanel.tsx'
+        export function useThing(): unknown { return GitPanel }
+      `,
+    },
+    'panel-entry',
+    /hooks\/useThing\.ts.*imports the GitPanel entry src\/client\/panel\/GitPanel\.tsx at runtime/,
   )
 })

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { transform } from 'esbuild'
+import * as ts from 'typescript'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const manifest: {
@@ -32,6 +34,108 @@ test('the typecheck gate keeps the strict rules the tests rely on', () => {
       included.some((pattern) => pattern.startsWith(`${directory}/`)),
       `tsconfig.json must typecheck ${directory}`,
     )
+  }
+})
+
+test('the JSX toolchain is classic across tsconfig, Biome and the client build', async () => {
+  assert.equal(tsconfig.compilerOptions?.jsx, 'react')
+  assert.equal(tsconfig.compilerOptions?.jsxFactory, 'React.createElement')
+  assert.equal(tsconfig.compilerOptions?.jsxFragmentFactory, 'React.Fragment')
+  const included = tsconfig.include ?? []
+  assert.ok(included.includes('src/**/*.tsx'), 'tsconfig.json typechecks browser TSX')
+  assert.ok(included.includes('test/**/*.tsx'), 'tsconfig.json typechecks TSX tests')
+
+  const biome: {
+    files: { includes: string[] }
+    javascript?: { jsxRuntime?: string; formatter?: { jsxQuoteStyle?: string } }
+  } = JSON.parse(await readFile(path.join(root, 'biome.json'), 'utf8'))
+  assert.ok(biome.files.includes.includes('src/**/*.tsx'))
+  assert.ok(biome.files.includes.includes('test/**/*.tsx'))
+  // `reactClassic` is what keeps Biome from rewriting the namespace import to
+  // `import type` when JSX is the only value use.
+  assert.equal(biome.javascript?.jsxRuntime, 'reactClassic')
+  assert.equal(biome.javascript?.formatter?.jsxQuoteStyle, 'single')
+
+  const build = await readFile(path.join(root, 'scripts/build.ts'), 'utf8')
+  assert.match(build, /jsx: 'transform'/)
+  assert.match(build, /jsxFactory: 'React\.createElement'/)
+  assert.match(build, /jsxFragment: 'React\.Fragment'/)
+  assert.doesNotMatch(build, /jsxFragmentFactory/, 'esbuild spells the fragment option jsxFragment')
+  assert.doesNotMatch(build, /jsx: 'automatic'/)
+  assert.match(build, /entryPoints: \['src\/host-entry\.ts'\]/)
+  assert.match(build, /entryPoints: \['src\/client-entry\.ts'\]/)
+  assert.match(
+    build,
+    /const CLIENT_EXTERNALS = \['react', '@deepseek-ai\/dsh-client-ui-primitives'\]/,
+  )
+})
+
+test('TypeScript, esbuild and the tsx loader agree on classic createElement/Fragment', async () => {
+  const fixture = `
+    import * as React from 'react'
+    export const view = (
+      <>
+        <span title="classic">ok</span>
+      </>
+    )
+  `
+  const tsOutput = ts.transpileModule(fixture, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.NodeNext,
+      jsx: ts.JsxEmit.React,
+      jsxFactory: 'React.createElement',
+      jsxFragmentFactory: 'React.Fragment',
+    },
+    fileName: 'fixture.tsx',
+  }).outputText
+  assert.match(tsOutput, /React\.createElement/)
+  assert.match(tsOutput, /React\.Fragment/)
+  assert.doesNotMatch(tsOutput, /jsx-runtime/)
+
+  const esbuildOutput = (
+    await transform(fixture, {
+      loader: 'tsx',
+      target: 'es2022',
+      format: 'esm',
+      jsx: 'transform',
+      jsxFactory: 'React.createElement',
+      jsxFragment: 'React.Fragment',
+    })
+  ).code
+  assert.match(esbuildOutput, /React\.createElement/)
+  assert.match(esbuildOutput, /React\.Fragment/)
+  assert.doesNotMatch(esbuildOutput, /jsx-runtime/)
+
+  // The loader used by `node --import tsx` must make the same choice. A local
+  // marker factory distinguishes the classic call from an automatic runtime.
+  const directory = await mkdtemp(path.join(tmpdir(), 'dsh-git-sidepanel-jsx-'))
+  try {
+    const probe = path.join(directory, 'probe.tsx')
+    await writeFile(
+      probe,
+      `
+        const React = {
+          Fragment: Symbol.for('classic.fragment'),
+          createElement: (type, props, ...children) => ({ type, props, children }),
+        }
+        const view = <><span>ok</span></>
+        if (view.type !== React.Fragment) throw new Error('automatic JSX runtime')
+        console.log('classic-ok')
+      `,
+    )
+    const stdout = execFileSync(process.execPath, ['--import', 'tsx', probe], {
+      cwd: root,
+      env: { ...process.env, NODE_OPTIONS: '' },
+      encoding: 'utf8',
+      stdio: 'pipe',
+    })
+    assert.equal(stdout.trim(), 'classic-ok')
+  } finally {
+    // Only this exact mkdtemp-owned directory is eligible for cleanup.
+    assert.equal(path.dirname(directory), tmpdir())
+    assert.ok(path.basename(directory).startsWith('dsh-git-sidepanel-jsx-'))
+    await rm(directory, { recursive: true, force: true })
   }
 })
 
@@ -90,14 +194,29 @@ test('the declared Node range covers every supported Host and the CI matrix', as
 })
 
 test('all authored executable source, test and script files are TypeScript', async () => {
+  const files: string[] = []
   async function verify(directory: string): Promise<void> {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const file = path.join(directory, entry.name)
       if (entry.isDirectory()) await verify(file)
-      else assert.doesNotMatch(file, /\.(?:[cm]?js|jsx)$/, `unmigrated authored code: ${file}`)
+      else {
+        assert.doesNotMatch(file, /\.(?:[cm]?js|jsx)$/, `unmigrated authored code: ${file}`)
+        files.push(path.relative(root, file).split(path.sep).join('/'))
+      }
     }
   }
   for (const directory of ['src', 'scripts', 'test']) await verify(path.join(root, directory))
+
+  assert.ok(files.includes('src/host-entry.ts'))
+  assert.ok(files.includes('src/client-entry.ts'))
+  assert.ok(!files.includes('src/host-entry.tsx'), 'the Host entry stays .ts')
+  assert.ok(!files.includes('src/client-entry.tsx'), 'the browser entry stays .ts')
+  assert.ok(!files.some((file) => file.startsWith('src/host/') && file.endsWith('.tsx')))
+  assert.ok(!files.some((file) => file.startsWith('src/shared/') && file.endsWith('.tsx')))
+  assert.ok(
+    files.some((file) => file.startsWith('src/client/') && file.endsWith('.tsx')),
+    'the trial migration uses browser TSX',
+  )
 })
 
 test('both generated maps contain TypeScript sources and no bundled dependencies', async () => {
@@ -109,7 +228,17 @@ test('both generated maps contain TypeScript sources and no bundled dependencies
       await readFile(path.join(root, `${name}.map`), 'utf8'),
     )
     assert.match(artifact, /generated by scripts\/build\.ts/)
-    assert.ok(map.sources.some((source) => source.endsWith('.ts')))
+    assert.ok(map.sources.every((source) => source.startsWith('src/')))
+    assert.ok(map.sources.some((source) => /\.tsx?$/.test(source)))
+    if (name === 'index.js') {
+      // The Host stays authored as `.ts`; no JSX enters the Node target.
+      assert.ok(map.sources.every((source) => source.endsWith('.ts')))
+    } else {
+      // The browser map carries TS/TSX plus the text CSS modules, never JS.
+      assert.ok(map.sources.every((source) => /\.(?:ts|tsx|css)$/.test(source)))
+      assert.ok(map.sources.some((source) => source.endsWith('.tsx')))
+    }
+    assert.doesNotMatch(artifact, /jsx-runtime/)
     assert.ok(map.sources.every((source) => !source.includes('node_modules')))
     assert.equal(map.sourcesContent.length, map.sources.length)
     assert.ok(

@@ -24,6 +24,7 @@ import {
   hasClass,
   loadUiPanel,
   mountGit,
+  opCount,
   openCommitDetails,
   openCommitOutput,
   openOutput,
@@ -273,6 +274,41 @@ test('a background poll does not replace an empty channel with the loading note'
   await mounted.harness.dispose()
 })
 
+test('only the visible active output channel polls, and the back control stops it', async () => {
+  const tab = { visible: true, actions: {} }
+  const mounted = await mountGit({ tabInfo: () => ({ tab }) })
+  await openOutput(mounted)
+  await openPluginOutput(mounted)
+  const start = mounted.calls.length
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  assert.deepEqual(
+    mounted.calls
+      .slice(start)
+      .filter((call) => call.op === 'output')
+      .map((call) => call.channel),
+    ['plugin'],
+  )
+
+  tab.visible = false
+  await mounted.harness.render()
+  const hidden = opCount(mounted, 'output')
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  assert.equal(opCount(mounted, 'output'), hidden)
+
+  tab.visible = true
+  await mounted.harness.render()
+  await mounted.harness.flush()
+  assert.equal(opCount(mounted, 'output'), hidden + 1)
+  mounted.harness.click(buttonByLabel(mounted.harness, 'output.back'))
+  await mounted.harness.flush()
+  const closed = opCount(mounted, 'output')
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  assert.equal(opCount(mounted, 'output'), closed)
+})
+
 test('Escape closes the output card, and a menu owns the key first', async () => {
   const mounted = await mountGit()
   await openOutput(mounted)
@@ -295,7 +331,14 @@ test('Escape closes the output card, and a menu owns the key first', async () =>
   assert.equal(cardEscape.prevented, true, 'the card handles its own Escape')
   const motions = (): TestElement[] =>
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion'))
-  assert.equal(motions()[0]?.props['data-phase'], 'leave')
+  const [leaving] = motions()
+  assert.ok(leaving)
+  assert.equal(leaving.props['data-phase'], 'leave')
+  assert.equal(
+    collectElements(leaving, (element) => hasClass(element, 'dshgg-outputCard')).length,
+    1,
+    'the exit snapshot keeps the output card layout',
+  )
   await finishMotion(mounted.harness)
   assert.equal(motions().length, 0)
   await mounted.harness.dispose()

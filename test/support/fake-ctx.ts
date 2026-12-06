@@ -42,14 +42,19 @@ import type {
 } from './types.ts'
 
 /** Document-level keydown listeners registered by the mounted bundle. */
-const documentKeydownListeners = new Set<(event: TestEvent) => void>()
+const documentKeydownListeners = [
+  new Set<(event: TestEvent) => void>(), // capture
+  new Set<(event: TestEvent) => void>(), // bubble
+]
 
 /**
  * Dispatch one keydown to the listeners the bundle registered on `document`.
  * @param event - keyboard event stand-in.
  */
 export function dispatchDocumentKeydown(event: TestEvent): void {
-  for (const listener of [...documentKeydownListeners]) listener(event)
+  for (const phase of documentKeydownListeners) {
+    for (const listener of [...phase]) listener(event)
+  }
 }
 
 /**
@@ -117,14 +122,18 @@ export async function loadClientBundle(): Promise<LoadedBrowser> {
   }
   globals.document = {
     querySelector: findStyle,
-    addEventListener(type, listener) {
+    addEventListener(type, listener, capture) {
       if (type === 'keydown' && typeof listener === 'function') {
-        documentKeydownListeners.add(listener as (event: TestEvent) => void)
+        documentKeydownListeners[capture === true ? 0 : 1]?.add(
+          listener as (event: TestEvent) => void,
+        )
       }
     },
-    removeEventListener(type, listener) {
+    removeEventListener(type, listener, capture) {
       if (type === 'keydown') {
-        documentKeydownListeners.delete(listener as (event: TestEvent) => void)
+        documentKeydownListeners[capture === true ? 0 : 1]?.delete(
+          listener as (event: TestEvent) => void,
+        )
       }
     },
     createElement() {

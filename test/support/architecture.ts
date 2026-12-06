@@ -1,18 +1,23 @@
 /**
  * Pure architecture checks over a virtual `src` file map.
  *
- * The checker parses every TypeScript module with the project's own TypeScript
- * compiler. Static imports, re-exports and literal dynamic `import()`/`require`
- * calls form the runtime graph. Under `verbatimModuleSyntax`, a whole-clause
- * `import type`/`export type` is erased, while an inline `{ type X }` specifier
- * still emits an empty import/re-export and therefore keeps the runtime module
- * edge. The real file system is read by the caller, so the rules stay
- * deterministic and directly testable.
+ * The checker parses every TypeScript or browser TSX module with the project's
+ * own TypeScript compiler and the matching `ScriptKind`, so JSX is never
+ * misread as an angle-bracket type assertion (or the reverse). Static imports,
+ * re-exports and literal dynamic `import()`/`require` calls form the runtime
+ * graph, including the extensionless and `index` spellings that resolve to a
+ * local `.tsx`. Under `verbatimModuleSyntax`, a whole-clause `import type`/
+ * `export type` is erased, while an inline `{ type X }` specifier still emits
+ * an empty import/re-export and therefore keeps the runtime module edge. A TSX
+ * module that uses JSX must bind the classic factory (`import * as React from
+ * 'react'`); the automatic `react/jsx-runtime` request is rejected everywhere.
+ * The real file system is read by the caller, so the rules stay deterministic
+ * and directly testable.
  *
  * The rules mirror the documented module boundaries: one runtime cycle-free
  * graph per distribution entry, isolated Host/browser halves, type-only shared
- * wire declarations, a small pure client zone and no unreachable executable
- * modules.
+ * wire declarations, a small pure client zone, one-directional panel/view
+ * ownership and no unreachable executable modules.
  */
 
 import { isBuiltin } from 'node:module'
@@ -43,10 +48,13 @@ export type ArchitectureRule =
   | 'cross-runtime'
   | 'dynamic-import'
   | 'external-runtime'
+  | 'jsx-binding'
   | 'orphan-module'
+  | 'panel-entry'
   | 'pure-dependency'
   | 'runtime-cycle'
   | 'shared-runtime'
+  | 'view-request'
 
 /** One rejected source dependency or module. */
 export interface ArchitectureViolation {
@@ -82,6 +90,10 @@ interface ParsedModule {
   readonly dependencies: readonly ParsedDependency[]
   readonly executable: readonly string[]
   readonly invalidImports: readonly InvalidDynamicImport[]
+  /** First line carrying JSX, or `undefined` when the module is plain TS. */
+  readonly jsxLine: number | undefined
+  /** Whether the module imports the classic React factory as a namespace value. */
+  readonly classicReact: boolean
 }
 
 interface ModuleDependency extends ParsedDependency {
@@ -108,7 +120,10 @@ export function validateArchitecture(files: ReadonlyMap<string, string>): Archit
   const sources = new Map<string, string>()
   for (const [file, source] of files) {
     const normalized = normalizePath(file)
-    if (normalized.endsWith('.ts') && !normalized.endsWith('.d.ts')) {
+    if (
+      (normalized.endsWith('.ts') || normalized.endsWith('.tsx')) &&
+      !normalized.endsWith('.d.ts')
+    ) {
       sources.set(normalized, source)
     }
   }
@@ -119,12 +134,26 @@ export function validateArchitecture(files: ReadonlyMap<string, string>): Archit
   const sharedModules = new Set([...modulePaths].filter((file) => halfOf(file) === 'shared'))
 
   for (const file of [...sources.keys()].sort()) {
-    const parsed = parseModule(sources.get(file) ?? '')
+    const parsed = parseModule(file, sources.get(file) ?? '')
     for (const invalid of parsed.invalidImports) {
       violations.push({
         rule: 'dynamic-import',
         message: `${file}:${invalid.line} has a non-literal ${invalid.expression} that cannot be checked`,
       })
+    }
+    if (parsed.jsxLine !== undefined && !parsed.classicReact) {
+      violations.push({
+        rule: 'jsx-binding',
+        message: `${file}:${parsed.jsxLine} uses JSX without the classic factory; add \`import * as React from 'react'\``,
+      })
+    }
+    for (const dependency of parsed.dependencies) {
+      if (isAutomaticJsxRuntime(dependency.specifier)) {
+        violations.push({
+          rule: 'jsx-binding',
+          message: `${file}:${dependency.line} imports '${dependency.specifier}'; the automatic JSX runtime is not allowed`,
+        })
+      }
     }
     const dependencies = parsed.dependencies.map((dependency) => ({
       ...dependency,
@@ -182,14 +211,24 @@ function halfOf(file: string): Half {
  * Designated pure client modules. Their runtime imports may only reach another
  * pure module; erased type imports and declarations stay unrestricted.
  */
+const PURE_CLIENT_MODULES = new Set([
+  'src/client/constants.ts',
+  'src/client/panel/change-groups.ts',
+  'src/client/panel/scroll.ts',
+  'src/client/panel/surfaces.ts',
+  'src/client/panel/split.ts',
+])
+
+/** The pure-state module keeps its identity when a future migration renames it. */
+function asTypeScriptPath(file: string): string {
+  return file.endsWith('.tsx') ? `${file.slice(0, -'.tsx'.length)}.ts` : file
+}
+
 function isPureClientModule(file: string): boolean {
   return (
     file.startsWith('src/client/git/') ||
     file.startsWith('src/client/locale/') ||
-    file === 'src/client/constants.ts' ||
-    file === 'src/client/panel/change-groups.ts' ||
-    file === 'src/client/panel/split.ts' ||
-    file === 'src/client/panel/scroll.ts'
+    PURE_CLIENT_MODULES.has(asTypeScriptPath(file))
   )
 }
 
@@ -205,31 +244,57 @@ function resolveDependency(
     return { external: false, resource: true }
   }
   const base = path.posix.join(path.posix.dirname(from), specifier)
-  for (const candidate of [base, `${base}.ts`, `${base}/index.ts`]) {
+  for (const candidate of [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    `${base}/index.ts`,
+    `${base}/index.tsx`,
+  ]) {
     if (modules.has(candidate)) return { external: false, resource: false, target: candidate }
   }
   return { external: false, resource: false }
 }
 
-function parseModule(source: string): ParsedModule {
-  const file = ts.createSourceFile(
-    'module.ts',
+function scriptKindOf(file: string): ts.ScriptKind {
+  return file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+}
+
+function isAutomaticJsxRuntime(specifier: string): boolean {
+  return specifier === 'react/jsx-runtime' || specifier === 'react/jsx-dev-runtime'
+}
+
+function parseModule(file: string, source: string): ParsedModule {
+  const sourceFile = ts.createSourceFile(
+    file,
     source,
     ts.ScriptTarget.Latest,
     true,
-    ts.ScriptKind.TS,
+    scriptKindOf(file),
   )
   const dependencies: ParsedDependency[] = []
   const invalidImports: InvalidDynamicImport[] = []
   const executable: string[] = []
+  let jsxLine: number | undefined
+  let classicReact = false
 
-  for (const statement of file.statements) {
+  for (const statement of sourceFile.statements) {
     if (ts.isImportDeclaration(statement) && ts.isStringLiteralLike(statement.moduleSpecifier)) {
       dependencies.push({
         specifier: statement.moduleSpecifier.text,
         kind: importKind(statement),
-        line: lineOf(file, statement),
+        line: lineOf(sourceFile, statement),
       })
+      if (statement.moduleSpecifier.text === 'react' && !statement.importClause?.isTypeOnly) {
+        const bindings = statement.importClause?.namedBindings
+        if (
+          bindings !== undefined &&
+          ts.isNamespaceImport(bindings) &&
+          bindings.name.text === 'React'
+        ) {
+          classicReact = true
+        }
+      }
     } else if (
       ts.isExportDeclaration(statement) &&
       statement.moduleSpecifier !== undefined &&
@@ -238,7 +303,7 @@ function parseModule(source: string): ParsedModule {
       dependencies.push({
         specifier: statement.moduleSpecifier.text,
         kind: exportKind(statement),
-        line: lineOf(file, statement),
+        line: lineOf(sourceFile, statement),
       })
     } else if (
       ts.isImportEqualsDeclaration(statement) &&
@@ -248,7 +313,7 @@ function parseModule(source: string): ParsedModule {
       dependencies.push({
         specifier: statement.moduleReference.expression.text,
         kind: statement.isTypeOnly ? 'type' : 'runtime',
-        line: lineOf(file, statement),
+        line: lineOf(sourceFile, statement),
       })
     } else if (!isErasedDeclaration(statement)) {
       executable.push(statementName(statement))
@@ -256,6 +321,12 @@ function parseModule(source: string): ParsedModule {
   }
 
   const visit = (node: ts.Node): void => {
+    if (
+      jsxLine === undefined &&
+      (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node))
+    ) {
+      jsxLine = lineOf(sourceFile, node)
+    }
     if (ts.isCallExpression(node)) {
       const imported = node.expression.kind === ts.SyntaxKind.ImportKeyword
       const required = ts.isIdentifier(node.expression) && node.expression.text === 'require'
@@ -265,21 +336,21 @@ function parseModule(source: string): ParsedModule {
           dependencies.push({
             specifier: argument.text,
             kind: 'runtime',
-            line: lineOf(file, node),
+            line: lineOf(sourceFile, node),
           })
         } else {
           invalidImports.push({
             expression: imported ? 'dynamic import' : 'require call',
-            line: lineOf(file, node),
+            line: lineOf(sourceFile, node),
           })
         }
       }
     }
     ts.forEachChild(node, visit)
   }
-  visit(file)
+  visit(sourceFile)
 
-  return { dependencies, executable, invalidImports }
+  return { classicReact, dependencies, executable, invalidImports, jsxLine }
 }
 
 function importKind(node: ts.ImportDeclaration): DependencyKind {
@@ -362,6 +433,21 @@ function checkDependencies(
       }
     }
 
+    if (dependency.target !== undefined) {
+      if (isViewModule(record.path) && isRequestLayerModule(dependency.target)) {
+        violations.push({
+          rule: 'view-request',
+          message: `${source} view module ${record.path} imports the request layer ${dependency.target} at runtime; receive the caller through a hook or props`,
+        })
+      }
+      if (isPanelSubmodule(record.path) && isGitPanelEntry(dependency.target)) {
+        violations.push({
+          rule: 'panel-entry',
+          message: `${source} panel submodule ${record.path} imports the GitPanel entry ${dependency.target} at runtime; invert the dependency or keep it type-only`,
+        })
+      }
+    }
+
     if (record.half === 'host' || record.half === 'client') {
       const message = externalDiagnostic(record.half, dependency, record.path)
       if (message !== undefined) violations.push({ rule: 'external-runtime', message })
@@ -377,6 +463,25 @@ function checkDependencies(
     }
   }
   return violations
+}
+
+/** Views own presentation; requests belong to the hooks that pass their results in. */
+function isViewModule(file: string): boolean {
+  return file.startsWith('src/client/panel/views/')
+}
+
+/** The single browser request layer (`data/caller.ts`). */
+function isRequestLayerModule(file: string): boolean {
+  return file.startsWith('src/client/data/')
+}
+
+/** The panel assembly entry that imports its submodules, never the other way. */
+function isGitPanelEntry(file: string): boolean {
+  return file === 'src/client/panel/GitPanel.ts' || file === 'src/client/panel/GitPanel.tsx'
+}
+
+function isPanelSubmodule(file: string): boolean {
+  return file.startsWith('src/client/panel/') && !isGitPanelEntry(file)
 }
 
 function externalDiagnostic(

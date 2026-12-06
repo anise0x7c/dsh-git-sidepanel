@@ -462,6 +462,23 @@ test('the trigger and the Change view row toggle, and Escape or an outside point
   await mounted.harness.dispose()
 })
 
+test('one Escape dismisses the Workspace view menu, not a card opened over it', async () => {
+  const mounted = await mountGit()
+  await openViewMenu(mounted)
+  await openCommitDetails(mounted)
+  assert.equal(viewTrigger(mounted).props['aria-expanded'], true)
+  assert.deepEqual(escapeKeydown(), { prevented: false, stopped: false })
+  await mounted.harness.flush()
+  assert.equal(viewTrigger(mounted).props['aria-expanded'], false)
+  assert.ok(commitCard(mounted.harness))
+  assert.deepEqual(escapeKeydown(), { prevented: true, stopped: true })
+  await finishMotion(mounted.harness)
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion')).length,
+    0,
+  )
+})
+
 test('a running Git operation keeps the view menu selectable', async () => {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {

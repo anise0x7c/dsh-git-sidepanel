@@ -138,3 +138,23 @@ test('a retryable read failure offers a retry action in the native notice', asyn
   )
   await mounted.harness.dispose()
 })
+
+test('an old details Toast does not retry the commit after another selection opens', async () => {
+  const seen: TestProps[] = []
+  const mounted = await mountGit({
+    failOp: 'commit-details',
+    hostModules: { '@deepseek-ai/dsh-client-ui-primitives': { Toast: recordingToast(seen) } },
+  })
+  const host = nativeToastHost(mounted.components)
+  assert.ok(host)
+  await openCommitDetails(mounted)
+  const old = host.store.getSnapshot()?.action
+  assert.ok(old)
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commitDetails.back'))
+  await mounted.harness.flush()
+  await openCommitDetails(mounted, 1)
+  const before = opCount(mounted, 'commit-details')
+  old.run()
+  await mounted.harness.flush()
+  assert.equal(opCount(mounted, 'commit-details'), before)
+})
