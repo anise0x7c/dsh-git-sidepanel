@@ -5,6 +5,12 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+The Git panel now owns its menus, operation prompts and details/output card in
+one set of explicit transitions. A remote-list read superseded by another
+prompt, Show Output or a repository change can no longer bring back the old
+form, show its late failure, or start a publish. Browser JSX uses the existing
+Host-provided React without adding a loader dependency.
+
 The output card gains a third **Plugin** tab, and the plugin stops swallowing
 failures. Every guard-stage refusal that used to be answered with a generic
 403 and no trace now writes one row to the plugin channel: a Host or Origin

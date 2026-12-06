@@ -70,6 +70,8 @@ Publishing a branch without an upstream pushes it to a chosen remote and sets th
 
 Add Remote asks for a name and URL and writes the repository configuration; Remove Remote lists the configured remotes and asks for confirmation before removing the chosen one. Remote names and URLs are validated, a failed or cancelled form changes nothing, and removing a remote also removes its remote-tracking branches. The remote list loads on demand, shows loading and failure states, and refreshes after a change.
 
+If Remove Remote or Publish Branch is still waiting for the remote list, opening another operation prompt or Show Output, or leaving the panel or repository, drops that pending request. A late answer cannot open the old form, show its failure, or start publishing. This does not cancel a Git operation that has already started.
+
 Remote operations run on the Host without a shell, disable the terminal prompts Git controls, and are bounded by a timeout; a remote that needs credentials the Host cannot obtain ends with Git's message or a timeout. Configure a credential helper or an SSH agent for authentication; the plugin does not store credentials. Adding a remote writes repository configuration and authorizes later network operations to that URL, so Git's configured transports, credential helpers and hooks remain part of the local trust boundary.
 
 Status refreshes when the panel opens, after every action, and when the refresh control is used. While the tab is visible the Host also watches the repository, so an edit, stage, commit, fetch, or branch switch made in a terminal appears on its own within about two seconds: a working-tree or index change refreshes the summary and change list, while a `HEAD` or reference change also moves the graph's checked-out, upstream, and base colors and badges on the rows already loaded, without returning the graph to its first page. The newest page is reloaded only when the checked-out commit is not among the loaded rows. If the Host cannot watch the files, the panel falls back to checking the status every few seconds, and no watcher failure is shown.
@@ -87,6 +89,8 @@ Discard confirmations, the offer to stage all changes before committing, and bra
 Copy and fields appear above a separate action footer. Long filenames, branch names and button labels wrap in narrow panes; taller forms scroll internally while their actions remain reachable. Reference-operation failures appear inside the open form and keep the entered values. Uncovered areas of the panel stay usable; requesting another prompt replaces the idle prompt rather than stacking cards or executing the replaced operation.
 
 Plain confirmations start on **Cancel**, and idle `Escape` cancels without running Git. A prompt on its way out accepts no input. When the system asks for reduced motion, both surfaces appear and leave in place without moving. Reference creation starts in the name input. Pending operations prevent cancellation and duplicate submission.
+
+If an open panel menu handles `Escape`, that key closes only the menu; it does not also dismiss a details or output card.
 
 ## Context menus
 

@@ -21,7 +21,7 @@ The project SHALL declare a package-manager version and a committed dependency l
 
 ### Requirement: Automated maintenance gate
 
-The project SHALL offer a documented single command that checks source, test and script types, rejects unused declarations, enforces code conventions, runs the behavior regression suite and rejects stale distribution artifacts. The gate MUST also reject runtime dependency cycles, cross-runtime imports, runtime imports of shared wire declarations, forbidden dependencies in designated pure logic and unreachable executable production modules. It SHALL return a nonzero exit status with a diagnostic when any check fails, without repairing source or artifacts.
+The project SHALL offer a documented single command that checks source, test and script types, rejects unused declarations, enforces code conventions, runs the behavior regression suite and rejects stale distribution artifacts. The gate MUST also reject runtime dependency cycles, cross-runtime imports, runtime imports of shared wire declarations, forbidden dependencies in designated pure logic and unreachable executable production modules. Browser TSX sources SHALL be subject to the same type, convention and architecture checks as TypeScript sources; the build SHALL NOT introduce additional browser runtime requests for JSX or include another copy of React. The gate SHALL return a nonzero exit status with a diagnostic when any check fails, without repairing source or artifacts.
 
 #### Scenario: Valid changes
 
@@ -47,6 +47,16 @@ The project SHALL offer a documented single command that checks source, test and
 
 - **WHEN** a view imports a hook's contract only as a type, or either runtime imports shared wire types only as types
 - **THEN** that erased dependency alone does not count as a runtime cycle or layering violation
+
+#### Scenario: Browser TSX is checked
+
+- **WHEN** a browser TSX module introduces a type or convention error, a forbidden runtime edge, a cycle, or executable code unreachable from the client entry
+- **THEN** the same maintenance gate rejects the defect and identifies its location
+
+#### Scenario: JSX preserves the browser loader contract
+
+- **WHEN** a contributor builds valid browser JSX using the documented command
+- **THEN** the generated browser entry and its embedded TSX sources pass the artifact checks, the loader needs no extra module request, and React remains external
 
 ### Requirement: Compiler-free plugin installation
 

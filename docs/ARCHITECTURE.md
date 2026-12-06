@@ -96,7 +96,8 @@ src/
                               menu, remote controls, reference/remote dialogs, the
                               commit-details card, the three-channel output card and the split view
         graph/                shared SVG artwork, commit row/badge and expanded change-row presentation
-      GitPanel.ts             hook and view assembly
+      surfaces.ts            pure menu, operation prompt and covering-card transitions
+      GitPanel.tsx            Host slot, command and view assembly
     diff/                     diff panel and pure diff rendering
     titles.ts, plugin.ts      tab titles and plugin registration assembly
 scripts/
@@ -122,15 +123,14 @@ test/
 ```text
 client-entry -> plugin -> { titles, panel/GitPanel, diff/DiffPanel, menu/*, locale/*, toast/*,
                             styles, constants, icons }
-GitPanel -> { panel/hooks/*, panel/views/*, panel/FloatingPanel, panel/change-groups, panel/confirm,
-              panel/feedback, panel/menu, panel/scroll, panel/split, git/format, git/list, icons,
-              constants }
-GitPanel -> panel/hooks/* -> { data/caller, panel/menu, panel/menu-popover, menu/bus, git/*, constants }
+GitPanel -> { panel/hooks/*, panel/views/*, panel/menu, git/list, constants }
+GitPanel -> panel/hooks/* -> { data/caller, panel/menu, panel/menu-popover, panel/surfaces,
+                               git/*, menu/bus, constants }
 panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/autosize,
                   panel/change-groups, panel/change-view, panel/commit-mode, panel/controls,
                   panel/feedback, panel/menu-popover, panel/rows, panel/split, icons,
                   host-file-icon, menu/trigger, git/format, git/graph, git/tree,
-                  type-only hooks/types }
+                  hooks/useSurfacePresence, type-only hooks/types }
 pure git/menu/locale logic -> no React, no ctx
 panel/inert -> no React, no ctx
 host-file-icon -> { icons, react, one guarded host-module request }
@@ -213,7 +213,7 @@ every public export or semantic branch has a consumer.
    Workspace header when that section closes, and to the Workspace header plus
    the nested group headers when every group closes; the other pane takes the
    room, the divider turns inert, and expanding any section restores the ratio.
-   `GitPanel` keeps the ratio so commit details (opened from the commit row's
+    The layout hook keeps the ratio so commit details (opened from the commit row's
    View Details menu action) can overlay the still-mounted split as a card and
    reveal it again, while commit metadata and files load lazily. The Workspace
    header's own view menu (`views/ChangeViewMenu.ts`) reports the chosen file
@@ -243,16 +243,23 @@ every public export or semantic branch has a consumer.
    and reference forms: a non-modal absolute layer anchored inside the panel,
    with native frosted surface tokens, a height-bounded scrolling content area,
    and a separate wrapping action footer. It does not enter the split's flex
-   layout. `GitPanel` keeps prompts mutually exclusive; hooks retain all
-   operation state and Git calls.
+    layout. `panel/surfaces.ts` gives menus, operation prompts and the covering
+    card each a single owner and defines cross-layer events such as Show Output.
+    The React adapter applies the same transition to async guards before the
+    next render; feature hooks retain their reads, Git calls and busy lock. A
+    pending remote intent must still belong to the same panel and repository
+    before its late result can open a form, report failure or start publishing.
+    The stage and prompt layers retain only a noninteractive exit snapshot.
    Every panel-drawn dropdown shares `panel/menu-popover.ts`: the More actions
    trigger and popup (branch toolbar, commit graph header, Workspace header), the
    row, disclosure, group, separator and note primitives, and one dismissal rule
    that closes on an outside pointer press or `Escape` without consuming the key.
    The popup belongs to the trigger, so a menu view renders rows only; wrapping a
    second popup inside it would nest one dropdown in another.
-   Menu open state stays in the owning hook or view, so `GitPanel` can still
-   layer `Escape` and make the menus mutually exclusive.
+    The four panel-level menus are controlled by the transition rules. The
+    Workspace view menu retains local state and the Host owns its context menu.
+    The card's Escape handler preserves menu/prompt priority and does not react
+    to an already handled key, a hidden tab or a key in another pane.
    Success and failure notices use a stable callback passed through the Git and
    diff bodies' Slot injection faces. `plugin.ts` owns one single-notice store;
    when the shell's frozen module table provides the native `Toast` component,
@@ -359,8 +366,11 @@ refreshes the status so conflicts and partially fetched refs appear.
 
 ## Build and quality gates
 
-TypeScript is strict and no-emit, including scripts and test support. Explicit
-`.ts` imports are executed only by the development-only `tsx` loader. esbuild
+TypeScript is strict and no-emit, including scripts and test support. Browser
+TSX uses the same type, lint and architecture gates as TS. Classic JSX compiles
+to the Host-provided `React.createElement` / `React.Fragment` without a
+`react/jsx-runtime` request. The development-only `tsx` loader executes source
+imports in tooling and source-level tests. esbuild
 emits self-contained JavaScript plus a source map that embeds the sources,
 targeting ES2022. The Host target is Node ESM; the browser is CJS inside its DSH
 loader wrapper, with CSS imported as text and React external. Both are
@@ -391,8 +401,8 @@ a profile keeps one runtime instead of a second copy. The `react` peer admits
 both lines a supported Host can supply, `^18.2.0 || ^19.3.1`: a 0.2.2 Host seeds
 React 18.3 and a 0.2.3 Host seeds React 19.3, and the bundle ships no React of
 its own. The source compiles against `@types/react` 19.3, the newer line, so a
-React 19-only API cannot slip in unnoticed; it renders through `createElement`
-and hooks only, so the same source runs on either line. `panel/inert.ts` is the
+React 19-only API cannot slip in unnoticed; JSX lowers to the same
+`createElement` this bundle uses in unconverted views. `panel/inert.ts` is the
 one place the lines disagree in the DOM: React 19 reads an empty string as false
 and React 18 drops a boolean, so the `inert` value follows `React.version`.
 `engines.dsh` stays the
@@ -425,6 +435,9 @@ kinds carry the package id rather than a bare `git`.
   Graph changes must keep the Code OSS equivalence test green or document the
   deviation in the oracle's header and the change's design notes.
 - Put new state/request logic in a hook and new presentation in a view.
+- Add new mutually exclusive surfaces through the panel's pure transitions, not
+  by closing sibling surfaces from every trigger. Keep focus and presence in
+  their adapters and I/O in the existing data and operation hooks.
 - Extend shared DTOs and validate Host inputs before adding an RPC operation.
 - Update source, tests and docs, run `pnpm build && pnpm check`, then run the
   real DSH contract check when touching registration or menu boundaries.
