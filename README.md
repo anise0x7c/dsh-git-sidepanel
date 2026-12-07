@@ -78,30 +78,42 @@ retry later or install from a checkout.
 - **Branch header** — current branch, detached HEAD or no-commit state, upstream
   tracking and ahead/behind counts. Click it to switch to another local or
   remote-tracking branch.
+- **Source Control menu** — the branch toolbar's **More actions...** menu is the
+  complete VS Code/Code OSS SCM menu: view and sort, pull, push, clone, checkout
+  to a branch, remote, tag or commit, fetch variants, commit variants (including staged,
+  all, amend, signed-off and undo), changes, branch merge/rebase/create/rename/
+  delete, remotes, stashes and tags.
 - **Commit box** — a growing multi-line message field, `Ctrl+Enter` to commit,
   and a menu for **Commit**, **Commit (Amend)**, **Commit and Push** and
   **Commit and Sync**.
-- **Workspace** — merge, staged and unstaged groups as flat path-sorted lists or
-  folder trees, each with its own counts, bulk actions and context menus, in a
-  pane that splits against the graph at an adjustable ratio.
+- **Workspace** — merge, staged and unstaged groups as flat lists ordered by
+  path, name or status, or folder trees, each with its own counts, bulk actions
+  and context menus, in a pane that splits against the graph at an adjustable
+  ratio.
 - **Commit graph** — recent commits across local branches, tags and
   remote-tracking branches, 60 at a time with **Load earlier commits**; commits
   expand in place to list the files they changed.
 - **Commit details and diffs** — a glass details card with the message, author
   and a folder tree of changed files, plus unified diff tabs in the regular dock
   area.
-- **Output log** — **Show Output** in the branch toolbar's **More actions...**
-  menu opens one card with **Git**, **AI Commit** and **Plugin** tabs: this
+- **Output log** — **Show Output**, the last row of the branch toolbar's **More
+  actions...** Source Control menu, opens one card with **Git**, **AI Commit**
+  and **Plugin** tabs: this
   Session's Git commands and discovery notes, each commit-message generation's
   model route, prompt shape, stream timing, answer length and bounded failure
   reason, plus the plugin's own refusals, dispatch crashes and watcher
   failures. Each tab keeps its own rows and Clear control, and the card stays
   live while it is open.
-- **Remotes and branches** — fetch, pull, push and an overflow menu for
-  pull (rebase), sync, publish, and adding or removing remotes.
+- **Remotes, branches and tags** — fetch (plain, prune or every remote), pull,
+  pull from a remote branch, push, push to a remote, sync, publish, new and
+  renamed branches, merge and rebase, local and remote branch deletion, remote
+  add/remove, and creating, deleting or pushing tags.
 - **Context menus** — on change rows, commit rows, group headers and diff
   headers, for viewing, staging, discarding, adding to `.gitignore` and copying
   paths.
+
+The menu deliberately stays within these workflows: no worktrees, force push,
+cherry-pick, merge abort, cherry-pick abort, or remote tag listing.
 
 The [English detail guide](<docs/DETAIL.md>) and [Chinese detail guide](<docs/DETAIL.zh.md>)
 describe every state, shortcut and failure mode, may helpful to AI Agents(Respect for anyone

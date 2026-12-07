@@ -42,10 +42,14 @@ src/
     git/paths.ts              lexical repository containment, including Windows drive boundaries
     git/files.ts              bounded no-follow untracked previews and verified untracked deletion
     git/changes.ts            stage/unstage/discard/ignore file operations
-    git/mutations.ts          commit and reference mutations, including remote-branch checkout
-    git/remotes.ts            remote listing/configuration and network synchronization operations
-    validation.ts             untrusted RPC field validation, not repository dispatch
-    git/status.ts             porcelain parser and repository status
+    git/mutations.ts          commit (amend and sign-off) and reference mutations, including remote-branch checkout
+    git/remotes.ts            remote listing/configuration, fetch/pull/push variants and remote-branch deletion
+    git/stash.ts              stash listing and push/apply/pop/drop commands
+    git/tags.ts               local and remote tag listing, deletion and push
+    git/clone.ts              clone into an unused folder inside the Session directory
+    git/integrate.ts          checkout-ref, merge, rebase, rebase abort, undo and branch rename
+    validation.ts             untrusted RPC field validation, including refs, stash selectors and clone targets
+    git/status.ts             porcelain parser, repository status and in-progress operation state
     git/history.ts            history, commit metadata and changed-file parsing
     git/references.ts         graph references: checked-out, upstream, base
     git/branches.ts           local and remote-tracking branch listing, plus branch existence
@@ -64,19 +68,21 @@ src/
     assets.d.ts               ambient CSS-module declaration for the typecheck
     constants.ts              identifiers, paths, rendering limits
     locale/{en,zh}.ts          UI dictionaries
-    styles/                   per-area CSS sections and the ordered cascade assembly
+    styles/                   per-area CSS sections (including scm-menu.css) and the ordered cascade assembly
     styles.ts                 effect-owned, refcounted style lease
     icons.ts                  SVG renderers
     host-file-icon.ts         the host's file-type glyph, resolved softly with the plugin icon as fallback
     toast/                    the single-notice store and the native Toast host with a shared-service fallback
     data/caller.ts            the only fetch layer
-    git/{format,list,tree,graph}.ts pure formatting, list ordering, commit-file tree, Code OSS graph port
+    git/{format,list,tree,graph}.ts pure formatting, selected list ordering, commit-file tree, Code OSS graph port
     menu/                     captured targets and triggers, clipboard, actions, command bus
     panel/
       controls.ts, rows.ts    controls and rows for the flat and tree change lists and the commit-details folder tree
       change-groups.ts        pure grouping, path ordering and display-letter rules
       change-view.ts          pure per-group folder-collapse rules for the tree view
-      commit-mode.ts          commit variants shared by the actions, menu and tests
+      commit-mode.ts          commit variants shared by the actions, menus and tests
+      scm-menu.ts             pure Source Control menu availability rules
+      scm-dialog.ts           pure Source Control form vocabulary and clone-folder suggestion
       Section.ts              collapsible section header
       feedback.ts             empty states
       FloatingPanel.ts        shared panel-local floating operation surface and actions
@@ -90,11 +96,15 @@ src/
       inert.ts                the `inert` value each supported React line honours
       hooks/                  state/request hooks: repository, history, branches, details,
                               output, expansion, changes, change view, commit menu, remotes,
-                              live updates, failure notices, menu commands and transient UI
+                              SCM actions, live updates, failure notices, menu commands
+                              and transient UI
+      hooks/useScmActions.ts   Source Control lists, commands and form state
       views/                  the Workspace section, its view menu and its nested change
                               groups, the branch/commit/graph sections, the commit action
                               menu, remote controls, reference/remote dialogs, the
-                              commit-details card, the three-channel output card and the split view
+                              commit-details card, the SCM toolbar and forms, the
+                              three-channel output card and the split view
+        ScmToolbar.tsx, ScmDialog.ts  Source Control menu rows and the shared SCM forms
         graph/                shared SVG artwork, commit row/badge and expanded change-row presentation
       surfaces.ts            pure menu, operation prompt and covering-card transitions
       GitPanel.tsx            Host slot, command and view assembly
@@ -109,7 +119,7 @@ test/
   tooling.test.ts             package manifest, exports, gate wiring and artifact contracts
   ui/*.test.ts                rendered-UI behavior, one file per surface: layout, graph,
                               changes, commit, prompts, header, remote, details, expansion,
-                              diff, menu, menu-fallback, live, toast
+                              diff, menu, menu-fallback, scm-menu, live, toast
   types/rpc.type-test.ts      compile-only RPC request/response assertions
   support/architecture.ts     TypeScript-AST import graph checks over virtual source trees
   support/ui-panel.ts         shared rendered-UI harness: bundle loader, mountGit and helpers
@@ -125,11 +135,12 @@ client-entry -> plugin -> { titles, panel/GitPanel, diff/DiffPanel, menu/*, loca
                             styles, constants, icons }
 GitPanel -> { panel/hooks/*, panel/views/*, panel/menu, git/list, constants }
 GitPanel -> panel/hooks/* -> { data/caller, panel/menu, panel/menu-popover, panel/surfaces,
-                               git/*, menu/bus, constants }
+                               panel/scm-menu, panel/scm-dialog, git/*, menu/bus, constants }
 panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/autosize,
                   panel/change-groups, panel/change-view, panel/commit-mode, panel/controls,
-                  panel/feedback, panel/menu-popover, panel/rows, panel/split, icons,
-                  host-file-icon, menu/trigger, git/format, git/graph, git/tree,
+                  panel/feedback, panel/menu-popover, panel/scm-menu, panel/scm-dialog,
+                  panel/rows, panel/split, icons, host-file-icon, menu/trigger,
+                  git/format, git/graph, git/tree,
                   hooks/useSurfacePresence, type-only hooks/types }
 pure git/menu/locale logic -> no React, no ctx
 panel/inert -> no React, no ctx
@@ -139,14 +150,18 @@ toast/notify -> no React, no ctx
 host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       git/files -> { exec, paths, errors, output }; git/changes -> { exec, paths, files, ignore, errors }
       git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors }
+      git/stash -> { exec, shared types }; git/tags -> { errors, exec, remotes }
+      git/clone -> { errors, paths, remotes }
+      git/integrate -> { errors, branches, exec, mutations }
       git/ignore -> { errors, output }; session -> { context (type-only), errors }
       readers -> { exec, paths, files and errors as needed }
       suggest -> { output, errors, git/{diff,exec,status} }
-      validation -> { errors, git/exec }; output -> shared types only
+      validation -> { errors, git/exec, git/paths }; output -> shared types only
       watch/registry -> { git/exec, output, watch/classify }
       watch/classify -> nothing
       admission -> context (type-only)
-      rpc -> { validation, session, errors, output, git/exec, readers, changes, mutations, remotes, watch (type-only) }
+      rpc -> { validation, session, errors, output, git/exec, readers, changes, mutations,
+               remotes, stash, tags, clone, integrate, watch (type-only) }
       host-entry -> { rpc, http/*, admission, watch, errors }
 either half -- import type --> shared/git
 ```
@@ -187,7 +202,9 @@ every public export or semantic branch has a consumer.
    status check stays as the fallback while the Host cannot watch and stands
    down once the counters are live. Status reads are serialized;
    explicit requests during a read coalesce into a follow-up, and a successful
-   action waits for its post-write read before releasing its busy lock.
+   action waits for its post-write read before releasing its busy lock. The
+   status read also reports the in-progress merge, rebase, cherry-pick or revert
+   (`state`) so the SCM commit menu can gate **Abort Rebase** on a real rebase.
 3. The Host watch registry shares one recursive working-tree watcher, one Git
    metadata watcher and one refs watcher per repository, coalesces a burst with a
    short debounce, and releases them when the last panel unsubscribes, its
@@ -217,10 +234,13 @@ every public export or semantic branch has a consumer.
    View Details menu action) can overlay the still-mounted split as a card and
    reveal it again, while commit metadata and files load lazily. The Workspace
    header's own view menu (`views/ChangeViewMenu.ts`) reports the chosen file
-   view to `useChangeView`, which also owns each group's collapsed folders
-   (`panel/change-view.ts` is the pure rule); `ChangeGroups` renders every group
-   through `renderFileRows` or, in the tree view, through `buildFileTree` and
-   `renderFileTree`, the renderers the details card uses. Activating a
+   view and display order to `useChangeView`, which also owns each group's
+   collapsed folders (`panel/change-view.ts` is the pure rule); both choices are
+   read from and written to browser storage by `view-preference.ts`.
+   `groupChangeEntries` and `buildFileTree` apply the order to list rows and to
+   tree file siblings while folder rows keep name order. `ChangeGroups` renders
+   every group through `renderFileRows` or, in the tree view, through
+   `buildFileTree` and `renderFileTree`, the renderers the details card uses. Activating a
    commit row instead toggles `useCommitExpansion`, which reads each expanded
    commit's files with its own request token; `GraphSection`
    derives one list of inserted rows per commit and hands its lengths to
@@ -296,22 +316,48 @@ every public export or semantic branch has a consumer.
    because its request's scope is long gone. The card polls the visible channel
    while it is open and visible, and shares the details card's overlay surface,
    so only one of the two is ever composed.
+9. The toolbar's **More actions...** menu is the Source Control menu
+   (`views/ScmToolbar`), rendered from one `useScmActions` hook and the pure
+   `scm-menu.ts` availability rules. Opening it starts one read round for local
+   and remote branches, tags, stashes and remotes, tagged with the repository
+   generation and the newest request id, so a late answer cannot fill a newer
+   repository and one failed list leaves the others usable. Every command closes
+   the menu before it runs and goes through the panel's existing `perform`
+   wrapper, so the same busy lock, Toast and status refresh apply; writes that
+   move references also clear the branch picker's cached lists. Commit variants
+   reuse `useChangeActions`: only the plain and combined variants keep the smart
+   stage-all prompt, the All variants stage without asking, and the amend and
+   sign-off flags reach the Host. Clone, Checkout Commit..., Create Branch
+   from..., Rename Branch... and Delete Remote Tag... are forms in the shared
+   floating prompt, and Undo
+   Last Commit, stash drops, tag deletion and remote-branch deletion reuse the
+   shared confirmation. `clone` is dispatched before repository discovery,
+   resolves its destination lexically inside the Session working directory, and
+   deliberately leaves the panel on its current repository.
 
 ## Remote data flow
 
-The commit graph header's Fetch, Pull and Push controls and its overflow menu
-call the guarded RPC like every other panel action. `remotes` reads
-`git remote -v` into name, fetch URL and push URL; publish uses that list to
-prefer `origin`, offer a choice, or report that none exists. `fetch`, `pull`,
-`push`, `sync` and `publish` run on the Host with the shared literal
-argument-vector executor, a longer bounded timeout, terminal prompts disabled,
-and `GIT_MERGE_AUTOEDIT=no` so a merge never waits for an editor. Pull merges
-(`--no-rebase`), Pull (Rebase) rebases, and Sync stops before pushing when its
-pull fails. `add-remote` and `remove-remote` write repository configuration;
+The commit graph header's Fetch, Pull and Push controls, its overflow menu and
+the Source Control menu's Pull, Push and Tags commands call the guarded RPC like
+every other panel action. `remotes` reads `git remote -v` into name, fetch URL
+and push URL; publish uses that list to prefer `origin`, offer a choice, or
+report that none exists. `fetch`, `fetch-prune`, `fetch-all` and
+`fetch-all-prune` map to `fetchFrom`; `pull`, `pull-from`, `push`, `push-to`,
+`sync`, `publish`, `delete-remote-branch`, `push-tags` and `delete-remote-tag`
+run on the Host with the shared literal argument-vector executor, a longer
+bounded timeout, terminal prompts disabled, and `GIT_MERGE_AUTOEDIT=no` so a
+merge never waits for an editor. Pull merges (`--no-rebase`), Pull (Rebase)
+rebases, Pull from merges one named remote branch, Push to sets the pushed
+branch as its upstream, and Sync stops before pushing when its pull fails.
+`add-remote` and `remove-remote` write repository configuration;
 `checkout-remote` creates or switches to the local branch tracking a listed
-remote branch. Successful writes use the same busy lock, success Toast and
-post-write status refresh as local actions; a failed network action still
-refreshes the status so conflicts and partially fetched refs appear.
+remote branch. `merge` and `rebase` in `git/integrate.ts` resolve their ref to a
+commit first and reject the checked-out branch; `clone` is dispatched before
+repository discovery so a Session outside a repository can create one, and it
+leaves the panel's current repository unchanged. Successful writes use the same
+busy lock, success Toast and post-write status refresh as local actions; a
+failed network action still refreshes the status so conflicts and partially
+fetched refs appear.
 
 ## Runtime contracts
 
@@ -327,6 +373,13 @@ refreshes the status so conflicts and partially fetched refs appear.
   repository root supplied by the browser. Direct filesystem operations reject
   linked parents; untracked previews use a bounded no-follow regular-file handle,
   and both previews and deletion recheck Git's current untracked classification.
+  Merge, rebase and Create Branch from... resolve their reference through
+  `rev-parse --verify <ref>^{commit}` before the write; checkout-ref does the
+  same for a tag or commit but uses the branch path for a local branch, so an
+  unresolvable name is a 404 `unknown-ref` rather than a Git reinterpretation. A clone
+  destination must be relative, resolve lexically inside the Session working
+  directory (400 `path-outside-repository`) and not exist yet (409
+  `clone-target-exists`). A stash selector must match `stash@{n}`.
   Normal Git hooks/configuration and local-account trust remain unchanged; these
   checks do not sandbox concurrent local replacement of ancestor directories.
 - The output channels are per plugin instance, per Session and per channel

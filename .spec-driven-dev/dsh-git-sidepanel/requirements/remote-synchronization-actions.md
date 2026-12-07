@@ -18,6 +18,12 @@ SHALL integrate it by rebasing. Push SHALL send the current branch's commits to
 its upstream. Sync SHALL pull by merging and then push, and when the pull fails
 it SHALL NOT push.
 
+The Source Control menu's **Pull, Push** submenu offers the additional plain
+Fetch, Fetch (Prune) and Fetch from All Remotes variants described in
+[Pull, push and fetch variants](pull-push-fetch-variants.md), plus Pull from...
+and Push to...; the graph header's Fetch control keeps the every-remote prune
+behavior above.
+
 #### Scenario: Fetch updates remote-tracking state
 
 - **GIVEN** a remote has new commits that the local repository has not fetched

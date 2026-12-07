@@ -13,6 +13,12 @@ selected view SHALL stay in effect while the panel remains mounted, including
 across repository status refreshes, section collapsing and a commit's details
 opening and closing.
 
+The Workspace view menu's **Change view** submenu SHALL also list the three
+display orders from [Change sorting](change-sorting.md), after the two views,
+marking the active order. The view and the order SHALL be remembered together
+per GUI and SHALL share the same fallback: a storage that refuses access or has
+no usable record reopens the flat list in path order.
+
 #### Scenario: Switching to the tree
 
 - **GIVEN** the change groups show their flat file lists
@@ -24,7 +30,7 @@ opening and closing.
 
 - **GIVEN** the change groups show folder trees
 - **WHEN** the user chooses the list view
-- **THEN** every group renders its changed files as one flat path-sorted list
+- **THEN** every group renders its changed files as one flat list in the active order
   again and no folder row remains
 
 #### Scenario: The view survives a status refresh
@@ -40,6 +46,13 @@ opening and closing.
   application is reloaded
 - **THEN** the change groups render the tree view again
 
+#### Scenario: The chosen order survives reopening the panel
+
+- **GIVEN** the user chose the tree view and the name order
+- **WHEN** the tab is closed and the panel is opened again, or the Web
+  application is reloaded
+- **THEN** the change groups render the tree view in the name order
+
 #### Scenario: The first opening starts from the flat list
 
 - **GIVEN** no view was chosen before
@@ -50,7 +63,8 @@ opening and closing.
 
 - **GIVEN** the stored view cannot be read, or reads as an unknown value
 - **WHEN** the panel opens
-- **THEN** the change groups render the flat list and the panel still works
+- **THEN** the change groups render the flat list in path order and the panel
+  still works
 
 #### Scenario: No Git operation from the view control
 

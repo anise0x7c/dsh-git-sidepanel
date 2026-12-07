@@ -3,6 +3,27 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The branch toolbar's **More actions...** menu is now the complete Source
+Control menu instead of only Show Output: View & Sort;
+Pull, Push, Clone..., Checkout to... and Fetch; the Commit, Changes, Pull,
+Push, Branch, Remotes, Stash and Tags submenus; and Show Output as its last
+row. The Commit submenu adds staged-only, all, amend, signed-off and undo
+variants plus Abort Rebase; Changes adds Stage All, Unstage All and Discard
+All; Pull, Push adds Sync, Pull, Pull (Rebase), Pull from..., Push, Push to...,
+Fetch, Fetch (Prune) and Fetch from All Remotes; Branch adds merge, rebase,
+create-from, rename, local and remote deletion and publish; Stash adds push,
+apply, pop, drop and view; Tags adds create, local and remote deletion and
+push. Checkout to... covers local branches, remote-tracking branches, tags and
+a typed commit ref. Clone... asks for a URL and a folder inside the Session
+working directory without switching the panel's repository. The Workspace view menu and the SCM
+menu sort changes by Name, Path or Status and remember the order; every group
+and tree file follows it while folders keep name order. Menu lists load when
+the menu opens, unusable rows never run Git, the new forms and confirmations
+use the shared floating surface, and the new operations share the existing
+busy lock, Toast and refresh path.
+
 ## 1.3.1
 
 The Git panel now owns its menus, operation prompts and details/output card in
