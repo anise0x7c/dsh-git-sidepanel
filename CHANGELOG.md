@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.4.0
 
 The Workspace section header's **More actions...** menu is now the complete
 Source Control menu: View & Sort; Pull, Push, Clone..., Checkout to... and
@@ -35,6 +35,9 @@ rows, and the menu and the commit graph's overflow menu share the same popup
 treatment.
 The graph overflow menu now keeps only Sync, Publish Branch and Refresh history;
 Pull (Rebase) and remote configuration remain in the Source Control menu.
+The per-state English and Chinese detail guides are removed from the repository
+and the npm package; the README overview and the project spec now document
+user-visible behavior.
 
 ## 1.3.1
 
