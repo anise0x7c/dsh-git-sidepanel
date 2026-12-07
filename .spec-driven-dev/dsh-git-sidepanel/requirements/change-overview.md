@@ -2,9 +2,9 @@
 
 The panel SHALL list the repository's changes as three groups in Code OSS's
 order: merge conflicts, staged changes, and changes not yet staged. Each group
-SHALL render as the file view the Workspace view menu currently selects, a
-flat file list or a folder tree, and that view SHALL apply to every group at
-once. In the flat list, every changed file SHALL appear as one row in a
+SHALL render as the file view the Workspace menu's View & Sort choices
+currently select, a flat file list or a folder tree, and that view SHALL apply
+to every group at once. In the flat list, every changed file SHALL appear as one row in a
 single-layer list with no folder rows, sorted by its repository-relative path.
 In the tree, a group's changed files SHALL be grouped into a folder tree that
 follows the commit details tree's rules: every folder SHALL appear once as a row

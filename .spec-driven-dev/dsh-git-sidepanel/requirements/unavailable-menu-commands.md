@@ -7,7 +7,8 @@ Its row SHALL dim to the 40% opacity the host's menu rows use for disabled
 commands, SHALL show the not-allowed pointer, and SHALL take no hover fill. The
 treatment SHALL cover every plugin-drawn menu that can disable a command — the
 commit graph's overflow menu, the commit action menu, the branch menu and the
-Workspace view menu — and SHALL NOT change which commands are available or when.
+Workspace Source Control menu — and SHALL NOT change which commands are
+available or when.
 
 #### Scenario: A running operation dims the commands it blocks
 

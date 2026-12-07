@@ -1,18 +1,15 @@
 /**
  * The Workspace section: the top-level working-tree section whose body holds the
  * nested change groups and, when the repository is clean, the clean-workspace
- * text. It owns the section header, including the view menu that switches the
- * change groups' file view; the groups keep their own headers, counts, actions
- * and menus.
+ * text. It owns the section header, including the Source Control menu; the
+ * groups keep their own headers, counts, actions and menus.
  */
 
 import type React from 'react'
 import { createElement } from 'react'
-import type { ChangeSort, ChangeView } from '../../types/domain.ts'
 import { Section } from '../Section.ts'
 import type { ChangeGroupsProps } from './ChangeGroups.ts'
 import { ChangeGroups } from './ChangeGroups.ts'
-import { ChangeViewMenu } from './ChangeViewMenu.ts'
 
 const h = createElement
 
@@ -24,10 +21,8 @@ export interface WorkspaceSectionProps extends ChangeGroupsProps {
   readonly retainBody: boolean
   /** Repository exists and has no changes. */
   readonly clean: boolean
-  /** Switch every change group to one file view. */
-  readonly onSetView: (view: ChangeView) => void
-  /** Switch every change group to one display order; omitted until wired. */
-  readonly onSetSort?: (sort: ChangeSort) => void
+  /** Source Control menu, rendered in the header's action area. */
+  readonly scmMenu?: React.ReactNode
   /** Toggle the section. */
   readonly onToggle: () => void
 }
@@ -55,15 +50,9 @@ export function WorkspaceSection(props: WorkspaceSectionProps): React.ReactEleme
       open: props.open,
       retainBody: props.retainBody,
       onToggle: props.onToggle,
-      // The header's own view menu sits among the actions, like the commit
-      // graph header's remote controls.
-      actions: h(ChangeViewMenu, {
-        t,
-        view: props.view,
-        onChange: props.onSetView,
-        ...(props.sort === undefined ? {} : { sort: props.sort }),
-        ...(props.onSetSort === undefined ? {} : { onSort: props.onSetSort }),
-      }),
+      // The Source Control menu sits among the header's actions, like the
+      // commit graph header's remote controls.
+      actions: props.scmMenu,
     },
     h('div', { className: 'dshgg-workspaceGroups' }, h(ChangeGroups, props), clean),
   )

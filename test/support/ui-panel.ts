@@ -740,13 +740,33 @@ export function toolbarButton(mounted: MountedGit, label: string): TestElement {
   return buttonInside(toolbar, label)
 }
 
+/** Find the Workspace section. */
+export function workspaceSection(mounted: MountedGit): TestElement {
+  const [section] = mounted.harness.findAll(
+    (element) => element.type === 'section' && element.props['data-section'] === 'workspace',
+  )
+  assert.ok(section, 'no Workspace section rendered')
+  return section
+}
+
+/** Find one button inside the Workspace section header. */
+export function workspaceButton(mounted: MountedGit, label: string): TestElement {
+  return buttonInside(workspaceSection(mounted), label)
+}
+
 /** Open the toolbar's More actions menu. */
 export async function openToolbarMenu(mounted: MountedGit): Promise<void> {
   mounted.harness.click(toolbarButton(mounted, 'menu.more'))
   await mounted.harness.flush()
 }
 
-/** Expand one in-place group of the toolbar menu. */
+/** Open the Workspace header's Source Control menu. */
+export async function openWorkspaceMenu(mounted: MountedGit): Promise<void> {
+  mounted.harness.click(workspaceButton(mounted, 'menu.more'))
+  await mounted.harness.flush()
+}
+
+/** Expand one in-place group of the open Source Control menu. */
 export async function openToolbarGroup(mounted: MountedGit, label: string): Promise<void> {
   const [disclosure] = mounted.harness.findAll(
     (element) =>
@@ -760,9 +780,9 @@ export async function openToolbarGroup(mounted: MountedGit, label: string): Prom
   await mounted.harness.flush()
 }
 
-/** Open the toolbar menu and expand its Remotes group. */
+/** Open the Workspace Source Control menu and expand its Remotes group. */
 export async function openScmRemotes(mounted: MountedGit): Promise<void> {
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openToolbarGroup(mounted, 'scm.remotes')
 }
 

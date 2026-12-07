@@ -99,8 +99,9 @@ src/
                               SCM actions, live updates, failure notices, menu commands
                               and transient UI
       hooks/useScmActions.ts   Source Control lists, commands and form state
-      views/                  the Workspace section, its view menu and its nested change
-                              groups, the branch/commit/graph sections, the commit action
+      views/                  the Workspace section, its Source Control menu and its
+                              nested change groups, the branch/commit/graph sections, the
+                              commit action
                               menu, remote controls, reference/remote dialogs, the
                               commit-details card, the SCM toolbar and forms, the
                               three-channel output card and the split view
@@ -233,8 +234,8 @@ every public export or semantic branch has a consumer.
     The layout hook keeps the ratio so commit details (opened from the commit row's
    View Details menu action) can overlay the still-mounted split as a card and
    reveal it again, while commit metadata and files load lazily. The Workspace
-   header's own view menu (`views/ChangeViewMenu.ts`) reports the chosen file
-   view and display order to `useChangeView`, which also owns each group's
+   header's Source Control menu (`views/ScmToolbar.tsx`) offers the file views
+   and display orders to `useChangeView`, which also owns each group's
    collapsed folders (`panel/change-view.ts` is the pure rule); both choices are
    read from and written to browser storage by `view-preference.ts`.
    `groupChangeEntries` and `buildFileTree` apply the order to list rows and to
@@ -275,9 +276,12 @@ every public export or semantic branch has a consumer.
    row, disclosure, group, separator and note primitives, and one dismissal rule
    that closes on an outside pointer press or `Escape` without consuming the key.
    The popup belongs to the trigger, so a menu view renders rows only; wrapping a
-   second popup inside it would nest one dropdown in another.
-    The four panel-level menus are controlled by the transition rules. The
-    Workspace view menu retains local state and the Host owns its context menu.
+   second popup inside it would nest one dropdown in another. A popup whose
+   trigger sits inside a scrolling pane opts into the viewport-fixed anchor, so
+   the pane's overflow cannot clip its lower rows.
+    The five panel-level menus are controlled by the transition rules. The
+    Workspace Source Control menu retains local state and the Host owns its
+    context menu.
     The card's Escape handler preserves menu/prompt priority and does not react
     to an already handled key, a hidden tab or a key in another pane.
    Success and failure notices use a stable callback passed through the Git and
@@ -316,7 +320,7 @@ every public export or semantic branch has a consumer.
    because its request's scope is long gone. The card polls the visible channel
    while it is open and visible, and shares the details card's overlay surface,
    so only one of the two is ever composed.
-9. The toolbar's **More actions...** menu is the Source Control menu
+9. The Workspace header's **More actions...** menu is the Source Control menu
    (`views/ScmToolbar`), rendered from one `useScmActions` hook and the pure
    `scm-menu.ts` availability rules. Opening it starts one read round for local
    and remote branches, tags, stashes and remotes, tagged with the repository
@@ -333,7 +337,10 @@ every public export or semantic branch has a consumer.
    Last Commit, stash drops, tag deletion and remote-branch deletion reuse the
    shared confirmation. `clone` is dispatched before repository discovery,
    resolves its destination lexically inside the Session working directory, and
-   deliberately leaves the panel on its current repository.
+   deliberately leaves the panel on its current repository. The branch
+   toolbar's own **More actions...** menu is a one-row menu for Show Output;
+   while no repository resolves, the empty state offers Clone... so the form
+   remains reachable.
 
 ## Remote data flow
 

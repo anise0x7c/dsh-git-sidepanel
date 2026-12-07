@@ -13,7 +13,7 @@ const initial: PanelSurfaces<Prompt, string, 'git' | 'commit' | 'plugin'> = {
 }
 
 test('only one panel menu can open and its own trigger toggles it closed', () => {
-  const menus: PanelMenuKind[] = ['branch', 'commit', 'remote', 'toolbar']
+  const menus: PanelMenuKind[] = ['branch', 'commit', 'remote', 'toolbar', 'workspace']
   for (const before of menus) {
     for (const menu of menus) {
       const state = { ...initial, menu: before }

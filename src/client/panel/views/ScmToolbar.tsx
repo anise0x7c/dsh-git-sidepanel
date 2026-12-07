@@ -1,6 +1,6 @@
 /**
- * The Source Control toolbar menu: the shared More actions trigger plus every
- * row of the SCM title menu.
+ * The Workspace header's Source Control menu: the shared More actions trigger
+ * plus every row of the SCM menu.
  *
  * The toolbar is presentational. GitPanel owns one `useScmActions` and passes
  * its state here, so the menu rows and the prompt that a row opens share one
@@ -511,6 +511,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
     checkedItem('scm-sort-list', t('scm.viewAsList'), props.view === 'list', () =>
       actions.chooseView('list'),
     ),
+    h(MenuSeparator, { key: 'view-sort-sep' }),
     checkedItem('scm-sort-name', t('scm.sortName'), props.sort === 'name', () =>
       actions.chooseSort('name'),
     ),
@@ -867,8 +868,9 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
       t,
       open: props.open,
       onOpenChange: props.onOpenChange,
-      wrapClassName: 'dshgg-toolbarMenuWrap',
+      wrapClassName: 'dshgg-viewWrap',
       menuClassName: 'dshgg-panelMenu dshgg-scmMenu',
+      floating: true,
     },
     rows,
   )

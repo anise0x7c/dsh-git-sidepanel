@@ -66,52 +66,56 @@ function folderRows(mounted: MountedGit): TestElement[] {
   return mounted.harness.findAll((element) => hasClass(element, 'dshgg-folderRow'))
 }
 
-/** The Workspace header's view-menu trigger. */
+/** The Workspace header's Source Control menu trigger. */
 function viewTrigger(mounted: MountedGit): TestElement {
   return buttonInside(workspaceHeader(mounted), 'menu.more')
 }
 
-/** Items of the open Workspace view menu. */
+/** Items of the open Workspace Source Control menu. */
 function viewItems(mounted: MountedGit): TestElement[] {
   return mounted.harness.findAll(
     (element) => element.type === 'button' && element.props.role === 'menuitemradio',
   )
 }
 
-/** Labels of the open Workspace view menu's items. */
+/** Labels of the open Workspace Source Control menu's view choices. */
 function viewLabels(mounted: MountedGit): string[] {
   return viewItems(mounted).map((item) => elementText(item))
 }
 
-/** The Change view row that expands the menu's view submenu. */
+/** The View & Sort row that expands the menu's view choices. */
 function viewSubmenu(mounted: MountedGit): TestElement {
   const [row] = mounted.harness.findAll(
     (element) =>
       element.type === 'button' &&
       hasClass(element, 'dshgg-menuDisclosure') &&
-      elementText(element) === 'menu.view',
+      elementText(element) === 'scm.viewSort',
   )
-  assert.ok(row, 'no Change view submenu row in the open menu')
+  assert.ok(row, 'no View & Sort row in the open menu')
   return row
 }
 
-/** Open the Workspace header's view menu. */
+/** Open the Workspace header's Source Control menu. */
 async function openViewMenu(mounted: MountedGit): Promise<void> {
   mounted.harness.click(viewTrigger(mounted))
   await mounted.harness.flush()
 }
 
-/** Open the view menu and expand its Change view submenu. */
+/** Open the Source Control menu and expand its View & Sort choices. */
 async function openViewSubmenu(mounted: MountedGit): Promise<void> {
   await openViewMenu(mounted)
+  // The mini React runtime keeps a component's hook cells across an unmount,
+  // so a group expanded before the menu closed may still be expanded. Real
+  // React resets it; the helper works for both runtimes.
+  if (viewSubmenu(mounted).props['aria-expanded'] === true) return
   mounted.harness.click(viewSubmenu(mounted))
   await mounted.harness.flush()
 }
 
-/** Choose one file view from the Workspace header's view menu. */
+/** Choose one file view from the Workspace header's Source Control menu. */
 async function chooseView(
   mounted: MountedGit,
-  label: 'menu.viewList' | 'menu.viewTree',
+  label: 'scm.viewAsList' | 'scm.viewAsTree',
 ): Promise<void> {
   await openViewSubmenu(mounted)
   const [item] = viewItems(mounted).filter((element) => elementText(element) === label)
@@ -380,7 +384,7 @@ test('row actions stage and unstage through the Host', async () => {
   await mounted.harness.dispose()
 })
 
-test('the Workspace header keeps the views in a Change view submenu', async () => {
+test('the Workspace header carries the Source Control menu and its View & Sort choices', async () => {
   const mounted = await mountGit()
   const callsBefore = mounted.calls.length
   assert.equal(viewItems(mounted).length, 0, 'the menu starts closed')
@@ -391,30 +395,30 @@ test('the Workspace header keeps the views in a Change view submenu', async () =
   assert.equal(viewTrigger(mounted).props['aria-haspopup'], 'menu')
   assert.equal(viewTrigger(mounted).props['aria-expanded'], true)
   const [workspaceMenu] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menu'))
-  assert.ok(workspaceMenu, 'the Workspace view menu draws its popup')
+  assert.ok(workspaceMenu, 'the Source Control menu draws its popup')
   assert.ok(
-    hasClass(workspaceMenu, 'dshgg-panelMenu'),
-    'the Workspace view menu uses the shared panel popup surface',
+    hasClass(workspaceMenu, 'dshgg-panelMenu') && hasClass(workspaceMenu, 'dshgg-scmMenu'),
+    'the Workspace menu uses the shared Source Control popup surface',
   )
   assert.equal(
     mounted.harness.findAll((element) => element.props.role === 'menu').length,
     1,
-    'the Workspace view menu draws one popup',
+    'the Workspace menu draws one popup',
   )
   const submenu = viewSubmenu(mounted)
-  assert.equal(submenu.props['aria-expanded'], false, 'the view submenu starts collapsed')
-  assert.equal(viewItems(mounted).length, 0, 'the top level lists only the Change view row')
+  assert.equal(submenu.props['aria-expanded'], false, 'the View & Sort group starts collapsed')
+  assert.equal(viewItems(mounted).length, 0, 'the top level lists only the View & Sort row')
   mounted.harness.click(submenu)
   await mounted.harness.flush()
   assert.equal(viewSubmenu(mounted).props['aria-expanded'], true)
   assert.deepEqual(viewLabels(mounted), [
-    'menu.viewList',
-    'menu.viewTree',
+    'scm.viewAsTree',
+    'scm.viewAsList',
     'scm.sortName',
     'scm.sortPath',
     'scm.sortStatus',
   ])
-  assert.deepEqual(markedItems(mounted), [0, 3], 'the view and order in effect carry check marks')
+  assert.deepEqual(markedItems(mounted), [1, 3], 'the view and order in effect carry check marks')
   for (const item of viewItems(mounted)) {
     assert.equal(item.props.role, 'menuitemradio', 'a view is one choice of a radio group')
     assert.equal(
@@ -423,9 +427,18 @@ test('the Workspace header keeps the views in a Change view submenu', async () =
       'the view in effect stays selectable so choosing it only closes the menu',
     )
   }
-  assert.equal(mounted.calls.length, callsBefore, 'opening the menu runs no Git operation')
-  assert.equal(mounted.menu.opens.length, 0, 'the Workspace header keeps its own menu component')
-  mounted.harness.click(viewItems(mounted)[1])
+  for (const operation of ['branches', 'tags', 'stashes', 'remotes']) {
+    assert.ok(
+      mounted.calls.slice(callsBefore).some((call) => call.op === operation),
+      `opening the Source Control menu reads ${operation}`,
+    )
+  }
+  assert.equal(
+    mounted.menu.opens.length,
+    0,
+    'the Workspace menu does not use the host context menu',
+  )
+  mounted.harness.click(viewItems(mounted)[0])
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'choosing a view closes the menu')
   assert.equal(
@@ -433,19 +446,16 @@ test('the Workspace header keeps the views in a Change view submenu', async () =
     0,
     'choosing a view closes the whole menu',
   )
-  await openViewMenu(mounted)
-  assert.equal(viewSubmenu(mounted).props['aria-expanded'], false, 'the submenu starts collapsed')
-  mounted.harness.click(viewSubmenu(mounted))
-  await mounted.harness.flush()
-  assert.deepEqual(markedItems(mounted), [1, 3], 'the menu marks the view now in effect')
+  await openViewSubmenu(mounted)
+  assert.deepEqual(markedItems(mounted), [0, 3], 'the menu marks the view now in effect')
   await mounted.harness.dispose()
 })
 
-test('the trigger and the Change view row toggle, and Escape or an outside pointerdown closes the menu', async () => {
+test('the trigger and the View & Sort row toggle, and Escape or an outside pointerdown closes the menu', async () => {
   const mounted = await mountGit()
-  const callsBefore = mounted.calls.length
   await openViewSubmenu(mounted)
   assert.equal(viewItems(mounted).length, 5)
+  const callsAfterOpen = mounted.calls.length
   const closed = escapeKeydown()
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'Escape closes the menu')
@@ -455,26 +465,26 @@ test('the trigger and the Change view row toggle, and Escape or an outside point
     'Escape closes the submenu too',
   )
   assert.equal(closed.prevented, false, 'the menu does not consume the key')
+  assert.equal(mounted.calls.length, callsAfterOpen, 'closing the menu runs no Git operation')
   await openViewSubmenu(mounted)
   mounted.harness.click(viewTrigger(mounted))
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'the trigger closes the menu again')
-  await openViewMenu(mounted)
-  mounted.harness.click(viewSubmenu(mounted))
-  await mounted.harness.flush()
+  await openViewSubmenu(mounted)
   assert.equal(viewItems(mounted).length, 5)
   mounted.harness.click(viewSubmenu(mounted))
   await mounted.harness.flush()
-  assert.equal(viewItems(mounted).length, 0, 'the Change view row collapses the submenu')
+  assert.equal(viewItems(mounted).length, 0, 'the View & Sort row collapses the group')
   assert.equal(viewTrigger(mounted).props['aria-expanded'], true, 'the menu itself stays open')
+  const callsBeforeClose = mounted.calls.length
   dispatchDocumentPointerdown({})
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'an outside pointerdown closes the menu')
-  assert.equal(mounted.calls.length, callsBefore, 'closing the menu runs no Git operation')
+  assert.equal(mounted.calls.length, callsBeforeClose, 'closing the menu runs no Git operation')
   await mounted.harness.dispose()
 })
 
-test('one Escape dismisses the Workspace view menu, not a card opened over it', async () => {
+test('one Escape dismisses the Workspace menu, not a card opened over it', async () => {
   const mounted = await mountGit()
   await openViewMenu(mounted)
   await openCommitDetails(mounted)
@@ -512,7 +522,7 @@ test('a running Git operation keeps the view menu selectable', async () => {
   await openViewSubmenu(mounted)
   for (const item of viewItems(mounted))
     assert.equal(item.props.disabled ?? false, false, 'a view command never waits for Git')
-  mounted.harness.click(viewItems(mounted)[1])
+  mounted.harness.click(viewItems(mounted)[0])
   await mounted.harness.flush()
   assert.deepEqual(
     folderRows(mounted).map((row) => elementText(row)),
@@ -526,7 +536,7 @@ test('a running Git operation keeps the view menu selectable', async () => {
 
 test('the tree view groups every change group into folders', async () => {
   const mounted = await mountGit()
-  await chooseView(mounted, 'menu.viewTree')
+  await chooseView(mounted, 'scm.viewAsTree')
   const folders = folderRows(mounted)
   assert.deepEqual(
     folders.map((row) => elementText(row)),
@@ -568,7 +578,7 @@ test('the tree view groups every change group into folders', async () => {
 
 test('a folder row hides only its own group and the tree state survives the list', async () => {
   const mounted = await mountGit()
-  await chooseView(mounted, 'menu.viewTree')
+  await chooseView(mounted, 'scm.viewAsTree')
   const stagedFolder = folderRows(mounted)[0]
   assert.ok(stagedFolder, 'the staged group renders no folder row')
   mounted.harness.click(stagedFolder)
@@ -586,13 +596,13 @@ test('a folder row hides only its own group and the tree state survives the list
   )
   mounted.harness.click(folderRows(mounted)[0])
   await mounted.harness.flush()
-  await chooseView(mounted, 'menu.viewList')
+  await chooseView(mounted, 'scm.viewAsList')
   assert.equal(folderRows(mounted).length, 0, 'the flat list renders no folder row')
   assert.equal(fileRows(mounted).length, 4, 'the flat list keeps one row per file')
   const [flatApp] = fileRows(mounted, 'src/app.js')
   assert.ok(flatApp, 'the flat list lost the staged file row')
   assert.ok(elementText(flatApp).includes('src'), 'the flat list shows the directory again')
-  await chooseView(mounted, 'menu.viewTree')
+  await chooseView(mounted, 'scm.viewAsTree')
   const restored = folderRows(mounted)
   assert.equal(restored[0]?.props['aria-expanded'], false, 'the collapsed folder stays collapsed')
   assert.equal(restored[1]?.props['aria-expanded'], true)
@@ -615,7 +625,7 @@ test('the chosen view and folder states survive a status refresh', async () => {
     ],
   })
   const mounted = await mountGit({ statusPages: [STATUS, refreshed] })
-  await chooseView(mounted, 'menu.viewTree')
+  await chooseView(mounted, 'scm.viewAsTree')
   mounted.harness.click(folderRows(mounted)[0])
   await mounted.harness.flush()
   const statusCalls = mounted.calls.filter((call) => call.op === 'status').length
@@ -641,7 +651,7 @@ test('the chosen view and folder states survive a status refresh', async () => {
 
 test('the chosen view survives a commit card opening and closing', async () => {
   const mounted = await mountGit()
-  await chooseView(mounted, 'menu.viewTree')
+  await chooseView(mounted, 'scm.viewAsTree')
   await openCommitDetails(mounted)
   mounted.harness.click(buttonByLabel(mounted.harness, 'commitDetails.back'))
   await finishMotion(mounted.harness)
@@ -673,18 +683,26 @@ test('the chosen view survives a commit card opening and closing', async () => {
 
 test('switching views runs no Git and opens no diff', async () => {
   const mounted = await mountGit()
-  const callsBefore = mounted.calls.length
-  await chooseView(mounted, 'menu.viewTree')
-  await chooseView(mounted, 'menu.viewList')
-  assert.equal(mounted.calls.length, callsBefore, 'switching views requests nothing')
+  await openViewSubmenu(mounted)
+  const callsBeforeTree = mounted.calls.length
+  mounted.harness.click(viewItems(mounted)[0])
+  await mounted.harness.flush()
+  assert.equal(mounted.calls.length, callsBeforeTree, 'choosing the tree requests nothing')
+  await openViewSubmenu(mounted)
+  const callsBeforeList = mounted.calls.length
+  mounted.harness.click(viewItems(mounted)[1])
+  await mounted.harness.flush()
+  assert.equal(mounted.calls.length, callsBeforeList, 'choosing the flat list requests nothing')
   assert.deepEqual(mounted.openedTabs, [], 'switching views opens no diff tab')
   await mounted.harness.dispose()
 })
 
 test('a clean workspace still offers both views', async () => {
   const mounted = await mountGit({ status: createStatus({ files: [] }) })
+  await openViewSubmenu(mounted)
   const callsBefore = mounted.calls.length
-  await chooseView(mounted, 'menu.viewTree')
+  mounted.harness.click(viewItems(mounted)[0])
+  await mounted.harness.flush()
   assert.equal(folderRows(mounted).length, 0)
   assert.equal(fileRows(mounted).length, 0)
   assert.match(elementText(workspaceHeader(mounted)), /sections\.workspace/)
@@ -692,24 +710,24 @@ test('a clean workspace still offers both views', async () => {
   assert.equal(
     mounted.calls.length,
     callsBefore,
-    'choosing a view in a clean workspace runs no Git',
+    'choosing a view in a clean workspace requests nothing',
   )
   await openViewSubmenu(mounted)
   assert.deepEqual(viewLabels(mounted), [
-    'menu.viewList',
-    'menu.viewTree',
+    'scm.viewAsTree',
+    'scm.viewAsList',
     'scm.sortName',
     'scm.sortPath',
     'scm.sortStatus',
   ])
-  assert.deepEqual(markedItems(mounted), [1, 3], 'a clean workspace keeps the view it chose')
+  assert.deepEqual(markedItems(mounted), [0, 3], 'a clean workspace keeps the view it chose')
   await mounted.harness.dispose()
 })
 
 test('the chosen view is remembered when the panel is opened again', async () => {
   const storage = createMemoryStorage()
   const first = await mountGit({ storage })
-  await chooseView(first, 'menu.viewTree')
+  await chooseView(first, 'scm.viewAsTree')
   assert.ok(folderRows(first).length > 0, 'the tree renders folder rows')
   assert.equal(storage.getItem(CHANGE_VIEW_STORAGE_KEY), 'tree', 'the choice is stored')
   await first.harness.dispose()
@@ -718,7 +736,7 @@ test('the chosen view is remembered when the panel is opened again', async () =>
   assert.ok(folderRows(second).length > 0, 'the reopened panel shows the tree again')
   assert.equal(fileRows(second, 'README.md').length, 1, 'the tree still lists the root-level file')
   await openViewSubmenu(second)
-  assert.deepEqual(markedItems(second), [1, 3], 'the menu marks the remembered tree view')
+  assert.deepEqual(markedItems(second), [0, 3], 'the menu marks the remembered tree view')
   await second.harness.dispose()
 })
 
@@ -728,6 +746,6 @@ test('a stored view the plugin does not know opens the flat list', async () => {
   const mounted = await mountGit({ storage })
   assert.equal(folderRows(mounted).length, 0, 'an unknown value renders the flat list')
   await openViewSubmenu(mounted)
-  assert.deepEqual(markedItems(mounted), [0, 3], 'the menu marks the flat list')
+  assert.deepEqual(markedItems(mounted), [1, 3], 'the menu marks the flat list')
   await mounted.harness.dispose()
 })

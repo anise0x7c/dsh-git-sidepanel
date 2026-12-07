@@ -2,25 +2,24 @@
 
 The branch toolbar SHALL carry its own **More actions...** trigger beside the
 refresh control, opened by a trigger that reports whether the menu is currently
-open. The menu's rows are the complete Source Control menu from the
-[Source control menu](source-control-menu.md) requirement; **Show Output**
-stays its last row and opens the one output card on the last viewed channel
-tab. The trigger SHALL stay available when no repository is resolved, so the
-log stays reachable while repository discovery is failing. Repository commands
-SHALL be unavailable while no repository is resolved or another Git operation
-runs, and **Show Output** SHALL stay available in both states because it
-only reads Host logs. The menu SHALL close on `Escape`, without consuming that
-key and leaving focus on the trigger, and on a pointer press outside it.
-Opening the toolbar menu SHALL close the branch picker, the commit action menu
-and the commit graph's overflow menu, and opening any of those SHALL close the
-toolbar menu. While the menu is open, `Escape` SHALL close only the menu,
-leaving an open commit-details or output card in place.
+open. Its only row SHALL be **Show Output**, which opens the one output card on
+the last viewed channel tab; the complete Source Control menu lives in the
+[Workspace section header](source-control-menu.md). The trigger SHALL stay
+available when no repository is resolved, so the log stays reachable while
+repository discovery is failing, and **Show Output** SHALL stay available while
+another Git operation runs because it only reads Host logs. The menu SHALL
+close on `Escape`, without consuming that key and leaving focus on the trigger,
+and on a pointer press outside it. Opening the toolbar menu SHALL close the
+branch picker, the commit action menu, the commit graph's overflow menu and the
+Workspace Source Control menu, and opening any of those SHALL close the toolbar
+menu. While the menu is open, `Escape` SHALL close only the menu, leaving an
+open commit-details or output card in place.
 
 #### Scenario: Opening the toolbar menu
 
 - **WHEN** the user activates the toolbar's More actions trigger
-- **THEN** the complete Source Control menu opens below it and the trigger
-  reports that the menu is open
+- **THEN** a menu with only Show Output opens below it and the trigger reports
+  that the menu is open
 
 #### Scenario: Dismissing the toolbar menu
 
@@ -32,13 +31,12 @@ leaving an open commit-details or output card in place.
 
 - **GIVEN** no repository is resolved
 - **WHEN** the user opens the toolbar menu
-- **THEN** the trigger is available, repository commands are unavailable and
-  dimmed, and Show Output can still open the output card
+- **THEN** the trigger is available and Show Output can still open the output
+  card
 
 - **GIVEN** another Git operation is running
 - **WHEN** the user opens the toolbar menu
-- **THEN** the menu opens with repository-changing rows unavailable and dimmed
-  like the other disabled menu rows, while Show Output stays available
+- **THEN** Show Output stays available
 
 #### Scenario: Menus exclude each other
 

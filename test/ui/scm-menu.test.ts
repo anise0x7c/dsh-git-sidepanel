@@ -17,6 +17,7 @@ import {
 import { createBranches, createRepo, createStatus, REPO } from '../support/fixtures.ts'
 import type { MountedGit } from '../support/ui-panel.ts'
 import {
+  buttonByText,
   buttonContaining,
   commitBox,
   createMemoryStorage,
@@ -28,11 +29,12 @@ import {
   finishMotion,
   floatingPanel,
   hasClass,
+  isElement,
   loadUiPanel,
   mountGit,
   opCount,
-  openToolbarMenu,
-  toolbarButton,
+  openWorkspaceMenu,
+  workspaceButton,
 } from '../support/ui-panel.ts'
 
 afterEach(disposeUiLifetimes)
@@ -59,9 +61,9 @@ function menuItem(mounted: MountedGit, label: string) {
   return item
 }
 
-test('opening the toolbar menu loads the five Source Control lists in parallel', async () => {
+test('opening the Workspace menu loads the five Source Control lists in parallel', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   const [scmMenu] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menu'))
   assert.ok(scmMenu, 'the toolbar menu draws its popup')
   assert.ok(
@@ -92,7 +94,7 @@ test('opening the toolbar menu loads the five Source Control lists in parallel',
 test('the View & Sort rows persist the view and order and close the menu', async () => {
   const storage = createMemoryStorage()
   const mounted = await mountGit({ storage })
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   const topLevelViews = mounted.harness
     .findAll((element) => hasClass(element, 'dshgg-menuItem'))
     .filter((element) => ['scm.viewAsTree', 'scm.viewAsList'].includes(elementText(element)))
@@ -101,9 +103,9 @@ test('the View & Sort rows persist the view and order and close the menu', async
   mounted.harness.click(menuItem(mounted, 'scm.viewAsTree'))
   await mounted.harness.flush()
   assert.equal(storage.getItem(CHANGE_VIEW_STORAGE_KEY), 'tree')
-  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
+  assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], false)
 
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.viewSort')
   const treeRows = mounted.harness
     .findAll((element) => hasClass(element, 'dshgg-menuItem'))
@@ -115,20 +117,44 @@ test('the View & Sort rows persist the view and order and close the menu', async
   mounted.harness.click(menuItem(mounted, 'scm.sortName'))
   await mounted.harness.flush()
   assert.equal(storage.getItem(CHANGE_SORT_STORAGE_KEY), 'name')
-  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
+  assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], false)
+  await mounted.harness.dispose()
+})
+
+test('View & Sort divides the view choices from the order choices', async () => {
+  const mounted = await mountGit()
+  await openWorkspaceMenu(mounted)
+  await openGroup(mounted, 'scm.viewSort')
+  const [group] = mounted.harness.findAll(
+    (element) =>
+      hasClass(element, 'dshgg-menuGroup') && element.props['aria-label'] === 'scm.viewSort',
+  )
+  assert.ok(group, 'the View & Sort group expands')
+  const rows = group.children.filter(isElement)
+  assert.deepEqual(
+    rows.map((row) => (row.props.role === 'separator' ? 'separator' : elementText(row))),
+    [
+      'scm.viewAsTree',
+      'scm.viewAsList',
+      'separator',
+      'scm.sortName',
+      'scm.sortPath',
+      'scm.sortStatus',
+    ],
+  )
   await mounted.harness.dispose()
 })
 
 test('a local branch checkout runs through the shared wrapper and closes the menu', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.checkoutTo')
   await openGroup(mounted, 'scm.localBranches')
   mounted.harness.click(menuItem(mounted, 'feature/sidebar'))
   await mounted.harness.flush()
   const checkout = mounted.calls.find((call) => call.op === 'checkout')
   assert.equal(checkout?.branch, 'feature/sidebar')
-  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
+  assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], false)
   assert.deepEqual(mounted.components.notifications.at(-1), {
     text: 'scm.checkoutDone',
     success: true,
@@ -142,7 +168,7 @@ test('Create Branch from offers local branches, remote branches and tags', async
       { name: 'origin/main', remote: 'origin', branch: 'main' },
     ]),
   })
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.branch')
   await openGroup(mounted, 'scm.createBranchFrom')
   assert.ok(menuItem(mounted, 'main'), 'a local branch is offered')
@@ -158,7 +184,7 @@ test('Create Branch from offers local branches, remote branches and tags', async
 
 test('Create Branch opens the shared reference form at HEAD', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.branch')
   mounted.harness.click(menuItem(mounted, 'branch.create'))
   await mounted.harness.flush()
@@ -170,7 +196,7 @@ test('Create Branch opens the shared reference form at HEAD', async () => {
 
 test('an empty commit message disables the commit rows and clicking one runs no Git', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.commit')
   const row = menuItem(mounted, 'commit.action')
   assert.equal(row.props.disabled, true, 'a blank message disables every commit variant')
@@ -188,7 +214,7 @@ test('Abort Rebase runs only while a rebase is in progress', async () => {
   const mounted = await mountGit({
     status: createStatus({ repo: { ...REPO, state: 'rebase' }, files: [] }),
   })
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.commit')
   const row = menuItem(mounted, 'commit.abortRebase')
   assert.equal(row.props.disabled, false, 'a rebase can be aborted')
@@ -200,7 +226,7 @@ test('Abort Rebase runs only while a rebase is in progress', async () => {
 
 test('the idle panel disables Abort Rebase', async () => {
   const mounted = await mountGit({ status: createStatus({ repo: REPO, files: [] }) })
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.commit')
   assert.equal(menuItem(mounted, 'commit.abortRebase').props.disabled, true)
   await mounted.harness.dispose()
@@ -210,9 +236,8 @@ test('Clone stays available outside a repository and suggests the folder from th
   const mounted = await mountGit({
     status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
   })
-  await openToolbarMenu(mounted)
-  const clone = menuItem(mounted, 'scm.clone')
-  assert.equal(clone.props.disabled, false, 'Clone works before repository discovery')
+  const clone = buttonByText(mounted.harness, 'scm.clone')
+  assert.notEqual(clone.props.disabled, true, 'Clone works before repository discovery')
   mounted.harness.click(clone)
   await mounted.harness.flush()
   floatingPanel(mounted.harness)
@@ -253,7 +278,7 @@ test('the Commit group follows the draft, changes and amend rules', async () => 
   assert.ok(box, 'the commit box is rendered')
   mounted.harness.change(box, 'Write tests')
   await mounted.harness.flush()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.commit')
   assert.equal(menuItem(mounted, 'commit.action').props.disabled, false)
   assert.equal(menuItem(mounted, 'commit.staged').props.disabled, false)
@@ -267,7 +292,7 @@ test('the Commit group follows the draft, changes and amend rules', async () => 
   await mounted.harness.flush()
   const commit = mounted.calls.find((call) => call.op === 'commit')
   assert.equal(commit?.message, 'Write tests')
-  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
+  assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], false)
   await mounted.harness.dispose()
 })
 
@@ -277,7 +302,7 @@ test('Commit All stages every change and the signed-off variant signs off', asyn
   assert.ok(box)
   mounted.harness.change(box, 'Stage everything')
   await mounted.harness.flush()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.commit')
   mounted.harness.click(menuItem(mounted, 'commit.all'))
   await mounted.harness.flush()
@@ -290,7 +315,7 @@ test('Commit All stages every change and the signed-off variant signs off', asyn
   assert.ok(nextBox)
   mounted.harness.change(nextBox, 'Sign this')
   await mounted.harness.flush()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.commit')
   mounted.harness.click(menuItem(mounted, 'commit.signoff'))
   await mounted.harness.flush()
@@ -308,7 +333,7 @@ test('Pull from stays available without an upstream while Sync needs one', async
       { name: 'origin/main', remote: 'origin', branch: 'main' },
     ]),
   })
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.pullPush')
   assert.equal(menuItem(mounted, 'remote.sync').props.disabled, true)
   assert.equal(menuItem(mounted, 'scm.pull').props.disabled, true)
@@ -325,18 +350,18 @@ test('Pull from stays available without an upstream while Sync needs one', async
 
 test('the Fetch rows run their own operations', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   mounted.harness.click(menuItem(mounted, 'scm.fetch'))
   await mounted.harness.flush()
   assert.equal(opCount(mounted, 'fetch'), 1)
 
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.pullPush')
   mounted.harness.click(menuItem(mounted, 'scm.fetchPrune'))
   await mounted.harness.flush()
   assert.equal(opCount(mounted, 'fetch-prune'), 1)
 
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.pullPush')
   mounted.harness.click(menuItem(mounted, 'scm.fetchAll'))
   await mounted.harness.flush()
@@ -346,7 +371,7 @@ test('the Fetch rows run their own operations', async () => {
 
 test('Checkout to a tag checks the ref out with a detached HEAD', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.checkoutTo')
   await openGroup(mounted, 'scm.tagsHeading')
   mounted.harness.click(menuItem(mounted, 'v1.0'))
@@ -362,7 +387,7 @@ test('Checkout to a tag checks the ref out with a detached HEAD', async () => {
 
 test('Checkout Commit opens a form and checks out the typed ref', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.checkoutTo')
   mounted.harness.click(menuItem(mounted, 'scm.checkoutCommit'))
   await mounted.harness.flush()
@@ -379,13 +404,13 @@ test('Checkout Commit opens a form and checks out the typed ref', async () => {
 
 test('the latest stash rows act on the newest stash only when one exists', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.stash')
   mounted.harness.click(menuItem(mounted, 'stash.applyLatest'))
   await mounted.harness.flush()
   assert.equal(opCount(mounted, 'stash-apply'), 1)
 
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.stash')
   await openGroup(mounted, 'stash.apply')
   mounted.harness.click(menuItem(mounted, 'WIP on main: work in progress'))
@@ -397,7 +422,7 @@ test('the latest stash rows act on the newest stash only when one exists', async
 
 test('Delete Tag asks for confirmation before deleting the chosen tag', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.tags')
   await openGroup(mounted, 'scm.deleteTag')
   mounted.harness.click(menuItem(mounted, 'v1.0'))
@@ -414,7 +439,7 @@ test('Delete Tag asks for confirmation before deleting the chosen tag', async ()
 
 test('Delete Remote Tag opens a form for the chosen remote and submits its tag', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.tags')
   await openGroup(mounted, 'scm.deleteRemoteTag')
   mounted.harness.click(menuItem(mounted, 'origin'))
@@ -435,18 +460,18 @@ test('Delete Remote Tag opens a form for the chosen remote and submits its tag',
 
 test('Escape and an outside press both dismiss the Source Control menu', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
-  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
+  await openWorkspaceMenu(mounted)
+  assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], true)
   const closed = escapeKeydown()
   await mounted.harness.flush()
   assert.equal(closed.prevented, false, 'the menu does not consume Escape')
-  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
+  assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], false)
 
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.commit')
   dispatchDocumentPointerdown({})
   await mounted.harness.flush()
-  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
+  assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], false)
   assert.equal(
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem')).length,
     0,
@@ -457,7 +482,7 @@ test('Escape and an outside press both dismiss the Source Control menu', async (
 
 test('a list the Host leaves empty renders its empty note instead of failing', async () => {
   const mounted = await mountGit({ tags: { tags: [] }, stashes: { stashes: [] } })
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.tags')
   await openGroup(mounted, 'scm.deleteTag')
   const notes = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuNote'))

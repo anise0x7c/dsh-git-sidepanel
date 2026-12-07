@@ -78,11 +78,12 @@ retry later or install from a checkout.
 - **Branch header** — current branch, detached HEAD or no-commit state, upstream
   tracking and ahead/behind counts. Click it to switch to another local or
   remote-tracking branch.
-- **Source Control menu** — the branch toolbar's **More actions...** menu is the
-  complete VS Code/Code OSS SCM menu: view and sort, pull, push, clone, checkout
-  to a branch, remote, tag or commit, fetch variants, commit variants (including staged,
-  all, amend, signed-off and undo), changes, branch merge/rebase/create/rename/
-  delete, remotes, stashes and tags.
+- **Source Control menu** — the Workspace section header's **More actions...**
+  menu is the complete VS Code/Code OSS SCM menu: view and sort, pull, push,
+  clone, checkout to a branch, remote, tag or commit, fetch variants, commit
+  variants (including staged, all, amend, signed-off and undo), changes, branch
+  merge/rebase/create/rename/delete, remotes, stashes and tags. The branch
+  toolbar keeps a **More actions...** menu with **Show Output**.
 - **Commit box** — a growing multi-line message field, `Ctrl+Enter` to commit,
   and a menu for **Commit**, **Commit (Amend)**, **Commit and Push** and
   **Commit and Sync**.
@@ -96,8 +97,8 @@ retry later or install from a checkout.
 - **Commit details and diffs** — a glass details card with the message, author
   and a folder tree of changed files, plus unified diff tabs in the regular dock
   area.
-- **Output log** — **Show Output**, the last row of the branch toolbar's **More
-  actions...** Source Control menu, opens one card with **Git**, **AI Commit**
+- **Output log** — **Show Output**, the only row of the branch toolbar's **More
+  actions...** menu, opens one card with **Git**, **AI Commit**
   and **Plugin** tabs: this
   Session's Git commands and discovery notes, each commit-message generation's
   model route, prompt shape, stream timing, answer length and bounded failure

@@ -1,10 +1,11 @@
 ### Requirement: Change list view mode
 
-The Workspace header's view menu SHALL offer the flat list and the folder tree as
-the change groups' file views, with the view in effect marked as the checked
-choice and the other one offered for selection. The flat list SHALL be in effect
-the first time the panel opens, and the panel SHALL reopen in the view the user
-chose last. The chosen view SHALL be stored per GUI, so closing and reopening the
+The Workspace header's Source Control menu SHALL offer the flat list and the
+folder tree in its View & Sort choices as the change groups' file views, with
+the view in effect marked as the checked choice and the other one offered for
+selection. The flat list SHALL be in effect
+the first time the panel opens, and the panel SHALL reopen in the view the
+user chose last. The chosen view SHALL be stored per GUI, so closing and reopening the
 panel, or reloading the Web application, keeps the choice, and a storage that
 refuses or has no record SHALL fall back to the flat list. Switching views SHALL
 apply to all three groups at once, SHALL NOT change which group lists a file or
@@ -13,11 +14,11 @@ selected view SHALL stay in effect while the panel remains mounted, including
 across repository status refreshes, section collapsing and a commit's details
 opening and closing.
 
-The Workspace view menu's **Change view** submenu SHALL also list the three
-display orders from [Change sorting](change-sorting.md), after the two views,
-marking the active order. The view and the order SHALL be remembered together
-per GUI and SHALL share the same fallback: a storage that refuses access or has
-no usable record reopens the flat list in path order.
+The same **View & Sort** group SHALL also list the three display orders from
+[Change sorting](change-sorting.md), after the two views, marking the active
+order. The view and the order SHALL be remembered together per GUI and SHALL
+share the same fallback: a storage that refuses access or has no usable record
+reopens the flat list in path order.
 
 #### Scenario: Switching to the tree
 

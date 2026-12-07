@@ -54,8 +54,6 @@ export interface BranchHeaderProps {
   readonly onRefresh: () => void
   /** Open the output card. */
   readonly onShowOutput: () => void
-  /** Source Control menu, rendered at the toolbar's More actions position. */
-  readonly scmToolbar?: React.ReactNode
   /** Whether the toolbar's More actions menu is open. */
   readonly toolbarMenu: boolean
   /** Open or close the toolbar's More actions menu. */
@@ -149,24 +147,22 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
       },
       h(RefreshIcon, { size: 14 }),
     ),
-    props.scmToolbar === undefined
-      ? h(
-          MoreActionsMenu,
-          {
-            t,
-            open: props.toolbarMenu,
-            onOpenChange: (next: boolean) => {
-              if (!next) props.onCloseToolbarMenu()
-              else if (!props.toolbarMenu) props.onToggleToolbarMenu()
-            },
-            wrapClassName: 'dshgg-toolbarMenuWrap',
-          },
-          h(MenuItem, {
-            label: t('menu.showOutput'),
-            onSelect: props.onShowOutput,
-          }),
-        )
-      : props.scmToolbar,
+    h(
+      MoreActionsMenu,
+      {
+        t,
+        open: props.toolbarMenu,
+        onOpenChange: (next: boolean) => {
+          if (!next) props.onCloseToolbarMenu()
+          else if (!props.toolbarMenu) props.onToggleToolbarMenu()
+        },
+        wrapClassName: 'dshgg-toolbarMenuWrap',
+      },
+      h(MenuItem, {
+        label: t('menu.showOutput'),
+        onSelect: props.onShowOutput,
+      }),
+    ),
     props.progress
       ? h(
           'span',

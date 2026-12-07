@@ -32,7 +32,7 @@ import {
   openRemoteMenu,
   openScmRemotes,
   openToolbarGroup,
-  openToolbarMenu,
+  openWorkspaceMenu,
   outputCard,
   remoteMenuItem,
   remotesCalls,
@@ -44,7 +44,7 @@ await loadUiPanel()
 
 test('the remote menu runs pull with rebase and sync', async () => {
   const mounted = await mountGit()
-  await openToolbarMenu(mounted)
+  await openWorkspaceMenu(mounted)
   await openToolbarGroup(mounted, 'scm.pullPush')
   mounted.harness.click(remoteMenuItem(mounted, 'remote.pullRebase'))
   await mounted.harness.flush()

@@ -1,5 +1,5 @@
 /** The locally drawn menus that share an opening slot. */
-export type PanelMenuKind = 'branch' | 'commit' | 'remote' | 'toolbar'
+export type PanelMenuKind = 'branch' | 'commit' | 'remote' | 'toolbar' | 'workspace'
 
 /** One independent menu, operation prompt, and covering card. */
 export interface PanelSurfaces<Prompt extends { readonly kind: string }, Commit, Channel> {

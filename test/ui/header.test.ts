@@ -25,7 +25,9 @@ import {
   mountGit,
   openRemoteMenu,
   openToolbarMenu,
+  openWorkspaceMenu,
   toolbarButton,
+  workspaceButton,
 } from '../support/ui-panel.ts'
 
 afterEach(disposeUiLifetimes)
@@ -172,7 +174,7 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
   await mounted.harness.dispose()
 })
 
-test('the toolbar menu offers Show Output and closes on selection', async () => {
+test('the toolbar menu offers only Show Output and closes on selection', async () => {
   const mounted = await mountGit()
   const trigger = toolbarButton(mounted, 'menu.more')
   assert.equal(trigger.props['aria-haspopup'], 'menu')
@@ -185,24 +187,11 @@ test('the toolbar menu offers Show Output and closes on selection', async () => 
   assert.ok(menu, 'the toolbar menu did not open')
   assert.equal(menu.props['aria-label'], 'menu.more')
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  const labels = items.map((item) => elementText(item))
-  for (const label of [
-    'scm.pull',
-    'scm.push',
-    'scm.clone',
-    'scm.checkoutTo',
-    'scm.fetch',
-    'scm.commit',
-    'scm.changes',
-    'scm.pullPush',
-    'scm.branch',
-    'scm.remotes',
-    'scm.stash',
-    'scm.tags',
-    'menu.showOutput',
-  ]) {
-    assert.ok(labels.includes(label), `the SCM menu lists ${label}`)
-  }
+  assert.deepEqual(
+    items.map((item) => elementText(item)),
+    ['menu.showOutput'],
+    'the toolbar menu keeps only Show Output',
+  )
   const showOutput = items.find((item) => elementText(item) === 'menu.showOutput')
   assert.ok(showOutput)
   mounted.harness.click(showOutput)
@@ -268,6 +257,33 @@ test('the toolbar menu and the branch picker exclude each other', async () => {
   await mounted.harness.dispose()
 })
 
+test('the Workspace menu and the branch picker exclude each other', async () => {
+  const mounted = await mountGit()
+  const chip = (): TestElement => {
+    const [found] = mounted.harness.findAll(
+      (element) => element.type === 'button' && hasClass(element, 'dshgg-branchChip'),
+    )
+    assert.ok(found, 'no branch chip rendered')
+    return found
+  }
+  await openWorkspaceMenu(mounted)
+  mounted.harness.click(chip())
+  await mounted.harness.flush()
+  assert.equal(
+    workspaceButton(mounted, 'menu.more').props['aria-expanded'],
+    false,
+    'opening the branch picker closes the Workspace menu',
+  )
+  assert.equal(chip().props['aria-expanded'], true, 'the branch picker stays open')
+  await openWorkspaceMenu(mounted)
+  assert.equal(
+    chip().props['aria-expanded'],
+    false,
+    'opening the Workspace menu closes the branch picker',
+  )
+  await mounted.harness.dispose()
+})
+
 test('the toolbar menu stays reachable without a repository', async () => {
   const mounted = await mountGit({
     status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
@@ -279,13 +295,10 @@ test('the toolbar menu stays reachable without a repository', async () => {
   )
   await openToolbarMenu(mounted)
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  assert.ok(
-    items.some((item) => elementText(item) === 'menu.showOutput'),
-    'the full SCM menu still offers Show Output without a repository',
-  )
-  assert.ok(
-    items.some((item) => elementText(item) === 'scm.clone'),
-    'Clone stays available outside a repository',
+  assert.deepEqual(
+    items.map((item) => elementText(item)),
+    ['menu.showOutput'],
+    'the toolbar menu offers only the log without a repository',
   )
   const showOutput = items.find((item) => elementText(item) === 'menu.showOutput')
   assert.ok(showOutput)

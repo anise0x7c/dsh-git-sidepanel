@@ -234,12 +234,12 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
     call,
     refs,
     repo,
-    open: menu === 'toolbar',
+    open: menu === 'workspace',
     onOpenChange: (open) => {
       if (open) {
-        if (menu !== 'toolbar') dispatch({ type: 'toggle-menu', menu: 'toolbar' })
+        if (menu !== 'workspace') dispatch({ type: 'toggle-menu', menu: 'workspace' })
       } else {
-        dispatch({ type: 'close-menu', menu: 'toolbar' })
+        dispatch({ type: 'close-menu', menu: 'workspace' })
       }
     },
     perform,
@@ -407,26 +407,6 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
           setActionFailure(null)
           dispatch({ type: 'show-output' })
         }}
-        scmToolbar={
-          <ScmToolbar
-            t={t}
-            open={menu === 'toolbar'}
-            onOpenChange={(open) => {
-              if (open) {
-                if (menu !== 'toolbar') dispatch({ type: 'toggle-menu', menu: 'toolbar' })
-              } else {
-                dispatch({ type: 'close-menu', menu: 'toolbar' })
-              }
-            }}
-            busy={busy}
-            repo={repo}
-            view={changeView.view}
-            sort={changeView.sort}
-            counts={{ staged: stagedRows.length, changed: changedRows.length }}
-            message={message}
-            actions={scm}
-          />
-        }
       />
       <PanelStage card={cardNode} output={isOutput}>
         {repo === null ? null : (
@@ -462,6 +442,7 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
                 void loadStatus()
               }}
               onRefresh={refreshAll}
+              onClone={scm.clone}
             />
           </div>
         ) : (
@@ -490,8 +471,27 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
                 sort={changeView.sort}
                 collapsedFolders={changeView.collapsedFolders}
                 onToggleFolder={changeView.toggleFolder}
-                onSetView={changeView.setView}
-                onSetSort={changeView.setSort}
+                scmMenu={
+                  <ScmToolbar
+                    t={t}
+                    open={menu === 'workspace'}
+                    onOpenChange={(open) => {
+                      if (open) {
+                        if (menu !== 'workspace')
+                          dispatch({ type: 'toggle-menu', menu: 'workspace' })
+                      } else {
+                        dispatch({ type: 'close-menu', menu: 'workspace' })
+                      }
+                    }}
+                    busy={busy}
+                    repo={repo}
+                    view={changeView.view}
+                    sort={changeView.sort}
+                    counts={{ staged: stagedRows.length, changed: changedRows.length }}
+                    message={message}
+                    actions={scm}
+                  />
+                }
                 openSections={openSections}
                 foldBodies={fold.groupRetainBody}
                 busy={busy !== null}

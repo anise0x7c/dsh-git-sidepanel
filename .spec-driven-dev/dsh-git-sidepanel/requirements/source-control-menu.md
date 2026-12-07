@@ -1,19 +1,28 @@
 ### Requirement: Source control menu
 
-The branch toolbar's **More actions...** trigger SHALL open the complete
-Source Control menu, in this order: **View & Sort**, a separator, **Pull**,
-**Push**, **Clone...**, **Checkout to...**, **Fetch**, a separator, and the
-**Commit**, **Changes**, **Pull, Push**, **Branch**, **Remotes**, **Stash** and
-**Tags** submenus, a separator, and **Show Output**. Each submenu SHALL
+The Workspace section header's **More actions...** trigger SHALL open the
+complete Source Control menu, in this order: **View & Sort**, a separator,
+**Pull**, **Push**, **Clone...**, **Checkout to...**, **Fetch**, a separator,
+and the **Commit**, **Changes**, **Pull, Push**, **Branch**, **Remotes**,
+**Stash** and **Tags** submenus, a separator, and **Show Output**. Each submenu SHALL
 expand in place inside the same popup and collapse on a second activation.
+The trigger SHALL be reachable by pointer and keyboard focus, SHALL report
+whether the menu is open, and SHALL remain available while the Workspace
+section is collapsed.
 The menu SHALL use the available viewport height instead of applying a fixed
 height cap, and SHALL scroll inside that space when its expanded rows exceed
 it, without drawing a scrollbar. Each expanded group SHALL sit on a dimmed
 surface, and a group nested inside another SHALL darken again so the nesting
 level stays visible.
+The popup SHALL anchor to the viewport rather than to the scrolling Workspace
+pane, so a short pane cannot clip its lower rows, and it SHALL close when the
+viewport resizes or the pane scrolls.
 The menu SHALL keep its existing dismissal behavior: Escape or an outside
 pointer press closes it without running Git, Escape is not consumed, and
 opening another panel menu closes it.
+It SHALL stay usable when the working tree is clean and while a Git operation
+runs, keeping every view and order choice selectable, and the Workspace section
+header SHALL offer no context menu of its own.
 
 The menu SHALL load the current local and remote branches, tags, stashes and
 remotes when it opens, SHALL show a loading note until each list answers and a
@@ -24,7 +33,8 @@ command or form starts.
 
 **View & Sort** SHALL list **View as Tree** and **View as List**, which switch
 every change group to the folder tree or the flat list, and the three sort
-orders from the change-sorting requirement, marking the active view and order
+orders from the change-sorting requirement, with a separator between the two
+view choices and the three order choices, marking the active view and order
 and remembering both choices.
 
 **Checkout to...** SHALL list local branches, then remote-tracking branches,
@@ -39,7 +49,7 @@ report Git's failure.
 
 #### Scenario: The menu matches Code OSS's SCM menu
 
-- **WHEN** the user opens the toolbar's More actions menu
+- **WHEN** the user opens the Workspace header's More actions menu
 - **THEN** it lists View & Sort, Pull, Push, Clone..., Checkout
   to..., Fetch, the seven submenus and Show Output in that order
 
@@ -65,9 +75,16 @@ report Git's failure.
 
 #### Scenario: An unavailable row does nothing
 
-- **GIVEN** the repository is missing or another Git operation is running
+- **GIVEN** another Git operation is running
 - **WHEN** the user activates a repository-changing row
 - **THEN** the row is dimmed, no Git command starts, and the menu stays usable
+
+#### Scenario: The view choices stay usable
+
+- **GIVEN** the working tree is clean or another Git operation is running
+- **WHEN** the user opens the Workspace menu and expands View & Sort
+- **THEN** both views and all three orders stay selectable, and choosing one
+  switches the view or order without running Git
 
 #### Scenario: Checkout to a tag is detached
 
@@ -83,7 +100,7 @@ report Git's failure.
 
 #### Scenario: Escape closes only the menu
 
-- **GIVEN** the toolbar menu and a commit-details card are open
+- **GIVEN** the Workspace menu and a commit-details card are open
 - **WHEN** the user presses Escape
 - **THEN** only the menu closes, focus returns to its trigger, and the card
   stays open

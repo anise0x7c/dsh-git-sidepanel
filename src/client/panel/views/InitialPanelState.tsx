@@ -29,6 +29,8 @@ interface InitialPanelStateProps {
   readonly sessionDirectory: string | undefined
   readonly onRetry: () => void
   readonly onRefresh: () => void
+  /** Open the Clone... form; only the missing-repository state offers it. */
+  readonly onClone?: () => void
 }
 
 /** Explain what the pane is waiting for and provide the relevant action. */
@@ -38,6 +40,7 @@ export function InitialPanelState({
   sessionDirectory,
   onRetry,
   onRefresh,
+  onClone,
 }: InitialPanelStateProps): React.ReactElement {
   if (phase.kind === 'loading')
     return <EmptyState icon={<GitBranchIcon size={26} />} title={t('loading')} />
@@ -55,13 +58,22 @@ export function InitialPanelState({
             : errorText(t, phase.failure)
       }
       action={
-        <button
-          type='button'
-          className='dshgg-btn dshgg-btnGhost'
-          onClick={missingRepo ? onRefresh : onRetry}
-        >
-          {t(missingRepo ? 'refresh' : 'retry')}
-        </button>
+        missingRepo ? (
+          <>
+            {onClone === undefined ? null : (
+              <button type='button' className='dshgg-btn dshgg-btnPrimary' onClick={onClone}>
+                {t('scm.clone')}
+              </button>
+            )}
+            <button type='button' className='dshgg-btn dshgg-btnGhost' onClick={onRefresh}>
+              {t('refresh')}
+            </button>
+          </>
+        ) : (
+          <button type='button' className='dshgg-btn dshgg-btnGhost' onClick={onRetry}>
+            {t('retry')}
+          </button>
+        )
       }
     />
   )

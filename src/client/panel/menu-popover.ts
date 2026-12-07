@@ -87,6 +87,8 @@ export interface MenuSurfaceProps {
   readonly alignEnd?: boolean
   /** Extra class names, such as `dshgg-commitMenu`. */
   readonly className?: string
+  /** Position overrides for a popup that escapes a scrolling pane. */
+  readonly style?: React.CSSProperties
   /** Rendered rows. */
   readonly children?: React.ReactNode
 }
@@ -102,7 +104,12 @@ export function MenuSurface(props: MenuSurfaceProps): React.ReactElement {
   if (props.className !== undefined) classes.push(props.className)
   return h(
     'div',
-    { className: classes.join(' '), role: 'menu', 'aria-label': props.label },
+    {
+      className: classes.join(' '),
+      role: 'menu',
+      'aria-label': props.label,
+      ...(props.style === undefined ? {} : { style: props.style }),
+    },
     ...flatChildren(props.children),
   )
 }
@@ -248,6 +255,8 @@ export interface MoreActionsMenuProps {
   readonly triggerRef?: React.MutableRefObject<HTMLButtonElement | null>
   /** Menu rows; the popup itself belongs to this component. */
   readonly children?: React.ReactNode
+  /** Anchor the popup to the viewport so a scrolling pane cannot clip it. */
+  readonly floating?: boolean
 }
 
 /**
@@ -260,6 +269,7 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
   const wrap = useRef<HTMLDivElement | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const disabled = props.disabled === true
+  const floating = props.floating === true
   useMenuDismiss({
     open: props.open,
     wrapRef: wrap,
@@ -270,6 +280,30 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
     // A trigger that becomes unavailable must not leave its popup open.
     if (disabled && props.open) props.onOpenChange(false)
   }, [disabled, props.open, props.onOpenChange])
+  useEffect(() => {
+    if (!floating || !props.open) return undefined
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined
+    if (typeof window.addEventListener !== 'function') return undefined
+    const close = (): void => props.onOpenChange(false)
+    const onScroll = (event: Event): void => {
+      const target = event.target
+      if (
+        wrap.current !== null &&
+        typeof Node !== 'undefined' &&
+        target instanceof Node &&
+        wrap.current.contains(target)
+      )
+        return
+      close()
+    }
+    window.addEventListener('resize', close)
+    document.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('resize', close)
+      document.removeEventListener('scroll', onScroll, true)
+    }
+  }, [floating, props.open, props.onOpenChange])
+  const floatingStyle = floating && props.open ? fixedMenuStyle(trigger.current) : undefined
   return h(
     'div',
     { className: props.wrapClassName, ref: wrap },
@@ -298,9 +332,78 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
             label: t('menu.more'),
             alignEnd: true,
             ...(props.menuClassName === undefined ? {} : { className: props.menuClassName }),
+            ...(floatingStyle === undefined ? {} : { style: floatingStyle }),
           },
           props.children,
         )
       : null,
   )
+}
+
+/**
+ * Anchor a popup to its trigger with viewport coordinates.
+ * @param trigger - the popup's trigger, once rendered.
+ * @returns fixed-position styles, or undefined when the trigger cannot be measured.
+ */
+function fixedMenuStyle(trigger: HTMLButtonElement | null): React.CSSProperties | undefined {
+  if (
+    trigger === null ||
+    typeof trigger.getBoundingClientRect !== 'function' ||
+    typeof window === 'undefined' ||
+    !Number.isFinite(window.innerWidth) ||
+    !Number.isFinite(window.innerHeight)
+  )
+    return undefined
+  const rect = trigger.getBoundingClientRect()
+  const anchor = menuAnchor(rect, { width: window.innerWidth, height: window.innerHeight })
+  return anchor === undefined ? undefined : { position: 'fixed', left: 'auto', ...anchor }
+}
+
+/** Rect a popup anchors below. */
+export interface MenuAnchorRect {
+  /** Bottom edge in viewport coordinates. */
+  readonly bottom: number
+  /** Right edge in viewport coordinates. */
+  readonly right: number
+  /** Trigger width. */
+  readonly width: number
+  /** Trigger height. */
+  readonly height: number
+}
+
+/** Viewport a popup must fit inside. */
+export interface MenuAnchorViewport {
+  /** Viewport width. */
+  readonly width: number
+  /** Viewport height. */
+  readonly height: number
+}
+
+/** Viewport position and height cap of one anchored popup. */
+export interface MenuAnchor {
+  /** Top edge. */
+  readonly top: number
+  /** Distance from the viewport's right edge. */
+  readonly right: number
+  /** Height cap, so the popup scrolls instead of crossing the viewport bottom. */
+  readonly maxHeight: number
+}
+
+/**
+ * Place a popup below its trigger and keep it inside the viewport.
+ * @param rect - trigger rect in viewport coordinates.
+ * @param viewport - viewport size.
+ * @returns the anchor geometry, or undefined for a zero-size trigger.
+ */
+export function menuAnchor(
+  rect: MenuAnchorRect,
+  viewport: MenuAnchorViewport,
+): MenuAnchor | undefined {
+  if (rect.width === 0 && rect.height === 0) return undefined
+  const top = rect.bottom + 6
+  return {
+    top,
+    right: Math.max(8, viewport.width - rect.right),
+    maxHeight: Math.max(160, viewport.height - top - 8),
+  }
 }
