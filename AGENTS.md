@@ -112,3 +112,21 @@ use the linked docs for behavior and implementation details.
   current. A file derived from another project keeps that project's copyright
   line and is named there with its license and holder; a newly distributed
   dependency or asset updates the notice in the same change.
+
+## Spec-driven development
+
+This project records its working agreements and current behavior under
+`.spec-driven-dev/`:
+
+- `.spec-driven-dev/spec-workflow/spec.md` — how we work; read it before
+  changing behavior.
+- `.spec-driven-dev/dsh-git-sidepanel/spec.md` — the project's current
+  observable behavior, indexed into `requirements/`. Larger projects can make
+  it long, so search and filter it.
+
+**MUST** read both specs before changing observable behavior and maintain the
+project spec directly in the same change, so it stays true.
+**MUST** update the workflow spec and this section in the same change whenever
+the way we work changes.
+Do not require change directories, proposals, task lists, deltas or archives;
+no fixed step order is required, but only the spec documents remain in the end.
