@@ -105,6 +105,21 @@ describe('locale dictionaries', () => {
       'confirm.discardTitle': ['name'],
       'confirm.discardAllTitle': ['n'],
       'diff.from': ['path'],
+      'scm.checkoutDone': ['name'],
+      'scm.cloneDone': ['path'],
+      'scm.createBranchFromTitle': ['source'],
+      'scm.deleteRemoteBranchDesc': ['branch', 'remote'],
+      'scm.deletedRemoteBranch': ['branch', 'remote'],
+      'scm.deleteRemoteTagDesc': ['remote'],
+      'scm.deletedRemoteTag': ['name', 'remote'],
+      'scm.merged': ['ref'],
+      'scm.pulledFrom': ['ref'],
+      'scm.pushedTo': ['remote'],
+      'scm.rebased': ['ref'],
+      'stash.applied': ['ref'],
+      'stash.dropped': ['ref'],
+      'stash.dropTitle': ['ref'],
+      'stash.popped': ['ref'],
       'time.minutes': ['n'],
     }
     for (const [key, names] of Object.entries(expected)) {
@@ -114,7 +129,17 @@ describe('locale dictionaries', () => {
     const allNames = [
       ...new Set(ENGLISH_KEYS.flatMap((key) => placeholders(dictionaryEntry(ENGLISH, key, 'en')))),
     ].sort()
-    assert.deepEqual(allNames, ['branch', 'count', 'hash', 'n', 'name', 'path'])
+    assert.deepEqual(allNames, [
+      'branch',
+      'count',
+      'hash',
+      'n',
+      'name',
+      'path',
+      'ref',
+      'remote',
+      'source',
+    ])
   })
 
   test('keys referenced by the pure modules exist in both dictionaries', () => {

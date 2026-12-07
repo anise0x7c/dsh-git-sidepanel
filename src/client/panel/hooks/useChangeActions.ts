@@ -1,7 +1,8 @@
 /**
  * Change actions: the single-busy-lock wrapper, stage/unstage/discard/commit,
  * the commit message, host Toast feedback, action failures, and the confirmation
- * dialog that guards discards and "commit everything".
+ * dialog that guards discards, "commit everything", undoing the last commit,
+ * dropping stashes and deleting a tag or a remote branch.
  */
 
 import type { Dispatch, SetStateAction } from 'react'
@@ -11,6 +12,7 @@ import type { Notify } from '../../toast/notify.ts'
 import type { ChangeEntry, CommitResult, Failure, OkResult, RpcCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitMode } from '../commit-mode.ts'
+import { commitAmends, commitSignsOff, commitStagesAll } from '../commit-mode.ts'
 import type { ConfirmState } from '../confirm.ts'
 import type { PanelRefs } from '../menu.ts'
 
@@ -219,7 +221,8 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   // inside `after`, so a failed push never rethrows: the commit already
   // happened and `perform` must still refresh the status and the graph.
   const runCommit = (mode: CommitMode, stageAll: boolean): void => {
-    const amend = mode === 'amend'
+    const amend = commitAmends(mode)
+    const signoff = commitSignsOff(mode)
     void perform(
       mode,
       () =>
@@ -227,6 +230,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
           message,
           ...(stageAll ? { stageAll: true } : {}),
           ...(amend ? { amend: true } : {}),
+          ...(signoff ? { signoff: true } : {}),
         }),
       {
         graph: true,
@@ -249,7 +253,11 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
 
   const requestCommit = (mode: CommitMode = 'commit'): void => {
     if (message.trim() === '' || refs.busy.current !== null) return
-    if (mode !== 'amend' && stagedFiles.length === 0) {
+    // Only the plain and combined modes guess that the user meant everything;
+    // the staged variants let the Host report an empty index, and the All
+    // variants stage without asking.
+    const smart = mode === 'commit' || mode === 'commit-push' || mode === 'commit-sync'
+    if (smart && stagedFiles.length === 0) {
       if (files.length === 0) {
         setActionFailure(makeFailure('nothing-staged', t('commit.nothing')))
         return
@@ -257,7 +265,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
       setConfirm({ kind: 'commitAll', mode })
       return
     }
-    runCommit(mode, false)
+    runCommit(mode, commitStagesAll(mode))
   }
 
   const confirmAction = (): void => {
@@ -284,6 +292,46 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
         for (const entry of entries)
           await call('discard', { path: entry.path, untracked: entry.untracked === true })
       })
+      return
+    }
+    if (current.kind === 'undoCommit') {
+      void perform('undo-commit', () => call('undo-commit'), {
+        notice: t('commit.undoDone'),
+        graph: true,
+      })
+      return
+    }
+    if (current.kind === 'dropStash') {
+      void perform('stash-drop', () => call('stash-drop', { ref: current.ref }), {
+        notice: t('stash.dropped', { ref: current.ref }),
+      })
+      return
+    }
+    if (current.kind === 'dropAllStashes') {
+      void perform('stash-drop-all', () => call('stash-drop-all'), {
+        notice: t('stash.droppedAll'),
+      })
+      return
+    }
+    if (current.kind === 'deleteTag') {
+      void perform('delete-tag', () => call('delete-tag', { tag: current.tag }), {
+        notice: t('scm.deletedTag', { name: current.tag }),
+        graph: true,
+      })
+      return
+    }
+    if (current.kind === 'deleteRemoteBranch') {
+      void perform(
+        'delete-remote-branch',
+        () => call('delete-remote-branch', { remote: current.remote, branch: current.branch }),
+        {
+          notice: t('scm.deletedRemoteBranch', {
+            remote: current.remote,
+            branch: current.branch,
+          }),
+          graph: true,
+        },
+      )
     }
   }
 
