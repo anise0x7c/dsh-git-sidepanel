@@ -24,6 +24,7 @@ import { pageGraphOnScroll, panelFoldState, usePanelLayout } from './hooks/usePa
 import { usePanelRepository } from './hooks/usePanelRepository.ts'
 import { usePanelSurfaces } from './hooks/usePanelSurfaces.ts'
 import { useRemoteActions } from './hooks/useRemoteActions.ts'
+import { useScmActions } from './hooks/useScmActions.ts'
 import { createMenuTargets, usePanelRefs } from './menu.ts'
 import { BranchHeader } from './views/BranchHeader.ts'
 import { CommitBox } from './views/CommitBox.ts'
@@ -34,6 +35,7 @@ import { OutputPanel } from './views/OutputPanel.tsx'
 import { PanelStage, PromptLayer } from './views/PanelLayers.tsx'
 import { PanelPrompt } from './views/PanelPrompt.tsx'
 import { PanelRemoteControls } from './views/PanelRemoteControls.tsx'
+import { ScmToolbar } from './views/ScmToolbar.tsx'
 import { SplitView } from './views/SplitView.ts'
 import { WorkspaceSection } from './views/WorkspaceSection.ts'
 
@@ -227,6 +229,64 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
     if (selected !== null) details.retryCommit()
     if (isOutput) output.refresh()
   }
+  const scm = useScmActions({
+    t,
+    call,
+    refs,
+    repo,
+    open: menu === 'toolbar',
+    onOpenChange: (open) => {
+      if (open) {
+        if (menu !== 'toolbar') dispatch({ type: 'toggle-menu', menu: 'toolbar' })
+      } else {
+        dispatch({ type: 'close-menu', menu: 'toolbar' })
+      }
+    },
+    perform,
+    requestCommit,
+    setConfirm: requestConfirmation,
+    onReferencesChanged: branch.resetBranches,
+    stageAll: () => {
+      void actions.stage(changedRows)
+    },
+    unstageAll: () => {
+      void actions.unstage(stagedRows)
+    },
+    discardAll: () => requestConfirmation({ kind: 'discardAll', entries: changedRows }),
+    onShowOutput: () => {
+      setActionFailure(null)
+      dispatch({ type: 'show-output' })
+    },
+    onShowStash: (entry) =>
+      dispatch({
+        type: 'show-details',
+        commit: {
+          oid: entry.oid,
+          shortOid: entry.oid.slice(0, 7),
+          author: entry.author,
+          authoredAt: entry.authoredAt,
+          refs: '',
+          parents: [],
+          subject: entry.message,
+        },
+      }),
+    onView: changeView.setView,
+    onSort: changeView.setSort,
+    remote: {
+      publish: remote.publish,
+      openAddRemote: remote.openAddRemote,
+      openRemoveRemote: remote.openRemoveRemote,
+    },
+    reference: {
+      createBranch: (oid) => requestReference(() => reference.createBranch(oid)),
+      createTag: (oid) => requestReference(() => reference.createTag(oid)),
+      deleteBranch: (name) => requestReference(() => reference.deleteBranch(name)),
+    },
+    dialog: prompt?.kind === 'scm' ? prompt.value : null,
+    openDialog: surfaces.openScm,
+    closeDialog: surfaces.closeScm,
+    updateDialog: surfaces.updateScm,
+  })
   const targets = createMenuTargets({
     sessionId,
     panelId,
@@ -347,6 +407,26 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
           setActionFailure(null)
           dispatch({ type: 'show-output' })
         }}
+        scmToolbar={
+          <ScmToolbar
+            t={t}
+            open={menu === 'toolbar'}
+            onOpenChange={(open) => {
+              if (open) {
+                if (menu !== 'toolbar') dispatch({ type: 'toggle-menu', menu: 'toolbar' })
+              } else {
+                dispatch({ type: 'close-menu', menu: 'toolbar' })
+              }
+            }}
+            busy={busy}
+            repo={repo}
+            view={changeView.view}
+            sort={changeView.sort}
+            counts={{ staged: stagedRows.length, changed: changedRows.length }}
+            message={message}
+            actions={scm}
+          />
+        }
       />
       <PanelStage card={cardNode} output={isOutput}>
         {repo === null ? null : (
@@ -484,10 +564,17 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
               kind='confirm'
               value={prompt.value}
               cancel={() => requestConfirmation(null)}
-              submit={actions.confirmAction}
+              submit={() => {
+                actions.confirmAction()
+                // A confirmed write may delete a remote branch or undo a
+                // commit, so the branch picker's lazy cache is stale now.
+                branch.resetBranches()
+              }}
             />
           ) : prompt.kind === 'reference' ? (
             <PanelPrompt t={t} busy={busy} kind='reference' model={reference} />
+          ) : prompt.kind === 'scm' ? (
+            <PanelPrompt t={t} busy={busy} kind='scm' model={scm} />
           ) : (
             <PanelPrompt
               t={t}

@@ -61,7 +61,7 @@ test('the commit graph header fetches and reports success', async () => {
   const statusBefore = mounted.calls.filter((call) => call.op === 'status').length
   mounted.harness.click(graphHeaderButton(mounted, 'remote.fetch'))
   await mounted.harness.flush()
-  assert.equal(mounted.calls.filter((call) => call.op === 'fetch').length, 1)
+  assert.equal(mounted.calls.filter((call) => call.op === 'fetch-all-prune').length, 1)
   assert.equal(
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem')).length,
     0,
@@ -185,12 +185,27 @@ test('the toolbar menu offers Show Output and closes on selection', async () => 
   assert.ok(menu, 'the toolbar menu did not open')
   assert.equal(menu.props['aria-label'], 'menu.more')
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  assert.deepEqual(
-    items.map((item) => elementText(item)),
-    ['menu.showOutput'],
-    'the toolbar menu lists only Show Output',
-  )
-  mounted.harness.click(items[0])
+  const labels = items.map((item) => elementText(item))
+  for (const label of [
+    'scm.pull',
+    'scm.push',
+    'scm.clone',
+    'scm.checkoutTo',
+    'scm.fetch',
+    'scm.commit',
+    'scm.changes',
+    'scm.pullPush',
+    'scm.branch',
+    'scm.remotes',
+    'scm.stash',
+    'scm.tags',
+    'menu.showOutput',
+  ]) {
+    assert.ok(labels.includes(label), `the SCM menu lists ${label}`)
+  }
+  const showOutput = items.find((item) => elementText(item) === 'menu.showOutput')
+  assert.ok(showOutput)
+  mounted.harness.click(showOutput)
   await mounted.harness.flush()
   assert.equal(
     toolbarButton(mounted, 'menu.more').props['aria-expanded'],
@@ -264,11 +279,17 @@ test('the toolbar menu stays reachable without a repository', async () => {
   )
   await openToolbarMenu(mounted)
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
-  assert.deepEqual(
-    items.map((item) => elementText(item)),
-    ['menu.showOutput'],
+  assert.ok(
+    items.some((item) => elementText(item) === 'menu.showOutput'),
+    'the full SCM menu still offers Show Output without a repository',
   )
-  assert.equal(items[0]?.props.disabled, false, 'Show Output only reads the Host log')
+  assert.ok(
+    items.some((item) => elementText(item) === 'scm.clone'),
+    'Clone stays available outside a repository',
+  )
+  const showOutput = items.find((item) => elementText(item) === 'menu.showOutput')
+  assert.ok(showOutput)
+  assert.equal(showOutput.props.disabled, false, 'Show Output only reads the Host log')
   await mounted.harness.dispose()
 })
 
@@ -289,7 +310,8 @@ test('a running operation dims the refresh control but not Show Output', async (
   )
   await openToolbarMenu(mounted)
   assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
-  const [item] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
+  const item = items.find((candidate) => elementText(candidate) === 'menu.showOutput')
   assert.ok(item, 'the toolbar menu lists Show Output')
   assert.equal(item.props.disabled, false, 'reading the log is not blocked by the lock')
   release()

@@ -1,0 +1,875 @@
+/**
+ * The Source Control toolbar menu: the shared More actions trigger plus every
+ * row of the SCM title menu.
+ *
+ * The toolbar is presentational. GitPanel owns one `useScmActions` and passes
+ * its state here, so the menu rows and the prompt that a row opens share one
+ * vocabulary. Every submenu expands in place (`MenuDisclosure`/`MenuGroup`),
+ * remote and ref pickers add a second level inside their group, and a list that
+ * is loading or failed shows a note instead of blocking the rest of the menu.
+ */
+
+import type React from 'react'
+import { createElement, Fragment, useState } from 'react'
+import { errorText } from '../../git/format.ts'
+import { CloudIcon, TagIcon } from '../../icons.ts'
+import type {
+  BranchInfo,
+  ChangeSort,
+  ChangeView,
+  Failure,
+  RemoteBranchInfo,
+  RemoteInfo,
+  RepositoryStatus,
+  StashEntry,
+} from '../../types/domain.ts'
+import type { LocaleBinder } from '../../types/dsh.ts'
+import type { CommitMode } from '../commit-mode.ts'
+import type { ScmActionsState, ScmListState } from '../hooks/useScmActions.ts'
+import {
+  MenuDisclosure,
+  MenuGroup,
+  MenuItem,
+  MenuNote,
+  MenuSeparator,
+  MoreActionsMenu,
+} from '../menu-popover.ts'
+import type { ScmCounts } from '../scm-menu.ts'
+import {
+  abortRebaseEnabled,
+  commitModeEnabled,
+  scmAvailability,
+  undoCommitEnabled,
+} from '../scm-menu.ts'
+
+const h = createElement
+
+/** Props of the Source Control toolbar menu. */
+export interface ScmToolbarProps {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Whether the toolbar menu is open; the panel owns the surface. */
+  readonly open: boolean
+  /** Open or close the toolbar menu. */
+  readonly onOpenChange: (open: boolean) => void
+  /** Current busy operation name, or null. */
+  readonly busy: string | null
+  /** Repository summary, or null outside a repository. */
+  readonly repo: RepositoryStatus | null
+  /** File view every change group renders. */
+  readonly view: ChangeView
+  /** Change-list order every group renders. */
+  readonly sort: ChangeSort
+  /** Staged and unstaged counts. */
+  readonly counts: ScmCounts
+  /** Commit-message draft. */
+  readonly message: string
+  /** Lists, dialog bindings and commands owned by `useScmActions`. */
+  readonly actions: ScmActionsState
+}
+
+/** Props of one in-place disclosure and its group. */
+interface ScmGroupProps {
+  /** Visible row text, reused as the group's accessible name. */
+  readonly label: string
+  /** Rows revealed while the group is expanded. */
+  readonly children?: React.ReactNode
+}
+
+/**
+ * Render a disclosure row and, while expanded, its in-place group.
+ * @param props - group props.
+ * @returns the disclosure and optional group.
+ */
+function ScmGroup(props: ScmGroupProps): React.ReactElement {
+  const [expanded, setExpanded] = useState(false)
+  return h(
+    Fragment,
+    null,
+    h(MenuDisclosure, {
+      label: props.label,
+      expanded,
+      onToggle: () => setExpanded((value) => !value),
+    }),
+    expanded ? h(MenuGroup, { label: props.label }, props.children) : null,
+  )
+}
+
+/**
+ * Render a failed read's note and its retry link.
+ * @param t - locale binder.
+ * @param failure - failed read.
+ * @param onRetry - re-read every menu list.
+ * @returns the note element.
+ */
+function failureNote(t: LocaleBinder, failure: Failure, onRetry: () => void): React.ReactElement {
+  return h(
+    MenuNote,
+    null,
+    errorText(t, failure),
+    ' ',
+    h('button', { type: 'button', className: 'dshgg-linkBtn', onClick: onRetry }, t('retry')),
+  )
+}
+
+/** Shared inputs of the small list renderers below. */
+interface ScmListOptions<Item> {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** List state to render. */
+  readonly list: ScmListState<Item>
+  /** Note shown before the first answer and while an empty list reloads. */
+  readonly loadingLabel: string
+  /** Note shown when the read succeeded with no rows. */
+  readonly emptyLabel: string
+  /** Re-read every menu list. */
+  readonly onRetry: () => void
+  /** Render one row; it must carry a key. */
+  readonly render: (item: Item) => React.ReactNode
+}
+
+/**
+ * Render one lazy list: loading note, failure note with retry, empty note, or
+ * its rows.
+ * @param options - list state and row renderer.
+ * @returns rows or a note.
+ */
+function listRows<Item>(options: ScmListOptions<Item>): React.ReactNode {
+  const { list, t } = options
+  if (list.failure !== null) return failureNote(t, list.failure, options.onRetry)
+  if (!list.loaded || (list.loading && list.items.length === 0)) {
+    return h(MenuNote, null, options.loadingLabel)
+  }
+  if (list.items.length === 0) return h(MenuNote, null, options.emptyLabel)
+  return list.items.map(options.render)
+}
+
+/** Inputs of the merged local/remote reference picker. */
+interface ScmRefOptions {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Local branches. */
+  readonly branches: ScmListState<BranchInfo>
+  /** Remote-tracking branches. */
+  readonly remoteBranches: ScmListState<RemoteBranchInfo>
+  /** Hide the checked-out local branch. */
+  readonly excludeCurrent: boolean
+  /** Disable every row. */
+  readonly disabled: boolean
+  /** Re-read every menu list. */
+  readonly onRetry: () => void
+  /** Run the group's command on the chosen ref name. */
+  readonly onPick: (ref: string) => void
+}
+
+/**
+ * Render local and remote branches for merge, rebase and create-from pickers.
+ * The remote-tracking branches sit under their own heading, like the branch
+ * picker. A failed branch read covers both lists because one RPC fills them.
+ * @param options - lists and command.
+ * @returns rows or a note.
+ */
+function refRows(options: ScmRefOptions): React.ReactNode {
+  const { t, branches, remoteBranches } = options
+  const failure = branches.failure ?? remoteBranches.failure
+  if (failure !== null) return failureNote(t, failure, options.onRetry)
+  if (!branches.loaded || !remoteBranches.loaded) return h(MenuNote, null, t('branch.loading'))
+  const locals = branches.items.filter((branch) => !(options.excludeCurrent && branch.current))
+  const remotes = remoteBranches.items
+  if (locals.length === 0 && remotes.length === 0) return h(MenuNote, null, t('branch.empty'))
+  const rows: React.ReactNode[] = locals.map((branch) =>
+    h(MenuItem, {
+      key: `local:${branch.name}`,
+      label: branch.name,
+      disabled: options.disabled,
+      onSelect: () => options.onPick(branch.name),
+    }),
+  )
+  if (remotes.length > 0) {
+    rows.push(h(MenuNote, { key: 'remote-heading' }, t('branch.remoteHeading')))
+    for (const branch of remotes) {
+      rows.push(
+        h(MenuItem, {
+          key: `remote:${branch.name}`,
+          label: branch.name,
+          check: h(CloudIcon, { size: 12 }),
+          disabled: options.disabled,
+          onSelect: () => options.onPick(branch.name),
+        }),
+      )
+    }
+  }
+  return rows
+}
+
+/** Inputs of the create-branch-from reference picker. */
+interface ScmCreateFromOptions {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Local branches. */
+  readonly branches: ScmListState<BranchInfo>
+  /** Remote-tracking branches. */
+  readonly remoteBranches: ScmListState<RemoteBranchInfo>
+  /** Tag names, listed after the branch refs under their own heading. */
+  readonly tags: ScmListState<string>
+  /** Disable every row; choosing one only opens the form. */
+  readonly originate: boolean
+  /** Re-read every menu list. */
+  readonly onRetry: () => void
+  /** Open the Create Branch from form for the chosen ref. */
+  readonly onPick: (ref: string) => void
+}
+
+/**
+ * Render the refs Create Branch from offers: local branches, remote-tracking
+ * branches and tags, each family under its own heading. A failed or empty
+ * family keeps the other families usable.
+ * @param options - lists and the form opener.
+ * @returns rows or notes.
+ */
+function createBranchFromRows(options: ScmCreateFromOptions): React.ReactNode {
+  const { t, tags } = options
+  const tagRows: React.ReactNode[] = [h(MenuNote, { key: 'tags-heading' }, t('scm.tagsHeading'))]
+  if (tags.failure !== null) {
+    tagRows.push(
+      h(Fragment, { key: 'tags-failure' }, failureNote(t, tags.failure, options.onRetry)),
+    )
+  } else if (!tags.loaded || (tags.loading && tags.items.length === 0)) {
+    tagRows.push(h(MenuNote, { key: 'tags-loading' }, t('loading')))
+  } else if (tags.items.length === 0) {
+    tagRows.push(h(MenuNote, { key: 'tags-empty' }, t('scm.noTags')))
+  } else {
+    for (const tag of tags.items) {
+      tagRows.push(
+        h(MenuItem, {
+          key: `tag:${tag}`,
+          label: tag,
+          check: h(TagIcon, { size: 12 }),
+          disabled: options.originate,
+          onSelect: () => options.onPick(tag),
+        }),
+      )
+    }
+  }
+  return h(
+    Fragment,
+    null,
+    refRows({
+      t,
+      branches: options.branches,
+      remoteBranches: options.remoteBranches,
+      excludeCurrent: false,
+      disabled: options.originate,
+      onRetry: options.onRetry,
+      onPick: options.onPick,
+    }),
+    ...tagRows,
+  )
+}
+
+/** Inputs of one remote-branch picker. */
+interface ScmRemoteBranchOptions {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Remote-tracking branches. */
+  readonly list: ScmListState<RemoteBranchInfo>
+  /** Disable every row. */
+  readonly disabled: boolean
+  /** Re-read every menu list. */
+  readonly onRetry: () => void
+  /** Run the group's command on the chosen remote branch. */
+  readonly onPick: (branch: RemoteBranchInfo) => void
+}
+
+/**
+ * Render one remote-tracking branch picker.
+ * @param options - list state and command.
+ * @returns rows or a note.
+ */
+function remoteBranchRows(options: ScmRemoteBranchOptions): React.ReactNode {
+  const { t, list } = options
+  return listRows({
+    t,
+    list,
+    loadingLabel: t('branch.loading'),
+    emptyLabel: t('scm.noRemoteBranches'),
+    onRetry: options.onRetry,
+    render: (branch) =>
+      h(MenuItem, {
+        key: branch.name,
+        label: branch.name,
+        check: h(CloudIcon, { size: 12 }),
+        disabled: options.disabled,
+        onSelect: () => options.onPick(branch),
+      }),
+  })
+}
+
+/** Inputs of one remote-name picker. */
+interface ScmRemoteListOptions {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Configured remotes. */
+  readonly list: ScmListState<RemoteInfo>
+  /** Disable every row. */
+  readonly disabled: boolean
+  /** Re-read every menu list. */
+  readonly onRetry: () => void
+  /** Run the group's command on the chosen remote name. */
+  readonly onPick: (remote: string) => void
+}
+
+/**
+ * Render one configured-remote picker.
+ * @param options - list state and command.
+ * @returns rows or a note.
+ */
+function remoteRows(options: ScmRemoteListOptions): React.ReactNode {
+  const { t, list } = options
+  return listRows({
+    t,
+    list,
+    loadingLabel: t('remote.loading'),
+    emptyLabel: t('scm.noRemotes'),
+    onRetry: options.onRetry,
+    render: (remote) =>
+      h(MenuItem, {
+        key: remote.name,
+        label: remote.name,
+        disabled: options.disabled,
+        onSelect: () => options.onPick(remote.name),
+      }),
+  })
+}
+
+/** Inputs of one stash picker. */
+interface ScmStashListOptions {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Stash entries, newest first. */
+  readonly list: ScmListState<StashEntry>
+  /** Disable every row. */
+  readonly disabled: boolean
+  /** Re-read every menu list. */
+  readonly onRetry: () => void
+  /** Run the group's command on the chosen stash. */
+  readonly onPick: (entry: StashEntry) => void
+}
+
+/**
+ * Render one stash picker; the subject names the row and the selector is its
+ * tooltip, so both remain readable inside the narrow menu.
+ * @param options - list state and command.
+ * @returns rows or a note.
+ */
+function stashRows(options: ScmStashListOptions): React.ReactNode {
+  const { t, list } = options
+  return listRows({
+    t,
+    list,
+    loadingLabel: t('stash.loading'),
+    emptyLabel: t('scm.noStashes'),
+    onRetry: options.onRetry,
+    render: (entry) =>
+      h(MenuItem, {
+        key: entry.ref,
+        label: entry.message === '' ? entry.ref : entry.message,
+        title: entry.ref,
+        disabled: options.disabled,
+        onSelect: () => options.onPick(entry),
+      }),
+  })
+}
+
+/** Inputs of one tag picker. */
+interface ScmTagListOptions {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Tag names. */
+  readonly list: ScmListState<string>
+  /** Disable every row. */
+  readonly disabled: boolean
+  /** Re-read every menu list. */
+  readonly onRetry: () => void
+  /** Run the group's command on the chosen tag. */
+  readonly onPick: (tag: string) => void
+}
+
+/**
+ * Render one tag picker.
+ * @param options - list state and command.
+ * @returns rows or a note.
+ */
+function tagRows(options: ScmTagListOptions): React.ReactNode {
+  const { t, list } = options
+  return listRows({
+    t,
+    list,
+    loadingLabel: t('loading'),
+    emptyLabel: t('scm.noTags'),
+    onRetry: options.onRetry,
+    render: (tag) =>
+      h(MenuItem, {
+        key: tag,
+        label: tag,
+        check: h(TagIcon, { size: 12 }),
+        disabled: options.disabled,
+        onSelect: () => options.onPick(tag),
+      }),
+  })
+}
+
+/** Inputs of the local-only branch picker. */
+interface ScmLocalBranchOptions {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Local branches. */
+  readonly list: ScmListState<BranchInfo>
+  /** Hide the checked-out branch. */
+  readonly excludeCurrent: boolean
+  /** Disable every row. */
+  readonly disabled: boolean
+  /** Re-read every menu list. */
+  readonly onRetry: () => void
+  /** Run the group's command on the chosen branch. */
+  readonly onPick: (branch: string) => void
+}
+
+/**
+ * Render a local-branch picker that may hide the checked-out branch.
+ * @param options - list state and command.
+ * @returns rows or a note.
+ */
+function localBranchRows(options: ScmLocalBranchOptions): React.ReactNode {
+  const { t, list } = options
+  const visible = options.excludeCurrent
+    ? { ...list, items: list.items.filter((branch) => !branch.current) }
+    : list
+  return listRows({
+    t,
+    list: visible,
+    loadingLabel: t('branch.loading'),
+    emptyLabel: t('branch.empty'),
+    onRetry: options.onRetry,
+    render: (branch) =>
+      h(MenuItem, {
+        key: branch.name,
+        label: branch.name,
+        disabled: options.disabled || (options.excludeCurrent && branch.current),
+        onSelect: () => options.onPick(branch.name),
+      }),
+  })
+}
+
+/**
+ * Render the Source Control toolbar menu.
+ * @param props - panel props and the action state GitPanel owns.
+ * @returns the More actions trigger and, while open, the menu rows.
+ */
+export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
+  const { t, actions } = props
+  const data = actions.data
+  const availability = scmAvailability({
+    repo: props.repo,
+    busy: props.busy,
+    message: props.message,
+    counts: props.counts,
+  })
+  const blocked = availability.blocked
+  const repo = availability.repo
+  const retry = actions.reload
+  const item = (
+    key: string,
+    label: string,
+    onSelect: () => void,
+    disabled: boolean,
+  ): React.ReactElement => h(MenuItem, { key, label, disabled, onSelect })
+  const checkedItem = (
+    key: string,
+    label: string,
+    checked: boolean,
+    onSelect: () => void,
+  ): React.ReactElement => h(MenuItem, { key, label, checked, onSelect })
+  const commitItem = (mode: CommitMode, label: string): React.ReactElement =>
+    h(MenuItem, {
+      key: mode,
+      label,
+      disabled: !commitModeEnabled(mode, availability),
+      onSelect: () => actions.commit(mode),
+    })
+  const stashItem = (
+    key: string,
+    label: string,
+    onSelect: () => void,
+    disabled: boolean,
+  ): React.ReactElement => item(key, label, onSelect, disabled || !repo || blocked)
+
+  const sortRows: React.ReactNode[] = [
+    checkedItem('scm-sort-tree', t('scm.viewAsTree'), props.view === 'tree', () =>
+      actions.chooseView('tree'),
+    ),
+    checkedItem('scm-sort-list', t('scm.viewAsList'), props.view === 'list', () =>
+      actions.chooseView('list'),
+    ),
+    checkedItem('scm-sort-name', t('scm.sortName'), props.sort === 'name', () =>
+      actions.chooseSort('name'),
+    ),
+    checkedItem('scm-sort-path', t('scm.sortPath'), props.sort === 'path', () =>
+      actions.chooseSort('path'),
+    ),
+    checkedItem('scm-sort-status', t('scm.sortStatus'), props.sort === 'status', () =>
+      actions.chooseSort('status'),
+    ),
+  ]
+
+  const checkoutGroup = h(
+    ScmGroup,
+    { key: 'checkout', label: t('scm.checkoutTo') },
+    h(
+      ScmGroup,
+      { key: 'checkout-local', label: t('scm.localBranches') },
+      listRows({
+        t,
+        list: data.branches,
+        loadingLabel: t('branch.loading'),
+        emptyLabel: t('branch.empty'),
+        onRetry: retry,
+        render: (branch) =>
+          h(MenuItem, {
+            key: branch.name,
+            label: branch.name,
+            checked: branch.current,
+            disabled: blocked || branch.current,
+            onSelect: () => actions.checkout(branch.name),
+          }),
+      }),
+    ),
+    h(
+      ScmGroup,
+      { key: 'checkout-remote', label: t('scm.remoteBranches') },
+      remoteBranchRows({
+        t,
+        list: data.remoteBranches,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: actions.checkoutRemote,
+      }),
+    ),
+    h(
+      ScmGroup,
+      { key: 'checkout-tags', label: t('scm.tagsHeading') },
+      tagRows({
+        t,
+        list: data.tags,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: actions.checkoutRef,
+      }),
+    ),
+    item('checkout-commit', t('scm.checkoutCommit'), actions.checkoutCommit, blocked || !repo),
+  )
+
+  const commitGroup = h(
+    ScmGroup,
+    { key: 'commit', label: t('scm.commit') },
+    commitItem('commit', t('commit.action')),
+    commitItem('commit-staged', t('commit.staged')),
+    commitItem('commit-all', t('commit.all')),
+    h(MenuSeparator, { key: 'commit-sep-undo' }),
+    h(MenuItem, {
+      key: 'undo-commit',
+      label: t('commit.undo'),
+      disabled: !undoCommitEnabled(availability),
+      onSelect: actions.undoCommit,
+    }),
+    h(MenuItem, {
+      key: 'abort-rebase',
+      label: t('commit.abortRebase'),
+      disabled: !abortRebaseEnabled(availability),
+      onSelect: actions.abortRebase,
+    }),
+    h(MenuSeparator, { key: 'commit-sep-amend' }),
+    commitItem('amend', t('commit.amend')),
+    commitItem('amend-staged', t('commit.amendStaged')),
+    commitItem('amend-all', t('commit.amendAll')),
+    h(MenuSeparator, { key: 'commit-sep-signoff' }),
+    commitItem('signoff', t('commit.signoff')),
+    commitItem('signoff-staged', t('commit.signoffStaged')),
+    commitItem('signoff-all', t('commit.signoffAll')),
+  )
+
+  const changesGroup = h(
+    ScmGroup,
+    { key: 'changes', label: t('scm.changes') },
+    item(
+      'stage-all',
+      t('actions.stageAll'),
+      actions.stageAllChanges,
+      blocked || !repo || !availability.changed,
+    ),
+    item(
+      'unstage-all',
+      t('actions.unstageAll'),
+      actions.unstageAllChanges,
+      blocked || !repo || !availability.staged,
+    ),
+    item(
+      'discard-all',
+      t('actions.discardAll'),
+      actions.discardAllChanges,
+      blocked || !repo || !availability.changed,
+    ),
+  )
+
+  const remoteBlocked = blocked || !availability.branch || !availability.upstream
+  const pullPushGroup = h(
+    ScmGroup,
+    { key: 'pull-push', label: t('scm.pullPush') },
+    item('sync', t('remote.sync'), actions.sync, remoteBlocked),
+    item('pull-group', t('scm.pull'), actions.pull, remoteBlocked),
+    item('pull-rebase', t('remote.pullRebase'), actions.pullRebase, remoteBlocked),
+    h(
+      ScmGroup,
+      { key: 'pull-from', label: t('scm.pullFrom') },
+      remoteBranchRows({
+        t,
+        list: data.remoteBranches,
+        disabled: blocked || !availability.branch,
+        onRetry: retry,
+        onPick: actions.pullFrom,
+      }),
+    ),
+    item('push-group', t('scm.push'), actions.push, remoteBlocked),
+    h(
+      ScmGroup,
+      { key: 'push-to', label: t('scm.pushTo') },
+      remoteRows({
+        t,
+        list: data.remotes,
+        disabled: blocked || !availability.branch,
+        onRetry: retry,
+        onPick: actions.pushTo,
+      }),
+    ),
+    item('fetch', t('scm.fetch'), actions.fetch, blocked || !repo),
+    item('fetch-prune', t('scm.fetchPrune'), actions.fetchPrune, blocked || !repo),
+    item('fetch-all', t('scm.fetchAll'), actions.fetchAll, blocked || !repo),
+  )
+
+  const branchBlocked = blocked || !availability.branch
+  const branchGroup = h(
+    ScmGroup,
+    { key: 'branch', label: t('scm.branch') },
+    h(
+      ScmGroup,
+      { key: 'merge', label: t('scm.mergeInto') },
+      refRows({
+        t,
+        branches: data.branches,
+        remoteBranches: data.remoteBranches,
+        excludeCurrent: true,
+        disabled: branchBlocked,
+        onRetry: retry,
+        onPick: actions.merge,
+      }),
+    ),
+    h(
+      ScmGroup,
+      { key: 'rebase', label: t('scm.rebaseOnto') },
+      refRows({
+        t,
+        branches: data.branches,
+        remoteBranches: data.remoteBranches,
+        excludeCurrent: true,
+        disabled: branchBlocked,
+        onRetry: retry,
+        onPick: actions.rebase,
+      }),
+    ),
+    item('create-branch', t('branch.create'), actions.createBranch, blocked || !availability.head),
+    h(
+      ScmGroup,
+      { key: 'create-branch-from', label: t('scm.createBranchFrom') },
+      createBranchFromRows({
+        t,
+        branches: data.branches,
+        remoteBranches: data.remoteBranches,
+        tags: data.tags,
+        originate: blocked || !repo,
+        onRetry: retry,
+        onPick: actions.createBranchFrom,
+      }),
+    ),
+    item('rename-branch', t('scm.renameBranch'), actions.renameBranch, branchBlocked),
+    h(
+      ScmGroup,
+      { key: 'delete-branch', label: t('scm.deleteBranch') },
+      localBranchRows({
+        t,
+        list: data.branches,
+        excludeCurrent: true,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: actions.deleteBranch,
+      }),
+    ),
+    h(
+      ScmGroup,
+      { key: 'delete-remote-branch', label: t('scm.deleteRemoteBranch') },
+      remoteBranchRows({
+        t,
+        list: data.remoteBranches,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: actions.deleteRemoteBranch,
+      }),
+    ),
+    // Publish belongs to a branch without an upstream, like the graph menu.
+    ...(availability.upstream
+      ? []
+      : [item('publish', t('remote.publishBranch'), actions.publish, branchBlocked)]),
+  )
+
+  const remotesGroup = h(
+    ScmGroup,
+    { key: 'remotes', label: t('scm.remotes') },
+    item('add-remote', t('remote.add'), actions.addRemote, blocked || !repo),
+    item('remove-remote', t('remote.remove'), actions.removeRemote, blocked || !repo),
+  )
+
+  const stashGroup = h(
+    ScmGroup,
+    { key: 'stash', label: t('scm.stash') },
+    stashItem('stash', t('stash.stash'), actions.stash, false),
+    stashItem('stash-untracked', t('stash.includeUntracked'), actions.stashUntracked, false),
+    stashItem('stash-staged', t('stash.staged'), actions.stashStaged, !availability.staged),
+    stashItem(
+      'stash-apply-latest',
+      t('stash.applyLatest'),
+      actions.applyLatestStash,
+      data.stashes.items.length === 0,
+    ),
+    h(
+      ScmGroup,
+      { key: 'stash-apply', label: t('stash.apply') },
+      stashRows({
+        t,
+        list: data.stashes,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: (entry) => actions.applyStash(entry.ref),
+      }),
+    ),
+    stashItem(
+      'stash-pop-latest',
+      t('stash.popLatest'),
+      actions.popLatestStash,
+      data.stashes.items.length === 0,
+    ),
+    h(
+      ScmGroup,
+      { key: 'stash-pop', label: t('stash.pop') },
+      stashRows({
+        t,
+        list: data.stashes,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: (entry) => actions.popStash(entry.ref),
+      }),
+    ),
+    h(
+      ScmGroup,
+      { key: 'stash-drop', label: t('stash.drop') },
+      stashRows({
+        t,
+        list: data.stashes,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: (entry) => actions.dropStash(entry.ref),
+      }),
+    ),
+    stashItem(
+      'stash-drop-all',
+      t('stash.dropAll'),
+      actions.dropAllStashes,
+      data.stashes.items.length === 0,
+    ),
+    h(
+      ScmGroup,
+      { key: 'stash-view', label: t('stash.view') },
+      stashRows({
+        t,
+        list: data.stashes,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: actions.viewStash,
+      }),
+    ),
+  )
+
+  const tagsGroup = h(
+    ScmGroup,
+    { key: 'tags', label: t('scm.tags') },
+    item('create-tag', t('scm.createTag'), actions.createTag, blocked || !availability.head),
+    h(
+      ScmGroup,
+      { key: 'delete-tag', label: t('scm.deleteTag') },
+      tagRows({
+        t,
+        list: data.tags,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: actions.deleteTag,
+      }),
+    ),
+    h(
+      ScmGroup,
+      { key: 'delete-remote-tag', label: t('scm.deleteRemoteTag') },
+      remoteRows({
+        t,
+        list: data.remotes,
+        disabled: blocked || !repo,
+        onRetry: retry,
+        onPick: actions.deleteRemoteTag,
+      }),
+    ),
+    item(
+      'push-tags',
+      t('scm.pushTags'),
+      actions.pushTags,
+      blocked || !repo || (data.remotes.loaded && data.remotes.items.length === 0),
+    ),
+  )
+
+  const rows: React.ReactNode[] = [
+    h(ScmGroup, { key: 'view-sort', label: t('scm.viewSort') }, ...sortRows),
+    h(MenuSeparator, { key: 'actions-sep' }),
+    item('pull', t('scm.pull'), actions.pull, remoteBlocked),
+    item('push', t('scm.push'), actions.push, remoteBlocked),
+    item('clone', t('scm.clone'), actions.clone, blocked),
+    checkoutGroup,
+    item('fetch', t('scm.fetch'), actions.fetch, blocked || !repo),
+    h(MenuSeparator, { key: 'groups-sep' }),
+    commitGroup,
+    changesGroup,
+    pullPushGroup,
+    branchGroup,
+    remotesGroup,
+    stashGroup,
+    tagsGroup,
+    h(MenuSeparator, { key: 'output-sep' }),
+    item('show-output', t('menu.showOutput'), actions.showOutput, false),
+  ]
+
+  return h(
+    MoreActionsMenu,
+    {
+      t,
+      open: props.open,
+      onOpenChange: props.onOpenChange,
+      wrapClassName: 'dshgg-toolbarMenuWrap',
+      menuClassName: 'dshgg-scmMenu',
+    },
+    rows,
+  )
+}

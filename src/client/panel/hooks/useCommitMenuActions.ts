@@ -123,6 +123,9 @@ export function useCommitMenuActions(options: UseCommitMenuActionsOptions): Comm
     pendingInvoker.current = null
     if (recorded !== null) return recorded
     if (typeof document === 'undefined') return null
+    // A non-browser test runtime has no HTMLElement; the row fallback is then
+    // simply absent, exactly as when no element holds focus.
+    if (typeof HTMLElement === 'undefined') return null
     const active = document.activeElement
     return active instanceof HTMLElement ? active : null
   }

@@ -5,8 +5,10 @@ import { confirmActionLabel, confirmDescription, confirmTitle } from '../confirm
 import { FloatingPanel } from '../FloatingPanel.ts'
 import type { CommitMenuActionsState } from '../hooks/useCommitMenuActions.ts'
 import type { RemoteActionsState } from '../hooks/useRemoteActions.ts'
+import type { ScmPromptModel } from '../hooks/useScmActions.ts'
 import { CommitMenuDialog } from './CommitMenuDialog.ts'
 import { RemoteDialog } from './RemoteDialog.ts'
+import { ScmDialog } from './ScmDialog.ts'
 
 type RemotePromptProps = Pick<
   RemoteActionsState,
@@ -32,6 +34,7 @@ type PanelPromptProps = SharedProps &
       }
     | { readonly kind: 'reference'; readonly model: ReferencePromptProps }
     | { readonly kind: 'remote'; readonly model: RemotePromptProps; readonly branch: string }
+    | { readonly kind: 'scm'; readonly model: ScmPromptModel }
   )
 
 /** Render the one prompt selected by the panel's transition rules. */
@@ -74,6 +77,30 @@ export function PanelPrompt(props: PanelPromptProps): React.ReactElement | null 
           onMessageChange={setMessage}
           onCancel={closeDialog}
           onSubmit={submitDialog}
+        />
+      )
+    }
+    case 'scm': {
+      const model = props.model
+      const dialog = model.dialog
+      if (dialog === null) return null
+      return (
+        <ScmDialog
+          key={
+            dialog.kind === 'createBranchFrom'
+              ? `scm:${dialog.kind}:${dialog.source}`
+              : `scm:${dialog.kind}`
+          }
+          t={t}
+          dialog={dialog}
+          busyName={busy}
+          onUrlChange={model.setCloneUrl}
+          onPathChange={model.setClonePath}
+          onNameChange={model.setName}
+          onTagChange={model.setTag}
+          onRefChange={model.setRef}
+          onCancel={model.closeDialog}
+          onSubmit={model.submitDialog}
         />
       )
     }

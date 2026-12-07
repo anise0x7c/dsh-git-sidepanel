@@ -18,7 +18,9 @@ import type {
   OutputChannel,
   OutputResult,
   RemotesResult,
+  StashesResult,
   StatusResult,
+  TagsResult,
   WatchState,
 } from '../../src/shared/git.ts'
 import {
@@ -36,7 +38,9 @@ import {
   OUTPUT,
   PLUGIN_OUTPUT,
   REMOTES,
+  STASHES,
   STATUS,
+  TAGS,
 } from './fixtures.ts'
 import { createHarness as createHarnessRuntime } from './mini-react.ts'
 import type {
@@ -95,6 +99,10 @@ export interface MountOptions {
   commitMessage?: string
   /** Default `remotes` response; the fixture carries one `origin`. */
   remotes?: RemotesResult
+  /** Default `tags` response; the fixture carries one tag. */
+  tags?: TagsResult
+  /** Default `stashes` response; the fixture carries one stash. */
+  stashes?: StashesResult
   /** Default `output` answer; the fake Host pages it by the request cursor. */
   output?: OutputResult
   /** Default `output` answer for the AI commit channel. */
@@ -293,6 +301,8 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   const responses: Record<string, unknown> = {
     history: options.history ?? HISTORY,
     branches: options.branches ?? BRANCHES,
+    tags: options.tags ?? TAGS,
+    stashes: options.stashes ?? STASHES,
     'commit-details': options.commitDetails ?? COMMIT_DETAILS,
     'generate-commit-message': { message: options.commitMessage ?? '修复: 由 AI 生成提交信息' },
   }

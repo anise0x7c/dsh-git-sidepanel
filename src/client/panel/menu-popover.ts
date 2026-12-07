@@ -144,7 +144,12 @@ export function MenuItem(props: MenuItemProps): React.ReactElement {
       ...(props.dataAction === undefined ? {} : { 'data-action': props.dataAction }),
       ...(props.title === undefined ? {} : { title: props.title }),
       disabled: props.disabled === true,
-      onClick: props.onSelect,
+      onClick: () => {
+        // A browser never delivers the click of a disabled button; keeping the
+        // same rule here makes the row inert for every caller, including the
+        // rendered-UI harness that invokes handlers directly.
+        if (props.disabled !== true) props.onSelect()
+      },
     },
     hasCheck ? h('span', { className: 'dshgg-menuCheck' }, check) : null,
     h('span', { className: 'dshgg-menuLabel' }, props.label),
@@ -235,6 +240,8 @@ export interface MoreActionsMenuProps {
   readonly onOpenChange: (open: boolean) => void
   /** Wrapper class that positions the popup for its surface. */
   readonly wrapClassName: string
+  /** Extra popup class, such as `dshgg-scmMenu`, applied to the menu surface. */
+  readonly menuClassName?: string
   /** Disable the trigger and close the popup while it is disabled. */
   readonly disabled?: boolean
   /** Receives the trigger element, for callers that restore focus themselves. */
@@ -284,6 +291,16 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
       },
       h(MoreIcon, { size: 14 }),
     ),
-    props.open ? h(MenuSurface, { label: t('menu.more'), alignEnd: true }, props.children) : null,
+    props.open
+      ? h(
+          MenuSurface,
+          {
+            label: t('menu.more'),
+            alignEnd: true,
+            ...(props.menuClassName === undefined ? {} : { className: props.menuClassName }),
+          },
+          props.children,
+        )
+      : null,
   )
 }

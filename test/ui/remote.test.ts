@@ -305,10 +305,10 @@ test('a busy panel disables the header and overflow actions', async () => {
   const pending = new Promise<void>((resolve) => {
     release = resolve
   })
-  const mounted = await mountGit({ pending: { op: 'fetch', until: pending } })
+  const mounted = await mountGit({ pending: { op: 'fetch-all-prune', until: pending } })
   mounted.harness.click(graphHeaderButton(mounted, 'remote.fetch'))
   await mounted.harness.flush()
-  assert.equal(mounted.calls.filter((call) => call.op === 'fetch').length, 1)
+  assert.equal(mounted.calls.filter((call) => call.op === 'fetch-all-prune').length, 1)
   await openRemoteMenu(mounted)
   for (const label of ['remote.fetch', 'remote.pull', 'remote.push']) {
     assert.equal(graphHeaderButton(mounted, label).props.disabled, true, `${label} is disabled`)
@@ -568,7 +568,7 @@ test('fetch and remote configuration work without a current branch', async () =>
   )
   detached.harness.click(graphHeaderButton(detached, 'remote.fetch'))
   await detached.harness.flush()
-  assert.equal(detached.calls.filter((call) => call.op === 'fetch').length, 1)
+  assert.equal(detached.calls.filter((call) => call.op === 'fetch-all-prune').length, 1)
   await openRemoteMenu(detached)
   await openRemoteGroup(detached)
   assert.equal(remoteMenuItem(detached, 'remote.add').props.disabled, false)
@@ -597,7 +597,7 @@ test('fetch and remote configuration work without a current branch', async () =>
   assert.equal(graphHeaderButton(unborn, 'remote.fetch').props.disabled, false)
   unborn.harness.click(graphHeaderButton(unborn, 'remote.fetch'))
   await unborn.harness.flush()
-  assert.equal(unborn.calls.filter((call) => call.op === 'fetch').length, 1)
+  assert.equal(unborn.calls.filter((call) => call.op === 'fetch-all-prune').length, 1)
   await unborn.harness.dispose()
 })
 

@@ -1,0 +1,222 @@
+/**
+ * Source Control forms: clone, create a branch from a chosen ref, rename the
+ * current branch and delete one tag from one remote.
+ *
+ * The forms reuse the shared floating operation panel, so they keep its
+ * nonmodal layer, scrolling body, wrapping footer and Escape/IME behavior. The
+ * owning hook keeps every value and runs the write; this view only reports
+ * edits and the submit intent.
+ */
+
+import type React from 'react'
+import { createElement, useRef } from 'react'
+import type { LocaleBinder } from '../../types/dsh.ts'
+import { FloatingPanel, isCompositionKey } from '../FloatingPanel.ts'
+import type { ScmDialogState } from '../scm-dialog.ts'
+
+const h = createElement
+
+/** Props of the Source Control forms. */
+export interface ScmDialogProps {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Open form and its current values. */
+  readonly dialog: ScmDialogState
+  /** Running operation name, or null while the form is editable. */
+  readonly busyName: string | null
+  /** Edit the clone URL. */
+  readonly onUrlChange: (url: string) => void
+  /** Edit the clone folder. */
+  readonly onPathChange: (path: string) => void
+  /** Edit the create-branch-from or rename-branch name. */
+  readonly onNameChange: (name: string) => void
+  /** Edit the tag of the Delete Remote Tag form. */
+  readonly onTagChange: (tag: string) => void
+  /** Edit the ref of the Checkout Commit form. */
+  readonly onRefChange: (ref: string) => void
+  /** Close without running Git. */
+  readonly onCancel: () => void
+  /** Submit the open form. */
+  readonly onSubmit: () => void
+}
+
+/** Render the open Source Control form. */
+export function ScmDialog(props: ScmDialogProps): React.ReactElement {
+  const { t, dialog } = props
+  const busy = props.busyName !== null
+  const composing = useRef(false)
+  const compositionHandlers = {
+    onCompositionStart: () => {
+      composing.current = true
+    },
+    onCompositionEnd: () => {
+      composing.current = false
+    },
+  }
+  const canSubmit =
+    dialog.kind === 'clone'
+      ? dialog.url.trim() !== '' && dialog.path.trim() !== ''
+      : dialog.kind === 'checkoutRef'
+        ? dialog.ref.trim() !== ''
+        : dialog.kind === 'deleteRemoteTag'
+          ? dialog.tag.trim() !== ''
+          : dialog.name.trim() !== ''
+  const submit = (): void => {
+    if (!busy && canSubmit) props.onSubmit()
+  }
+  const enter = (event: React.KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'Enter' || event.shiftKey || composing.current || isCompositionKey(event))
+      return
+    event.preventDefault()
+    submit()
+  }
+  const title =
+    dialog.kind === 'clone'
+      ? t('scm.cloneTitle')
+      : dialog.kind === 'checkoutRef'
+        ? t('scm.checkoutCommitTitle')
+        : dialog.kind === 'createBranchFrom'
+          ? t('scm.createBranchFromTitle', { source: dialog.source })
+          : dialog.kind === 'renameBranch'
+            ? t('scm.renameBranchTitle')
+            : t('scm.deleteRemoteTagTitle')
+  const description =
+    dialog.kind === 'clone'
+      ? t('scm.cloneDesc')
+      : dialog.kind === 'checkoutRef'
+        ? t('scm.checkoutCommitDesc')
+        : dialog.kind === 'createBranchFrom'
+          ? t('scm.createBranchFromDesc', { source: dialog.source })
+          : dialog.kind === 'renameBranch'
+            ? t('scm.renameBranchDesc', { branch: dialog.branch })
+            : t('scm.deleteRemoteTagDesc', { remote: dialog.remote })
+  const submitLabel =
+    dialog.kind === 'clone'
+      ? t('scm.cloneAction')
+      : dialog.kind === 'checkoutRef'
+        ? t('scm.checkoutCommitAction')
+        : dialog.kind === 'createBranchFrom'
+          ? t('menu.createBranch')
+          : dialog.kind === 'renameBranch'
+            ? t('scm.renameBranchTitle')
+            : t('scm.deleteRemoteTagAction')
+  const progress =
+    dialog.kind === 'clone'
+      ? t('scm.cloning')
+      : dialog.kind === 'checkoutRef'
+        ? t('scm.checkingOut')
+        : dialog.kind === 'createBranchFrom'
+          ? t('menu.creatingBranch')
+          : dialog.kind === 'renameBranch'
+            ? t('scm.renamingBranch')
+            : t('scm.deletingRemoteTag')
+  const fields: React.ReactNode[] = []
+  if (dialog.kind === 'clone') {
+    fields.push(
+      h(
+        'label',
+        { key: 'url', className: 'dshgg-dialogField' },
+        h('span', { className: 'dshgg-dialogLabel' }, t('scm.cloneUrl')),
+        h('input', {
+          type: 'text',
+          className: 'dshgg-dialogInput',
+          'aria-label': t('scm.cloneUrl'),
+          value: dialog.url,
+          maxLength: 4096,
+          autoFocus: true,
+          readOnly: busy,
+          ...compositionHandlers,
+          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+            if (!busy) props.onUrlChange(event.target.value)
+          },
+          onKeyDown: enter,
+        }),
+      ),
+      h(
+        'label',
+        { key: 'path', className: 'dshgg-dialogField' },
+        h('span', { className: 'dshgg-dialogLabel' }, t('scm.clonePath')),
+        h('input', {
+          type: 'text',
+          className: 'dshgg-dialogInput',
+          'aria-label': t('scm.clonePath'),
+          placeholder: t('scm.clonePathPlaceholder'),
+          value: dialog.path,
+          maxLength: 1024,
+          readOnly: busy,
+          ...compositionHandlers,
+          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+            if (!busy) props.onPathChange(event.target.value)
+          },
+          onKeyDown: enter,
+        }),
+      ),
+    )
+  } else if (dialog.kind === 'checkoutRef') {
+    const label = t('scm.checkoutCommitField')
+    fields.push(
+      h(
+        'label',
+        { key: 'ref', className: 'dshgg-dialogField' },
+        h('span', { className: 'dshgg-dialogLabel' }, label),
+        h('input', {
+          type: 'text',
+          className: 'dshgg-dialogInput',
+          'aria-label': label,
+          value: dialog.ref,
+          maxLength: 300,
+          autoFocus: true,
+          readOnly: busy,
+          ...compositionHandlers,
+          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+            if (!busy) props.onRefChange(event.target.value)
+          },
+          onKeyDown: enter,
+        }),
+      ),
+    )
+  } else {
+    const label =
+      dialog.kind === 'deleteRemoteTag' ? t('scm.deleteRemoteTagField') : t('menu.referenceName')
+    const value = dialog.kind === 'deleteRemoteTag' ? dialog.tag : dialog.name
+    fields.push(
+      h(
+        'label',
+        { key: 'name', className: 'dshgg-dialogField' },
+        h('span', { className: 'dshgg-dialogLabel' }, label),
+        h('input', {
+          type: 'text',
+          className: 'dshgg-dialogInput',
+          'aria-label': label,
+          value,
+          maxLength: 200,
+          autoFocus: true,
+          readOnly: busy,
+          ...compositionHandlers,
+          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+            if (busy) return
+            if (dialog.kind === 'deleteRemoteTag') props.onTagChange(event.target.value)
+            else props.onNameChange(event.target.value)
+          },
+          onKeyDown: enter,
+        }),
+      ),
+    )
+  }
+  return h(
+    FloatingPanel,
+    {
+      title,
+      description,
+      cancelLabel: t('action.cancel'),
+      submitLabel,
+      busy,
+      canSubmit,
+      focusCancel: false,
+      ...(busy ? { progress } : {}),
+      onCancel: props.onCancel,
+      onSubmit: submit,
+    },
+    ...fields,
+  )
+}

@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { CommitSummary, OutputChannel } from '../../types/domain.ts'
 import type { ConfirmState } from '../confirm.ts'
 import type { PanelRefs } from '../menu.ts'
+import type { ScmDialogState } from '../scm-dialog.ts'
 import type { PanelSurfaces, SurfaceEvent } from '../surfaces.ts'
 import { transitionSurfaces } from '../surfaces.ts'
 import type { ReferencePrompt } from './useCommitMenuActions.ts'
@@ -12,6 +13,7 @@ type Prompt =
   | { readonly kind: 'confirm'; readonly value: ConfirmState }
   | { readonly kind: 'reference'; readonly value: ReferencePrompt }
   | { readonly kind: 'remote'; readonly value: RemoteDialogState }
+  | { readonly kind: 'scm'; readonly value: ScmDialogState }
 
 type State = PanelSurfaces<Prompt, CommitSummary, OutputChannel>
 type Event = SurfaceEvent<Prompt, CommitSummary, OutputChannel>
@@ -95,6 +97,14 @@ export function usePanelSurfaces(refs: PanelRefs, visible: boolean) {
       const current = latest.current.prompt
       if (current?.kind !== 'remote') return
       dispatch({ type: 'update-prompt', prompt: { kind: 'remote', value: update(current.value) } })
+    },
+    openScm: (value: ScmDialogState) =>
+      dispatch({ type: 'open-prompt', prompt: { kind: 'scm', value } }),
+    closeScm: () => dispatch({ type: 'close-prompt', kind: 'scm' }),
+    updateScm: (update: (dialog: ScmDialogState) => ScmDialogState) => {
+      const current = latest.current.prompt
+      if (current?.kind !== 'scm') return
+      dispatch({ type: 'update-prompt', prompt: { kind: 'scm', value: update(current.value) } })
     },
   }
 }

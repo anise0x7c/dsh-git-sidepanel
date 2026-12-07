@@ -369,7 +369,7 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
     // Fetching needs neither a branch nor an upstream, so a detached or unborn
     // HEAD can still update the remote-tracking refs.
     if (repo === null || refs.busy.current !== null) return
-    run('fetch', () => call('fetch'), t('remote.fetchDone'))
+    run('fetch', () => call('fetch-all-prune'), t('remote.fetchDone'))
   }
 
   const pull = (): void => {

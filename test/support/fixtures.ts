@@ -13,7 +13,9 @@ import type {
   OutputResult,
   RemotesResult,
   RepositoryStatus,
+  StashesResult,
   StatusResult,
+  TagsResult,
 } from '../../src/shared/git.ts'
 
 /** Seconds captured once per test process, so relative commit times stay stable. */
@@ -103,6 +105,22 @@ export const REMOTES: RemotesResult = {
       name: 'origin',
       fetchUrl: 'https://example.test/repo.git',
       pushUrl: 'https://example.test/repo.git',
+    },
+  ],
+}
+
+/** Default `tags` response: one reachable tag. */
+export const TAGS: TagsResult = { tags: ['v1.0'] }
+
+/** Default `stashes` response: one stash newer than the loaded history. */
+export const STASHES: StashesResult = {
+  stashes: [
+    {
+      ref: 'stash@{0}',
+      oid: 'c'.repeat(40),
+      author: 'Ann',
+      authoredAt: now - 30,
+      message: 'WIP on main: work in progress',
     },
   ],
 }

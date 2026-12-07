@@ -25,6 +25,7 @@ import graphDialogs from './graph-dialogs.css'
 import motion from './motion.css'
 import output from './output.css'
 import rows from './rows.css'
+import scmMenu from './scm-menu.css'
 import scroll from './scroll.css'
 import section from './section.css'
 import split from './split.css'
@@ -47,6 +48,7 @@ export const CSS = [
   confirm,
   graphDialogs,
   branchMenu,
+  scmMenu,
   titles,
   diff,
   output,

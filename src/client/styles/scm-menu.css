@@ -1,0 +1,16 @@
+/* ------------------------------------------------------------ SCM menu --- */
+
+/* The Source Control menu carries the whole SCM title inventory, so it may grow
+ * past the compact dropdown bound while the toolbars keep their own menus at
+ * the shared height. The shared `.dshgg-menu` rule still supplies the surface,
+ * scrolling and row treatment. */
+.dshgg-menu.dshgg-scmMenu {
+  min-width: 260px;
+  max-height: min(70vh, 560px);
+}
+
+/* Ref and remote pickers add a second disclosure level inside a group; the
+ * extra indent keeps the nesting readable without a second row layout. */
+.dshgg-scmMenu .dshgg-menuGroup .dshgg-menuGroup {
+  padding-left: 12px;
+}
