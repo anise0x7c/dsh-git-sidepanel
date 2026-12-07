@@ -7,7 +7,7 @@
 
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
-import type { ChangeEntry, RepositoryStatus } from '../../types/domain.ts'
+import type { ChangeEntry, ChangeSort, RepositoryStatus } from '../../types/domain.ts'
 import type { UseContextMenu } from '../../types/dsh.ts'
 import type { ChangeGroupMode, ChangeGroups } from '../change-groups.ts'
 import { groupChangeEntries, visibleChangeGroups } from '../change-groups.ts'
@@ -30,6 +30,8 @@ export interface UsePanelRepositoryOptions {
   readonly refs: PanelRefs
   /** Graph pane whose scroll position a history refresh resets. */
   readonly graphPane: RefObject<HTMLDivElement | null>
+  /** Display order of the change groups; defaults to the path order. */
+  readonly sort?: ChangeSort
 }
 
 /** Repository status, history and the rows derived from them. */
@@ -63,6 +65,7 @@ export interface PanelRepositoryState {
  */
 export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRepositoryState {
   const { sessionId, useContextMenu, visible, refs, graphPane } = options
+  const sort = options.sort ?? 'path'
   const statusState = useRepoStatus({ sessionId, useContextMenu, visible, refs })
   const { call, panelId, status, loadStatus } = statusState
   const history = useHistory({ call, refs })
@@ -82,7 +85,7 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
   const sessionDirectory = status?.cwd ?? status?.repo?.cwd
   const repoRoot = repo?.root ?? sessionDirectory
   const files = status?.files ?? []
-  const groups = useMemo(() => groupChangeEntries(files), [files])
+  const groups = useMemo(() => groupChangeEntries(files, sort), [files, sort])
   const { mergeRows, stagedRows, changedRows } = groups
   const clean =
     repo !== null && mergeRows.length === 0 && stagedRows.length === 0 && changedRows.length === 0

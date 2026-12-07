@@ -1,14 +1,15 @@
 /**
  * Pure grouping for the three working-tree change lists.
  *
- * Each group is one flat list in path order; the display letter depends on the
- * group, so the rows the views receive are copies carrying that letter. No
- * React and no plugin context, so the grouping is directly unit-testable.
+ * Each group is one flat list in the display order the workspace menu selects;
+ * the display letter depends on the group, so the rows the views receive are
+ * copies carrying that letter. No React and no plugin context, so the grouping
+ * is directly unit-testable.
  */
 
 import { isStaged, isUnstaged, statusLetter } from '../git/format.ts'
 import { sortChangeEntries } from '../git/list.ts'
-import type { ChangeEntry, ChangeRow } from '../types/domain.ts'
+import type { ChangeEntry, ChangeRow, ChangeSort } from '../types/domain.ts'
 
 /** Change group a row belongs to, matching the section and menu section ids. */
 export type ChangeGroupMode = 'merge' | 'staged' | 'changes'
@@ -52,16 +53,29 @@ export function changeRow(entry: ChangeEntry, mode: ChangeGroupMode): ChangeRow 
  * Conflicts are excluded from the staged and unstaged groups by the staging
  * guards; a row changed in both halves is listed in both, as before.
  * @param files - changed-file rows from the Host status.
+ * @param sort - display order of every group; defaults to the path order.
  * @returns the sorted rows of all three groups.
  */
-export function groupChangeEntries(files: readonly ChangeEntry[]): ChangeGroups {
+export function groupChangeEntries(
+  files: readonly ChangeEntry[],
+  sort: ChangeSort = 'path',
+): ChangeGroups {
   const mergeFiles = files.filter((entry) => entry.conflict === true)
   const stagedFiles = files.filter((entry) => isStaged(entry))
   const changedFiles = files.filter((entry) => isUnstaged(entry))
   return {
-    mergeRows: sortChangeEntries(mergeFiles).map((entry) => changeRow(entry, 'merge')),
-    stagedRows: sortChangeEntries(stagedFiles).map((entry) => changeRow(entry, 'staged')),
-    changedRows: sortChangeEntries(changedFiles).map((entry) => changeRow(entry, 'changes')),
+    mergeRows: sortChangeEntries(
+      mergeFiles.map((entry) => changeRow(entry, 'merge')),
+      sort,
+    ),
+    stagedRows: sortChangeEntries(
+      stagedFiles.map((entry) => changeRow(entry, 'staged')),
+      sort,
+    ),
+    changedRows: sortChangeEntries(
+      changedFiles.map((entry) => changeRow(entry, 'changes')),
+      sort,
+    ),
   }
 }
 

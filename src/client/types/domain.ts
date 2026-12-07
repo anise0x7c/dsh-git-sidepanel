@@ -21,7 +21,9 @@ export type {
   ChangedFile,
   ChangeEntry,
   ChangeKind,
+  CheckoutRefResult,
   CheckoutResult,
+  CloneResult,
   CommitDetails,
   CommitDetailsCommit,
   CommitDiff,
@@ -48,11 +50,15 @@ export type {
   RemoteInfo,
   RemotesResult,
   RepositoryInfo,
+  RepositoryOperation,
   RepositoryStatus,
   RpcErrorBody,
   RpcResponseBody,
   RpcSuccessBody,
+  StashEntry,
+  StashesResult,
   StatusResult,
+  TagsResult,
   WatchState,
   WorkingTreeDiff,
 } from '../../shared/git.ts'
@@ -65,6 +71,9 @@ export interface ChangeRow extends ChangeEntry {
 
 /** File view the change groups render: one flat path list or a folder tree. */
 export type ChangeView = 'list' | 'tree'
+
+/** Display order the change groups and the workspace menu select. */
+export type ChangeSort = 'name' | 'path' | 'status'
 
 /** One file a commit changed, marked for the commit-details flat list. */
 export interface CommitFileRow extends ChangedFile {

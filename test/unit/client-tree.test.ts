@@ -149,4 +149,43 @@ describe('buildFileTree', () => {
     assert.equal(rows[2]?.type === 'folder' ? rows[2].collapsed : null, false)
     assert.deepEqual([...collapsed], ['missing'], 'the caller owns the collapsed set')
   })
+
+  test('orders files inside a folder by the selected order while folders keep name order', () => {
+    const rows = buildFileTree(
+      [
+        { path: 'b/zeta.js', letter: 'M' },
+        { path: 'a/zeta.js', letter: 'A' },
+        { path: 'b/alpha.js', letter: 'M' },
+        { path: 'a/alpha.js', letter: 'M' },
+      ],
+      { sort: 'status' },
+    )
+    assert.deepEqual(shape(rows), [
+      'folder:a:a:0',
+      'file:a/zeta.js:1',
+      'file:a/alpha.js:1',
+      'folder:b:b:0',
+      'file:b/alpha.js:1',
+      'file:b/zeta.js:1',
+    ])
+  })
+
+  test('the name and path orders keep the default tree order for one folder', () => {
+    const input = [
+      { path: 'src/b10.ts' },
+      { path: 'src/b2.ts' },
+      { path: 'src/a.ts' },
+      { path: 'root.ts' },
+    ]
+    const expected = [
+      'folder:src:src:0',
+      'file:src/a.ts:1',
+      'file:src/b2.ts:1',
+      'file:src/b10.ts:1',
+      'file:root.ts:0',
+    ]
+    assert.deepEqual(shape(buildFileTree(input)), expected)
+    assert.deepEqual(shape(buildFileTree(input, { sort: 'name' })), expected)
+    assert.deepEqual(shape(buildFileTree(input, { sort: 'path' })), expected)
+  })
 })

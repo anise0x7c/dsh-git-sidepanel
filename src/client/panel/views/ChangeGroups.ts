@@ -15,7 +15,7 @@ import type {
   MenuTargetKind,
   MenuTriggerFactory,
 } from '../../menu/trigger.ts'
-import type { ChangeEntry, ChangeRow, ChangeView } from '../../types/domain.ts'
+import type { ChangeEntry, ChangeRow, ChangeSort, ChangeView } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { ChangeGroupMode } from '../change-groups.ts'
 import { visibleChangeGroups } from '../change-groups.ts'
@@ -38,6 +38,8 @@ export interface ChangeGroupsProps {
   readonly changedRows: readonly ChangeRow[]
   /** File view every group renders. */
   readonly view: ChangeView
+  /** Display order every group's rows follow; defaults to the path order. */
+  readonly sort?: ChangeSort
   /** Folders each group's tree hides. */
   readonly collapsedFolders: CollapsedFolders
   /** Collapse or expand one folder of one group's tree. */
@@ -156,7 +158,10 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
       indent: ROW_INDENT,
     }
     if (props.view === 'tree') {
-      const tree = buildFileTree(rows, { collapsed: props.collapsedFolders[mode] })
+      const tree = buildFileTree(rows, {
+        collapsed: props.collapsedFolders[mode],
+        ...(props.sort === undefined ? {} : { sort: props.sort }),
+      })
       return renderFileTree(tree, {
         ...context,
         onToggleFolder: (path) => props.onToggleFolder(mode, path),

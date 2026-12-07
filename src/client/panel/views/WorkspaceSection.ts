@@ -8,7 +8,7 @@
 
 import type React from 'react'
 import { createElement } from 'react'
-import type { ChangeView } from '../../types/domain.ts'
+import type { ChangeSort, ChangeView } from '../../types/domain.ts'
 import { Section } from '../Section.ts'
 import type { ChangeGroupsProps } from './ChangeGroups.ts'
 import { ChangeGroups } from './ChangeGroups.ts'
@@ -26,6 +26,8 @@ export interface WorkspaceSectionProps extends ChangeGroupsProps {
   readonly clean: boolean
   /** Switch every change group to one file view. */
   readonly onSetView: (view: ChangeView) => void
+  /** Switch every change group to one display order; omitted until wired. */
+  readonly onSetSort?: (sort: ChangeSort) => void
   /** Toggle the section. */
   readonly onToggle: () => void
 }
@@ -59,6 +61,8 @@ export function WorkspaceSection(props: WorkspaceSectionProps): React.ReactEleme
         t,
         view: props.view,
         onChange: props.onSetView,
+        ...(props.sort === undefined ? {} : { sort: props.sort }),
+        ...(props.onSetSort === undefined ? {} : { onSort: props.onSetSort }),
       }),
     },
     h('div', { className: 'dshgg-workspaceGroups' }, h(ChangeGroups, props), clean),

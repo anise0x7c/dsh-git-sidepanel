@@ -2,8 +2,12 @@
  * Pure folder-tree builder for the commit-details changed-file list. It groups
  * the flat list into folders and files, collapses unbranched folder chains into
  * a single label, hides the subtrees of collapsed folders, and never touches
- * React or the plugin context.
+ * React or the plugin context. Folders always keep name order; files follow the
+ * optional display order the change groups select.
  */
+
+import type { ChangeSort } from '../types/domain.ts'
+import { compareChangeEntries } from './list.ts'
 
 /** One rendered folder row, with a collapsed chain folded into its label. */
 export interface FileTreeFolderRow {
@@ -54,6 +58,11 @@ const NO_COLLAPSED: ReadonlySet<string> = new Set()
 export interface FileTreeOptions {
   /** Paths of collapsed folders; every folder not listed starts expanded. */
   readonly collapsed?: ReadonlySet<string>
+  /**
+   * Display order of the files inside one folder; defaults to name order. The
+   * folder rows keep name order whatever the file order is.
+   */
+  readonly sort?: ChangeSort
 }
 
 /**
@@ -148,18 +157,36 @@ function compareFiles<Entry extends { path: string }>(a: Entry, b: Entry): numbe
 }
 
 /**
+ * Order two entries with the selected display order, or the tree's own name
+ * order when the caller selected none.
+ * @param a - first entry.
+ * @param b - second entry.
+ * @param sort - selected display order, or undefined for name order.
+ * @returns comparison result.
+ */
+function compareTreeFiles<Entry extends { path: string }>(
+  a: Entry,
+  b: Entry,
+  sort: ChangeSort | undefined,
+): number {
+  return sort === undefined ? compareFiles(a, b) : compareChangeEntries(a, b, sort)
+}
+
+/**
  * Append one folder node's rendered rows: subfolders before files, with each
  * unbranched folder chain collapsed into one row and a collapsed folder's
  * subtree left out.
  * @param node - folder whose children are rendered.
  * @param depth - rendered depth of this folder's children.
  * @param collapsed - paths of collapsed folders.
+ * @param sort - display order of the files, or undefined for name order.
  * @param rows - output rows.
  */
 function appendFolderRows<Entry extends { path: string }>(
   node: FolderNode<Entry>,
   depth: number,
   collapsed: ReadonlySet<string>,
+  sort: ChangeSort | undefined,
   rows: FileTreeRow<Entry>[],
 ): void {
   const folders = [...node.folders.values()].sort(compareFolders)
@@ -174,9 +201,9 @@ function appendFolderRows<Entry extends { path: string }>(
     }
     const isCollapsed = collapsed.has(deepest.path)
     rows.push({ type: 'folder', path: deepest.path, label, depth, collapsed: isCollapsed })
-    if (!isCollapsed) appendFolderRows(deepest, depth + 1, collapsed, rows)
+    if (!isCollapsed) appendFolderRows(deepest, depth + 1, collapsed, sort, rows)
   }
-  const files = [...node.files].sort(compareFiles)
+  const files = [...node.files].sort((left, right) => compareTreeFiles(left, right, sort))
   for (const entry of files) rows.push({ type: 'file', entry, depth })
 }
 
@@ -187,7 +214,7 @@ function appendFolderRows<Entry extends { path: string }>(
  * their descendants are left out, and the input is neither mutated nor
  * required to be pre-sorted.
  * @param entries - changed-file entries, in any order.
- * @param options - optional collapsed folder paths.
+ * @param options - optional collapsed folder paths and file display order.
  * @returns folder and file rows in display order.
  */
 export function buildFileTree<Entry extends { path: string }>(
@@ -197,6 +224,6 @@ export function buildFileTree<Entry extends { path: string }>(
   const root = createRoot<Entry>()
   for (const entry of entries) insertEntry(root, entry)
   const rows: FileTreeRow<Entry>[] = []
-  appendFolderRows(root, 0, options.collapsed ?? NO_COLLAPSED, rows)
+  appendFolderRows(root, 0, options.collapsed ?? NO_COLLAPSED, options.sort, rows)
   return rows
 }

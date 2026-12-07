@@ -401,8 +401,14 @@ test('the Workspace header keeps the views in a Change view submenu', async () =
   mounted.harness.click(submenu)
   await mounted.harness.flush()
   assert.equal(viewSubmenu(mounted).props['aria-expanded'], true)
-  assert.deepEqual(viewLabels(mounted), ['menu.viewList', 'menu.viewTree'])
-  assert.deepEqual(markedItems(mounted), [0], 'only the view in effect carries a check mark')
+  assert.deepEqual(viewLabels(mounted), [
+    'menu.viewList',
+    'menu.viewTree',
+    'scm.sortName',
+    'scm.sortPath',
+    'scm.sortStatus',
+  ])
+  assert.deepEqual(markedItems(mounted), [0, 3], 'the view and order in effect carry check marks')
   for (const item of viewItems(mounted)) {
     assert.equal(item.props.role, 'menuitemradio', 'a view is one choice of a radio group')
     assert.equal(
@@ -425,7 +431,7 @@ test('the Workspace header keeps the views in a Change view submenu', async () =
   assert.equal(viewSubmenu(mounted).props['aria-expanded'], false, 'the submenu starts collapsed')
   mounted.harness.click(viewSubmenu(mounted))
   await mounted.harness.flush()
-  assert.deepEqual(markedItems(mounted), [1], 'the menu marks the view now in effect')
+  assert.deepEqual(markedItems(mounted), [1, 3], 'the menu marks the view now in effect')
   await mounted.harness.dispose()
 })
 
@@ -433,7 +439,7 @@ test('the trigger and the Change view row toggle, and Escape or an outside point
   const mounted = await mountGit()
   const callsBefore = mounted.calls.length
   await openViewSubmenu(mounted)
-  assert.equal(viewItems(mounted).length, 2)
+  assert.equal(viewItems(mounted).length, 5)
   const closed = escapeKeydown()
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'Escape closes the menu')
@@ -450,7 +456,7 @@ test('the trigger and the Change view row toggle, and Escape or an outside point
   await openViewMenu(mounted)
   mounted.harness.click(viewSubmenu(mounted))
   await mounted.harness.flush()
-  assert.equal(viewItems(mounted).length, 2)
+  assert.equal(viewItems(mounted).length, 5)
   mounted.harness.click(viewSubmenu(mounted))
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'the Change view row collapses the submenu')
@@ -683,8 +689,14 @@ test('a clean workspace still offers both views', async () => {
     'choosing a view in a clean workspace runs no Git',
   )
   await openViewSubmenu(mounted)
-  assert.deepEqual(viewLabels(mounted), ['menu.viewList', 'menu.viewTree'])
-  assert.deepEqual(markedItems(mounted), [1], 'a clean workspace keeps the view it chose')
+  assert.deepEqual(viewLabels(mounted), [
+    'menu.viewList',
+    'menu.viewTree',
+    'scm.sortName',
+    'scm.sortPath',
+    'scm.sortStatus',
+  ])
+  assert.deepEqual(markedItems(mounted), [1, 3], 'a clean workspace keeps the view it chose')
   await mounted.harness.dispose()
 })
 
@@ -700,7 +712,7 @@ test('the chosen view is remembered when the panel is opened again', async () =>
   assert.ok(folderRows(second).length > 0, 'the reopened panel shows the tree again')
   assert.equal(fileRows(second, 'README.md').length, 1, 'the tree still lists the root-level file')
   await openViewSubmenu(second)
-  assert.deepEqual(markedItems(second), [1], 'the menu marks the remembered tree view')
+  assert.deepEqual(markedItems(second), [1, 3], 'the menu marks the remembered tree view')
   await second.harness.dispose()
 })
 
@@ -710,6 +722,6 @@ test('a stored view the plugin does not know opens the flat list', async () => {
   const mounted = await mountGit({ storage })
   assert.equal(folderRows(mounted).length, 0, 'an unknown value renders the flat list')
   await openViewSubmenu(mounted)
-  assert.deepEqual(markedItems(mounted), [0], 'the menu marks the flat list')
+  assert.deepEqual(markedItems(mounted), [0, 3], 'the menu marks the flat list')
   await mounted.harness.dispose()
 })

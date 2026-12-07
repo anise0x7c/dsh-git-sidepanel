@@ -57,6 +57,7 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
   const surfaces = usePanelSurfaces(refs, visible)
   const { state, dispatch } = surfaces
   const { menu, prompt, card, channel } = state
+  const changeView = useChangeView()
   const {
     statusState,
     history,
@@ -68,7 +69,14 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
     groups,
     changeGroups,
     clean,
-  } = usePanelRepository({ sessionId, useContextMenu, visible, refs, graphPane })
+  } = usePanelRepository({
+    sessionId,
+    useContextMenu,
+    visible,
+    refs,
+    graphPane,
+    sort: changeView.sort,
+  })
   const { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus } =
     statusState
   const { graph, graphLoading, graphFailure } = history
@@ -163,7 +171,6 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
   const selected = card?.kind === 'details' ? card : null
   const details = useCommitDetails({ call, refs, selection: selected })
   const expansion = useCommitExpansion({ call, refs })
-  const changeView = useChangeView()
   const { openDiff, openFileAtCommit } = usePanelDiffTabs(tab.actions, repoRoot)
 
   useCardEscape({
@@ -400,9 +407,11 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
                 stagedRows={stagedRows}
                 changedRows={changedRows}
                 view={changeView.view}
+                sort={changeView.sort}
                 collapsedFolders={changeView.collapsedFolders}
                 onToggleFolder={changeView.toggleFolder}
                 onSetView={changeView.setView}
+                onSetSort={changeView.setSort}
                 openSections={openSections}
                 foldBodies={fold.groupRetainBody}
                 busy={busy !== null}
