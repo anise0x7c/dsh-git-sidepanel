@@ -121,8 +121,9 @@ This project records its working agreements and current behavior under
 - `.spec-driven-dev/spec-workflow/spec.md` — how we work; read it before
   changing behavior.
 - `.spec-driven-dev/dsh-git-sidepanel/spec.md` — the project's current
-  observable behavior, indexed into `requirements/`. Larger projects can make
-  it long, so search and filter it.
+  observable behavior, indexed into `requirements/` with an approximately
+  two-sentence summary per requirement. Larger projects can make it long, so
+  search and filter it.
 
 **MUST** read both specs before changing observable behavior and maintain the
 project spec directly in the same change, so it stays true.
