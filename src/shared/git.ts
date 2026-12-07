@@ -56,7 +56,18 @@ export interface RepositoryInfo {
   behind: number
   /** Full HEAD commit id, or null on an unborn branch. */
   headOid: string | null
+  /**
+   * Multi-step operation checkout is currently in, or `idle`.
+   *
+   * The status read detects an in-progress rebase, merge, cherry-pick or
+   * revert from the repository's metadata, so the commit menu can offer
+   * **Abort Rebase** only while one is actually running.
+   */
+  state?: RepositoryOperation
 }
+
+/** In-progress multi-step operations the commit menu can report. */
+export type RepositoryOperation = 'idle' | 'merge' | 'rebase' | 'cherry-pick' | 'revert'
 
 /** Repository summary joined with the Session working directory it was read in. */
 export interface RepositoryStatus extends RepositoryInfo {
@@ -252,6 +263,48 @@ export interface RemoteInfo {
   pushUrl: string
 }
 
+/** One stash entry as the Host lists it. */
+export interface StashEntry {
+  /** Reflog selector such as `stash@{0}`. */
+  ref: string
+  /** Full commit id of the stash commit. */
+  oid: string
+  /** Author name recorded on the stash commit. */
+  author: string
+  /** Author timestamp in Unix seconds. */
+  authoredAt: number
+  /** Stash subject such as `WIP on main: 1a2b3c subject`. */
+  message: string
+}
+
+/** Value of the `stashes` operation. */
+export interface StashesResult {
+  /** Stash entries newest first. */
+  stashes: StashEntry[]
+}
+
+/** Value of the `tags` operation. */
+export interface TagsResult {
+  /** Tag names in Git's ref order. */
+  tags: string[]
+}
+
+/** Value of the `clone` operation. */
+export interface CloneResult {
+  ok: true
+  /** Repository-relative destination the clone wrote. */
+  path: string
+}
+
+/** Value of the `checkout-ref` operation. */
+export interface CheckoutRefResult {
+  ok: true
+  /** Branch that is now checked out, or null for a detached HEAD. */
+  branch: string | null
+  /** Whether the checkout left HEAD detached. */
+  detached: boolean
+}
+
 /** Value of the `remotes` operation. */
 export interface RemotesResult {
   /** Remotes in Git's configured order. */
@@ -391,10 +444,34 @@ export interface GitGraphRpcValues {
   'checkout-remote': CheckoutResult
   remotes: RemotesResult
   fetch: OkResult
+  'fetch-prune': OkResult
+  'fetch-all': OkResult
+  'fetch-all-prune': OkResult
   pull: OkResult
+  'pull-from': OkResult
   push: OkResult
+  'push-to': OkResult
   publish: OkResult
   sync: OkResult
+  clone: CloneResult
+  tags: TagsResult
+  stashes: StashesResult
+  merge: OkResult
+  rebase: OkResult
+  'rebase-abort': OkResult
+  'undo-commit': OkResult
+  'checkout-ref': CheckoutRefResult
+  'create-branch-from': CheckoutResult
+  'rename-branch': CheckoutResult
+  'delete-remote-branch': OkResult
+  'delete-tag': OkResult
+  'delete-remote-tag': OkResult
+  'push-tags': OkResult
+  stash: OkResult
+  'stash-apply': OkResult
+  'stash-pop': OkResult
+  'stash-drop': OkResult
+  'stash-drop-all': OkResult
   diff: DiffResult
 }
 
@@ -426,8 +503,11 @@ export interface GitGraphPayloads {
   unstage: { paths: string[] }
   discard: { path: string; untracked?: boolean }
   ignore: { path: string }
-  /** `amend` replaces HEAD instead of adding a commit; `stageAll` stages first. */
-  commit: { message: string; stageAll?: boolean; amend?: boolean }
+  /**
+   * `amend` replaces HEAD instead of adding a commit; `stageAll` stages first;
+   * `signoff` appends the committer's `Signed-off-by` trailer.
+   */
+  commit: { message: string; stageAll?: boolean; amend?: boolean; signoff?: boolean }
   checkout: { branch: string }
   'checkout-detached': { oid: string }
   'create-branch': { oid: string; name: string }
@@ -438,10 +518,34 @@ export interface GitGraphPayloads {
   'checkout-remote': { remote: string; branch: string }
   remotes: Record<never, never>
   fetch: Record<never, never>
+  'fetch-prune': Record<never, never>
+  'fetch-all': Record<never, never>
+  'fetch-all-prune': Record<never, never>
   pull: { rebase?: boolean }
+  'pull-from': { remote: string; branch: string }
   push: Record<never, never>
+  'push-to': { remote: string }
   publish: { remote?: string }
   sync: Record<never, never>
+  clone: { url: string; path: string }
+  tags: Record<never, never>
+  stashes: Record<never, never>
+  merge: { ref: string }
+  rebase: { ref: string }
+  'rebase-abort': Record<never, never>
+  'undo-commit': Record<never, never>
+  'checkout-ref': { ref: string }
+  'create-branch-from': { source: string; name: string }
+  'rename-branch': { name: string }
+  'delete-remote-branch': { remote: string; branch: string }
+  'delete-tag': { tag: string }
+  'delete-remote-tag': { remote: string; tag: string }
+  'push-tags': Record<never, never>
+  stash: { includeUntracked?: boolean; staged?: boolean }
+  'stash-apply': { ref?: string }
+  'stash-pop': { ref?: string }
+  'stash-drop': { ref: string }
+  'stash-drop-all': Record<never, never>
   diff: { path: string; staged?: boolean; untracked?: boolean; commit?: string; origPath?: string }
 }
 

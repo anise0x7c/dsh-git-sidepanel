@@ -6,12 +6,15 @@
  * `git/paths.ts` because Git needs their raw spelling.
  */
 
+import { isAbsolute, resolve } from 'node:path'
 import type { OutputChannel } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
+import { isOutsideRoot } from './git/paths.ts'
 
 const FULL_OID = /^[0-9a-f]{40}$/
 const PANEL_ID = /^[A-Za-z0-9._:-]{1,80}$/
+const STASH_REF = /^stash@\{\d+\}$/
 
 /**
  * Whether a remote name carries whitespace or a control character.
@@ -119,6 +122,82 @@ export function tagMessageOf(value: unknown): string {
     throw new GitGraphError('bad-request', 'A tag message is too long or not text.', 400)
   }
   return typeof value === 'string' ? value.trim() : ''
+}
+
+/**
+ * Validate a tag or commit reference before it becomes a Git argument.
+ *
+ * The value stays in its original spelling, so a branch, tag or abbreviated
+ * commit id can all be named. It must be plain text that cannot be mistaken for
+ * an option, and Git must be able to resolve it to a commit.
+ * @param root - resolved repository root.
+ * @param value - untrusted wire value.
+ * @returns the original reference spelling.
+ */
+export async function refOf(root: string, value: unknown): Promise<string> {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > 300 ||
+    value.startsWith('-') ||
+    hasForbiddenCharacter(value)
+  ) {
+    throw new GitGraphError('bad-request', 'A valid ref or commit is required.', 400)
+  }
+  const resolved = await runGit(root, [
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    '--end-of-options',
+    `${value}^{commit}`,
+  ])
+  if (resolved.ok) return value
+  if (resolved.code === 'ENOENT') {
+    throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+  }
+  throw new GitGraphError('unknown-ref', `"${value}" does not name a commit.`, 404)
+}
+
+/**
+ * Validate one stash reflog selector.
+ * @param value - untrusted wire value.
+ * @returns the selector such as `stash@{1}`.
+ */
+export function stashRefOf(value: unknown): string {
+  if (typeof value !== 'string' || !STASH_REF.test(value)) {
+    throw new GitGraphError('bad-request', 'A stash entry such as stash@{0} is required.', 400)
+  }
+  return value
+}
+
+/**
+ * Resolve a clone destination inside the Session working directory.
+ *
+ * The value must be relative, must not leave the Session directory and must not
+ * be the directory itself; whether it already exists is checked when cloning.
+ * @param cwd - absolute Session working directory.
+ * @param value - untrusted wire value.
+ * @returns absolute destination inside `cwd`.
+ */
+export function cloneTargetOf(cwd: string, value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value === '' ||
+    value === '.' ||
+    value.includes('\0') ||
+    isAbsolute(value)
+  ) {
+    throw new GitGraphError('bad-request', 'A relative clone destination is required.', 400)
+  }
+  const target = resolve(cwd, value)
+  if (isOutsideRoot(cwd, target)) {
+    throw new GitGraphError(
+      'path-outside-repository',
+      `"${value}" is outside the working directory.`,
+      400,
+    )
+  }
+  return target
 }
 
 /**

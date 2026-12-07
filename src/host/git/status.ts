@@ -1,8 +1,16 @@
 /**
  * Working-tree status: porcelain-v2 parsing and reading.
  */
-import type { ChangeEntry, ChangeKind, RepositoryInfo, StatusResult } from '../../shared/git.ts'
-import { findRepositoryRoot, gitOrThrow } from './exec.ts'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import type {
+  ChangeEntry,
+  ChangeKind,
+  RepositoryInfo,
+  RepositoryOperation,
+  StatusResult,
+} from '../../shared/git.ts'
+import { findRepositoryRoot, gitOrThrow, readGitDirectory } from './exec.ts'
 
 /**
  * Build one wire entry from a parsed porcelain-v2 record.
@@ -61,6 +69,7 @@ export function parseStatus(output: string): ParsedStatus {
     ahead: 0,
     behind: 0,
     headOid: null,
+    state: 'idle',
   }
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]
@@ -126,6 +135,24 @@ export function parseStatus(output: string): ParsedStatus {
 }
 
 /**
+ * Detect the multi-step operation a Git directory is in the middle of.
+ *
+ * A rebase leaves one of two marker directories, while merge, cherry-pick and
+ * revert leave a marker HEAD file. A rebase marker wins over the rest because a
+ * conflicted rebase step also writes some of those files.
+ * @param gitDirectory - absolute Git metadata directory.
+ * @returns the reported operation, `idle` when no marker exists.
+ */
+export function repositoryStateAt(gitDirectory: string): RepositoryOperation {
+  const has = (name: string): boolean => existsSync(join(gitDirectory, name))
+  if (has('rebase-merge') || has('rebase-apply')) return 'rebase'
+  if (has('MERGE_HEAD')) return 'merge'
+  if (has('CHERRY_PICK_HEAD')) return 'cherry-pick'
+  if (has('REVERT_HEAD')) return 'revert'
+  return 'idle'
+}
+
+/**
  * Read the full status of one working directory.
  * @param cwd - Session working directory.
  * @returns status payload.
@@ -133,13 +160,11 @@ export function parseStatus(output: string): ParsedStatus {
 export async function readStatus(cwd: string): Promise<StatusResult> {
   const root = await findRepositoryRoot(cwd)
   if (root === null) return { repo: null, cwd, files: [] }
-  const output = await gitOrThrow(root, [
-    'status',
-    '--porcelain=v2',
-    '--branch',
-    '-z',
-    '--untracked-files=all',
+  const [output, gitDirectory] = await Promise.all([
+    gitOrThrow(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']),
+    readGitDirectory(root),
   ])
   const { repo, files } = parseStatus(output)
-  return { repo: { ...repo, root, cwd }, files }
+  const state = gitDirectory === null ? 'idle' : repositoryStateAt(gitDirectory)
+  return { repo: { ...repo, root, cwd, state }, files }
 }

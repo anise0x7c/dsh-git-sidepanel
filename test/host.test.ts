@@ -1266,7 +1266,7 @@ test('remotes lists configured remotes in order with their push URLs', async () 
   })
 })
 
-test('fetch updates every remote and prunes a deleted remote branch', async () => {
+test('fetch updates the default remote and fetch-prune removes a deleted remote branch', async () => {
   const local = await createRemoteRepository('fetch-local-')
   const bare = await createBareRemote('fetch-bare-')
   await git(local, 'remote', 'add', 'origin', bare)
@@ -1287,7 +1287,7 @@ test('fetch updates every remote and prunes a deleted remote branch', async () =
     assert.equal(await refValue(local, 'refs/remotes/origin/topic'), remoteMain)
 
     await git(bare, 'branch', '-D', 'topic')
-    const pruned = await callAt(baseUrl, 'fetch')
+    const pruned = await callAt(baseUrl, 'fetch-prune')
     assert.equal(pruned.body.ok, true)
     assert.equal(
       await refValue(local, 'refs/remotes/origin/topic'),

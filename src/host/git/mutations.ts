@@ -19,6 +19,7 @@ const COMMIT_TIMEOUT_MS = 120_000
  * @param message - non-empty, length-checked commit message.
  * @param stageAll - stage all working-tree changes before committing.
  * @param amend - replace the current HEAD commit instead of adding one.
+ * @param signoff - append the committer's `Signed-off-by` trailer.
  * @returns the short HEAD id, or null when Git cannot report one.
  */
 export async function commitChanges(
@@ -26,6 +27,7 @@ export async function commitChanges(
   message: string,
   stageAll: boolean,
   amend = false,
+  signoff = false,
 ): Promise<string | null> {
   if (amend) {
     const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
@@ -51,9 +53,11 @@ export async function commitChanges(
       )
     }
   }
-  const committed = await runGit(root, ['commit', ...(amend ? ['--amend'] : []), '-m', message], {
-    timeout: COMMIT_TIMEOUT_MS,
-  })
+  const committed = await runGit(
+    root,
+    ['commit', ...(amend ? ['--amend'] : []), ...(signoff ? ['--signoff'] : []), '-m', message],
+    { timeout: COMMIT_TIMEOUT_MS },
+  )
   if (!committed.ok) {
     if (committed.code === 'ENOENT')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)

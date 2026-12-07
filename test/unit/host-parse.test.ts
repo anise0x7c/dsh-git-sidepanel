@@ -81,6 +81,7 @@ describe('parseStatus', () => {
         ahead: 0,
         behind: 0,
         headOid: null,
+        state: 'idle',
       },
       files: [],
     })

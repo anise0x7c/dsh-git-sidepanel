@@ -13,9 +13,19 @@ import type { HostContext } from './context.ts'
 import { GitGraphError } from './errors.ts'
 import { readBranches, readRemoteBranches } from './git/branches.ts'
 import { discardPath, ignorePath, stagePaths, unstagePaths } from './git/changes.ts'
+import { cloneRepository } from './git/clone.ts'
 import { readCommitDiff, readDiff } from './git/diff.ts'
 import { findRepositoryRoot } from './git/exec.ts'
 import { readCommitDetails, readHistory } from './git/history.ts'
+import {
+  abortRebase,
+  checkoutRef,
+  createBranchFrom,
+  mergeRef,
+  rebaseRef,
+  renameBranch,
+  undoCommit,
+} from './git/integrate.ts'
 import {
   checkoutBranch,
   checkoutDetached,
@@ -28,15 +38,27 @@ import {
 import { readGraphReferences } from './git/references.ts'
 import {
   addRemote,
-  fetchAll,
+  deleteRemoteBranch,
+  fetchFrom,
   publishBranch,
   pullBranch,
+  pullFrom,
   pushBranch,
+  pushTo,
   readRemotes,
   removeRemote,
   syncBranch,
 } from './git/remotes.ts'
+import {
+  readStashes,
+  stashApply,
+  stashDrop,
+  stashDropAll,
+  stashPop,
+  stashPush,
+} from './git/stash.ts'
 import { readStatus } from './git/status.ts'
+import { deleteRemoteTag, deleteTag, pushTags, readTags } from './git/tags.ts'
 import {
   clearOutput,
   logPluginWarning,
@@ -49,6 +71,7 @@ import { generateCommitMessage } from './suggest.ts'
 import {
   branchNameOf,
   checkoutBranchNameOf,
+  cloneTargetOf,
   commitMessageOf,
   commitOf,
   filePathOf,
@@ -58,9 +81,11 @@ import {
   outputChannelOf,
   outputSinceOf,
   panelOf,
+  refOf,
   remoteBranchNameOf,
   remoteNameOf,
   remoteUrlOf,
+  stashRefOf,
   tagMessageOf,
   tagNameOf,
 } from './validation.ts'
@@ -131,6 +156,13 @@ async function dispatchInSession(
   const op = payload.op
   if (op === 'status') return readStatus(cwd)
   if (op === 'generate-commit-message') return generateCommitMessage(ctx, cwd, payload.sessionId)
+  if (op === 'clone') {
+    // Cloning must run before repository discovery so a Session outside a
+    // repository can create one inside its working directory.
+    const url = remoteUrlOf(payload.url)
+    const target = cloneTargetOf(cwd, payload.path)
+    return { ok: true, path: await cloneRepository(cwd, url, target) }
+  }
   if (op === 'watch') return registry.watch(cwd, panelOf(payload))
   if (op === 'output')
     return readOutput(sessionId, outputChannelOf(payload.channel), outputSinceOf(payload.since))
@@ -177,13 +209,31 @@ async function dispatchInSession(
       await removeRemote(root, remoteNameOf(payload.name))
       return { ok: true }
     case 'fetch':
-      await fetchAll(root)
+      await fetchFrom(root, false, false)
+      return { ok: true }
+    case 'fetch-prune':
+      await fetchFrom(root, false, true)
+      return { ok: true }
+    case 'fetch-all':
+      await fetchFrom(root, true, false)
+      return { ok: true }
+    case 'fetch-all-prune':
+      await fetchFrom(root, true, true)
       return { ok: true }
     case 'pull':
       await pullBranch(root, payload.rebase === true)
       return { ok: true }
+    case 'pull-from': {
+      const remote = remoteNameOf(payload.remote)
+      const branch = await remoteBranchNameOf(root, remote, payload.branch)
+      await pullFrom(root, remote, branch)
+      return { ok: true }
+    }
     case 'push':
       await pushBranch(root)
+      return { ok: true }
+    case 'push-to':
+      await pushTo(root, remoteNameOf(payload.remote))
       return { ok: true }
     case 'publish':
       await publishBranch(root, optionalRemoteNameOf(payload.remote))
@@ -211,6 +261,7 @@ async function dispatchInSession(
           commitMessageOf(payload.message),
           payload.stageAll === true,
           payload.amend === true,
+          payload.signoff === true,
         ),
       }
     case 'checkout': {
@@ -246,6 +297,76 @@ async function dispatchInSession(
       const branch = await branchNameOf(root, payload.branch)
       await deleteBranch(root, branch)
       return { ok: true }
+    }
+    case 'delete-remote-branch': {
+      const remote = remoteNameOf(payload.remote)
+      const branch = await remoteBranchNameOf(root, remote, payload.branch)
+      await deleteRemoteBranch(root, remote, branch)
+      return { ok: true }
+    }
+    case 'tags':
+      return { tags: await readTags(root) }
+    case 'delete-tag':
+      await deleteTag(root, await tagNameOf(root, payload.tag))
+      return { ok: true }
+    case 'delete-remote-tag': {
+      const remote = remoteNameOf(payload.remote)
+      await deleteRemoteTag(root, remote, await tagNameOf(root, payload.tag))
+      return { ok: true }
+    }
+    case 'push-tags':
+      await pushTags(root)
+      return { ok: true }
+    case 'stashes':
+      return { stashes: await readStashes(root) }
+    case 'stash':
+      if (payload.includeUntracked === true && payload.staged === true) {
+        throw new GitGraphError(
+          'bad-request',
+          'A stash cannot include untracked files and only staged changes at once.',
+          400,
+        )
+      }
+      await stashPush(root, payload.includeUntracked === true, payload.staged === true)
+      return { ok: true }
+    case 'stash-apply':
+      await stashApply(root, payload.ref === undefined ? undefined : stashRefOf(payload.ref))
+      return { ok: true }
+    case 'stash-pop':
+      await stashPop(root, payload.ref === undefined ? undefined : stashRefOf(payload.ref))
+      return { ok: true }
+    case 'stash-drop':
+      await stashDrop(root, stashRefOf(payload.ref))
+      return { ok: true }
+    case 'stash-drop-all':
+      await stashDropAll(root)
+      return { ok: true }
+    case 'merge':
+      await mergeRef(root, await refOf(root, payload.ref))
+      return { ok: true }
+    case 'rebase':
+      await rebaseRef(root, await refOf(root, payload.ref))
+      return { ok: true }
+    case 'rebase-abort':
+      await abortRebase(root)
+      return { ok: true }
+    case 'undo-commit':
+      await undoCommit(root)
+      return { ok: true }
+    case 'checkout-ref': {
+      const result = await checkoutRef(root, await refOf(root, payload.ref))
+      return { ok: true, branch: result.branch, detached: result.detached }
+    }
+    case 'create-branch-from': {
+      const source = await refOf(root, payload.source)
+      const name = await branchNameOf(root, payload.name)
+      await createBranchFrom(root, source, name)
+      return { ok: true, branch: name }
+    }
+    case 'rename-branch': {
+      const name = await branchNameOf(root, payload.name)
+      await renameBranch(root, name)
+      return { ok: true, branch: name }
     }
     case 'diff': {
       const path = filePathOf(payload.path)

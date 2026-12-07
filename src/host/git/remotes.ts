@@ -155,7 +155,7 @@ export async function upstreamOf(root: string): Promise<string | null> {
  * @param root - repository root.
  * @param args - Git arguments.
  */
-async function runRemote(root: string, args: readonly string[]): Promise<void> {
+export async function runRemote(root: string, args: readonly string[]): Promise<void> {
   const result = await runGit(root, args, { timeout: REMOTE_TIMEOUT_MS })
   if (result.ok) return
   if (result.timedOut) {
@@ -163,6 +163,21 @@ async function runRemote(root: string, args: readonly string[]): Promise<void> {
   }
   const detail = `${result.stdout}\n${result.stderr}`.trim() || `git ${args[0] ?? ''} failed`
   throw new GitGraphError('git-command-failed', detail, 409)
+}
+
+/**
+ * Read one configured remote, reporting a stable failure when it is absent.
+ * @param root - repository root.
+ * @param name - validated remote name.
+ * @returns the configured remote.
+ */
+async function configuredRemote(root: string, name: string): Promise<RemoteInfo> {
+  const remotes = await readRemotes(root)
+  const remote = remotes.find((entry) => entry.name === name)
+  if (remote === undefined) {
+    throw new GitGraphError('unknown-remote', `No remote named "${name}" is configured.`, 404)
+  }
+  return remote
 }
 
 /**
@@ -176,11 +191,13 @@ async function requireUpstream(root: string): Promise<void> {
 }
 
 /**
- * Fetch every configured remote and prune deleted remote-tracking branches.
+ * Fetch configured remotes, optionally every remote and with pruning.
  * @param root - repository root.
+ * @param all - fetch every remote instead of the default one.
+ * @param prune - remove remote-tracking refs deleted on the remote.
  */
-export async function fetchAll(root: string): Promise<void> {
-  await runRemote(root, ['fetch', '--all', '--prune'])
+export async function fetchFrom(root: string, all: boolean, prune: boolean): Promise<void> {
+  await runRemote(root, ['fetch', ...(all ? ['--all'] : []), ...(prune ? ['--prune'] : [])])
 }
 
 /**
@@ -194,12 +211,52 @@ export async function pullBranch(root: string, rebase: boolean): Promise<void> {
 }
 
 /**
+ * Merge one configured remote branch into the current branch.
+ * @param root - repository root.
+ * @param remote - validated remote name.
+ * @param branch - validated branch name within that remote.
+ */
+export async function pullFrom(root: string, remote: string, branch: string): Promise<void> {
+  await configuredRemote(root, remote)
+  await runRemote(root, ['pull', '--no-rebase', '--no-edit', remote, branch])
+}
+
+/**
  * Send the current branch's commits to its upstream.
  * @param root - repository root.
  */
 export async function pushBranch(root: string): Promise<void> {
   await requireUpstream(root)
   await runRemote(root, ['push'])
+}
+
+/**
+ * Push the checked-out branch to a configured remote and set its upstream.
+ * @param root - repository root.
+ * @param remote - validated remote name.
+ */
+export async function pushTo(root: string, remote: string): Promise<void> {
+  const branch = await currentBranch(root)
+  if (branch === null) {
+    throw new GitGraphError('no-current-branch', 'No branch is checked out.', 409)
+  }
+  await configuredRemote(root, remote)
+  await runRemote(root, ['push', '--set-upstream', remote, branch])
+}
+
+/**
+ * Delete one branch on a configured remote.
+ * @param root - repository root.
+ * @param remote - validated remote name.
+ * @param branch - validated branch name within that remote.
+ */
+export async function deleteRemoteBranch(
+  root: string,
+  remote: string,
+  branch: string,
+): Promise<void> {
+  await configuredRemote(root, remote)
+  await runRemote(root, ['push', remote, '--delete', branch])
 }
 
 /**
