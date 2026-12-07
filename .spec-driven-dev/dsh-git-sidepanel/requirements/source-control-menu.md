@@ -6,6 +6,11 @@ Source Control menu, in this order: **View & Sort**, a separator, **Pull**,
 **Commit**, **Changes**, **Pull, Push**, **Branch**, **Remotes**, **Stash** and
 **Tags** submenus, a separator, and **Show Output**. Each submenu SHALL
 expand in place inside the same popup and collapse on a second activation.
+The menu SHALL use the available viewport height instead of applying a fixed
+height cap, and SHALL scroll inside that space when its expanded rows exceed
+it, without drawing a scrollbar. Each expanded group SHALL sit on a dimmed
+surface, and a group nested inside another SHALL darken again so the nesting
+level stays visible.
 The menu SHALL keep its existing dismissal behavior: Escape or an outside
 pointer press closes it without running Git, Escape is not consumed, and
 opening another panel menu closes it.
@@ -43,6 +48,13 @@ report Git's failure.
 - **WHEN** the user activates **Commit** or **Stash**
 - **THEN** that submenu's rows appear inside the same popup, and activating its
   heading again collapses them
+
+#### Scenario: Deeply expanded groups stay in one list
+
+- **WHEN** the user expands several submenus, including one nested inside
+  another
+- **THEN** the menu scrolls to every row without showing a scrollbar, and the
+  nested group sits on a darker surface than its parent
 
 #### Scenario: Lists load independently
 

@@ -22,7 +22,10 @@ menu sort changes by Name, Path or Status and remember the order; every group
 and tree file follows it while folders keep name order. Menu lists load when
 the menu opens, unusable rows never run Git, the new forms and confirmations
 use the shared floating surface, and the new operations share the existing
-busy lock, Toast and refresh path.
+busy lock, Toast and refresh path. The Source Control menu now uses the viewport
+height instead of a fixed cap and scrolls without showing a scrollbar when its
+expanded submenus exceed it, while expanded groups sit on a stronger dimmed
+inset surface that darkens again when nested.
 
 ## 1.3.1
 
