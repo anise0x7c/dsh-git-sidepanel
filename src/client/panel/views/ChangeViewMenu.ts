@@ -97,6 +97,7 @@ export function ChangeViewMenu(props: ChangeViewMenuProps): React.ReactElement {
       open,
       onOpenChange: setMenuOpen,
       wrapClassName: 'dshgg-viewWrap',
+      menuClassName: 'dshgg-panelMenu',
       triggerRef: trigger,
     },
     h(MenuDisclosure, {

@@ -25,7 +25,10 @@ use the shared floating surface, and the new operations share the existing
 busy lock, Toast and refresh path. The Source Control menu now uses the viewport
 height instead of a fixed cap and scrolls without showing a scrollbar when its
 expanded submenus exceed it, while expanded groups sit on a stronger dimmed
-inset surface that darkens again when nested.
+inset surface that darkens again when nested. The Workspace view menu and the
+commit graph's overflow menu share the same popup treatment. The graph overflow
+menu now keeps only Sync, Publish Branch and Refresh history; Pull (Rebase) and
+remote configuration remain in the Source Control menu.
 
 ## 1.3.1
 

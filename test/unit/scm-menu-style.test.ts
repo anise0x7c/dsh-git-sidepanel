@@ -23,25 +23,25 @@ function declarations(selector: string): string {
 }
 
 test('the Source Control menu scrolls within the viewport without a scrollbar', () => {
-  const menu = declarations('.dshgg-menu.dshgg-scmMenu')
+  const menu = declarations('.dshgg-menu.dshgg-panelMenu')
   assert.match(menu, /max-height:\s*calc\(100dvh - 128px\)/)
   assert.match(menu, /overflow-y:\s*auto/)
   assert.match(menu, /scrollbar-width:\s*none/)
   assert.doesNotMatch(menu, /max-height:\s*min\(/)
 
-  const scrollbar = declarations('.dshgg-menu.dshgg-scmMenu::-webkit-scrollbar')
+  const scrollbar = declarations('.dshgg-menu.dshgg-panelMenu::-webkit-scrollbar')
   assert.match(scrollbar, /display:\s*none/)
 })
 
 test('an expanded group dims its surface and a nested group darkens further', () => {
-  const group = declarations('.dshgg-scmMenu .dshgg-menuGroup')
+  const group = declarations('.dshgg-panelMenu .dshgg-menuGroup')
   assert.match(
     group,
     /background:\s*color-mix\(in srgb, var\(--dsw-static-neutral-1000\) 10%, transparent\)/,
   )
   assert.match(group, /border-radius:\s*var\(--dsw-radius-md\)/)
 
-  const nested = declarations('.dshgg-scmMenu .dshgg-menuGroup .dshgg-menuGroup')
+  const nested = declarations('.dshgg-panelMenu .dshgg-menuGroup .dshgg-menuGroup')
   assert.match(
     nested,
     /background:\s*color-mix\(in srgb, var\(--dsw-static-neutral-1000\) 18%, transparent\)/,

@@ -29,8 +29,10 @@ import {
   mountGit,
   openDiscard,
   openOutput,
-  openRemoteGroup,
   openRemoteMenu,
+  openScmRemotes,
+  openToolbarGroup,
+  openToolbarMenu,
   outputCard,
   remoteMenuItem,
   remotesCalls,
@@ -42,7 +44,8 @@ await loadUiPanel()
 
 test('the remote menu runs pull with rebase and sync', async () => {
   const mounted = await mountGit()
-  await openRemoteMenu(mounted)
+  await openToolbarMenu(mounted)
+  await openToolbarGroup(mounted, 'scm.pullPush')
   mounted.harness.click(remoteMenuItem(mounted, 'remote.pullRebase'))
   await mounted.harness.flush()
   assert.equal(
@@ -66,6 +69,12 @@ test('the overflow menu refreshes the repository and history', async () => {
   const statusBefore = mounted.calls.filter((call) => call.op === 'status').length
   const historyBefore = mounted.calls.filter((call) => call.op === 'history').length
   await openRemoteMenu(mounted)
+  const [graphMenu] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menu'))
+  assert.ok(graphMenu, 'the graph overflow menu draws its popup')
+  assert.ok(
+    hasClass(graphMenu, 'dshgg-panelMenu'),
+    'the graph overflow menu uses the shared panel popup surface',
+  )
   assert.equal(remoteMenuItem(mounted, 'menu.refreshHistory').props.disabled, false)
   mounted.harness.click(remoteMenuItem(mounted, 'menu.refreshHistory'))
   await mounted.harness.flush()
@@ -225,44 +234,18 @@ test('publish with no configured remote reports it without calling Git', async (
   await mounted.harness.dispose()
 })
 
-test('the remote menu shows the remote-list loading and failure notes with retry', async () => {
-  let release!: () => void
-  const pending = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const loading = await mountGit({ pending: { op: 'remotes', until: pending } })
-  loading.harness.click(graphHeaderButton(loading, 'menu.more'))
-  await loading.harness.flush()
-  assert.match(loading.harness.text(), /remote\.loading/)
-  release()
-  await loading.harness.flush()
-  assert.equal(graphHeaderButton(loading, 'remote.fetch').props.disabled, false)
-  await loading.harness.dispose()
-
-  const failing = await mountGit({ failRemotesPages: [0] })
-  await openRemoteMenu(failing)
-  assert.match(failing.harness.text(), /git said no/)
-  assert.equal(failing.calls.filter((call) => call.op === 'remotes').length, 1)
-  failing.harness.click(buttonContaining(failing.harness, 'retry'))
-  await failing.harness.flush()
-  assert.equal(failing.calls.filter((call) => call.op === 'remotes').length, 2)
-  assert.doesNotMatch(failing.harness.text(), /git said no/)
-  assert.equal(graphHeaderButton(failing, 'remote.fetch').props.disabled, false)
-  await failing.harness.dispose()
-})
-
 test('Escape and an outside pointerdown close the remote menu', async () => {
   const mounted = await mountGit()
   const items = (): number =>
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem')).length
   await openRemoteMenu(mounted)
-  assert.equal(items(), 4, 'Pull (Rebase), Sync, the Remote disclosure and Refresh history')
+  assert.equal(items(), 2, 'Sync and Refresh history')
   const escapeResult = escapeKeydown()
   await mounted.harness.flush()
   assert.equal(escapeResult.prevented, false, 'the menu does not consume the key')
   assert.equal(items(), 0)
   await openRemoteMenu(mounted)
-  assert.equal(items(), 4)
+  assert.equal(items(), 2)
   dispatchDocumentPointerdown({})
   await mounted.harness.flush()
   assert.equal(items(), 0, 'an outside pointerdown closes the menu')
@@ -292,7 +275,7 @@ test('the branch picker and remote menu never stay open together', async () => {
       (element) =>
         element.type === 'button' &&
         hasClass(element, 'dshgg-menuItem') &&
-        elementText(element) === 'remote.pullRebase',
+        elementText(element) === 'remote.sync',
     ).length,
     0,
     'the branch picker closes the remote menu',
@@ -313,7 +296,7 @@ test('a busy panel disables the header and overflow actions', async () => {
   for (const label of ['remote.fetch', 'remote.pull', 'remote.push']) {
     assert.equal(graphHeaderButton(mounted, label).props.disabled, true, `${label} is disabled`)
   }
-  for (const label of ['remote.pullRebase', 'remote.sync', 'menu.refreshHistory']) {
+  for (const label of ['remote.sync', 'menu.refreshHistory']) {
     assert.equal(remoteMenuItem(mounted, label).props.disabled, true, `${label} is disabled`)
   }
   release()
@@ -325,7 +308,7 @@ test('a busy panel disables the header and overflow actions', async () => {
       `${label} is enabled again`,
     )
   }
-  for (const label of ['remote.pullRebase', 'remote.sync', 'menu.refreshHistory']) {
+  for (const label of ['remote.sync', 'menu.refreshHistory']) {
     assert.equal(remoteMenuItem(mounted, label).props.disabled, false, `${label} is enabled again`)
   }
   await mounted.harness.dispose()
@@ -377,8 +360,7 @@ test('the publish form replaces an open confirmation and a confirmation replaces
 
 test('Add Remote submits the name and URL, closes and refreshes the list', async () => {
   const mounted = await mountGit({ menuService: true })
-  await openRemoteMenu(mounted)
-  await openRemoteGroup(mounted)
+  await openScmRemotes(mounted)
   const before = remotesCalls(mounted)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.add'))
   await mounted.harness.flush()
@@ -413,8 +395,7 @@ test('Add Remote submits the name and URL, closes and refreshes the list', async
 
 test('a failed add keeps the form and its values and reports the failure', async () => {
   const mounted = await mountGit({ failOp: 'add-remote' })
-  await openRemoteMenu(mounted)
-  await openRemoteGroup(mounted)
+  await openScmRemotes(mounted)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.add'))
   await mounted.harness.flush()
   const name = dialogInput(mounted, 'remote.nameField')
@@ -449,8 +430,7 @@ test('a failed add keeps the form and its values and reports the failure', async
 
 test('Remove Remote lists the remotes, confirms and refreshes', async () => {
   const mounted = await mountGit({ menuService: true })
-  await openRemoteMenu(mounted)
-  await openRemoteGroup(mounted)
+  await openScmRemotes(mounted)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.remove'))
   await mounted.harness.flush()
   const { dialog, footer } = floatingPanel(mounted.harness)
@@ -481,8 +461,7 @@ test('Remove reports no remotes after reading the list again', async () => {
   const mounted = await mountGit({
     remotesPages: [REMOTES, { remotes: [] }],
   })
-  await openRemoteMenu(mounted)
-  await openRemoteGroup(mounted)
+  await openScmRemotes(mounted)
   assert.equal(remoteMenuItem(mounted, 'remote.remove').props.disabled, false)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.remove'))
   await mounted.harness.flush()
@@ -495,41 +474,9 @@ test('Remove reports no remotes after reading the list again', async () => {
   await mounted.harness.dispose()
 })
 
-test('Remove stays disabled until a non-empty remote list is loaded', async () => {
-  let release!: () => void
-  const pending = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const loading = await mountGit({ pending: { op: 'remotes', until: pending } })
-  loading.harness.click(graphHeaderButton(loading, 'menu.more'))
-  await loading.harness.flush()
-  await openRemoteGroup(loading)
-  assert.equal(
-    remoteMenuItem(loading, 'remote.add').props.disabled,
-    false,
-    'Add works while loading',
-  )
-  assert.equal(remoteMenuItem(loading, 'remote.remove').props.disabled, true)
-  release()
-  await loading.harness.flush()
-  assert.equal(remoteMenuItem(loading, 'remote.remove').props.disabled, false)
-  await loading.harness.dispose()
-
-  const failing = await mountGit({ failRemotesPages: [0] })
-  await openRemoteMenu(failing)
-  await openRemoteGroup(failing)
-  assert.equal(remoteMenuItem(failing, 'remote.remove').props.disabled, true)
-  assert.match(failing.harness.text(), /git said no/)
-  failing.harness.click(buttonContaining(failing.harness, 'retry'))
-  await failing.harness.flush()
-  assert.equal(remoteMenuItem(failing, 'remote.remove').props.disabled, false)
-  await failing.harness.dispose()
-})
-
 test('Escape closes the add-remote form without running Git', async () => {
   const mounted = await mountGit()
-  await openRemoteMenu(mounted)
-  await openRemoteGroup(mounted)
+  await openScmRemotes(mounted)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.add'))
   await mounted.harness.flush()
   const { dialog } = floatingPanel(mounted.harness)
@@ -569,8 +516,7 @@ test('fetch and remote configuration work without a current branch', async () =>
   detached.harness.click(graphHeaderButton(detached, 'remote.fetch'))
   await detached.harness.flush()
   assert.equal(detached.calls.filter((call) => call.op === 'fetch-all-prune').length, 1)
-  await openRemoteMenu(detached)
-  await openRemoteGroup(detached)
+  await openScmRemotes(detached)
   assert.equal(remoteMenuItem(detached, 'remote.add').props.disabled, false)
   assert.equal(remoteMenuItem(detached, 'remote.remove').props.disabled, false)
   detached.harness.click(remoteMenuItem(detached, 'remote.add'))
@@ -607,8 +553,7 @@ test('a delayed Remove Remote is replaced by a newer confirmation', async (t) =>
   const mounted = await mountGit({ remotesGates: [undefined, gate.promise] })
   const dialogs = (): TestElement[] =>
     mounted.harness.findAll((element) => element.props.role === 'alertdialog')
-  await openRemoteMenu(mounted)
-  await openRemoteGroup(mounted)
+  await openScmRemotes(mounted)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.remove'))
   await mounted.harness.flush()
   assert.equal(dialogs().length, 0, 'the remove form waits for its remote list')
@@ -640,7 +585,6 @@ test('Show Output supersedes a pending single-remote publish', async (t) => {
     remotesGates: [gate.promise],
   })
   await openRemoteMenu(mounted)
-  assert.match(mounted.harness.text(), /remote\.loading/)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.publishBranch'))
   await mounted.harness.flush()
 
@@ -713,8 +657,7 @@ test('a superseded remote-list failure does not raise a Toast', async (t) => {
     remotesGates: [undefined, gate.promise],
     failRemotesPages: [1],
   })
-  await openRemoteMenu(mounted)
-  await openRemoteGroup(mounted)
+  await openScmRemotes(mounted)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.remove'))
   await mounted.harness.flush()
 
@@ -793,8 +736,7 @@ test('a repository change discards a pending Remove Remote intent', async (t) =>
     statusPages: [STATUS, moved],
     remotesGates: [undefined, gate.promise],
   })
-  await openRemoteMenu(mounted)
-  await openRemoteGroup(mounted)
+  await openScmRemotes(mounted)
   mounted.harness.click(remoteMenuItem(mounted, 'remote.remove'))
   await mounted.harness.flush()
 

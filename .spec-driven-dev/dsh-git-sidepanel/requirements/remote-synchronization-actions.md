@@ -3,14 +3,15 @@
 The panel SHALL offer Fetch, Pull, Pull (Rebase), Push, and Sync for the
 current branch, and SHALL run only the action the user chooses. The commit
 graph section header SHALL present Fetch, Pull and Push as icon controls, and
-that header's overflow menu SHALL present Pull (Rebase), Sync, Publish Branch
-when the branch has no upstream, the Remote configuration group, and Refresh
-history. Fetch SHALL
+that header's overflow menu SHALL present Sync, Publish Branch when the branch
+has no upstream, and Refresh history. Fetch SHALL
 be labelled as fetching from every configured remote and SHALL use a dashed
 twin-tail arrow, so it stays distinguishable from Pull's solid arrow. Fetch
 SHALL remain available when HEAD is detached or the branch has no commits. Pull
 and Push SHALL be unavailable when the current branch has no upstream. The
-overflow menu SHALL NOT repeat Fetch, Pull or Push. Fetch SHALL update
+overflow menu SHALL share the viewport-height scrolling, hidden scrollbar and
+dimmed expanded groups of the Source control menu, and SHALL NOT repeat Fetch,
+Pull or Push. Fetch SHALL update
 remote-tracking branches from every configured remote and SHALL prune
 remote-tracking branches whose remote ref no longer exists. Pull SHALL
 integrate the upstream into the current branch by merging, and Pull (Rebase)
@@ -21,7 +22,8 @@ it SHALL NOT push.
 The Source Control menu's **Pull, Push** submenu offers the additional plain
 Fetch, Fetch (Prune) and Fetch from All Remotes variants described in
 [Pull, push and fetch variants](pull-push-fetch-variants.md), plus Pull from...
-and Push to...; the graph header's Fetch control keeps the every-remote prune
+and Push to..., and keeps Pull (Rebase); its **Remotes** submenu owns Add Remote
+and Remove Remote. The graph header's Fetch control keeps the every-remote prune
 behavior above.
 
 #### Scenario: Fetch updates remote-tracking state
@@ -93,5 +95,5 @@ behavior above.
 #### Scenario: Overflow menu does not duplicate header actions
 
 - **WHEN** the commit graph section header's overflow menu is open
-- **THEN** it lists Pull (Rebase), Sync, Refresh history and the Remote group,
-  and does not list Fetch, Pull or Push
+- **THEN** it lists Sync and Refresh history, and does not list Fetch, Pull,
+  Push, Pull (Rebase) or the Remote group

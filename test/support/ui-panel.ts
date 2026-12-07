@@ -683,12 +683,6 @@ export function remoteMenuItem(mounted: MountedGit, label: string): TestElement 
   return item
 }
 
-/** Expand the Remote disclosure inside an open overflow menu. */
-export async function openRemoteGroup(mounted: MountedGit): Promise<void> {
-  mounted.harness.click(remoteMenuItem(mounted, 'remote.group'))
-  await mounted.harness.flush()
-}
-
 /** Find one labelled text input in the open remote form. */
 export function dialogInput(mounted: MountedGit, label: string): TestElement | undefined {
   return mounted.harness.findAll(
@@ -750,6 +744,26 @@ export function toolbarButton(mounted: MountedGit, label: string): TestElement {
 export async function openToolbarMenu(mounted: MountedGit): Promise<void> {
   mounted.harness.click(toolbarButton(mounted, 'menu.more'))
   await mounted.harness.flush()
+}
+
+/** Expand one in-place group of the toolbar menu. */
+export async function openToolbarGroup(mounted: MountedGit, label: string): Promise<void> {
+  const [disclosure] = mounted.harness.findAll(
+    (element) =>
+      element.type === 'button' &&
+      hasClass(element, 'dshgg-menuDisclosure') &&
+      elementText(element) === label,
+  )
+  assert.ok(disclosure, `no toolbar menu group labelled "${label}"`)
+  if (disclosure.props['aria-expanded'] === true) return
+  mounted.harness.click(disclosure)
+  await mounted.harness.flush()
+}
+
+/** Open the toolbar menu and expand its Remotes group. */
+export async function openScmRemotes(mounted: MountedGit): Promise<void> {
+  await openToolbarMenu(mounted)
+  await openToolbarGroup(mounted, 'scm.remotes')
 }
 
 /** Open the Git output card through the toolbar menu. */

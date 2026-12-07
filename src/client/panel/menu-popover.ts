@@ -240,7 +240,7 @@ export interface MoreActionsMenuProps {
   readonly onOpenChange: (open: boolean) => void
   /** Wrapper class that positions the popup for its surface. */
   readonly wrapClassName: string
-  /** Extra popup class, such as `dshgg-scmMenu`, applied to the menu surface. */
+  /** Extra popup class, such as `dshgg-panelMenu`, applied to the menu surface. */
   readonly menuClassName?: string
   /** Disable the trigger and close the popup while it is disabled. */
   readonly disabled?: boolean

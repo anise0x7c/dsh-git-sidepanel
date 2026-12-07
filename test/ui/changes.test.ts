@@ -390,6 +390,12 @@ test('the Workspace header keeps the views in a Change view submenu', async () =
   await openViewMenu(mounted)
   assert.equal(viewTrigger(mounted).props['aria-haspopup'], 'menu')
   assert.equal(viewTrigger(mounted).props['aria-expanded'], true)
+  const [workspaceMenu] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menu'))
+  assert.ok(workspaceMenu, 'the Workspace view menu draws its popup')
+  assert.ok(
+    hasClass(workspaceMenu, 'dshgg-panelMenu'),
+    'the Workspace view menu uses the shared panel popup surface',
+  )
   assert.equal(
     mounted.harness.findAll((element) => element.props.role === 'menu').length,
     1,

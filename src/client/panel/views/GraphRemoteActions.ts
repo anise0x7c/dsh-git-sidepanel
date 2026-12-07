@@ -88,6 +88,7 @@ export function GraphRemoteActions(props: GraphRemoteActionsProps): React.ReactE
           else if (!props.menuOpen) props.onToggleMenu()
         },
         wrapClassName: 'dshgg-remoteWrap',
+        menuClassName: 'dshgg-panelMenu',
         disabled: !props.hasRepo,
       },
       props.menuNode,

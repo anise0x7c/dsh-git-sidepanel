@@ -62,6 +62,12 @@ function menuItem(mounted: MountedGit, label: string) {
 test('opening the toolbar menu loads the five Source Control lists in parallel', async () => {
   const mounted = await mountGit()
   await openToolbarMenu(mounted)
+  const [scmMenu] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menu'))
+  assert.ok(scmMenu, 'the toolbar menu draws its popup')
+  assert.ok(
+    hasClass(scmMenu, 'dshgg-panelMenu') && hasClass(scmMenu, 'dshgg-scmMenu'),
+    'the toolbar menu keeps its wider shared panel popup surface',
+  )
   for (const operation of ['branches', 'tags', 'stashes', 'remotes']) {
     assert.ok(opCount(mounted, operation) >= 1, `opening the menu reads ${operation}`)
   }

@@ -38,7 +38,6 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'remote.sync': '同步',
   'remote.loading': '正在加载远程仓库…',
   'remote.loadFailed': '无法读取已配置的远程仓库。',
-  'remote.group': '远程',
   'remote.add': '添加远程仓库',
   'remote.remove': '移除远程仓库',
   'remote.addTitle': '添加远程仓库',

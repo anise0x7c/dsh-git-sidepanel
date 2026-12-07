@@ -390,9 +390,9 @@ test('the overflow menu keeps only actions that are not in the header', async ()
     mounted.harness
       .findAll((element) => element.type === 'button' && hasClass(element, 'dshgg-menuItem'))
       .map((item) => elementText(item)),
-    ['remote.pullRebase', 'remote.sync', 'remote.group', 'menu.refreshHistory'],
+    ['remote.sync', 'menu.refreshHistory'],
   )
-  for (const label of ['remote.fetch', 'remote.pull', 'remote.push']) {
+  for (const label of ['remote.fetch', 'remote.pull', 'remote.push', 'remote.pullRebase']) {
     assert.equal(
       mounted.harness.findAll(
         (element) => element.type === 'button' && elementText(element) === label,
@@ -401,6 +401,16 @@ test('the overflow menu keeps only actions that are not in the header', async ()
       `no ${label} menu item remains`,
     )
   }
+  assert.equal(
+    mounted.harness.findAll(
+      (element) =>
+        element.type === 'button' &&
+        hasClass(element, 'dshgg-menuItem') &&
+        elementText(element) === 'remote.group',
+    ).length,
+    0,
+    'no Remote group remains',
+  )
   await mounted.harness.dispose()
 })
 

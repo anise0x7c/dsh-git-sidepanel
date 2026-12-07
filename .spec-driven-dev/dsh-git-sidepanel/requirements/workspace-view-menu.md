@@ -1,9 +1,10 @@
 ### Requirement: Workspace view menu
 
 The Workspace section header SHALL carry its own file-view menu: a button in the
-header's action area that drops a small menu below itself, drawn the same way as
-the commit graph header's remote overflow menu, and reachable by pointer and by
-keyboard focus and activation. The button SHALL be labelled **More actions...**,
+header's action area that drops a menu below itself, drawn the same way as the
+commit graph header's remote overflow menu and sharing its viewport-height
+scrolling, hidden scrollbar and dimmed expanded groups, and reachable by pointer
+and by keyboard focus and activation. The button SHALL be labelled **More actions...**,
 so both top-level section headers name their overflow menu the same way. The
 button SHALL report whether its menu is currently open, and the menu SHALL keep
 the two file views the change groups can render — the flat list and the folder

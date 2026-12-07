@@ -4,9 +4,9 @@ import type { RemoteActionsState } from '../hooks/useRemoteActions.ts'
 import { GraphRemoteActions } from './GraphRemoteActions.ts'
 import { RemoteMenu } from './RemoteMenu.ts'
 
-type RemoteMenuModel = Omit<
+type RemoteMenuModel = Pick<
   RemoteActionsState,
-  'dialog' | 'setName' | 'setUrl' | 'submitDialog' | 'closeDialog'
+  'canUseBranch' | 'hasUpstream' | 'fetch' | 'pull' | 'push' | 'menuOpen' | 'sync' | 'publish'
 >
 
 interface PanelRemoteControlsProps {
@@ -39,23 +39,14 @@ export function PanelRemoteControls(props: PanelRemoteControlsProps): React.Reac
         remote.menuOpen ? (
           <RemoteMenu
             t={t}
-            remotes={remote.remotes}
-            loading={remote.remotesLoading}
-            failure={remote.remotesFailure}
             busy={busy}
             usable={remote.canUseBranch}
             hasUpstream={remote.hasUpstream}
-            onPullRebase={remote.pullRebase}
             onPublish={remote.publish}
             onSync={remote.sync}
-            onAddRemote={remote.openAddRemote}
-            onRemoveRemote={remote.openRemoveRemote}
             onRefreshHistory={() => {
               onClose()
               onRefreshHistory()
-            }}
-            onRetry={() => {
-              void remote.loadRemotes()
             }}
           />
         ) : null

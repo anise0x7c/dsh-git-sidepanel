@@ -868,7 +868,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
       open: props.open,
       onOpenChange: props.onOpenChange,
       wrapClassName: 'dshgg-toolbarMenuWrap',
-      menuClassName: 'dshgg-scmMenu',
+      menuClassName: 'dshgg-panelMenu dshgg-scmMenu',
     },
     rows,
   )

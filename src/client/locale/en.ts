@@ -37,7 +37,6 @@ export const en = {
   'remote.sync': 'Sync',
   'remote.loading': 'Loading remotes…',
   'remote.loadFailed': 'Could not read the configured remotes.',
-  'remote.group': 'Remote',
   'remote.add': 'Add Remote',
   'remote.remove': 'Remove Remote',
   'remote.addTitle': 'Add remote',
