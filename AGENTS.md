@@ -6,12 +6,13 @@ use the linked docs for behavior and implementation details.
 
 ## Where to look
 
-- **User-visible behavior:** [English guide](docs/DETAIL.md) / [中文说明](docs/DETAIL.zh.md).
-  Check the relevant section before changing an interaction or its failure states.
+- **User-visible behavior:** the [project spec](.spec-driven-dev/dsh-git-sidepanel/spec.md).
+  Check the relevant requirement before changing an interaction or its failure states.
 - **Module ownership:** use the [directory map](docs/ARCHITECTURE.md#directory-map)
   to find the owner, then check [dependency direction](docs/ARCHITECTURE.md#dependency-direction)
   before introducing an import or moving logic between modules.
-- **Host RPC and file operations:** read [Host execution and trust](docs/DETAIL.md#host-execution-and-trust)
+- **Host RPC and file operations:** read
+  [Host execution and presentation](.spec-driven-dev/dsh-git-sidepanel/requirements/host-execution-and-presentation.md)
   alongside the [runtime contracts](docs/ARCHITECTURE.md#runtime-contracts).
   For remote operations, also check [Remote data flow](docs/ARCHITECTURE.md#remote-data-flow).
 - **Browser integration:** use the [runtime contracts](docs/ARCHITECTURE.md#runtime-contracts)
@@ -95,9 +96,9 @@ use the linked docs for behavior and implementation details.
 
 ## Docs and releases
 
-- Update the English and Chinese guides together when behavior changes. Describe
-  what users see and do there; put changes to module boundaries and runtime
-  contracts in the architecture guide.
+- Keep the README overview and the project spec in step when behavior changes.
+  Describe what users see and do there; put changes to module boundaries and
+  runtime contracts in the architecture guide.
 - Keep [README.md](README.md) and [README.zh.md](README.zh.md) in step: the
   overview, screenshots and install steps exist in both, using the same
   screenshots under `assets/`.

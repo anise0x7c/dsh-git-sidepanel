@@ -940,7 +940,7 @@ from 0.2.1 pass unchanged and are joined by pure-function unit tests.
   the real installed `dsh-client-ui-context-menu` and replaces the ad-hoc probe
   used for the 0.2.1 fix. Run it with `npm run verify:contract`.
 - Docs: new `docs/ARCHITECTURE.md`; `AGENTS.md` and `README.md` describe the new
-  layout and build loop. User-facing `docs/DETAIL.md` is unchanged.
+  layout and build loop.
 - The generated artifact is a pretty-printed bundle (2,082 lines, 96 KiB); the
   refactor plan's 150-line artifact target assumed chunk splitting, which the
   chosen build does not do. Review generated diffs by the sources only.

@@ -22,8 +22,8 @@ boundary; its [directory map](docs/ARCHITECTURE.md#directory-map) and
 [dependency direction](docs/ARCHITECTURE.md#dependency-direction) decide where
 new code goes. Host and file operations live in `src/host/`, browser code in
 `src/client/`, the wire contract in `src/shared/`. What users see belongs in
-[Usage](docs/DETAIL.md) and its [中文说明](docs/DETAIL.zh.md) twin — never in
-`docs/ARCHITECTURE.md`.
+the [project spec](.spec-driven-dev/dsh-git-sidepanel/spec.md) and the README
+overview — never in `docs/ARCHITECTURE.md`.
 
 ## The change loop
 
@@ -32,8 +32,9 @@ new code goes. Host and file operations live in `src/host/`, browser code in
 2. **Regenerate the artifacts** with `pnpm build`. They are generated, ignored
    by Git, and shipped in the npm package — never hand-edit them, and never
    rename the entry points.
-3. **Update the docs in pairs.** `docs/DETAIL.md` with `docs/DETAIL.zh.md`,
-   [README.md](README.md) with [README.zh.md](README.zh.md), plus an entry in
+3. **Update the docs in pairs.** [README.md](README.md) with
+   [README.zh.md](README.zh.md) and the
+   [project spec](.spec-driven-dev/dsh-git-sidepanel/spec.md), plus an entry in
    [CHANGELOG.md](CHANGELOG.md).
 4. **Run `pnpm check`**, and `pnpm verify:contract` as well when you touch
    registration, a context menu or a Slot contract. If you cannot run the second

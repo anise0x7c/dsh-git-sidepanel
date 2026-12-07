@@ -115,10 +115,6 @@ retry later or install from a checkout.
 The menu deliberately stays within these workflows: no worktrees, force push,
 cherry-pick, merge abort, cherry-pick abort, or remote tag listing.
 
-The [English detail guide](<docs/DETAIL.md>) and [Chinese detail guide](<docs/DETAIL.zh.md>)
-describe every state, shortcut and failure mode, may helpful to AI Agents(Respect for anyone
-who is capable of reading such a wall of texts without feeling headache 🫡).
-
 ## Under the hood
 
 - Host source: `src/host-entry.ts` + `src/host/**`, a guarded local Git RPC route.
@@ -189,9 +185,8 @@ binary packages provide esbuild and Biome directly.
 
 See [Architecture](<docs/ARCHITECTURE.md>) for module boundaries, loader
 contracts and the build and quality gates, [Contributing](<CONTRIBUTING.md>) /
-[中文](<CONTRIBUTING.zh.md>) for the contributor path and review rules,
-[Usage](<docs/DETAIL.md>) / [中文说明](<docs/DETAIL.zh.md>) for features and
-limitations, and [Changelog](<CHANGELOG.md>) for released changes.
+[中文](<CONTRIBUTING.zh.md>) for the contributor path and review rules, and
+[Changelog](<CHANGELOG.md>) for released changes.
 
 ## License
 

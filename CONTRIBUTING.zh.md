@@ -20,16 +20,16 @@
 [目录地图](docs/ARCHITECTURE.md#directory-map)与
 [依赖方向](docs/ARCHITECTURE.md#dependency-direction)决定新代码的归处。宿主与
 文件操作在 `src/host/`，浏览器代码在 `src/client/`，线上契约在 `src/shared/`。
-用户看到的东西写在[中文说明](docs/DETAIL.zh.md)与 [Usage](docs/DETAIL.md) 两处，
-不要写进 `docs/ARCHITECTURE.md`。
+用户看到的东西写进[项目 spec](.spec-driven-dev/dsh-git-sidepanel/spec.md)与
+README 概览，不要写进 `docs/ARCHITECTURE.md`。
 
 ## 改动流程
 
 1. **改所属模块。** 遵循下面的约定；不要为了绕开测试就跨运行时边界。
 2. **重新生成产物。** 用 `pnpm build`。产物被 Git 忽略，只随 npm 包发布——切勿
    手改，也不要改入口名。
-3. **成对更新文档。** `docs/DETAIL.md` 配 `docs/DETAIL.zh.md`，
-   [README.md](README.md) 配 [README.zh.md](README.zh.md)，再加一条
+3. **成对更新文档。** [README.md](README.md) 配 [README.zh.md](README.zh.md)，
+   同步[项目 spec](.spec-driven-dev/dsh-git-sidepanel/spec.md)，再加一条
    [CHANGELOG.md](CHANGELOG.md) 记录。
 4. **跑 `pnpm check`**；动到注册、上下文菜单或 Slot 契约时再加
    `pnpm verify:contract`。后一条跑不了就说明，不要写成已验证。

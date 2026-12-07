@@ -95,9 +95,6 @@ Linux 浏览器没有默认快捷键，请在 DSH 的快捷键设置中自行指
 菜单有意只覆盖这些工作流：不包含工作树、强制推送、拣选（cherry-pick）、
 合并／拣选冲突中止，也不列出远程仓库的标记。
 
-[中文细节说明](<docs/DETAIL.zh.md>)与[英文细节说明](<docs/DETAIL.md>)完整描述了每一种
-状态、快捷键和失败方式，可能对 AI Agent 有帮助（如果有人看完这一坨还不头晕的话，向你致敬 🫡）
-
 ## 实现方式
 
 - Host 源码：`src/host-entry.ts` + `src/host/**`，一条受保护的本地 Git RPC
@@ -160,8 +157,7 @@ CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装位�
 
 模块边界、loader 契约与构建及质量门禁见[架构说明](<docs/ARCHITECTURE.md>)
 （英文）；贡献流程与审查规则见[贡献指南](<CONTRIBUTING.zh.md>) /
-[English](<CONTRIBUTING.md>)；功能与限制见[中文说明](<docs/DETAIL.zh.md>) /
-[Usage](<docs/DETAIL.md>)；已发布的改动见[变更日志](<CHANGELOG.md>)。
+[English](<CONTRIBUTING.md>)；已发布的改动见[变更日志](<CHANGELOG.md>)。
 
 ## 许可证
 
