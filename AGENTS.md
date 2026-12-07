@@ -126,9 +126,9 @@ This project records its working agreements and current behavior under
   two-sentence summary per requirement. Larger projects can make it long, so
   search and filter it.
 
-**MUST** read both specs before changing observable behavior and maintain the
-project spec directly in the same change, so it stays true.
-**MUST** update the workflow spec and this section in the same change whenever
-the way we work changes.
-Do not require change directories, proposals, task lists, deltas or archives;
-no fixed step order is required, but only the spec documents remain in the end.
+- **MUST** read both specs before changing observable behavior and maintain the
+  project spec directly in the same change, so it stays true.
+- **MUST** update the workflow spec and this section in the same change whenever
+  the way we work changes.
+- Do not require change directories, proposals, task lists, deltas or archives;
+- no fixed step order is required, but only the spec documents remain in the end.

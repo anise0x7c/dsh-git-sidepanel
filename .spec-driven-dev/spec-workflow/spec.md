@@ -2,7 +2,7 @@
 
 ## Purpose
 
-本文件是项目的 spec 工作约定：规定 Agent 必须如何查阅和维护 spec，以及两处 spec 放在哪里、写什么。除这里列出的义务外，不要求任何固定阶段、命令或变更记录。本项目采用 spec-anchored 的 living spec：项目 spec 持续保留、直接维护，不追求 spec-as-source，也不为每次变更单独建 spec。
+本文件是项目的 spec 工作约定：规定 Agent 必须如何查阅和维护 spec，以及两处 spec 放在哪里、写什么。除这里列出的义务外，不要求任何固定阶段、命令或变更记录。本项目采用 spec-anchored 的 living spec：项目 spec 持续保留、直接维护，行动之前先定好 spec 再动手。
 
 ## Rules
 

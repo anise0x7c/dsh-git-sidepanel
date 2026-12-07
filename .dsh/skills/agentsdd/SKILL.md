@@ -41,7 +41,7 @@ description: "Spec-driven development workflow and background: read and maintain
 - `templates/project-spec.md` → `.spec-driven-dev/dsh-git-sidepanel/spec.md`（替换标题与 Purpose）
 - `templates/agents-block.md` → 项目根 `AGENTS.md`（替换模板里的占位项目名；用 `## Spec-driven development` 标题定位，只保留一份，不加 HTML 注释标记）
 
-没有工具或命令可依赖，用普通文件读写完成。已有的 spec 不要覆盖：先读，再按第 2 条直接维护。
+用普通文件读写完成。已有的 spec 不要覆盖：先读，再按第 2 条直接维护。
 
 ## 规模：单文件还是索引 + 分片
 
