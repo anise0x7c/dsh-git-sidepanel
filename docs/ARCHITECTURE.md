@@ -469,7 +469,10 @@ and React 18 drops a boolean, so the `inert` value follows `React.version`.
 compatibility gate: DSH checks it before peer ranges and ignores the peers when it
 is present. Its range is `>=0.2.2-rc.5 <0.3.0-0`: 0.2.2-rc.5 is the current stable
 line and already provides every client service, Slot seat and module-table seed the
-bundle uses, so the route-admission difference alone does not justify rejecting it.
+bundle uses, so the route-admission difference alone does not justify rejecting
+it, and the open upper bound admits the 0.3 line, whose delta from
+`0.2.3-alpha.4` changes Agent creation, Session data and projections, the
+execution-host packages and Computer Use — none of which this bundle touches.
 On a 0.2.3-or-newer Host both routes' `auth: 'required'` admits an owner Peer
 before `http/trust.ts` runs as the second fence. A 0.2.2 Host ignores that field
 and dispatches without a Peer, so after the trust fence the handler reads the
@@ -479,7 +482,7 @@ any body read or Git work; a composition without Connection keeps the fence-only
 gate. The fence still requires the bundle header, an unproxied loopback socket
 and Host header, and same-origin browser markers. CI runs the portable gate on
 Node 24 and 26: 24 is the line every supported Host runs (the 0.2.2 line ships
-24.21.0, the 0.2.3 line 24.22.3) and 26 is the newer line a 0.2.3 Host admits. The real
+24.21.0, the 0.2.3 and 0.3 lines 24.22.3) and 26 is the newer line they admit. The real
 installed-DSH contract check remains an explicit local integration
 gate: it drives the context-menu registry and the right-Sidebar tab registry of
 the installed Host, or of another extracted DSH root, so it proves the two tab

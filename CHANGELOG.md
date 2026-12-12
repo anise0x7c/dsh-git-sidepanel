@@ -3,6 +3,17 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+Admit DSH 0.3.x. `engines.dsh` widens from `>=0.2.2-rc.5 <0.3.0-0` to
+`>=0.2.2-rc.5 <0.4.0-0`, so a 0.3.0-alpha.1 Host installs and loads the bundle
+instead of refusing it with `incompatible-version`. No runtime code changes:
+the 0.3.0-alpha.1 delta (`v0.2.3-alpha.4` → `0.3.0-alpha.1`) changes Agent
+creation, Session data and projections, the execution-host packages and
+Computer Use, and the right-Sidebar, context-menu, shortcut and Toast
+registries this bundle uses still admit it. The real installed-DSH contract
+check passes against 0.3.0-alpha.1.
+
 ## 1.4.0
 
 The Workspace section header's **More actions...** menu is now the complete

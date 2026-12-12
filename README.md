@@ -40,7 +40,7 @@ Clone this repository, then install and build it with the pinned pnpm
 through **Plugins → Add plugin** in DSH, or `install_bundle` with the directory.
 The generated entries are not tracked, so an unbuilt checkout cannot load; the
 published package ships them, so installing from npm needs no build. The plugin
-needs DSH `>=0.2.2-rc.5 <0.3.0-0`. Open it from the right Sidebar's guide, or
+needs DSH `>=0.2.2-rc.5 <0.4.0-0`. Open it from the right Sidebar's guide, or
 with `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and the
 Windows/macOS Web interface; Linux Web browsers have no default shortcut, so
 assign one in DSH's keyboard settings.
