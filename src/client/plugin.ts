@@ -3,7 +3,7 @@
  *
  * Registers the two right-Sidebar tab types — the source-control panel and its
  * unified diff — the guide entry, the toggle shortcut, the context-menu
- * contribution and the AI commit settings on the bundle's Plugins page.
+ * contribution and the AI commit settings on the bundle row's own page.
  * `apply` owns every registration and side effect (through `ctx.effect`), so
  * the bundle factory stays side-effect free. All repository work travels over
  * the bundle's guarded Host route; the modules under src/client/ only render
@@ -21,7 +21,7 @@ import {
   MENU_CONTRIBUTION_ID,
   MENU_TARGET,
   NS,
-  PACKAGE_ID,
+  ROW_CONFIG_KEY,
 } from './constants.ts'
 import { DiffPanel } from './diff/DiffPanel.tsx'
 import { GitBranchIcon } from './icons.tsx'
@@ -287,11 +287,13 @@ export function apply(ctx: ClientContext): void {
     },
   )
 
-  // The AI commit settings are the bundle's own configuration, which DSH
-  // renders on the bundle's Plugins page. The page declares the slot and the
-  // settings domain provides the form, so both are optional here: without
-  // them the registration simply never becomes active and the panel keeps
-  // working with the Host's default behavior.
+  // The AI commit settings are the configuration of the bundle's one row, which
+  // DSH renders on the page that opens from the component's name in the
+  // bundle's "Components" section. The page declares the slot and the settings
+  // domain provides the form, so both are optional here: without them the
+  // registration simply never becomes active and the panel keeps working with
+  // the Host's default behavior. The page's own `form` prop stays untouched:
+  // the injected name is its own, so the two never collide.
   withOptionalService(
     ctx,
     'configForms',
@@ -302,18 +304,20 @@ export function apply(ctx: ClientContext): void {
     (settingsCtx) => {
       settingsCtx.effect(
         () =>
-          settingsCtx.slots.inject('plugins.bundle.config', () =>
+          settingsCtx.slots.inject('plugins.row.config', () =>
             settingsCtx.slots.register(
               {
-                name: 'plugins.bundle.config',
-                key: PACKAGE_ID,
+                name: 'plugins.row.config',
+                key: ROW_CONFIG_KEY,
                 locale: NS,
-                inject: () => ({ form: settingsCtx.configForms.get(CONFIG_ENTRY_ID) }),
+                inject: () => ({
+                  settingsForm: settingsCtx.configForms.get(CONFIG_ENTRY_ID),
+                }),
               },
               AiCommitSettings,
             ),
           ),
-        'git-sidepanel: AI commit settings page',
+        'git-sidepanel: AI commit row settings page',
       )
     },
   )

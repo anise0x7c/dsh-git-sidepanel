@@ -125,7 +125,7 @@ for (const service of ['shortcuts', 'contextMenus'] as const) {
   })
 }
 
-test('the settings page registers only while the settings domain provides its form', () => {
+test('the row settings page registers only while the settings domain provides its form', () => {
   const without = createFakeContext()
   evaluateFactory().apply(without.ctx)
   assert.equal(without.records.slots.length, 4, 'no settings page without the domain')
@@ -142,16 +142,16 @@ test('the settings page registers only while the settings domain provides its fo
   })
   evaluateFactory().apply(withForm.ctx)
   assert.equal(withForm.records.slots.length, 5)
-  const page = withForm.records.slots.find(
-    ({ options }) => options.name === 'plugins.bundle.config',
-  )
-  assert.ok(page, 'the bundle configuration page was not registered')
-  assert.equal(page.options.key, 'dsh-git-sidepanel')
+  const page = withForm.records.slots.find(({ options }) => options.name === 'plugins.row.config')
+  assert.ok(page, "the row's configuration page was not registered")
+  // The key is the package name and the row id the bundle's patch declares,
+  // which is what makes the component's name open this page.
+  assert.equal(page.options.key, 'dsh-git-sidepanel#git-sidepanel')
   assert.equal(page.options.locale, 'gitSidepanel')
   // The Slot calls the inject face when it composes the page's props.
-  const injected = page.options.inject?.() as { form?: { getSnapshot?: unknown } }
+  const injected = page.options.inject?.() as { settingsForm?: { getSnapshot?: unknown } }
   assert.deepEqual(asked, ['git-sidepanel'])
-  assert.equal(typeof injected.form?.getSnapshot, 'function')
+  assert.equal(typeof injected.settingsForm?.getSnapshot, 'function')
 })
 
 test('a missing settings domain does not abort the other registrations', (context) => {

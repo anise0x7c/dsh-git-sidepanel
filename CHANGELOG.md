@@ -5,9 +5,10 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
-AI commit-message generation is configurable. The plugin's own page on DSH's
-Plugins page now carries a settings form for the answer's language (follow
-recent commits, Simplified Chinese or English), the model route (this
+AI commit-message generation is configurable. The page of the plugin's
+component on DSH's Plugins page — the one the component's name under
+Components opens — now carries a settings form for the answer's language
+(follow recent commits, Simplified Chinese or English), the model route (this
 session's model, the profile default, or a provider and model picked from the
 routes the Host advertises), the changes to describe (everything uncommitted
 or staged changes only) and extra instructions appended to the model's

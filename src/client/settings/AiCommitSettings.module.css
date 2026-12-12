@@ -1,8 +1,8 @@
 /*
- * AI commit settings: the form the plugin's page shows on DSH's Plugins page.
- * It sits outside the sidebar panel, so nothing here is scoped to the panel
- * root; the fields reuse the shared form vocabulary from `forms.module.css`
- * and the buttons the shared control classes.
+ * AI commit settings: the form the bundle row's page shows on DSH's Plugins
+ * page. It sits outside the sidebar panel, so nothing here is scoped to the
+ * panel root; the fields reuse the shared form vocabulary from
+ * `forms.module.css` and the buttons the shared control classes.
  */
 
 .aiSettings {

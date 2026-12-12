@@ -17,8 +17,9 @@ already know 😉.
   styling, native toasts, and floating panels with frosted-glass backdrops plus
   enter/leave animations.
 - **AI commit messages**: one click writes a commit message from the changes,
-  and the plugin's own page on DSH's Plugins page configures the language,
-  model, described changes and extra instructions, with a live prompt preview.
+  and the page behind the component's name on DSH's Plugins page configures
+  the language, model, described changes and extra instructions, with a live
+  prompt preview.
 - **Restrained on purpose**: Git runs on the Host's RPC route: no shell, no
   saved credentials. Lean by design — it does the necessary parts well.
 
@@ -116,15 +117,16 @@ retry later or install from a checkout.
 - **Context menus** — on change rows, commit rows, group headers and diff
   headers, for viewing, staging, discarding, adding to `.gitignore` and copying
   paths.
-- **AI commit settings** — the plugin's page on DSH's Plugins page (Plugins →
-  the plugin) carries the AI commit settings: language (follow recent commits,
-  Simplified Chinese or English), model route (this session's model, the
-  profile default, or a provider and model you pick from the routes the Host
-  advertises), the changes to describe (everything uncommitted or staged
-  changes only) and extra instructions. The page previews the prompt your
-  values produce, without any repository content, and only **Save** writes the
-  profile; a saved change applies to the next generation without restarting
-  the plugin. **Restore defaults** drops the stored section again.
+- **AI commit settings** — the page of the plugin's component on DSH's Plugins
+  page (Plugins → the plugin → the component's name under Components) carries
+  the AI commit settings: language (follow recent commits, Simplified Chinese
+  or English), model route (this session's model, the profile default, or a
+  provider and model you pick from the routes the Host advertises), the changes
+  to describe (everything uncommitted or staged changes only) and extra
+  instructions. The page previews the prompt your values produce, without any
+  repository content, and only **Save** writes the profile; a saved change
+  applies to the next generation without restarting the plugin. **Restore
+  defaults** drops the stored section again.
 
 The menu deliberately stays within these workflows: no worktrees, force push,
 cherry-pick, merge abort, cherry-pick abort, or remote tag listing.

@@ -1,6 +1,7 @@
 /**
- * AI commit settings: the form the plugin's own page shows on DSH's Plugins
- * page, between the bundle's description and its rows.
+ * AI commit settings: the form the bundle row's own page shows on DSH's
+ * Plugins page, the one that opens from the component's name in the bundle's
+ * "Components" section.
  *
  * The page owns the title and chrome; this surface draws the form, the prompt
  * preview and the save controls. All state comes from `useAiCommitSettings`,
@@ -23,24 +24,27 @@ import { useAiCommitSettings } from './useAiCommitSettings.ts'
 /** Fields that carry their own note under the control. */
 type NotedField = AiCommitInvalidField | 'language' | 'preview' | 'route' | 'scope' | 'title'
 
-/** Props the Plugins page and the Slot registration supply. */
+/** Props the row's page and the Slot registration supply. */
 export interface AiCommitSettingsProps {
   /** Locale binder. */
   readonly t: LocaleBinder
-  /** `page` renders the form; the bundle page never asks for a summary. */
+  /** `page` renders the form; the row's page only asks for a summary while it has no description of its own. */
   readonly view: 'summary' | 'page'
-  /** Configuration form of the plugin's loader row. */
-  readonly form: ConfigForm<unknown>
+  /**
+   * Configuration form of the plugin's loader row. The page passes a `form`
+   * of its own, so the registration injects this under another name.
+   */
+  readonly settingsForm: ConfigForm<unknown>
 }
 
 /**
- * Render the AI commit settings for the Plugins page.
+ * Render the AI commit settings for the row's page.
  * @param props - locale binder, requested view and configuration form.
  * @returns the settings form, or null for a view this entry does not fill.
  */
 export function AiCommitSettings(props: AiCommitSettingsProps): React.ReactElement | null {
   if (props.view !== 'page') return null
-  return <AiCommitSettingsForm t={props.t} form={props.form} />
+  return <AiCommitSettingsForm t={props.t} settingsForm={props.settingsForm} />
 }
 
 /** Props of the form itself. */
@@ -48,7 +52,7 @@ interface FormProps {
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Configuration form of the plugin's loader row. */
-  readonly form: ConfigForm<unknown>
+  readonly settingsForm: ConfigForm<unknown>
 }
 
 /**
@@ -70,8 +74,8 @@ function optionLabel(t: LocaleBinder, group: string, value: string, isDefault: b
  * @returns the form element.
  */
 function AiCommitSettingsForm(props: FormProps): React.ReactElement {
-  const { t, form } = props
-  const state = useAiCommitSettings({ form })
+  const { t, settingsForm } = props
+  const state = useAiCommitSettings({ form: settingsForm })
   const id = useId()
   const { draft, invalid } = state
   const fieldId = (name: NotedField): string => `${id}-${name}`

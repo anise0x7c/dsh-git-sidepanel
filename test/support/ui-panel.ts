@@ -165,7 +165,7 @@ export interface LoadedComponents {
   notifications: MenuNotification[]
   /** Slot registrations, including the inject faces the host merges into props. */
   slots: SlotRegistration[]
-  /** The AI commit settings page, when the settings domain is available. */
+  /** The AI commit settings page of the bundle's row, when the settings domain is available. */
   settings?: TestComponent
   /** Dispose every effect the bundle registered, as unloading the plugin would. */
   dispose(): void
@@ -581,7 +581,7 @@ export interface MountedSettings {
 }
 
 /**
- * Mount the bundle's AI commit settings page over the mini React runtime.
+ * Mount the bundle row's AI commit settings page over the mini React runtime.
  *
  * The fake Host answers the two Session-less operations the page calls: the
  * prompt preview echoes the settings it was sent, and the route list is the
@@ -647,7 +647,14 @@ export async function mountSettings(options: MountSettingsOptions = {}): Promise
   const components = loadComponents(harness, { configForms: { get: () => form.form } })
   const component = components.settings
   assert.ok(component !== undefined, 'the AI commit settings page was not registered')
-  harness.setComponent(component, { t: options.t ?? translate, view: options.view ?? 'page' })
+  // The row's page passes a `form` of its own beside the view, as the real page
+  // does; the entry reads the form its registration injects under that name's
+  // neighbour, so a page that read the owner's prop would fail here.
+  harness.setComponent(component, {
+    t: options.t ?? translate,
+    view: options.view ?? 'page',
+    form: { state: form.form.getSnapshot(), mutate: form.form.mutate },
+  })
   await harness.render()
   return { harness, calls, form }
 }
@@ -700,7 +707,7 @@ export function loadComponents(
       return [`${slot.name}:${slot.key}`, injected]
     }),
   )
-  const settings = bySeat.get('plugins.bundle.config:dsh-git-sidepanel')
+  const settings = bySeat.get('plugins.row.config:dsh-git-sidepanel#git-sidepanel')
   return {
     git: slotComponent(bySeat, 'sidebar.right.pane.tab:dsh-git-sidepanel/git'),
     diff: slotComponent(bySeat, 'sidebar.right.pane.tab:dsh-git-sidepanel/diff'),

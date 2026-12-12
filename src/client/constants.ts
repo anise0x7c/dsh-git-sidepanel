@@ -65,6 +65,12 @@ export const MENU_CONTRIBUTION_ID = 'git-sidepanel.actions'
  * page asks for this namespace.
  */
 export const CONFIG_ENTRY_ID = 'git-sidepanel'
+/**
+ * Key of that row's own page on DSH's Plugins page: the package name and the
+ * row id, which is the page that opens when the component's name is selected
+ * in the bundle's "Components" section.
+ */
+export const ROW_CONFIG_KEY = `${PACKAGE_ID}#${CONFIG_ENTRY_ID}`
 
 let panelSequence = 0
 

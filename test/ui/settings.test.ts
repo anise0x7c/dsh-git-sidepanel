@@ -1,5 +1,5 @@
 /**
- * AI commit settings page: the form DSH shows on the bundle's Plugins page.
+ * AI commit settings page: the form DSH shows on the bundle row's own page.
  *
  * Mounts the built bundle's settings entry over the shared mini React harness
  * and drives it through the same configuration form and guarded route the

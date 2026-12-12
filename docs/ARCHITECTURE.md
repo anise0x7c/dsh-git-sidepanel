@@ -434,10 +434,12 @@ output module follows the overlays module in the assembly.
     applied again. `suggest.ts` turns the settings into the system prompt
     (language rule, scope rule, extra instructions) and the route it calls;
     the staged scope reads the index side of each changed file only. The
-    browser half registers `plugins.bundle.config` under the package name when
-    the Host's settings domain (`configForms`) is available. The page asks that
-    domain for the form of the loader row (`git-sidepanel`), keeps a draft over
-    the mirror's snapshot, previews the draft through the Session-less
+    browser half registers `plugins.row.config` under `<package name>#<row id>`
+    when the Host's settings domain (`configForms`) is available, so the form
+    is the page the component's name opens in the bundle's Components section
+    rather than part of the bundle's own page. The page asks that domain for
+    the form of the loader row (`git-sidepanel`), keeps a draft over the
+    mirror's snapshot, previews the draft through the Session-less
     `ai-commit-prompt` operation — which answers with the system prompt and the
     user-message skeleton and no repository text — after a short quiet period,
     so typing costs one request per pause — and offers the routes
