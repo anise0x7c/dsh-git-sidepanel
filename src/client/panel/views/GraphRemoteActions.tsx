@@ -4,14 +4,11 @@
  * keeps Pull (Rebase), Sync, Publish Branch and the remote configuration.
  */
 
-import type React from 'react'
-import { createElement, Fragment } from 'react'
-import { RepoFetchIcon, RepoPullIcon, RepoPushIcon } from '../../icons.ts'
+import * as React from 'react'
+import { RepoFetchIcon, RepoPullIcon, RepoPushIcon } from '../../icons.tsx'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { IconButton } from '../controls.ts'
-import { MoreActionsMenu } from '../menu-popover.ts'
-
-const h = createElement
+import { IconButton } from '../controls.tsx'
+import { MoreActionsMenu } from '../menu-popover.tsx'
 
 /** Props of the commit graph header's remote controls. */
 export interface GraphRemoteActionsProps {
@@ -48,50 +45,42 @@ export interface GraphRemoteActionsProps {
  */
 export function GraphRemoteActions(props: GraphRemoteActionsProps): React.ReactElement {
   const t = props.t
-  return h(
-    Fragment,
-    null,
-    h(
-      IconButton,
-      {
-        label: t('remote.fetch'),
-        disabled: !props.hasRepo || props.busy,
-        onClick: props.onFetch,
-      },
-      h(RepoFetchIcon, { size: 14 }),
-    ),
-    h(
-      IconButton,
-      {
-        label: t('remote.pull'),
-        disabled: props.busy || !props.canUseBranch || !props.hasUpstream,
-        onClick: props.onPull,
-      },
-      h(RepoPullIcon, { size: 14 }),
-    ),
-    h(
-      IconButton,
-      {
-        label: t('remote.push'),
-        disabled: props.busy || !props.canUseBranch || !props.hasUpstream,
-        onClick: props.onPush,
-      },
-      h(RepoPushIcon, { size: 14 }),
-    ),
-    h(
-      MoreActionsMenu,
-      {
-        t,
-        open: props.menuOpen,
-        onOpenChange: (next: boolean) => {
+  return (
+    <>
+      <IconButton
+        label={t('remote.fetch')}
+        disabled={!props.hasRepo || props.busy}
+        onClick={props.onFetch}
+      >
+        <RepoFetchIcon size={14} />
+      </IconButton>
+      <IconButton
+        label={t('remote.pull')}
+        disabled={props.busy || !props.canUseBranch || !props.hasUpstream}
+        onClick={props.onPull}
+      >
+        <RepoPullIcon size={14} />
+      </IconButton>
+      <IconButton
+        label={t('remote.push')}
+        disabled={props.busy || !props.canUseBranch || !props.hasUpstream}
+        onClick={props.onPush}
+      >
+        <RepoPushIcon size={14} />
+      </IconButton>
+      <MoreActionsMenu
+        t={t}
+        open={props.menuOpen}
+        onOpenChange={(next: boolean) => {
           if (!next) props.onCloseMenu()
           else if (!props.menuOpen) props.onToggleMenu()
-        },
-        wrapClassName: 'dshgg-remoteWrap',
-        menuClassName: 'dshgg-panelMenu',
-        disabled: !props.hasRepo,
-      },
-      props.menuNode,
-    ),
+        }}
+        wrapClassName='dshgg-remoteWrap'
+        menuClassName='dshgg-panelMenu'
+        disabled={!props.hasRepo}
+      >
+        {props.menuNode}
+      </MoreActionsMenu>
+    </>
   )
 }

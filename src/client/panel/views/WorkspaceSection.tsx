@@ -5,13 +5,10 @@
  * groups keep their own headers, counts, actions and menus.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
-import { Section } from '../Section.ts'
-import type { ChangeGroupsProps } from './ChangeGroups.ts'
-import { ChangeGroups } from './ChangeGroups.ts'
-
-const h = createElement
+import * as React from 'react'
+import { Section } from '../Section.tsx'
+import type { ChangeGroupsProps } from './ChangeGroups.tsx'
+import { ChangeGroups } from './ChangeGroups.tsx'
 
 /** Props of the Workspace section. */
 export interface WorkspaceSectionProps extends ChangeGroupsProps {
@@ -34,26 +31,27 @@ export interface WorkspaceSectionProps extends ChangeGroupsProps {
  */
 export function WorkspaceSection(props: WorkspaceSectionProps): React.ReactElement {
   const t = props.t
-  const clean = props.clean
-    ? h(
-        'div',
-        { className: 'dshgg-clean' },
-        h('span', { className: 'dshgg-cleanTitle' }, t('clean.title')),
-        h('span', { className: 'dshgg-cleanDesc' }, t('clean.desc')),
-      )
-    : null
-  return h(
-    Section,
-    {
-      id: 'workspace',
-      title: t('sections.workspace'),
-      open: props.open,
-      retainBody: props.retainBody,
-      onToggle: props.onToggle,
+  const clean = props.clean ? (
+    <div className='dshgg-clean'>
+      <span className='dshgg-cleanTitle'>{t('clean.title')}</span>
+      <span className='dshgg-cleanDesc'>{t('clean.desc')}</span>
+    </div>
+  ) : null
+  return (
+    <Section
+      id='workspace'
+      title={t('sections.workspace')}
+      open={props.open}
+      retainBody={props.retainBody}
+      onToggle={props.onToggle}
       // The Source Control menu sits among the header's actions, like the
       // commit graph header's remote controls.
-      actions: props.scmMenu,
-    },
-    h('div', { className: 'dshgg-workspaceGroups' }, h(ChangeGroups, props), clean),
+      actions={props.scmMenu}
+    >
+      <div className='dshgg-workspaceGroups'>
+        <ChangeGroups {...props} />
+        {clean}
+      </div>
+    </Section>
   )
 }

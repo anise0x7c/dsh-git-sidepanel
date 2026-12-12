@@ -3,14 +3,12 @@
  * groups and the history graph.
  */
 
-import type React from 'react'
-import { createElement, version as reactVersion, useEffect, useState } from 'react'
+import * as React from 'react'
+import { version as reactVersion, useEffect, useState } from 'react'
 import { SPLIT_MOTION_MS } from '../constants.ts'
-import { ChevronRightIcon } from '../icons.ts'
+import { ChevronRightIcon } from '../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../menu/trigger.ts'
 import { inertValue } from './inert.ts'
-
-const h = createElement
 
 /** `inert` value for the React line this Host supplies. */
 const INERT = inertValue(reactVersion)
@@ -85,51 +83,40 @@ export function Section(props: SectionProps): React.ReactElement {
           'aria-haspopup': 'menu',
           title: props.menuHint,
         })
-  return h(
-    'section',
-    {
-      className: 'dshgg-section',
-      'data-section': props.id,
-      'data-depth': String(depth),
-      'aria-label': props.title,
-    },
-    h(
-      'div',
-      {
-        className: 'dshgg-sectionHeader',
-        ...(menuProps ?? {}),
-      },
-      h(
-        'button',
-        {
-          type: 'button',
-          className: 'dshgg-sectionToggle',
-          'aria-expanded': props.open,
-          onClick: props.onToggle,
-        },
-        h(
-          'span',
-          { className: 'dshgg-chevron', 'data-open': props.open === true ? 'true' : 'false' },
-          h(ChevronRightIcon, { size: 12 }),
-        ),
-        h('span', { className: 'dshgg-sectionTitle' }, props.title),
-        props.count === undefined || props.count === null
-          ? null
-          : h('span', { className: 'dshgg-sectionCount' }, String(props.count)),
-      ),
-      actions === null ? null : h('div', { className: 'dshgg-sectionActions' }, actions),
-    ),
-    bodyVisible
-      ? h(
-          'div',
-          {
-            className: 'dshgg-sectionBody',
-            // A folded body stays visible while the pane clips it, but its
-            // rows must not take focus or be announced as available content.
-            ...(props.open === true ? {} : { 'aria-hidden': 'true', inert: INERT }),
-          },
-          props.children,
-        )
-      : null,
+  return (
+    <section
+      className='dshgg-section'
+      data-section={props.id}
+      data-depth={String(depth)}
+      aria-label={props.title}
+    >
+      <div className='dshgg-sectionHeader' {...(menuProps ?? {})}>
+        <button
+          type='button'
+          className='dshgg-sectionToggle'
+          aria-expanded={props.open}
+          onClick={props.onToggle}
+        >
+          <span className='dshgg-chevron' data-open={props.open === true ? 'true' : 'false'}>
+            <ChevronRightIcon size={12} />
+          </span>
+          <span className='dshgg-sectionTitle'>{props.title}</span>
+          {props.count === undefined || props.count === null ? null : (
+            <span className='dshgg-sectionCount'>{String(props.count)}</span>
+          )}
+        </button>
+        {actions === null ? null : <div className='dshgg-sectionActions'>{actions}</div>}
+      </div>
+      {bodyVisible ? (
+        <div
+          className='dshgg-sectionBody'
+          // A folded body stays visible while the pane clips it, but its
+          // rows must not take focus or be announced as available content.
+          {...(props.open === true ? {} : { 'aria-hidden': 'true', inert: INERT })}
+        >
+          {props.children}
+        </div>
+      ) : null}
+    </section>
   )
 }

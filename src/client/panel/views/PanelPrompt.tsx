@@ -2,13 +2,13 @@ import * as React from 'react'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { ConfirmState } from '../confirm.ts'
 import { confirmActionLabel, confirmDescription, confirmTitle } from '../confirm.ts'
-import { FloatingPanel } from '../FloatingPanel.ts'
+import { FloatingPanel } from '../FloatingPanel.tsx'
 import type { CommitMenuActionsState } from '../hooks/useCommitMenuActions.ts'
 import type { RemoteActionsState } from '../hooks/useRemoteActions.ts'
 import type { ScmPromptModel } from '../hooks/useScmActions.ts'
-import { CommitMenuDialog } from './CommitMenuDialog.ts'
-import { RemoteDialog } from './RemoteDialog.ts'
-import { ScmDialog } from './ScmDialog.ts'
+import { CommitMenuDialog } from './CommitMenuDialog.tsx'
+import { RemoteDialog } from './RemoteDialog.tsx'
+import { ScmDialog } from './ScmDialog.tsx'
 
 type RemotePromptProps = Pick<
   RemoteActionsState,

@@ -16,9 +16,8 @@
  * degrades.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
-import { FileIcon } from './icons.ts'
+import * as React from 'react'
+import { FileIcon } from './icons.tsx'
 
 /** Props of {@link HostFileIcon}. */
 export interface HostFileIconProps {
@@ -64,7 +63,12 @@ const hostIcon = resolveHostIcon()
  */
 export function HostFileIcon(props: HostFileIconProps): React.ReactElement {
   const size = props.size ?? 16
-  return hostIcon === undefined
-    ? createElement(FileIcon, { size })
-    : createElement(hostIcon, { path: props.path, size })
+  // JSX reads a lowercase tag as an intrinsic element, so alias the borrowed
+  // component to a capitalized name before rendering it.
+  const HostIcon = hostIcon
+  return HostIcon === undefined ? (
+    <FileIcon size={size} />
+  ) : (
+    <HostIcon path={props.path} size={size} />
+  )
 }

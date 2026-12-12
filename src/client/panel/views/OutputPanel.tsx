@@ -6,10 +6,10 @@
 
 import * as React from 'react'
 import { errorText, formatLogTimestamp } from '../../git/format.ts'
-import { ArrowLeftIcon, RefreshIcon, TrashIcon } from '../../icons.ts'
+import { ArrowLeftIcon, RefreshIcon, TrashIcon } from '../../icons.tsx'
 import type { Failure, OutputChannel, OutputEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { IconButton } from '../controls.ts'
+import { IconButton } from '../controls.tsx'
 
 /** Empty note each channel shows before the first entry. */
 const EMPTY_NOTE: Readonly<Record<OutputChannel, string>> = {
@@ -96,7 +96,7 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
   }
 
   return (
-    // biome-ignore lint/a11y/useSemanticElements: retain the existing named region and layout during the JSX migration.
+    // biome-ignore lint/a11y/useSemanticElements: retain the existing named region and layout.
     <div className='dshgg-outputView' data-output='' role='region' aria-label={title}>
       <div className='dshgg-commitToolbar'>
         <IconButton label={t('output.back')} title={t('output.back')} onClick={props.onBack}>

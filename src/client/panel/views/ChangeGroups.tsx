@@ -5,10 +5,9 @@
  * the surrounding section and the clean-workspace text.
  */
 
-import type React from 'react'
-import { createElement, Fragment } from 'react'
+import * as React from 'react'
 import { buildFileTree } from '../../git/tree.ts'
-import { MinusIcon, PlusIcon, UndoIcon } from '../../icons.ts'
+import { MinusIcon, PlusIcon, UndoIcon } from '../../icons.tsx'
 import type {
   MenuTarget,
   MenuTargetDetail,
@@ -20,11 +19,9 @@ import type { LocaleBinder } from '../../types/dsh.ts'
 import type { ChangeGroupMode } from '../change-groups.ts'
 import { visibleChangeGroups } from '../change-groups.ts'
 import type { CollapsedFolders } from '../change-view.ts'
-import { IconButton } from '../controls.ts'
-import { ROW_INDENT, renderFileRows, renderFileTree } from '../rows.ts'
-import { Section } from '../Section.ts'
-
-const h = createElement
+import { IconButton } from '../controls.tsx'
+import { ROW_INDENT, renderFileRows, renderFileTree } from '../rows.tsx'
+import { Section } from '../Section.tsx'
 
 /** Props of the three change groups. */
 export interface ChangeGroupsProps {
@@ -82,48 +79,42 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
   const sectionActions: Record<'merge' | 'staged' | 'changes', React.ReactNode> = {
     merge: null,
     staged:
-      props.stagedRows.length === 0
-        ? null
-        : h(
-            IconButton,
-            {
-              label: t('actions.unstageAll'),
-              title: t('actions.unstageAll'),
-              disabled: !props.canAct,
-              onClick: () => {
-                void props.onUnstage(props.stagedRows)
-              },
-            },
-            h(MinusIcon, { size: 14 }),
-          ),
+      props.stagedRows.length === 0 ? null : (
+        <IconButton
+          label={t('actions.unstageAll')}
+          title={t('actions.unstageAll')}
+          disabled={!props.canAct}
+          onClick={() => {
+            void props.onUnstage(props.stagedRows)
+          }}
+        >
+          <MinusIcon size={14} />
+        </IconButton>
+      ),
     changes:
       props.changedRows.length === 0
         ? null
         : [
-            h(
-              IconButton,
-              {
-                key: 'stage-all',
-                label: t('actions.stageAll'),
-                title: t('actions.stageAll'),
-                disabled: !props.canAct,
-                onClick: () => {
-                  void props.onStage(props.changedRows)
-                },
-              },
-              h(PlusIcon, { size: 14 }),
-            ),
-            h(
-              IconButton,
-              {
-                key: 'discard-all',
-                label: t('actions.discardAll'),
-                title: t('actions.discardAll'),
-                disabled: !props.canAct,
-                onClick: () => props.onDiscardAll(),
-              },
-              h(UndoIcon, { size: 14 }),
-            ),
+            <IconButton
+              key='stage-all'
+              label={t('actions.stageAll')}
+              title={t('actions.stageAll')}
+              disabled={!props.canAct}
+              onClick={() => {
+                void props.onStage(props.changedRows)
+              }}
+            >
+              <PlusIcon size={14} />
+            </IconButton>,
+            <IconButton
+              key='discard-all'
+              label={t('actions.discardAll')}
+              title={t('actions.discardAll')}
+              disabled={!props.canAct}
+              onClick={() => props.onDiscardAll()}
+            >
+              <UndoIcon size={14} />
+            </IconButton>,
           ],
   }
   /**
@@ -171,65 +162,59 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
   }
   const visible = visibleChangeGroups(props)
   const shows = (mode: ChangeGroupMode): boolean => visible.includes(mode)
-  return h(
-    Fragment,
-    null,
-    shows('merge')
-      ? h(
-          Section,
-          {
-            id: 'merge',
-            title: t('sections.merge'),
-            depth: 1,
-            count: props.mergeRows.length,
-            open: props.openSections.merge === true,
-            retainBody: props.foldBodies,
-            onToggle: () => props.onToggleSection('merge'),
-            actions: sectionActions.merge,
-            menuTrigger: props.menuTrigger,
-            menuHint: t('menu.hint'),
-            menuTarget: props.sectionTarget('merge'),
-          },
-          rowsFor('merge', props.mergeRows),
-        )
-      : null,
-    shows('staged')
-      ? h(
-          Section,
-          {
-            id: 'staged',
-            title: t('sections.staged'),
-            depth: 1,
-            count: props.stagedRows.length,
-            open: props.openSections.staged === true,
-            retainBody: props.foldBodies,
-            onToggle: () => props.onToggleSection('staged'),
-            actions: sectionActions.staged,
-            menuTrigger: props.menuTrigger,
-            menuHint: t('menu.hint'),
-            menuTarget: props.sectionTarget('staged'),
-          },
-          rowsFor('staged', props.stagedRows),
-        )
-      : null,
-    shows('changes')
-      ? h(
-          Section,
-          {
-            id: 'changes',
-            title: t('sections.changes'),
-            depth: 1,
-            count: props.changedRows.length,
-            open: props.openSections.changes === true,
-            retainBody: props.foldBodies,
-            onToggle: () => props.onToggleSection('changes'),
-            actions: sectionActions.changes,
-            menuTrigger: props.menuTrigger,
-            menuHint: t('menu.hint'),
-            menuTarget: props.sectionTarget('changes'),
-          },
-          rowsFor('changes', props.changedRows),
-        )
-      : null,
+  return (
+    <>
+      {shows('merge') ? (
+        <Section
+          id='merge'
+          title={t('sections.merge')}
+          depth={1}
+          count={props.mergeRows.length}
+          open={props.openSections.merge === true}
+          retainBody={props.foldBodies}
+          onToggle={() => props.onToggleSection('merge')}
+          actions={sectionActions.merge}
+          menuTrigger={props.menuTrigger}
+          menuHint={t('menu.hint')}
+          menuTarget={props.sectionTarget('merge')}
+        >
+          {rowsFor('merge', props.mergeRows)}
+        </Section>
+      ) : null}
+      {shows('staged') ? (
+        <Section
+          id='staged'
+          title={t('sections.staged')}
+          depth={1}
+          count={props.stagedRows.length}
+          open={props.openSections.staged === true}
+          retainBody={props.foldBodies}
+          onToggle={() => props.onToggleSection('staged')}
+          actions={sectionActions.staged}
+          menuTrigger={props.menuTrigger}
+          menuHint={t('menu.hint')}
+          menuTarget={props.sectionTarget('staged')}
+        >
+          {rowsFor('staged', props.stagedRows)}
+        </Section>
+      ) : null}
+      {shows('changes') ? (
+        <Section
+          id='changes'
+          title={t('sections.changes')}
+          depth={1}
+          count={props.changedRows.length}
+          open={props.openSections.changes === true}
+          retainBody={props.foldBodies}
+          onToggle={() => props.onToggleSection('changes')}
+          actions={sectionActions.changes}
+          menuTrigger={props.menuTrigger}
+          menuHint={t('menu.hint')}
+          menuTarget={props.sectionTarget('changes')}
+        >
+          {rowsFor('changes', props.changedRows)}
+        </Section>
+      ) : null}
+    </>
   )
 }

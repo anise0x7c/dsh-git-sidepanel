@@ -8,7 +8,7 @@
 import * as React from 'react'
 import { formatAgo } from '../../git/format.ts'
 import { buildFileTree } from '../../git/tree.ts'
-import { ArrowLeftIcon } from '../../icons.ts'
+import { ArrowLeftIcon } from '../../icons.tsx'
 import type {
   MenuTarget,
   MenuTargetDetail,
@@ -17,9 +17,9 @@ import type {
 } from '../../menu/trigger.ts'
 import type { CommitFileRow, Failure } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { IconButton } from '../controls.ts'
+import { IconButton } from '../controls.tsx'
 import type { CommitSummaryPreview, LoadedCommitDetails } from '../hooks/useCommitDetails.ts'
-import { renderFileTree } from '../rows.ts'
+import { renderFileTree } from '../rows.tsx'
 
 /** Props of the commit-details view. */
 export interface CommitDetailsProps {

@@ -3,17 +3,14 @@
  * change groups and the commit-details view.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
+import * as React from 'react'
 import { splitPath, statusKey } from '../git/format.ts'
 import type { FileTreeFolderRow, FileTreeRow } from '../git/tree.ts'
-import { HostFileIcon } from '../host-file-icon.ts'
-import { ChevronRightIcon, MinusIcon, PlusIcon, UndoIcon } from '../icons.ts'
+import { HostFileIcon } from '../host-file-icon.tsx'
+import { ChevronRightIcon, MinusIcon, PlusIcon, UndoIcon } from '../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../menu/trigger.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
-import { IconButton } from './controls.ts'
-
-const h = createElement
+import { IconButton } from './controls.tsx'
 
 /** Pixels one nesting level adds to a row's left inset. */
 export const ROW_INDENT = 14
@@ -90,54 +87,48 @@ export function FileRow<Entry extends FileRowEntry>(
     // already recorded, so the row only opens its diff.
   } else if (props.mode === 'staged') {
     actionButtons.push(
-      h(
-        IconButton,
-        {
-          key: 'unstage',
-          label: props.t('actions.unstage'),
-          title: props.t('actions.unstage'),
-          disabled: props.busy === true,
-          onClick: (event) => {
-            event.stopPropagation()
-            props.onUnstage(entry)
-          },
-        },
-        h(MinusIcon, { size: 14 }),
-      ),
+      <IconButton
+        key='unstage'
+        label={props.t('actions.unstage')}
+        title={props.t('actions.unstage')}
+        disabled={props.busy === true}
+        onClick={(event) => {
+          event.stopPropagation()
+          props.onUnstage(entry)
+        }}
+      >
+        <MinusIcon size={14} />
+      </IconButton>,
     )
   } else {
     actionButtons.push(
-      h(
-        IconButton,
-        {
-          key: 'stage',
-          label: props.t('actions.stage'),
-          title: props.t('actions.stage'),
-          disabled: props.busy === true,
-          onClick: (event) => {
-            event.stopPropagation()
-            props.onStage(entry)
-          },
-        },
-        h(PlusIcon, { size: 14 }),
-      ),
+      <IconButton
+        key='stage'
+        label={props.t('actions.stage')}
+        title={props.t('actions.stage')}
+        disabled={props.busy === true}
+        onClick={(event) => {
+          event.stopPropagation()
+          props.onStage(entry)
+        }}
+      >
+        <PlusIcon size={14} />
+      </IconButton>,
     )
     if (props.mode !== 'merge' && typeof props.onDiscard === 'function') {
       actionButtons.push(
-        h(
-          IconButton,
-          {
-            key: 'discard',
-            label: props.t('actions.discard'),
-            title: props.t('actions.discard'),
-            disabled: props.busy === true,
-            onClick: (event) => {
-              event.stopPropagation()
-              props.onDiscard?.(entry)
-            },
-          },
-          h(UndoIcon, { size: 14 }),
-        ),
+        <IconButton
+          key='discard'
+          label={props.t('actions.discard')}
+          title={props.t('actions.discard')}
+          disabled={props.busy === true}
+          onClick={(event) => {
+            event.stopPropagation()
+            props.onDiscard?.(entry)
+          }}
+        >
+          <UndoIcon size={14} />
+        </IconButton>,
       )
     }
   }
@@ -159,32 +150,38 @@ export function FileRow<Entry extends FileRowEntry>(
     props.indent === undefined && props.depth === undefined
       ? undefined
       : `${6 + (props.indent ?? 0) + (props.depth ?? 0) * ROW_INDENT}px`
-  return h(
-    'div',
-    {
-      className: 'dshgg-row dshgg-fileRow',
-      role: 'button',
-      tabIndex: 0,
-      'aria-label': `${props.t(statusKey(letter))} ${entry.path}`,
-      title,
-      onClick: () => props.onOpen(entry),
-      ...rowProps,
-      ...(paddingLeft === undefined ? {} : { style: { paddingLeft } }),
-    },
-    h('span', { className: 'dshgg-rowIcon' }, h(HostFileIcon, { path: entry.path, size: 16 })),
-    h('span', { className: 'dshgg-fileName' }, name),
-    entry.origPath === undefined
-      ? null
-      : h(
-          'span',
-          { className: 'dshgg-fileArrow', title: entry.origPath },
-          `\u2190 ${splitPath(entry.origPath).name}`,
-        ),
-    dir === '' || props.showDirectory === false
-      ? null
-      : h('span', { className: 'dshgg-fileDir', title: entry.path }, dir),
-    h('span', { className: 'dshgg-fileActions' }, actionButtons),
-    h('span', { className: 'dshgg-status', 'data-status': letter }, letter),
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the row's key handler arrives through its menu-trigger props.
+    // biome-ignore lint/a11y/useSemanticElements: the row keeps the shared row layout and its host menu trigger.
+    <div
+      className='dshgg-row dshgg-fileRow'
+      role='button'
+      tabIndex={0}
+      aria-label={`${props.t(statusKey(letter))} ${entry.path}`}
+      title={title}
+      onClick={() => props.onOpen(entry)}
+      {...rowProps}
+      {...(paddingLeft === undefined ? {} : { style: { paddingLeft } })}
+    >
+      <span className='dshgg-rowIcon'>
+        <HostFileIcon path={entry.path} size={16} />
+      </span>
+      <span className='dshgg-fileName'>{name}</span>
+      {entry.origPath === undefined ? null : (
+        <span className='dshgg-fileArrow' title={entry.origPath}>
+          {`\u2190 ${splitPath(entry.origPath).name}`}
+        </span>
+      )}
+      {dir === '' || props.showDirectory === false ? null : (
+        <span className='dshgg-fileDir' title={entry.path}>
+          {dir}
+        </span>
+      )}
+      <span className='dshgg-fileActions'>{actionButtons}</span>
+      <span className='dshgg-status' data-status={letter}>
+        {letter}
+      </span>
+    </div>
   )
 }
 
@@ -225,22 +222,24 @@ function fileRowElement<Entry extends FileRowEntry>(
   treeDepth?: number,
 ): React.ReactElement {
   const target = context.menuTarget === undefined ? undefined : context.menuTarget(entry)
-  return h(FileRow<Entry>, {
-    key: `file:${entry.kind}:${entry.path}:${entry.x}:${entry.y}:${entry.letter ?? ''}`,
-    entry,
-    letter: entry.letter ?? '',
-    t: context.t,
-    busy: context.busy,
-    mode: context.mode,
-    onOpen: context.onOpen,
-    onStage: context.onStage,
-    onUnstage: context.onUnstage,
-    onDiscard: context.onDiscard,
-    menuTrigger: context.menuTrigger,
-    ...(treeDepth === undefined ? {} : { depth: treeDepth, showDirectory: false }),
-    ...(context.indent === undefined ? {} : { indent: context.indent }),
-    ...(target === undefined ? {} : { menuTarget: target }),
-  })
+  return (
+    <FileRow<Entry>
+      key={`file:${entry.kind}:${entry.path}:${entry.x}:${entry.y}:${entry.letter ?? ''}`}
+      entry={entry}
+      letter={entry.letter ?? ''}
+      t={context.t}
+      busy={context.busy}
+      mode={context.mode}
+      onOpen={context.onOpen}
+      onStage={context.onStage}
+      onUnstage={context.onUnstage}
+      onDiscard={context.onDiscard}
+      menuTrigger={context.menuTrigger}
+      {...(treeDepth === undefined ? {} : { depth: treeDepth, showDirectory: false })}
+      {...(context.indent === undefined ? {} : { indent: context.indent })}
+      {...(target === undefined ? {} : { menuTarget: target })}
+    />
+  )
 }
 
 /**
@@ -271,32 +270,29 @@ export function FileFolderRow(props: {
 }): React.ReactElement {
   const folder = props.folder
   const open = !folder.collapsed
-  return h(
-    'div',
-    {
-      className: 'dshgg-row dshgg-folderRow',
-      role: 'button',
-      tabIndex: 0,
-      'aria-expanded': open,
-      title: folder.path,
-      style: { paddingLeft: `${6 + (props.indent ?? 0) + folder.depth * ROW_INDENT}px` },
-      onClick: () => props.onToggle(folder.path),
-      onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: the folder row keeps the shared row layout.
+    <div
+      className='dshgg-row dshgg-folderRow'
+      role='button'
+      tabIndex={0}
+      aria-expanded={open}
+      title={folder.path}
+      style={{ paddingLeft: `${6 + (props.indent ?? 0) + folder.depth * ROW_INDENT}px` }}
+      onClick={() => props.onToggle(folder.path)}
+      onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
         props.onToggle(folder.path)
-      },
-    },
-    h(
-      'span',
-      { className: 'dshgg-folderToggle' },
-      h(
-        'span',
-        { className: 'dshgg-chevron', 'data-open': open ? 'true' : 'false' },
-        h(ChevronRightIcon, { size: 12 }),
-      ),
-    ),
-    h('span', { className: 'dshgg-folderName' }, folder.label),
+      }}
+    >
+      <span className='dshgg-folderToggle'>
+        <span className='dshgg-chevron' data-open={open ? 'true' : 'false'}>
+          <ChevronRightIcon size={12} />
+        </span>
+      </span>
+      <span className='dshgg-folderName'>{folder.label}</span>
+    </div>
   )
 }
 
@@ -317,13 +313,15 @@ export function renderFileTree<Entry extends FileRowEntry>(
   context: FileTreeContext<Entry>,
 ): React.ReactElement[] {
   return rows.map((row) =>
-    row.type === 'folder'
-      ? h(FileFolderRow, {
-          key: `folder:${row.path}`,
-          folder: row,
-          onToggle: context.onToggleFolder,
-          ...(context.indent === undefined ? {} : { indent: context.indent }),
-        })
-      : fileRowElement(row.entry, context, row.depth),
+    row.type === 'folder' ? (
+      <FileFolderRow
+        key={`folder:${row.path}`}
+        folder={row}
+        onToggle={context.onToggleFolder}
+        {...(context.indent === undefined ? {} : { indent: context.indent })}
+      />
+    ) : (
+      fileRowElement(row.entry, context, row.depth)
+    ),
   )
 }

@@ -5,6 +5,16 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+Every browser module that renders React is now TSX. The 28 client modules that
+still built their elements with `createElement`/`h()` — the icons, the tab
+titles, the diff panel, the panel chrome, the rows and menu popover, every view
+and the native Toast host — are renamed to `.tsx` and written with JSX, and
+`views/ScmToolbar.tsx` no longer mixes the two spellings. Rendered output is
+unchanged: same elements, attributes, keys and child order. The Host half, the
+shared wire module and the pure logic stay `.ts`, the bundle still lowers JSX
+with the classic `React.createElement` transform, and the architecture gate
+still recognises the two guarded host-primitive wrappers after the rename.
+
 Releases now run from the pushed tag. `vX.Y.Z` starts
 `.github/workflows/release.yml`, which installs from the committed lockfile,
 builds the ignored entries, runs `pnpm check`, and then creates the GitHub

@@ -8,12 +8,11 @@
  * UI tests keep addressing the same markup.
  */
 
-import type React from 'react'
-import { createElement, useEffect, useRef } from 'react'
-import { CheckIcon, ChevronDownIcon, MoreIcon } from '../icons.ts'
+import * as React from 'react'
+import { useEffect, useRef } from 'react'
+import { CheckIcon, ChevronDownIcon, MoreIcon } from '../icons.tsx'
 import type { LocaleBinder } from '../types/dsh.ts'
 
-const h = createElement
 const menuEscapeKeys = new WeakSet<KeyboardEvent>()
 
 /** Whether a panel dropdown already handled this key without consuming it. */
@@ -102,15 +101,15 @@ export function MenuSurface(props: MenuSurfaceProps): React.ReactElement {
   const classes = ['dshgg-menu']
   if (props.alignEnd === true) classes.push('dshgg-menuEnd')
   if (props.className !== undefined) classes.push(props.className)
-  return h(
-    'div',
-    {
-      className: classes.join(' '),
-      role: 'menu',
-      'aria-label': props.label,
-      ...(props.style === undefined ? {} : { style: props.style }),
-    },
-    ...flatChildren(props.children),
+  return (
+    <div
+      className={classes.join(' ')}
+      role='menu'
+      aria-label={props.label}
+      {...(props.style === undefined ? {} : { style: props.style })}
+    >
+      {...flatChildren(props.children)}
+    </div>
   )
 }
 
@@ -140,26 +139,26 @@ export interface MenuItemProps {
 export function MenuItem(props: MenuItemProps): React.ReactElement {
   const radio = props.checked !== undefined
   const hasCheck = radio || props.check !== undefined
-  const check = props.check ?? (props.checked === true ? h(CheckIcon, { size: 12 }) : null)
-  return h(
-    'button',
-    {
-      type: 'button',
-      className: 'dshgg-menuItem',
-      role: radio ? 'menuitemradio' : 'menuitem',
-      ...(radio ? { 'aria-checked': props.checked === true } : {}),
-      ...(props.dataAction === undefined ? {} : { 'data-action': props.dataAction }),
-      ...(props.title === undefined ? {} : { title: props.title }),
-      disabled: props.disabled === true,
-      onClick: () => {
+  const check = props.check ?? (props.checked === true ? <CheckIcon size={12} /> : null)
+  return (
+    <button
+      type='button'
+      className='dshgg-menuItem'
+      role={radio ? 'menuitemradio' : 'menuitem'}
+      {...(radio ? { 'aria-checked': props.checked === true } : {})}
+      {...(props.dataAction === undefined ? {} : { 'data-action': props.dataAction })}
+      {...(props.title === undefined ? {} : { title: props.title })}
+      disabled={props.disabled === true}
+      onClick={() => {
         // A browser never delivers the click of a disabled button; keeping the
         // same rule here makes the row inert for every caller, including the
         // rendered-UI harness that invokes handlers directly.
         if (props.disabled !== true) props.onSelect()
-      },
-    },
-    hasCheck ? h('span', { className: 'dshgg-menuCheck' }, check) : null,
-    h('span', { className: 'dshgg-menuLabel' }, props.label),
+      }}
+    >
+      {hasCheck ? <span className='dshgg-menuCheck'>{check}</span> : null}
+      <span className='dshgg-menuLabel'>{props.label}</span>
+    </button>
   )
 }
 
@@ -179,17 +178,17 @@ export interface MenuDisclosureProps {
  * @returns the disclosure button.
  */
 export function MenuDisclosure(props: MenuDisclosureProps): React.ReactElement {
-  return h(
-    'button',
-    {
-      type: 'button',
-      role: 'menuitem',
-      className: 'dshgg-menuItem dshgg-menuDisclosure',
-      'aria-expanded': props.expanded,
-      onClick: props.onToggle,
-    },
-    h('span', { className: 'dshgg-menuLabel' }, props.label),
-    h(ChevronDownIcon, { size: 12, className: 'dshgg-menuCaret' }),
+  return (
+    <button
+      type='button'
+      role='menuitem'
+      className='dshgg-menuItem dshgg-menuDisclosure'
+      aria-expanded={props.expanded}
+      onClick={props.onToggle}
+    >
+      <span className='dshgg-menuLabel'>{props.label}</span>
+      <ChevronDownIcon size={12} className='dshgg-menuCaret' />
+    </button>
   )
 }
 
@@ -207,10 +206,11 @@ export interface MenuGroupProps {
  * @returns the group element.
  */
 export function MenuGroup(props: MenuGroupProps): React.ReactElement {
-  return h(
-    'div',
-    { className: 'dshgg-menuGroup', role: 'group', 'aria-label': props.label },
-    ...flatChildren(props.children),
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: the group stays inside the popup's menu surface.
+    <div className='dshgg-menuGroup' role='group' aria-label={props.label}>
+      {...flatChildren(props.children)}
+    </div>
   )
 }
 
@@ -219,7 +219,8 @@ export function MenuGroup(props: MenuGroupProps): React.ReactElement {
  * @returns the separator element.
  */
 export function MenuSeparator(): React.ReactElement {
-  return h('div', { className: 'dshgg-menuSeparator', role: 'separator' })
+  // biome-ignore lint/a11y/useSemanticElements: the separator keeps the popup's existing markup.
+  return <div className='dshgg-menuSeparator' role='separator' />
 }
 
 /** Props of a non-interactive menu note. */
@@ -234,7 +235,7 @@ export interface MenuNoteProps {
  * @returns the note element.
  */
 export function MenuNote(props: MenuNoteProps): React.ReactElement {
-  return h('div', { className: 'dshgg-menuNote' }, ...flatChildren(props.children))
+  return <div className='dshgg-menuNote'>{...flatChildren(props.children)}</div>
 }
 
 /** Props of the shared More actions trigger and popup. */
@@ -304,39 +305,35 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
     }
   }, [floating, props.open, props.onOpenChange])
   const floatingStyle = floating && props.open ? fixedMenuStyle(trigger.current) : undefined
-  return h(
-    'div',
-    { className: props.wrapClassName, ref: wrap },
-    h(
-      'button',
-      {
-        type: 'button',
-        className: 'dshgg-iconBtn',
-        'aria-label': t('menu.more'),
-        title: t('menu.more'),
-        'aria-haspopup': 'menu',
-        'aria-expanded': props.open,
-        disabled,
-        ref: (node: HTMLButtonElement | null): void => {
+  return (
+    <div className={props.wrapClassName} ref={wrap}>
+      <button
+        type='button'
+        className='dshgg-iconBtn'
+        aria-label={t('menu.more')}
+        title={t('menu.more')}
+        aria-haspopup='menu'
+        aria-expanded={props.open}
+        disabled={disabled}
+        ref={(node: HTMLButtonElement | null): void => {
           trigger.current = node
           if (props.triggerRef !== undefined) props.triggerRef.current = node
-        },
-        onClick: () => props.onOpenChange(!props.open),
-      },
-      h(MoreIcon, { size: 14 }),
-    ),
-    props.open
-      ? h(
-          MenuSurface,
-          {
-            label: t('menu.more'),
-            alignEnd: true,
-            ...(props.menuClassName === undefined ? {} : { className: props.menuClassName }),
-            ...(floatingStyle === undefined ? {} : { style: floatingStyle }),
-          },
-          props.children,
-        )
-      : null,
+        }}
+        onClick={() => props.onOpenChange(!props.open)}
+      >
+        <MoreIcon size={14} />
+      </button>
+      {props.open ? (
+        <MenuSurface
+          label={t('menu.more')}
+          alignEnd
+          {...(props.menuClassName === undefined ? {} : { className: props.menuClassName })}
+          {...(floatingStyle === undefined ? {} : { style: floatingStyle })}
+        >
+          {props.children}
+        </MenuSurface>
+      ) : null}
+    </div>
   )
 }
 

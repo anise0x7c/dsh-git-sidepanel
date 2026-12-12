@@ -10,12 +10,9 @@
  * this view must not draw a second one.
  */
 
-import type React from 'react'
-import { createElement, Fragment } from 'react'
+import * as React from 'react'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { MenuItem, MenuSeparator } from '../menu-popover.ts'
-
-const h = createElement
+import { MenuItem, MenuSeparator } from '../menu-popover.tsx'
 
 /** Props of the remote overflow menu. */
 export interface RemoteMenuProps {
@@ -48,15 +45,17 @@ export function RemoteMenu(props: RemoteMenuProps): React.ReactElement {
     label: string,
     onSelect: () => void,
     disabled: boolean,
-  ): React.ReactElement => h(MenuItem, { key, label, disabled, onSelect })
+  ): React.ReactElement => (
+    <MenuItem key={key} label={label} disabled={disabled} onSelect={onSelect} />
+  )
   const items: React.ReactNode[] = []
   if (!props.hasUpstream) {
     items.push(item('publish', t('remote.publishBranch'), props.onPublish, branchBlocked))
   }
   items.push(item('sync', t('remote.sync'), props.onSync, branchBlocked || !props.hasUpstream))
   items.push(
-    h(MenuSeparator, { key: 'section-separator' }),
+    <MenuSeparator key='section-separator' />,
     item('refresh-history', t('menu.refreshHistory'), props.onRefreshHistory, props.busy),
   )
-  return h(Fragment, null, items)
+  return <>{items}</>
 }

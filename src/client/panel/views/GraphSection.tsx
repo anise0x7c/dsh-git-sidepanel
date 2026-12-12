@@ -7,8 +7,8 @@
  * carries the remote actions.
  */
 
-import type React from 'react'
-import { createElement, useMemo, useState } from 'react'
+import * as React from 'react'
+import { useMemo, useState } from 'react'
 import { errorText, parseRefs } from '../../git/format.ts'
 import {
   bindReferenceTargets,
@@ -21,13 +21,11 @@ import type { MenuTarget, MenuTriggerFactory } from '../../menu/trigger.ts'
 import type { CommitFileRow, CommitSummary, Failure, GraphReferences } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitExpansion } from '../hooks/useCommitExpansion.ts'
-import { Section } from '../Section.ts'
-import type { ChangeRowItem } from './graph/CommitChangeRows.ts'
-import { changeRowItems, renderCommitChangeRows } from './graph/CommitChangeRows.ts'
-import { GraphRow } from './graph/CommitGraphRow.ts'
-import { GraphBody } from './graph/GraphArtwork.ts'
-
-const h = createElement
+import { Section } from '../Section.tsx'
+import type { ChangeRowItem } from './graph/CommitChangeRows.tsx'
+import { changeRowItems, renderCommitChangeRows } from './graph/CommitChangeRows.tsx'
+import { GraphRow } from './graph/CommitGraphRow.tsx'
+import { GraphBody } from './graph/GraphArtwork.tsx'
 
 /** Menu wiring the history section receives from the panel. */
 export interface GraphSectionMenu {
@@ -135,24 +133,28 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
   const trigger = menu === undefined ? null : menu.trigger
   const rows: React.ReactNode[] = []
   if (props.loading === true && commits === null) {
-    rows.push(h('div', { key: 'loading', className: 'dshgg-note' }, t('graph.loading')))
+    rows.push(
+      <div key='loading' className='dshgg-note'>
+        {t('graph.loading')}
+      </div>,
+    )
   } else if (props.failure !== null) {
     // The failure text and its type icon are the native Toast's job; the pane
     // keeps a compact retry so the read stays reachable after the notice fades.
     rows.push(
-      h(
-        'div',
-        { key: 'error', className: 'dshgg-graphMore' },
-        h('span', { className: 'dshgg-graphMoreText' }, t('error.title')),
-        h(
-          'button',
-          { type: 'button', className: 'dshgg-btn dshgg-btnGhost', onClick: props.onRetry },
-          t('retry'),
-        ),
-      ),
+      <div key='error' className='dshgg-graphMore'>
+        <span className='dshgg-graphMoreText'>{t('error.title')}</span>
+        <button type='button' className='dshgg-btn dshgg-btnGhost' onClick={props.onRetry}>
+          {t('retry')}
+        </button>
+      </div>,
     )
   } else if (commits === null || commits.length === 0) {
-    rows.push(h('div', { key: 'empty', className: 'dshgg-note' }, t('graph.empty')))
+    rows.push(
+      <div key='empty' className='dshgg-note'>
+        {t('graph.empty')}
+      </div>,
+    )
   } else {
     const rowElements: React.ReactNode[] = []
     for (let index = 0; index < commits.length; index += 1) {
@@ -160,22 +162,22 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
       const row = rowsLayout[index]
       if (commit === undefined || row === undefined) continue
       rowElements.push(
-        h(GraphRow, {
-          key: commit.oid,
-          index,
-          commit,
-          row,
-          geometry: graphRowGeometry(row),
-          t,
-          onActivate: props.onActivate,
-          expanded: expanded?.has(commit.oid) === true,
-          menuTrigger: trigger,
-          ...(menu === undefined || trigger === null
+        <GraphRow
+          key={commit.oid}
+          index={index}
+          commit={commit}
+          row={row}
+          geometry={graphRowGeometry(row)}
+          t={t}
+          onActivate={props.onActivate}
+          expanded={expanded?.has(commit.oid) === true}
+          menuTrigger={trigger}
+          {...(menu === undefined || trigger === null
             ? {}
-            : { menuTarget: menu.commitTarget(commit) }),
-          ...(menu.onInvoke === undefined ? {} : { onInvoke: menu.onInvoke }),
-          onHover: setHovered,
-        }),
+            : { menuTarget: menu.commitTarget(commit) })}
+          {...(menu.onInvoke === undefined ? {} : { onInvoke: menu.onInvoke })}
+          onHover={setHovered}
+        />,
       )
       const items = inserted[index] ?? []
       if (items.length > 0) {
@@ -194,35 +196,20 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
       }
     }
     rows.push(
-      h(
-        GraphBody,
-        {
-          key: 'body',
-          layer,
-          maskId: `${graphId}-lines-mask`,
-          hovered,
-        },
-        rowElements,
-      ),
+      <GraphBody key='body' layer={layer} maskId={`${graphId}-lines-mask`} hovered={hovered}>
+        {rowElements}
+      </GraphBody>,
     )
     const loadMore = typeof props.onLoadMore === 'function' ? props.onLoadMore : null
     const moreFailure = props.moreFailure ?? null
     if (loadMore !== null && moreFailure !== null) {
       rows.push(
-        h(
-          'div',
-          { key: 'moreError', className: 'dshgg-graphMore' },
-          h('span', { className: 'dshgg-graphMoreText' }, errorText(t, moreFailure)),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'dshgg-btn dshgg-btnGhost',
-              onClick: loadMore,
-            },
-            t('retry'),
-          ),
-        ),
+        <div key='moreError' className='dshgg-graphMore'>
+          <span className='dshgg-graphMoreText'>{errorText(t, moreFailure)}</span>
+          <button type='button' className='dshgg-btn dshgg-btnGhost' onClick={loadMore}>
+            {t('retry')}
+          </button>
+        </div>,
       )
     } else if (loadMore !== null && props.hasMore === true) {
       // The control keeps its DOM node and stays enabled while a page loads, so
@@ -230,34 +217,32 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
       // and starts no second request; only the label and the busy state change.
       const loading = props.moreLoading === true
       rows.push(
-        h(
-          'button',
-          {
-            key: 'more',
-            type: 'button',
-            className: 'dshgg-btn dshgg-btnGhost dshgg-graphMoreBtn',
-            'data-loading': loading ? 'true' : undefined,
-            'aria-busy': loading ? 'true' : undefined,
-            'aria-disabled': loading ? 'true' : undefined,
-            onClick: loadMore,
-          },
-          t(loading ? 'graph.loadingMore' : 'graph.loadMore'),
-        ),
+        <button
+          key='more'
+          type='button'
+          className='dshgg-btn dshgg-btnGhost dshgg-graphMoreBtn'
+          data-loading={loading ? 'true' : undefined}
+          aria-busy={loading ? 'true' : undefined}
+          aria-disabled={loading ? 'true' : undefined}
+          onClick={loadMore}
+        >
+          {t(loading ? 'graph.loadingMore' : 'graph.loadMore')}
+        </button>,
       )
     }
   }
-  return h(
-    Section,
-    {
-      id: 'graph',
-      title: t('sections.graph'),
-      open: props.open,
+  return (
+    <Section
+      id='graph'
+      title={t('sections.graph')}
+      open={props.open}
       // The graph is the only section of its pane, so closing it always folds
       // the pane away; its rows stay mounted until that fold is over.
-      retainBody: true,
-      onToggle: props.onToggle,
-      actions: props.actions,
-    },
-    rows,
+      retainBody={true}
+      onToggle={props.onToggle}
+      actions={props.actions}
+    >
+      {rows}
+    </Section>
   )
 }

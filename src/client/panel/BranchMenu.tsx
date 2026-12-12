@@ -3,15 +3,12 @@
  * then remote-tracking branches under their own heading.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
+import * as React from 'react'
 import { errorText } from '../git/format.ts'
-import { CloudIcon } from '../icons.ts'
+import { CloudIcon } from '../icons.tsx'
 import type { BranchInfo, Failure, RemoteBranchInfo } from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
-import { MenuItem, MenuNote, MenuSurface } from './menu-popover.ts'
-
-const h = createElement
+import { MenuItem, MenuNote, MenuSurface } from './menu-popover.tsx'
 
 /** Props of the branch picker dropdown. */
 export interface BranchMenuProps {
@@ -44,49 +41,46 @@ export function BranchMenu(props: BranchMenuProps): React.ReactElement {
   const remote = props.remoteBranches ?? []
   let content: React.ReactNode
   if (props.loading === true && props.branches === null && props.remoteBranches === null) {
-    content = h(MenuNote, null, t('branch.loading'))
+    content = <MenuNote>{t('branch.loading')}</MenuNote>
   } else if (props.failure !== null) {
-    content = h(
-      MenuNote,
-      null,
-      errorText(t, props.failure),
-      ' ',
-      h(
-        'button',
-        { type: 'button', className: 'dshgg-linkBtn', onClick: props.onRetry },
-        t('retry'),
-      ),
+    content = (
+      <MenuNote>
+        {errorText(t, props.failure)}{' '}
+        <button type='button' className='dshgg-linkBtn' onClick={props.onRetry}>
+          {t('retry')}
+        </button>
+      </MenuNote>
     )
   } else if (local.length === 0 && remote.length === 0) {
-    content = h(MenuNote, null, t('branch.empty'))
+    content = <MenuNote>{t('branch.empty')}</MenuNote>
   } else {
-    const items: React.ReactNode[] = local.map((branch) =>
-      h(MenuItem, {
-        key: branch.name,
-        label: branch.name,
-        checked: branch.current === true,
-        disabled: branch.current === true,
-        onSelect: () => props.onPick(branch.name),
-      }),
-    )
+    const items: React.ReactNode[] = local.map((branch) => (
+      <MenuItem
+        key={branch.name}
+        label={branch.name}
+        checked={branch.current === true}
+        disabled={branch.current === true}
+        onSelect={() => props.onPick(branch.name)}
+      />
+    ))
     if (local.length === 0) {
-      items.push(h(MenuNote, { key: 'local-empty' }, t('branch.empty')))
+      items.push(<MenuNote key='local-empty'>{t('branch.empty')}</MenuNote>)
     }
     if (remote.length > 0) {
-      items.push(h(MenuNote, { key: 'remote-heading' }, t('branch.remoteHeading')))
+      items.push(<MenuNote key='remote-heading'>{t('branch.remoteHeading')}</MenuNote>)
       for (const branch of remote) {
         items.push(
-          h(MenuItem, {
-            key: `remote:${branch.name}`,
-            label: branch.name,
-            check: h(CloudIcon, { size: 12 }),
-            title: branch.name,
-            onSelect: () => props.onPickRemote(branch.remote, branch.branch),
-          }),
+          <MenuItem
+            key={`remote:${branch.name}`}
+            label={branch.name}
+            check={<CloudIcon size={12} />}
+            title={branch.name}
+            onSelect={() => props.onPickRemote(branch.remote, branch.branch)}
+          />,
         )
       }
     }
     content = items
   }
-  return h(MenuSurface, { label: t('branch.menu') }, content)
+  return <MenuSurface label={t('branch.menu')}>{content}</MenuSurface>
 }

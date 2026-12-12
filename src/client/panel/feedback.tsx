@@ -5,10 +5,7 @@
  * here is the centered state that explains what the pane is waiting for.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
-
-const h = createElement
+import * as React from 'react'
 
 /** Props of the centered empty state. */
 export interface EmptyStateProps {
@@ -28,12 +25,12 @@ export interface EmptyStateProps {
  * @returns the state element.
  */
 export function EmptyState(props: EmptyStateProps): React.ReactElement {
-  return h(
-    'div',
-    { className: 'dshgg-state' },
-    h('span', { className: 'dshgg-stateIcon' }, props.icon),
-    h('p', { className: 'dshgg-stateTitle' }, props.title),
-    props.desc === undefined ? null : h('p', { className: 'dshgg-stateDesc' }, props.desc),
-    props.action === undefined ? null : h('div', { className: 'dshgg-stateAction' }, props.action),
+  return (
+    <div className='dshgg-state'>
+      <span className='dshgg-stateIcon'>{props.icon}</span>
+      <p className='dshgg-stateTitle'>{props.title}</p>
+      {props.desc === undefined ? null : <p className='dshgg-stateDesc'>{props.desc}</p>}
+      {props.action === undefined ? null : <div className='dshgg-stateAction'>{props.action}</div>}
+    </div>
   )
 }

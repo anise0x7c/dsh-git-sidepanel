@@ -2,13 +2,10 @@
  * Tab title components for the source-control and diff tabs.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
+import * as React from 'react'
 import { baseName } from './git/format.ts'
-import { FileIcon, GitBranchIcon } from './icons.ts'
+import { FileIcon, GitBranchIcon } from './icons.tsx'
 import type { LocaleBinder, TabInfoHook } from './types/dsh.ts'
-
-const h = createElement
 
 /** Props shared by both tab-title components. */
 export interface GitTabTitleProps {
@@ -34,11 +31,11 @@ export interface DiffTabTitleProps {
 export function GitTabTitle(props: GitTabTitleProps): React.ReactElement {
   const tabInfo = props.useTabInfo()
   const title = typeof props.t === 'function' ? props.t('title') : tabInfo.tab.title
-  return h(
-    'span',
-    { className: 'dshgg-title' },
-    h(GitBranchIcon, { size: 14 }),
-    h('span', { className: 'dshgg-titleText' }, title),
+  return (
+    <span className='dshgg-title'>
+      <GitBranchIcon size={14} />
+      <span className='dshgg-titleText'>{title}</span>
+    </span>
   )
 }
 
@@ -63,10 +60,10 @@ export function DiffTabTitle(props: DiffTabTitleProps): React.ReactElement {
         ? params.commit.slice(0, 7)
         : ''
   const label = shortOid === '' ? name : `${name} \u00b7 ${shortOid}`
-  return h(
-    'span',
-    { className: 'dshgg-title' },
-    h(FileIcon, { size: 14 }),
-    h('span', { className: 'dshgg-titleText' }, label),
+  return (
+    <span className='dshgg-title'>
+      <FileIcon size={14} />
+      <span className='dshgg-titleText'>{label}</span>
+    </span>
   )
 }

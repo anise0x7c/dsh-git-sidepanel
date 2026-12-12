@@ -70,24 +70,24 @@ src/
     locale/{en,zh}.ts          UI dictionaries
     styles/                   per-area CSS sections (including scm-menu.css) and the ordered cascade assembly
     styles.ts                 effect-owned, refcounted style lease
-    icons.ts                  SVG renderers
-    host-file-icon.ts         the host's file-type glyph, resolved softly with the plugin icon as fallback
+    icons.tsx                 SVG renderers
+    host-file-icon.tsx        the host's file-type glyph, resolved softly with the plugin icon as fallback
     toast/                    the single-notice store and the native Toast host with a shared-service fallback
     data/caller.ts            the only fetch layer
     git/{format,list,tree,graph}.ts pure formatting, selected list ordering, commit-file tree, Code OSS graph port
     menu/                     captured targets and triggers, clipboard, actions, command bus
     panel/
-      controls.ts, rows.ts    controls and rows for the flat and tree change lists and the commit-details folder tree
+      controls.tsx, rows.tsx  controls and rows for the flat and tree change lists and the commit-details folder tree
       change-groups.ts        pure grouping, path ordering and display-letter rules
       change-view.ts          pure per-group folder-collapse rules for the tree view
       commit-mode.ts          commit variants shared by the actions, menus and tests
       scm-menu.ts             pure Source Control menu availability rules
       scm-dialog.ts           pure Source Control form vocabulary and clone-folder suggestion
-      Section.ts              collapsible section header
-      feedback.ts             empty states
-      FloatingPanel.ts        shared panel-local floating operation surface and actions
-      BranchMenu.ts           branch picker
-      menu-popover.ts         shared More actions trigger, menu rows and dismissal
+      Section.tsx             collapsible section header
+      feedback.tsx            empty states
+      FloatingPanel.tsx       shared panel-local floating operation surface and actions
+      BranchMenu.tsx          branch picker
+      menu-popover.tsx        shared More actions trigger, menu rows and dismissal
       confirm.ts              confirmation wording
       menu.ts                 panel-scoped command wiring
       split.ts                pure split-ratio range, pointer mapping and key steps
@@ -105,12 +105,12 @@ src/
                               menu, remote controls, reference/remote dialogs, the
                               commit-details card, the SCM toolbar and forms, the
                               three-channel output card and the split view
-        ScmToolbar.tsx, ScmDialog.ts  Source Control menu rows and the shared SCM forms
+        ScmToolbar.tsx, ScmDialog.tsx Source Control menu rows and the shared SCM forms
         graph/                shared SVG artwork, commit row/badge and expanded change-row presentation
       surfaces.ts            pure menu, operation prompt and covering-card transitions
       GitPanel.tsx            Host slot, command and view assembly
     diff/                     diff panel and pure diff rendering
-    titles.ts, plugin.ts      tab titles and plugin registration assembly
+    titles.tsx, plugin.ts     tab titles and plugin registration assembly
 scripts/
   build.ts                    both build targets, watch, read-only freshness gate
   verify-contract.ts          integration with the real installed DSH registry
@@ -271,7 +271,7 @@ every public export or semantic branch has a consumer.
     pending remote intent must still belong to the same panel and repository
     before its late result can open a form, report failure or start publishing.
     The stage and prompt layers retain only a noninteractive exit snapshot.
-   Every panel-drawn dropdown shares `panel/menu-popover.ts`: the More actions
+   Every panel-drawn dropdown shares `panel/menu-popover.tsx`: the More actions
    trigger and popup (branch toolbar, commit graph header, Workspace header), the
    row, disclosure, group, separator and note primitives, and one dismissal rule
    that closes on an outside pointer press or `Escape` without consuming the key.
@@ -410,8 +410,8 @@ fetched refs appear.
   with `ctx.effect`; style leases are shared across module replacements and
   released on disposal. The platform supplies `react`; the only other runtime
   request is the host external `@deepseek-ai/dsh-client-ui-primitives`, read
-  through the two guarded wrappers: the file-type icon in `host-file-icon.ts`
-  and the native Toast component in `toast/ToastHost.ts`.
+   through the two guarded wrappers: the file-type icon in `host-file-icon.tsx`
+   and the native Toast component in `toast/ToastHost.tsx`.
 - `props.useContextMenu` is bound once inside `useMemo`. No DSH UI package is
   imported as a module; the guarded host-icon and native-Toast reads above are
   the only exceptions.
@@ -427,7 +427,9 @@ fetched refs appear.
 ## Build and quality gates
 
 TypeScript is strict and no-emit, including scripts and test support. Browser
-TSX uses the same type, lint and architecture gates as TS. Classic JSX compiles
+TSX uses the same type, lint and architecture gates as TS. Every browser module
+that renders React is authored as TSX and builds its elements with JSX; the Host
+half, the shared wire module and the pure logic stay `.ts`. Classic JSX compiles
 to the Host-provided `React.createElement` / `React.Fragment` without a
 `react/jsx-runtime` request. The development-only `tsx` loader executes source
 imports in tooling and source-level tests. esbuild
@@ -461,8 +463,9 @@ a profile keeps one runtime instead of a second copy. The `react` peer admits
 both lines a supported Host can supply, `^18.2.0 || ^19.3.1`: a 0.2.2 Host seeds
 React 18.3 and a 0.2.3 Host seeds React 19.3, and the bundle ships no React of
 its own. The source compiles against `@types/react` 19.3, the newer line, so a
-React 19-only API cannot slip in unnoticed; JSX lowers to the same
-`createElement` this bundle uses in unconverted views. `panel/inert.ts` is the
+React 19-only API cannot slip in unnoticed; JSX lowers to the classic
+`React.createElement`, the only element factory this bundle uses.
+`panel/inert.ts` is the
 one place the lines disagree in the DOM: React 19 reads an empty string as false
 and React 18 drops a boolean, so the `inert` value follows `React.version`.
 `engines.dsh` stays the

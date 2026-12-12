@@ -6,7 +6,7 @@
 
 import type { MutableRefObject } from 'react'
 import { useEffect, useRef } from 'react'
-import { useMenuDismiss } from '../menu-popover.ts'
+import { useMenuDismiss } from '../menu-popover.tsx'
 
 /** Inputs of {@link useCommitActionMenu}. */
 export interface UseCommitActionMenuOptions {

@@ -9,10 +9,10 @@
  * is loading or failed shows a note instead of blocking the rest of the menu.
  */
 
-import type React from 'react'
-import { createElement, Fragment, useState } from 'react'
+import * as React from 'react'
+import { Fragment, useState } from 'react'
 import { errorText } from '../../git/format.ts'
-import { CloudIcon, TagIcon } from '../../icons.ts'
+import { CloudIcon, TagIcon } from '../../icons.tsx'
 import type {
   BranchInfo,
   ChangeSort,
@@ -33,7 +33,7 @@ import {
   MenuNote,
   MenuSeparator,
   MoreActionsMenu,
-} from '../menu-popover.ts'
+} from '../menu-popover.tsx'
 import type { ScmCounts } from '../scm-menu.ts'
 import {
   abortRebaseEnabled,
@@ -41,8 +41,6 @@ import {
   scmAvailability,
   undoCommitEnabled,
 } from '../scm-menu.ts'
-
-const h = createElement
 
 /** Props of the Source Control toolbar menu. */
 export interface ScmToolbarProps {
@@ -83,15 +81,15 @@ interface ScmGroupProps {
  */
 function ScmGroup(props: ScmGroupProps): React.ReactElement {
   const [expanded, setExpanded] = useState(false)
-  return h(
-    Fragment,
-    null,
-    h(MenuDisclosure, {
-      label: props.label,
-      expanded,
-      onToggle: () => setExpanded((value) => !value),
-    }),
-    expanded ? h(MenuGroup, { label: props.label }, props.children) : null,
+  return (
+    <>
+      <MenuDisclosure
+        label={props.label}
+        expanded={expanded}
+        onToggle={() => setExpanded((value) => !value)}
+      />
+      {expanded ? <MenuGroup label={props.label}>{props.children}</MenuGroup> : null}
+    </>
   )
 }
 
@@ -103,12 +101,13 @@ function ScmGroup(props: ScmGroupProps): React.ReactElement {
  * @returns the note element.
  */
 function failureNote(t: LocaleBinder, failure: Failure, onRetry: () => void): React.ReactElement {
-  return h(
-    MenuNote,
-    null,
-    errorText(t, failure),
-    ' ',
-    h('button', { type: 'button', className: 'dshgg-linkBtn', onClick: onRetry }, t('retry')),
+  return (
+    <MenuNote>
+      {errorText(t, failure)}{' '}
+      <button type='button' className='dshgg-linkBtn' onClick={onRetry}>
+        {t('retry')}
+      </button>
+    </MenuNote>
   )
 }
 
@@ -138,9 +137,9 @@ function listRows<Item>(options: ScmListOptions<Item>): React.ReactNode {
   const { list, t } = options
   if (list.failure !== null) return failureNote(t, list.failure, options.onRetry)
   if (!list.loaded || (list.loading && list.items.length === 0)) {
-    return h(MenuNote, null, options.loadingLabel)
+    return <MenuNote>{options.loadingLabel}</MenuNote>
   }
-  if (list.items.length === 0) return h(MenuNote, null, options.emptyLabel)
+  if (list.items.length === 0) return <MenuNote>{options.emptyLabel}</MenuNote>
   return list.items.map(options.render)
 }
 
@@ -173,29 +172,29 @@ function refRows(options: ScmRefOptions): React.ReactNode {
   const { t, branches, remoteBranches } = options
   const failure = branches.failure ?? remoteBranches.failure
   if (failure !== null) return failureNote(t, failure, options.onRetry)
-  if (!branches.loaded || !remoteBranches.loaded) return h(MenuNote, null, t('branch.loading'))
+  if (!branches.loaded || !remoteBranches.loaded) return <MenuNote>{t('branch.loading')}</MenuNote>
   const locals = branches.items.filter((branch) => !(options.excludeCurrent && branch.current))
   const remotes = remoteBranches.items
-  if (locals.length === 0 && remotes.length === 0) return h(MenuNote, null, t('branch.empty'))
-  const rows: React.ReactNode[] = locals.map((branch) =>
-    h(MenuItem, {
-      key: `local:${branch.name}`,
-      label: branch.name,
-      disabled: options.disabled,
-      onSelect: () => options.onPick(branch.name),
-    }),
-  )
+  if (locals.length === 0 && remotes.length === 0) return <MenuNote>{t('branch.empty')}</MenuNote>
+  const rows: React.ReactNode[] = locals.map((branch) => (
+    <MenuItem
+      key={`local:${branch.name}`}
+      label={branch.name}
+      disabled={options.disabled}
+      onSelect={() => options.onPick(branch.name)}
+    />
+  ))
   if (remotes.length > 0) {
-    rows.push(h(MenuNote, { key: 'remote-heading' }, t('branch.remoteHeading')))
+    rows.push(<MenuNote key='remote-heading'>{t('branch.remoteHeading')}</MenuNote>)
     for (const branch of remotes) {
       rows.push(
-        h(MenuItem, {
-          key: `remote:${branch.name}`,
-          label: branch.name,
-          check: h(CloudIcon, { size: 12 }),
-          disabled: options.disabled,
-          onSelect: () => options.onPick(branch.name),
-        }),
+        <MenuItem
+          key={`remote:${branch.name}`}
+          label={branch.name}
+          check={<CloudIcon size={12} />}
+          disabled={options.disabled}
+          onSelect={() => options.onPick(branch.name)}
+        />,
       )
     }
   }
@@ -229,41 +228,43 @@ interface ScmCreateFromOptions {
  */
 function createBranchFromRows(options: ScmCreateFromOptions): React.ReactNode {
   const { t, tags } = options
-  const tagRows: React.ReactNode[] = [h(MenuNote, { key: 'tags-heading' }, t('scm.tagsHeading'))]
+  const tagRows: React.ReactNode[] = [
+    <MenuNote key='tags-heading'>{t('scm.tagsHeading')}</MenuNote>,
+  ]
   if (tags.failure !== null) {
     tagRows.push(
-      h(Fragment, { key: 'tags-failure' }, failureNote(t, tags.failure, options.onRetry)),
+      <Fragment key='tags-failure'>{failureNote(t, tags.failure, options.onRetry)}</Fragment>,
     )
   } else if (!tags.loaded || (tags.loading && tags.items.length === 0)) {
-    tagRows.push(h(MenuNote, { key: 'tags-loading' }, t('loading')))
+    tagRows.push(<MenuNote key='tags-loading'>{t('loading')}</MenuNote>)
   } else if (tags.items.length === 0) {
-    tagRows.push(h(MenuNote, { key: 'tags-empty' }, t('scm.noTags')))
+    tagRows.push(<MenuNote key='tags-empty'>{t('scm.noTags')}</MenuNote>)
   } else {
     for (const tag of tags.items) {
       tagRows.push(
-        h(MenuItem, {
-          key: `tag:${tag}`,
-          label: tag,
-          check: h(TagIcon, { size: 12 }),
-          disabled: options.originate,
-          onSelect: () => options.onPick(tag),
-        }),
+        <MenuItem
+          key={`tag:${tag}`}
+          label={tag}
+          check={<TagIcon size={12} />}
+          disabled={options.originate}
+          onSelect={() => options.onPick(tag)}
+        />,
       )
     }
   }
-  return h(
-    Fragment,
-    null,
-    refRows({
-      t,
-      branches: options.branches,
-      remoteBranches: options.remoteBranches,
-      excludeCurrent: false,
-      disabled: options.originate,
-      onRetry: options.onRetry,
-      onPick: options.onPick,
-    }),
-    ...tagRows,
+  return (
+    <>
+      {refRows({
+        t,
+        branches: options.branches,
+        remoteBranches: options.remoteBranches,
+        excludeCurrent: false,
+        disabled: options.originate,
+        onRetry: options.onRetry,
+        onPick: options.onPick,
+      })}
+      {...tagRows}
+    </>
   )
 }
 
@@ -294,14 +295,15 @@ function remoteBranchRows(options: ScmRemoteBranchOptions): React.ReactNode {
     loadingLabel: t('branch.loading'),
     emptyLabel: t('scm.noRemoteBranches'),
     onRetry: options.onRetry,
-    render: (branch) =>
-      h(MenuItem, {
-        key: branch.name,
-        label: branch.name,
-        check: h(CloudIcon, { size: 12 }),
-        disabled: options.disabled,
-        onSelect: () => options.onPick(branch),
-      }),
+    render: (branch) => (
+      <MenuItem
+        key={branch.name}
+        label={branch.name}
+        check={<CloudIcon size={12} />}
+        disabled={options.disabled}
+        onSelect={() => options.onPick(branch)}
+      />
+    ),
   })
 }
 
@@ -332,13 +334,14 @@ function remoteRows(options: ScmRemoteListOptions): React.ReactNode {
     loadingLabel: t('remote.loading'),
     emptyLabel: t('scm.noRemotes'),
     onRetry: options.onRetry,
-    render: (remote) =>
-      h(MenuItem, {
-        key: remote.name,
-        label: remote.name,
-        disabled: options.disabled,
-        onSelect: () => options.onPick(remote.name),
-      }),
+    render: (remote) => (
+      <MenuItem
+        key={remote.name}
+        label={remote.name}
+        disabled={options.disabled}
+        onSelect={() => options.onPick(remote.name)}
+      />
+    ),
   })
 }
 
@@ -370,14 +373,15 @@ function stashRows(options: ScmStashListOptions): React.ReactNode {
     loadingLabel: t('stash.loading'),
     emptyLabel: t('scm.noStashes'),
     onRetry: options.onRetry,
-    render: (entry) =>
-      h(MenuItem, {
-        key: entry.ref,
-        label: entry.message === '' ? entry.ref : entry.message,
-        title: entry.ref,
-        disabled: options.disabled,
-        onSelect: () => options.onPick(entry),
-      }),
+    render: (entry) => (
+      <MenuItem
+        key={entry.ref}
+        label={entry.message === '' ? entry.ref : entry.message}
+        title={entry.ref}
+        disabled={options.disabled}
+        onSelect={() => options.onPick(entry)}
+      />
+    ),
   })
 }
 
@@ -408,14 +412,15 @@ function tagRows(options: ScmTagListOptions): React.ReactNode {
     loadingLabel: t('loading'),
     emptyLabel: t('scm.noTags'),
     onRetry: options.onRetry,
-    render: (tag) =>
-      h(MenuItem, {
-        key: tag,
-        label: tag,
-        check: h(TagIcon, { size: 12 }),
-        disabled: options.disabled,
-        onSelect: () => options.onPick(tag),
-      }),
+    render: (tag) => (
+      <MenuItem
+        key={tag}
+        label={tag}
+        check={<TagIcon size={12} />}
+        disabled={options.disabled}
+        onSelect={() => options.onPick(tag)}
+      />
+    ),
   })
 }
 
@@ -451,13 +456,14 @@ function localBranchRows(options: ScmLocalBranchOptions): React.ReactNode {
     loadingLabel: t('branch.loading'),
     emptyLabel: t('branch.empty'),
     onRetry: options.onRetry,
-    render: (branch) =>
-      h(MenuItem, {
-        key: branch.name,
-        label: branch.name,
-        disabled: options.disabled || (options.excludeCurrent && branch.current),
-        onSelect: () => options.onPick(branch.name),
-      }),
+    render: (branch) => (
+      <MenuItem
+        key={branch.name}
+        label={branch.name}
+        disabled={options.disabled || (options.excludeCurrent && branch.current)}
+        onSelect={() => options.onPick(branch.name)}
+      />
+    ),
   })
 }
 
@@ -483,20 +489,25 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
     label: string,
     onSelect: () => void,
     disabled: boolean,
-  ): React.ReactElement => h(MenuItem, { key, label, disabled, onSelect })
+  ): React.ReactElement => (
+    <MenuItem key={key} label={label} disabled={disabled} onSelect={onSelect} />
+  )
   const checkedItem = (
     key: string,
     label: string,
     checked: boolean,
     onSelect: () => void,
-  ): React.ReactElement => h(MenuItem, { key, label, checked, onSelect })
-  const commitItem = (mode: CommitMode, label: string): React.ReactElement =>
-    h(MenuItem, {
-      key: mode,
-      label,
-      disabled: !commitModeEnabled(mode, availability),
-      onSelect: () => actions.commit(mode),
-    })
+  ): React.ReactElement => (
+    <MenuItem key={key} label={label} checked={checked} onSelect={onSelect} />
+  )
+  const commitItem = (mode: CommitMode, label: string): React.ReactElement => (
+    <MenuItem
+      key={mode}
+      label={label}
+      disabled={!commitModeEnabled(mode, availability)}
+      onSelect={() => actions.commit(mode)}
+    />
+  )
   const stashItem = (
     key: string,
     label: string,
@@ -511,7 +522,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
     checkedItem('scm-sort-list', t('scm.viewAsList'), props.view === 'list', () =>
       actions.chooseView('list'),
     ),
-    h(MenuSeparator, { key: 'view-sort-sep' }),
+    <MenuSeparator key='view-sort-sep' />,
     checkedItem('scm-sort-name', t('scm.sortName'), props.sort === 'name', () =>
       actions.chooseSort('name'),
     ),
@@ -523,334 +534,310 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
     ),
   ]
 
-  const checkoutGroup = h(
-    ScmGroup,
-    { key: 'checkout', label: t('scm.checkoutTo') },
-    h(
-      ScmGroup,
-      { key: 'checkout-local', label: t('scm.localBranches') },
-      listRows({
-        t,
-        list: data.branches,
-        loadingLabel: t('branch.loading'),
-        emptyLabel: t('branch.empty'),
-        onRetry: retry,
-        render: (branch) =>
-          h(MenuItem, {
-            key: branch.name,
-            label: branch.name,
-            checked: branch.current,
-            disabled: blocked || branch.current,
-            onSelect: () => actions.checkout(branch.name),
-          }),
-      }),
-    ),
-    h(
-      ScmGroup,
-      { key: 'checkout-remote', label: t('scm.remoteBranches') },
-      remoteBranchRows({
-        t,
-        list: data.remoteBranches,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: actions.checkoutRemote,
-      }),
-    ),
-    h(
-      ScmGroup,
-      { key: 'checkout-tags', label: t('scm.tagsHeading') },
-      tagRows({
-        t,
-        list: data.tags,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: actions.checkoutRef,
-      }),
-    ),
-    item('checkout-commit', t('scm.checkoutCommit'), actions.checkoutCommit, blocked || !repo),
+  const checkoutGroup = (
+    <ScmGroup key='checkout' label={t('scm.checkoutTo')}>
+      <ScmGroup key='checkout-local' label={t('scm.localBranches')}>
+        {listRows({
+          t,
+          list: data.branches,
+          loadingLabel: t('branch.loading'),
+          emptyLabel: t('branch.empty'),
+          onRetry: retry,
+          render: (branch) => (
+            <MenuItem
+              key={branch.name}
+              label={branch.name}
+              checked={branch.current}
+              disabled={blocked || branch.current}
+              onSelect={() => actions.checkout(branch.name)}
+            />
+          ),
+        })}
+      </ScmGroup>
+      <ScmGroup key='checkout-remote' label={t('scm.remoteBranches')}>
+        {remoteBranchRows({
+          t,
+          list: data.remoteBranches,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: actions.checkoutRemote,
+        })}
+      </ScmGroup>
+      <ScmGroup key='checkout-tags' label={t('scm.tagsHeading')}>
+        {tagRows({
+          t,
+          list: data.tags,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: actions.checkoutRef,
+        })}
+      </ScmGroup>
+      {item('checkout-commit', t('scm.checkoutCommit'), actions.checkoutCommit, blocked || !repo)}
+    </ScmGroup>
   )
 
-  const commitGroup = h(
-    ScmGroup,
-    { key: 'commit', label: t('scm.commit') },
-    commitItem('commit', t('commit.action')),
-    commitItem('commit-staged', t('commit.staged')),
-    commitItem('commit-all', t('commit.all')),
-    h(MenuSeparator, { key: 'commit-sep-undo' }),
-    h(MenuItem, {
-      key: 'undo-commit',
-      label: t('commit.undo'),
-      disabled: !undoCommitEnabled(availability),
-      onSelect: actions.undoCommit,
-    }),
-    h(MenuItem, {
-      key: 'abort-rebase',
-      label: t('commit.abortRebase'),
-      disabled: !abortRebaseEnabled(availability),
-      onSelect: actions.abortRebase,
-    }),
-    h(MenuSeparator, { key: 'commit-sep-amend' }),
-    commitItem('amend', t('commit.amend')),
-    commitItem('amend-staged', t('commit.amendStaged')),
-    commitItem('amend-all', t('commit.amendAll')),
-    h(MenuSeparator, { key: 'commit-sep-signoff' }),
-    commitItem('signoff', t('commit.signoff')),
-    commitItem('signoff-staged', t('commit.signoffStaged')),
-    commitItem('signoff-all', t('commit.signoffAll')),
+  const commitGroup = (
+    <ScmGroup key='commit' label={t('scm.commit')}>
+      {commitItem('commit', t('commit.action'))}
+      {commitItem('commit-staged', t('commit.staged'))}
+      {commitItem('commit-all', t('commit.all'))}
+      <MenuSeparator key='commit-sep-undo' />
+      <MenuItem
+        key='undo-commit'
+        label={t('commit.undo')}
+        disabled={!undoCommitEnabled(availability)}
+        onSelect={actions.undoCommit}
+      />
+      <MenuItem
+        key='abort-rebase'
+        label={t('commit.abortRebase')}
+        disabled={!abortRebaseEnabled(availability)}
+        onSelect={actions.abortRebase}
+      />
+      <MenuSeparator key='commit-sep-amend' />
+      {commitItem('amend', t('commit.amend'))}
+      {commitItem('amend-staged', t('commit.amendStaged'))}
+      {commitItem('amend-all', t('commit.amendAll'))}
+      <MenuSeparator key='commit-sep-signoff' />
+      {commitItem('signoff', t('commit.signoff'))}
+      {commitItem('signoff-staged', t('commit.signoffStaged'))}
+      {commitItem('signoff-all', t('commit.signoffAll'))}
+    </ScmGroup>
   )
 
-  const changesGroup = h(
-    ScmGroup,
-    { key: 'changes', label: t('scm.changes') },
-    item(
-      'stage-all',
-      t('actions.stageAll'),
-      actions.stageAllChanges,
-      blocked || !repo || !availability.changed,
-    ),
-    item(
-      'unstage-all',
-      t('actions.unstageAll'),
-      actions.unstageAllChanges,
-      blocked || !repo || !availability.staged,
-    ),
-    item(
-      'discard-all',
-      t('actions.discardAll'),
-      actions.discardAllChanges,
-      blocked || !repo || !availability.changed,
-    ),
+  const changesGroup = (
+    <ScmGroup key='changes' label={t('scm.changes')}>
+      {item(
+        'stage-all',
+        t('actions.stageAll'),
+        actions.stageAllChanges,
+        blocked || !repo || !availability.changed,
+      )}
+      {item(
+        'unstage-all',
+        t('actions.unstageAll'),
+        actions.unstageAllChanges,
+        blocked || !repo || !availability.staged,
+      )}
+      {item(
+        'discard-all',
+        t('actions.discardAll'),
+        actions.discardAllChanges,
+        blocked || !repo || !availability.changed,
+      )}
+    </ScmGroup>
   )
 
   const remoteBlocked = blocked || !availability.branch || !availability.upstream
-  const pullPushGroup = h(
-    ScmGroup,
-    { key: 'pull-push', label: t('scm.pullPush') },
-    item('sync', t('remote.sync'), actions.sync, remoteBlocked),
-    item('pull-group', t('scm.pull'), actions.pull, remoteBlocked),
-    item('pull-rebase', t('remote.pullRebase'), actions.pullRebase, remoteBlocked),
-    h(
-      ScmGroup,
-      { key: 'pull-from', label: t('scm.pullFrom') },
-      remoteBranchRows({
-        t,
-        list: data.remoteBranches,
-        disabled: blocked || !availability.branch,
-        onRetry: retry,
-        onPick: actions.pullFrom,
-      }),
-    ),
-    item('push-group', t('scm.push'), actions.push, remoteBlocked),
-    h(
-      ScmGroup,
-      { key: 'push-to', label: t('scm.pushTo') },
-      remoteRows({
-        t,
-        list: data.remotes,
-        disabled: blocked || !availability.branch,
-        onRetry: retry,
-        onPick: actions.pushTo,
-      }),
-    ),
-    item('fetch', t('scm.fetch'), actions.fetch, blocked || !repo),
-    item('fetch-prune', t('scm.fetchPrune'), actions.fetchPrune, blocked || !repo),
-    item('fetch-all', t('scm.fetchAll'), actions.fetchAll, blocked || !repo),
+  const pullPushGroup = (
+    <ScmGroup key='pull-push' label={t('scm.pullPush')}>
+      {item('sync', t('remote.sync'), actions.sync, remoteBlocked)}
+      {item('pull-group', t('scm.pull'), actions.pull, remoteBlocked)}
+      {item('pull-rebase', t('remote.pullRebase'), actions.pullRebase, remoteBlocked)}
+      <ScmGroup key='pull-from' label={t('scm.pullFrom')}>
+        {remoteBranchRows({
+          t,
+          list: data.remoteBranches,
+          disabled: blocked || !availability.branch,
+          onRetry: retry,
+          onPick: actions.pullFrom,
+        })}
+      </ScmGroup>
+      {item('push-group', t('scm.push'), actions.push, remoteBlocked)}
+      <ScmGroup key='push-to' label={t('scm.pushTo')}>
+        {remoteRows({
+          t,
+          list: data.remotes,
+          disabled: blocked || !availability.branch,
+          onRetry: retry,
+          onPick: actions.pushTo,
+        })}
+      </ScmGroup>
+      {item('fetch', t('scm.fetch'), actions.fetch, blocked || !repo)}
+      {item('fetch-prune', t('scm.fetchPrune'), actions.fetchPrune, blocked || !repo)}
+      {item('fetch-all', t('scm.fetchAll'), actions.fetchAll, blocked || !repo)}
+    </ScmGroup>
   )
 
   const branchBlocked = blocked || !availability.branch
-  const branchGroup = h(
-    ScmGroup,
-    { key: 'branch', label: t('scm.branch') },
-    h(
-      ScmGroup,
-      { key: 'merge', label: t('scm.mergeInto') },
-      refRows({
-        t,
-        branches: data.branches,
-        remoteBranches: data.remoteBranches,
-        excludeCurrent: true,
-        disabled: branchBlocked,
-        onRetry: retry,
-        onPick: actions.merge,
-      }),
-    ),
-    h(
-      ScmGroup,
-      { key: 'rebase', label: t('scm.rebaseOnto') },
-      refRows({
-        t,
-        branches: data.branches,
-        remoteBranches: data.remoteBranches,
-        excludeCurrent: true,
-        disabled: branchBlocked,
-        onRetry: retry,
-        onPick: actions.rebase,
-      }),
-    ),
-    item('create-branch', t('branch.create'), actions.createBranch, blocked || !availability.head),
-    h(
-      ScmGroup,
-      { key: 'create-branch-from', label: t('scm.createBranchFrom') },
-      createBranchFromRows({
-        t,
-        branches: data.branches,
-        remoteBranches: data.remoteBranches,
-        tags: data.tags,
-        originate: blocked || !repo,
-        onRetry: retry,
-        onPick: actions.createBranchFrom,
-      }),
-    ),
-    item('rename-branch', t('scm.renameBranch'), actions.renameBranch, branchBlocked),
-    h(
-      ScmGroup,
-      { key: 'delete-branch', label: t('scm.deleteBranch') },
-      localBranchRows({
-        t,
-        list: data.branches,
-        excludeCurrent: true,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: actions.deleteBranch,
-      }),
-    ),
-    h(
-      ScmGroup,
-      { key: 'delete-remote-branch', label: t('scm.deleteRemoteBranch') },
-      remoteBranchRows({
-        t,
-        list: data.remoteBranches,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: actions.deleteRemoteBranch,
-      }),
-    ),
-    // Publish belongs to a branch without an upstream, like the graph menu.
-    ...(availability.upstream
-      ? []
-      : [item('publish', t('remote.publishBranch'), actions.publish, branchBlocked)]),
+  const branchGroup = (
+    <ScmGroup key='branch' label={t('scm.branch')}>
+      <ScmGroup key='merge' label={t('scm.mergeInto')}>
+        {refRows({
+          t,
+          branches: data.branches,
+          remoteBranches: data.remoteBranches,
+          excludeCurrent: true,
+          disabled: branchBlocked,
+          onRetry: retry,
+          onPick: actions.merge,
+        })}
+      </ScmGroup>
+      <ScmGroup key='rebase' label={t('scm.rebaseOnto')}>
+        {refRows({
+          t,
+          branches: data.branches,
+          remoteBranches: data.remoteBranches,
+          excludeCurrent: true,
+          disabled: branchBlocked,
+          onRetry: retry,
+          onPick: actions.rebase,
+        })}
+      </ScmGroup>
+      {item(
+        'create-branch',
+        t('branch.create'),
+        actions.createBranch,
+        blocked || !availability.head,
+      )}
+      <ScmGroup key='create-branch-from' label={t('scm.createBranchFrom')}>
+        {createBranchFromRows({
+          t,
+          branches: data.branches,
+          remoteBranches: data.remoteBranches,
+          tags: data.tags,
+          originate: blocked || !repo,
+          onRetry: retry,
+          onPick: actions.createBranchFrom,
+        })}
+      </ScmGroup>
+      {item('rename-branch', t('scm.renameBranch'), actions.renameBranch, branchBlocked)}
+      <ScmGroup key='delete-branch' label={t('scm.deleteBranch')}>
+        {localBranchRows({
+          t,
+          list: data.branches,
+          excludeCurrent: true,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: actions.deleteBranch,
+        })}
+      </ScmGroup>
+      <ScmGroup key='delete-remote-branch' label={t('scm.deleteRemoteBranch')}>
+        {remoteBranchRows({
+          t,
+          list: data.remoteBranches,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: actions.deleteRemoteBranch,
+        })}
+      </ScmGroup>
+      {/* Publish belongs to a branch without an upstream, like the graph menu. */}
+      {...(availability.upstream
+        ? []
+        : [item('publish', t('remote.publishBranch'), actions.publish, branchBlocked)])}
+    </ScmGroup>
   )
 
-  const remotesGroup = h(
-    ScmGroup,
-    { key: 'remotes', label: t('scm.remotes') },
-    item('add-remote', t('remote.add'), actions.addRemote, blocked || !repo),
-    item('remove-remote', t('remote.remove'), actions.removeRemote, blocked || !repo),
+  const remotesGroup = (
+    <ScmGroup key='remotes' label={t('scm.remotes')}>
+      {item('add-remote', t('remote.add'), actions.addRemote, blocked || !repo)}
+      {item('remove-remote', t('remote.remove'), actions.removeRemote, blocked || !repo)}
+    </ScmGroup>
   )
 
-  const stashGroup = h(
-    ScmGroup,
-    { key: 'stash', label: t('scm.stash') },
-    stashItem('stash', t('stash.stash'), actions.stash, false),
-    stashItem('stash-untracked', t('stash.includeUntracked'), actions.stashUntracked, false),
-    stashItem('stash-staged', t('stash.staged'), actions.stashStaged, !availability.staged),
-    stashItem(
-      'stash-apply-latest',
-      t('stash.applyLatest'),
-      actions.applyLatestStash,
-      data.stashes.items.length === 0,
-    ),
-    h(
-      ScmGroup,
-      { key: 'stash-apply', label: t('stash.apply') },
-      stashRows({
-        t,
-        list: data.stashes,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: (entry) => actions.applyStash(entry.ref),
-      }),
-    ),
-    stashItem(
-      'stash-pop-latest',
-      t('stash.popLatest'),
-      actions.popLatestStash,
-      data.stashes.items.length === 0,
-    ),
-    h(
-      ScmGroup,
-      { key: 'stash-pop', label: t('stash.pop') },
-      stashRows({
-        t,
-        list: data.stashes,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: (entry) => actions.popStash(entry.ref),
-      }),
-    ),
-    h(
-      ScmGroup,
-      { key: 'stash-drop', label: t('stash.drop') },
-      stashRows({
-        t,
-        list: data.stashes,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: (entry) => actions.dropStash(entry.ref),
-      }),
-    ),
-    stashItem(
-      'stash-drop-all',
-      t('stash.dropAll'),
-      actions.dropAllStashes,
-      data.stashes.items.length === 0,
-    ),
-    h(
-      ScmGroup,
-      { key: 'stash-view', label: t('stash.view') },
-      stashRows({
-        t,
-        list: data.stashes,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: actions.viewStash,
-      }),
-    ),
+  const stashGroup = (
+    <ScmGroup key='stash' label={t('scm.stash')}>
+      {stashItem('stash', t('stash.stash'), actions.stash, false)}
+      {stashItem('stash-untracked', t('stash.includeUntracked'), actions.stashUntracked, false)}
+      {stashItem('stash-staged', t('stash.staged'), actions.stashStaged, !availability.staged)}
+      {stashItem(
+        'stash-apply-latest',
+        t('stash.applyLatest'),
+        actions.applyLatestStash,
+        data.stashes.items.length === 0,
+      )}
+      <ScmGroup key='stash-apply' label={t('stash.apply')}>
+        {stashRows({
+          t,
+          list: data.stashes,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: (entry) => actions.applyStash(entry.ref),
+        })}
+      </ScmGroup>
+      {stashItem(
+        'stash-pop-latest',
+        t('stash.popLatest'),
+        actions.popLatestStash,
+        data.stashes.items.length === 0,
+      )}
+      <ScmGroup key='stash-pop' label={t('stash.pop')}>
+        {stashRows({
+          t,
+          list: data.stashes,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: (entry) => actions.popStash(entry.ref),
+        })}
+      </ScmGroup>
+      <ScmGroup key='stash-drop' label={t('stash.drop')}>
+        {stashRows({
+          t,
+          list: data.stashes,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: (entry) => actions.dropStash(entry.ref),
+        })}
+      </ScmGroup>
+      {stashItem(
+        'stash-drop-all',
+        t('stash.dropAll'),
+        actions.dropAllStashes,
+        data.stashes.items.length === 0,
+      )}
+      <ScmGroup key='stash-view' label={t('stash.view')}>
+        {stashRows({
+          t,
+          list: data.stashes,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: actions.viewStash,
+        })}
+      </ScmGroup>
+    </ScmGroup>
   )
 
-  const tagsGroup = h(
-    ScmGroup,
-    { key: 'tags', label: t('scm.tags') },
-    item('create-tag', t('scm.createTag'), actions.createTag, blocked || !availability.head),
-    h(
-      ScmGroup,
-      { key: 'delete-tag', label: t('scm.deleteTag') },
-      tagRows({
-        t,
-        list: data.tags,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: actions.deleteTag,
-      }),
-    ),
-    h(
-      ScmGroup,
-      { key: 'delete-remote-tag', label: t('scm.deleteRemoteTag') },
-      remoteRows({
-        t,
-        list: data.remotes,
-        disabled: blocked || !repo,
-        onRetry: retry,
-        onPick: actions.deleteRemoteTag,
-      }),
-    ),
-    item(
-      'push-tags',
-      t('scm.pushTags'),
-      actions.pushTags,
-      blocked || !repo || (data.remotes.loaded && data.remotes.items.length === 0),
-    ),
+  const tagsGroup = (
+    <ScmGroup key='tags' label={t('scm.tags')}>
+      {item('create-tag', t('scm.createTag'), actions.createTag, blocked || !availability.head)}
+      <ScmGroup key='delete-tag' label={t('scm.deleteTag')}>
+        {tagRows({
+          t,
+          list: data.tags,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: actions.deleteTag,
+        })}
+      </ScmGroup>
+      <ScmGroup key='delete-remote-tag' label={t('scm.deleteRemoteTag')}>
+        {remoteRows({
+          t,
+          list: data.remotes,
+          disabled: blocked || !repo,
+          onRetry: retry,
+          onPick: actions.deleteRemoteTag,
+        })}
+      </ScmGroup>
+      {item(
+        'push-tags',
+        t('scm.pushTags'),
+        actions.pushTags,
+        blocked || !repo || (data.remotes.loaded && data.remotes.items.length === 0),
+      )}
+    </ScmGroup>
   )
 
   const rows: React.ReactNode[] = [
-    h(ScmGroup, { key: 'view-sort', label: t('scm.viewSort') }, ...sortRows),
-    h(MenuSeparator, { key: 'actions-sep' }),
+    <ScmGroup key='view-sort' label={t('scm.viewSort')}>
+      {...sortRows}
+    </ScmGroup>,
+    <MenuSeparator key='actions-sep' />,
     item('pull', t('scm.pull'), actions.pull, remoteBlocked),
     item('push', t('scm.push'), actions.push, remoteBlocked),
     item('clone', t('scm.clone'), actions.clone, blocked),
     checkoutGroup,
     item('fetch', t('scm.fetch'), actions.fetch, blocked || !repo),
-    h(MenuSeparator, { key: 'groups-sep' }),
+    <MenuSeparator key='groups-sep' />,
     commitGroup,
     changesGroup,
     pullPushGroup,
@@ -858,20 +845,20 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
     remotesGroup,
     stashGroup,
     tagsGroup,
-    h(MenuSeparator, { key: 'output-sep' }),
+    <MenuSeparator key='output-sep' />,
     item('show-output', t('menu.showOutput'), actions.showOutput, false),
   ]
 
-  return h(
-    MoreActionsMenu,
-    {
-      t,
-      open: props.open,
-      onOpenChange: props.onOpenChange,
-      wrapClassName: 'dshgg-viewWrap',
-      menuClassName: 'dshgg-panelMenu dshgg-scmMenu',
-      floating: true,
-    },
-    rows,
+  return (
+    <MoreActionsMenu
+      t={t}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      wrapClassName='dshgg-viewWrap'
+      menuClassName='dshgg-panelMenu dshgg-scmMenu'
+      floating
+    >
+      {rows}
+    </MoreActionsMenu>
   )
 }

@@ -20,16 +20,16 @@ import {
   MENU_TARGET,
   NS,
 } from './constants.ts'
-import { DiffPanel } from './diff/DiffPanel.ts'
-import { GitBranchIcon } from './icons.ts'
+import { DiffPanel } from './diff/DiffPanel.tsx'
+import { GitBranchIcon } from './icons.tsx'
 import { en } from './locale/en.ts'
 import { zh } from './locale/zh.ts'
 import { resolveMenuActions } from './menu/actions.ts'
 import { GitPanel } from './panel/GitPanel.tsx'
 import { installStyles } from './styles.ts'
-import { DiffTabTitle, GitTabTitle } from './titles.ts'
+import { DiffTabTitle, GitTabTitle } from './titles.tsx'
 import { createToastStore, type Notify } from './toast/notify.ts'
-import { hostToast, ToastHost } from './toast/ToastHost.ts'
+import { hostToast, ToastHost } from './toast/ToastHost.tsx'
 import type {
   ClientContext,
   ClientServices,

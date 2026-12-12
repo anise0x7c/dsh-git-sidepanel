@@ -3,14 +3,12 @@
  * publish the current branch (remote select).
  */
 
-import type React from 'react'
-import { createElement, useRef } from 'react'
+import * as React from 'react'
+import { useRef } from 'react'
 import type { RemoteInfo } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { FloatingPanel, isCompositionKey } from '../FloatingPanel.ts'
+import { FloatingPanel, isCompositionKey } from '../FloatingPanel.tsx'
 import type { RemoteDialogState } from '../hooks/useRemoteActions.ts'
-
-const h = createElement
 
 /** Props of the remote forms. */
 export interface RemoteDialogProps {
@@ -63,60 +61,57 @@ export function RemoteDialog(props: RemoteDialogProps): React.ReactElement {
       event.preventDefault()
       submit()
     }
-    return h(
-      FloatingPanel,
-      {
-        title: t('remote.addTitle'),
-        description: t('remote.addDesc'),
-        cancelLabel: t('action.cancel'),
-        submitLabel: t('remote.addAction'),
-        busy,
-        canSubmit,
-        focusCancel: false,
-        ...(props.busyName === 'add-remote'
+    return (
+      <FloatingPanel
+        title={t('remote.addTitle')}
+        description={t('remote.addDesc')}
+        cancelLabel={t('action.cancel')}
+        submitLabel={t('remote.addAction')}
+        busy={busy}
+        canSubmit={canSubmit}
+        focusCancel={false}
+        {...(props.busyName === 'add-remote'
           ? { progress: t('remote.adding', { name: dialog.name }) }
-          : {}),
-        onCancel: props.onCancel,
-        onSubmit: submit,
-      },
-      h(
-        'label',
-        { className: 'dshgg-dialogField' },
-        h('span', { className: 'dshgg-dialogLabel' }, t('remote.nameField')),
-        h('input', {
-          type: 'text',
-          className: 'dshgg-dialogInput',
-          'aria-label': t('remote.nameField'),
-          value: dialog.name,
-          maxLength: 200,
-          autoFocus: true,
-          readOnly: busy,
-          ...compositionHandlers,
-          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
-            if (!busy) props.onNameChange(event.target.value)
-          },
-          onKeyDown: enter,
-        }),
-      ),
-      h(
-        'label',
-        { className: 'dshgg-dialogField' },
-        h('span', { className: 'dshgg-dialogLabel' }, t('remote.urlField')),
-        h('input', {
-          type: 'text',
-          className: 'dshgg-dialogInput',
-          'aria-label': t('remote.urlField'),
-          placeholder: t('remote.urlPlaceholder'),
-          value: dialog.url,
-          maxLength: 4096,
-          readOnly: busy,
-          ...compositionHandlers,
-          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
-            if (!busy) props.onUrlChange(event.target.value)
-          },
-          onKeyDown: enter,
-        }),
-      ),
+          : {})}
+        onCancel={props.onCancel}
+        onSubmit={submit}
+      >
+        <label className='dshgg-dialogField'>
+          <span className='dshgg-dialogLabel'>{t('remote.nameField')}</span>
+          <input
+            type='text'
+            className='dshgg-dialogInput'
+            aria-label={t('remote.nameField')}
+            value={dialog.name}
+            maxLength={200}
+            // biome-ignore lint/a11y/noAutofocus: the opened form focuses its own first field.
+            autoFocus
+            readOnly={busy}
+            {...compositionHandlers}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+              if (!busy) props.onNameChange(event.target.value)
+            }}
+            onKeyDown={enter}
+          />
+        </label>
+        <label className='dshgg-dialogField'>
+          <span className='dshgg-dialogLabel'>{t('remote.urlField')}</span>
+          <input
+            type='text'
+            className='dshgg-dialogInput'
+            aria-label={t('remote.urlField')}
+            placeholder={t('remote.urlPlaceholder')}
+            value={dialog.url}
+            maxLength={4096}
+            readOnly={busy}
+            {...compositionHandlers}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+              if (!busy) props.onUrlChange(event.target.value)
+            }}
+            onKeyDown={enter}
+          />
+        </label>
+      </FloatingPanel>
     )
   }
   const selectLabel = dialog.kind === 'remove' ? t('remote.removeLabel') : t('remote.selectRemote')
@@ -133,39 +128,37 @@ export function RemoteDialog(props: RemoteDialogProps): React.ReactElement {
       : dialog.kind === 'publish' && props.busyName === 'publish'
         ? t('remote.publishing', { branch: props.branch })
         : undefined
-  return h(
-    FloatingPanel,
-    {
-      title,
-      description,
-      cancelLabel: t('action.cancel'),
-      submitLabel,
-      busy,
-      canSubmit: dialog.name !== '',
-      focusCancel: dialog.kind === 'remove',
-      ...(progress === undefined ? {} : { progress }),
-      onCancel: props.onCancel,
-      onSubmit: props.onSubmit,
-    },
-    h(
-      'label',
-      { className: 'dshgg-dialogField' },
-      h('span', { className: 'dshgg-dialogLabel' }, selectLabel),
-      h(
-        'select',
-        {
-          className: 'dshgg-dialogInput dshgg-dialogSelect',
-          'aria-label': selectLabel,
-          value: dialog.name,
-          disabled: busy,
-          onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+  return (
+    <FloatingPanel
+      title={title}
+      description={description}
+      cancelLabel={t('action.cancel')}
+      submitLabel={submitLabel}
+      busy={busy}
+      canSubmit={dialog.name !== ''}
+      focusCancel={dialog.kind === 'remove'}
+      {...(progress === undefined ? {} : { progress })}
+      onCancel={props.onCancel}
+      onSubmit={props.onSubmit}
+    >
+      <label className='dshgg-dialogField'>
+        <span className='dshgg-dialogLabel'>{selectLabel}</span>
+        <select
+          className='dshgg-dialogInput dshgg-dialogSelect'
+          aria-label={selectLabel}
+          value={dialog.name}
+          disabled={busy}
+          onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
             if (!busy) props.onSelect(event.target.value)
-          },
-        },
-        props.remotes.map((remote) =>
-          h('option', { key: remote.name, value: remote.name }, remote.name),
-        ),
-      ),
-    ),
+          }}
+        >
+          {props.remotes.map((remote) => (
+            <option key={remote.name} value={remote.name}>
+              {remote.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </FloatingPanel>
   )
 }

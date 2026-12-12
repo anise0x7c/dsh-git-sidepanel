@@ -1,9 +1,7 @@
 /** Shared nonmodal, panel-scoped surface for operation prompts. */
 
-import type React from 'react'
-import { createElement, useId, useRef } from 'react'
-
-const h = createElement
+import * as React from 'react'
+import { useId, useRef } from 'react'
 
 /** Props of the shared floating operation panel. */
 export interface FloatingPanelProps {
@@ -40,75 +38,72 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
   const composing = useRef(false)
   const hasDescription = props.description !== undefined && props.description.trim() !== ''
   const canSubmit = props.canSubmit !== false
-  return h(
-    'div',
-    { className: 'dshgg-floating-panel-layer' },
-    h(
-      'div',
-      {
-        className: 'dshgg-floating-panel',
-        role: 'alertdialog',
-        'aria-label': props.title,
-        'aria-labelledby': titleId,
-        'aria-describedby': hasDescription ? descriptionId : undefined,
-        'aria-busy': props.busy,
-        onCompositionStart: () => {
+  return (
+    <div className='dshgg-floating-panel-layer'>
+      <div
+        className='dshgg-floating-panel'
+        role='alertdialog'
+        aria-label={props.title}
+        aria-labelledby={titleId}
+        aria-describedby={hasDescription ? descriptionId : undefined}
+        aria-busy={props.busy}
+        onCompositionStart={() => {
           composing.current = true
-        },
-        onCompositionEnd: () => {
+        }}
+        onCompositionEnd={() => {
           composing.current = false
-        },
-        onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+        }}
+        onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
           if (event.key !== 'Escape') return
           event.stopPropagation()
           // Preserve the IME's candidate dismissal without closing the dock.
           if (composing.current || isCompositionKey(event)) return
           event.preventDefault()
           if (!props.busy) props.onCancel()
-        },
-      },
-      h(
-        'div',
-        { className: 'dshgg-floating-panel-body' },
-        h('div', { id: titleId, className: 'dshgg-confirmTitle' }, props.title),
-        hasDescription
-          ? h('div', { id: descriptionId, className: 'dshgg-confirmDesc' }, props.description)
-          : null,
-        props.children,
-        props.busy && props.progress
-          ? h('div', { className: 'dshgg-dialogHint', role: 'status' }, props.progress)
-          : null,
-      ),
-      h(
-        'div',
-        { className: 'dshgg-floating-panel-footer' },
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'dshgg-btn dshgg-btnGhost',
-            autoFocus: props.focusCancel !== false,
-            'aria-disabled': props.busy ? 'true' : undefined,
-            onClick: () => {
+        }}
+      >
+        <div className='dshgg-floating-panel-body'>
+          <div id={titleId} className='dshgg-confirmTitle'>
+            {props.title}
+          </div>
+          {hasDescription ? (
+            <div id={descriptionId} className='dshgg-confirmDesc'>
+              {props.description}
+            </div>
+          ) : null}
+          {props.children}
+          {props.busy && props.progress ? (
+            <div className='dshgg-dialogHint' role='status'>
+              {props.progress}
+            </div>
+          ) : null}
+        </div>
+        <div className='dshgg-floating-panel-footer'>
+          <button
+            type='button'
+            className='dshgg-btn dshgg-btnGhost'
+            // biome-ignore lint/a11y/noAutofocus: the prompt deliberately opens with focus on Cancel so keyboard users can dismiss it.
+            autoFocus={props.focusCancel !== false}
+            aria-disabled={props.busy ? 'true' : undefined}
+            onClick={() => {
               if (!props.busy) props.onCancel()
-            },
-          },
-          props.cancelLabel,
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'dshgg-btn dshgg-btnPrimary',
-            disabled: !props.busy && !canSubmit,
-            'aria-disabled': props.busy || !canSubmit ? 'true' : undefined,
-            onClick: () => {
+            }}
+          >
+            {props.cancelLabel}
+          </button>
+          <button
+            type='button'
+            className='dshgg-btn dshgg-btnPrimary'
+            disabled={!props.busy && !canSubmit}
+            aria-disabled={props.busy || !canSubmit ? 'true' : undefined}
+            onClick={() => {
               if (!props.busy && canSubmit) props.onSubmit()
-            },
-          },
-          props.submitLabel,
-        ),
-      ),
-    ),
+            }}
+          >
+            {props.submitLabel}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }

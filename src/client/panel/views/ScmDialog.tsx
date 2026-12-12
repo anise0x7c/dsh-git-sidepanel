@@ -8,13 +8,11 @@
  * edits and the submit intent.
  */
 
-import type React from 'react'
-import { createElement, useRef } from 'react'
+import * as React from 'react'
+import { useRef } from 'react'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { FloatingPanel, isCompositionKey } from '../FloatingPanel.ts'
+import { FloatingPanel, isCompositionKey } from '../FloatingPanel.tsx'
 import type { ScmDialogState } from '../scm-dialog.ts'
-
-const h = createElement
 
 /** Props of the Source Control forms. */
 export interface ScmDialogProps {
@@ -113,110 +111,105 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
   const fields: React.ReactNode[] = []
   if (dialog.kind === 'clone') {
     fields.push(
-      h(
-        'label',
-        { key: 'url', className: 'dshgg-dialogField' },
-        h('span', { className: 'dshgg-dialogLabel' }, t('scm.cloneUrl')),
-        h('input', {
-          type: 'text',
-          className: 'dshgg-dialogInput',
-          'aria-label': t('scm.cloneUrl'),
-          value: dialog.url,
-          maxLength: 4096,
-          autoFocus: true,
-          readOnly: busy,
-          ...compositionHandlers,
-          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      <label key='url' className='dshgg-dialogField'>
+        <span className='dshgg-dialogLabel'>{t('scm.cloneUrl')}</span>
+        <input
+          type='text'
+          className='dshgg-dialogInput'
+          aria-label={t('scm.cloneUrl')}
+          value={dialog.url}
+          maxLength={4096}
+          // biome-ignore lint/a11y/noAutofocus: the opened form focuses its own first field.
+          autoFocus
+          readOnly={busy}
+          {...compositionHandlers}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
             if (!busy) props.onUrlChange(event.target.value)
-          },
-          onKeyDown: enter,
-        }),
-      ),
-      h(
-        'label',
-        { key: 'path', className: 'dshgg-dialogField' },
-        h('span', { className: 'dshgg-dialogLabel' }, t('scm.clonePath')),
-        h('input', {
-          type: 'text',
-          className: 'dshgg-dialogInput',
-          'aria-label': t('scm.clonePath'),
-          placeholder: t('scm.clonePathPlaceholder'),
-          value: dialog.path,
-          maxLength: 1024,
-          readOnly: busy,
-          ...compositionHandlers,
-          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+          }}
+          onKeyDown={enter}
+        />
+      </label>,
+      <label key='path' className='dshgg-dialogField'>
+        <span className='dshgg-dialogLabel'>{t('scm.clonePath')}</span>
+        <input
+          type='text'
+          className='dshgg-dialogInput'
+          aria-label={t('scm.clonePath')}
+          placeholder={t('scm.clonePathPlaceholder')}
+          value={dialog.path}
+          maxLength={1024}
+          readOnly={busy}
+          {...compositionHandlers}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
             if (!busy) props.onPathChange(event.target.value)
-          },
-          onKeyDown: enter,
-        }),
-      ),
+          }}
+          onKeyDown={enter}
+        />
+      </label>,
     )
   } else if (dialog.kind === 'checkoutRef') {
     const label = t('scm.checkoutCommitField')
     fields.push(
-      h(
-        'label',
-        { key: 'ref', className: 'dshgg-dialogField' },
-        h('span', { className: 'dshgg-dialogLabel' }, label),
-        h('input', {
-          type: 'text',
-          className: 'dshgg-dialogInput',
-          'aria-label': label,
-          value: dialog.ref,
-          maxLength: 300,
-          autoFocus: true,
-          readOnly: busy,
-          ...compositionHandlers,
-          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      <label key='ref' className='dshgg-dialogField'>
+        <span className='dshgg-dialogLabel'>{label}</span>
+        <input
+          type='text'
+          className='dshgg-dialogInput'
+          aria-label={label}
+          value={dialog.ref}
+          maxLength={300}
+          // biome-ignore lint/a11y/noAutofocus: the opened form focuses its own field.
+          autoFocus
+          readOnly={busy}
+          {...compositionHandlers}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
             if (!busy) props.onRefChange(event.target.value)
-          },
-          onKeyDown: enter,
-        }),
-      ),
+          }}
+          onKeyDown={enter}
+        />
+      </label>,
     )
   } else {
     const label =
       dialog.kind === 'deleteRemoteTag' ? t('scm.deleteRemoteTagField') : t('menu.referenceName')
     const value = dialog.kind === 'deleteRemoteTag' ? dialog.tag : dialog.name
     fields.push(
-      h(
-        'label',
-        { key: 'name', className: 'dshgg-dialogField' },
-        h('span', { className: 'dshgg-dialogLabel' }, label),
-        h('input', {
-          type: 'text',
-          className: 'dshgg-dialogInput',
-          'aria-label': label,
-          value,
-          maxLength: 200,
-          autoFocus: true,
-          readOnly: busy,
-          ...compositionHandlers,
-          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      <label key='name' className='dshgg-dialogField'>
+        <span className='dshgg-dialogLabel'>{label}</span>
+        <input
+          type='text'
+          className='dshgg-dialogInput'
+          aria-label={label}
+          value={value}
+          maxLength={200}
+          // biome-ignore lint/a11y/noAutofocus: the opened form focuses its own field.
+          autoFocus
+          readOnly={busy}
+          {...compositionHandlers}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
             if (busy) return
             if (dialog.kind === 'deleteRemoteTag') props.onTagChange(event.target.value)
             else props.onNameChange(event.target.value)
-          },
-          onKeyDown: enter,
-        }),
-      ),
+          }}
+          onKeyDown={enter}
+        />
+      </label>,
     )
   }
-  return h(
-    FloatingPanel,
-    {
-      title,
-      description,
-      cancelLabel: t('action.cancel'),
-      submitLabel,
-      busy,
-      canSubmit,
-      focusCancel: false,
-      ...(busy ? { progress } : {}),
-      onCancel: props.onCancel,
-      onSubmit: submit,
-    },
-    ...fields,
+  return (
+    <FloatingPanel
+      title={title}
+      description={description}
+      cancelLabel={t('action.cancel')}
+      submitLabel={submitLabel}
+      busy={busy}
+      canSubmit={canSubmit}
+      focusCancel={false}
+      {...(busy ? { progress } : {})}
+      onCancel={props.onCancel}
+      onSubmit={submit}
+    >
+      {fields}
+    </FloatingPanel>
   )
 }

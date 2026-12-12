@@ -2,22 +2,20 @@
  * The unified-diff tab body.
  */
 
-import type React from 'react'
-import { createElement, useEffect, useState } from 'react'
+import * as React from 'react'
+import { useEffect, useState } from 'react'
 import { toFailure } from '../data/caller.ts'
 import { baseName, errorText } from '../git/format.ts'
-import { FileIcon, RefreshIcon } from '../icons.ts'
+import { FileIcon, RefreshIcon } from '../icons.tsx'
 import { menuTarget } from '../menu/trigger.ts'
-import { IconButton } from '../panel/controls.ts'
-import { EmptyState } from '../panel/feedback.ts'
+import { IconButton } from '../panel/controls.tsx'
+import { EmptyState } from '../panel/feedback.tsx'
 import { useFailureToasts } from '../panel/hooks/useFailureToasts.ts'
 import { usePanelWiring } from '../panel/menu.ts'
 import type { Notify } from '../toast/notify.ts'
 import type { DiffResult, Failure } from '../types/domain.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
-import { renderDiff } from './render.ts'
-
-const h = createElement
+import { renderDiff } from './render.tsx'
 
 /** Props of the diff tab body. */
 export interface DiffPanelProps {
@@ -147,78 +145,55 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
         )
   const rawOrigPath = params.origPath
   const header =
-    path !== null
-      ? h(
-          'div',
-          { className: 'dshgg-diffHeader', ...(headerMenu ?? {}) },
-          h(
-            'span',
-            { className: 'dshgg-diffPath' },
-            h('span', { className: 'dshgg-diffName' }, baseName(path)),
-            rawOrigPath === undefined || rawOrigPath === null || rawOrigPath === ''
-              ? null
-              : h(
-                  'span',
-                  { className: 'dshgg-diffFrom' },
-                  t('diff.from', { path: String(rawOrigPath) }),
-                ),
-          ),
-          h('span', { className: 'dshgg-diffBadge', 'data-kind': badgeKind }, badgeLabel),
-          state.phase === 'ready' && state.diff !== null && state.diff.binary !== true
-            ? h(
-                'span',
-                { className: 'dshgg-diffStats' },
-                h('span', { className: 'dshgg-diffAdd' }, `+${state.diff.additions}`),
-                h('span', { className: 'dshgg-diffDel' }, `\u2212${state.diff.deletions}`),
-              )
-            : null,
-          h(
-            IconButton,
-            {
-              label: t('diff.refresh'),
-              title: t('diff.refresh'),
-              onClick: retry,
-            },
-            h(RefreshIcon, { size: 14 }),
-          ),
-        )
-      : null
+    path !== null ? (
+      <div className='dshgg-diffHeader' {...(headerMenu ?? {})}>
+        <span className='dshgg-diffPath'>
+          <span className='dshgg-diffName'>{baseName(path)}</span>
+          {rawOrigPath === undefined || rawOrigPath === null || rawOrigPath === '' ? null : (
+            <span className='dshgg-diffFrom'>{t('diff.from', { path: String(rawOrigPath) })}</span>
+          )}
+        </span>
+        <span className='dshgg-diffBadge' data-kind={badgeKind}>
+          {badgeLabel}
+        </span>
+        {state.phase === 'ready' && state.diff !== null && state.diff.binary !== true ? (
+          <span className='dshgg-diffStats'>
+            <span className='dshgg-diffAdd'>{`+${state.diff.additions}`}</span>
+            <span className='dshgg-diffDel'>{`\u2212${state.diff.deletions}`}</span>
+          </span>
+        ) : null}
+        <IconButton label={t('diff.refresh')} title={t('diff.refresh')} onClick={retry}>
+          <RefreshIcon size={14} />
+        </IconButton>
+      </div>
+    ) : null
 
   let content: React.ReactNode
   if (path === null) {
-    content = h(EmptyState, {
-      icon: h(FileIcon, { size: 26 }),
-      title: t('diff.title'),
-      desc: t('diff.pick'),
-    })
+    content = (
+      <EmptyState icon={<FileIcon size={26} />} title={t('diff.title')} desc={t('diff.pick')} />
+    )
   } else if (state.phase === 'loading') {
-    content = h('div', { className: 'dshgg-diffNote' }, t('diff.loading'))
+    content = <div className='dshgg-diffNote'>{t('diff.loading')}</div>
   } else if (state.phase === 'error') {
     // The failure text and warning icon belong to the Toast; this note keeps a
     // retry control in the tab after the notice fades.
-    content = h(
-      'div',
-      { className: 'dshgg-diffNote' },
-      t('diff.error'),
-      ' ',
-      h(
-        'button',
-        {
-          type: 'button',
-          className: 'dshgg-linkBtn',
-          onClick: retry,
-        },
-        t('retry'),
-      ),
+    content = (
+      <div className='dshgg-diffNote'>
+        {t('diff.error')}{' '}
+        <button type='button' className='dshgg-linkBtn' onClick={retry}>
+          {t('retry')}
+        </button>
+      </div>
     )
   } else {
     content = renderDiff(t, state.diff)
   }
 
-  return h(
-    'div',
-    { className: 'dshgg-diffRoot', 'data-dsh-git-sidepanel-diff': '' },
-    header,
-    h('div', { className: 'dshgg-diffBody' }, content),
+  return (
+    <div className='dshgg-diffRoot' data-dsh-git-sidepanel-diff=''>
+      {header}
+      <div className='dshgg-diffBody'>{content}</div>
+    </div>
   )
 }

@@ -4,8 +4,7 @@
  * wiring. Presentational only; the layout comes from the pure `git/graph.ts`.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
+import * as React from 'react'
 import { formatAgo } from '../../../git/format.ts'
 import type {
   BadgeIcon,
@@ -14,13 +13,11 @@ import type {
   RefBadge,
 } from '../../../git/graph.ts'
 import { refBadges } from '../../../git/graph.ts'
-import { CloudIcon, GitBranchIcon, TagIcon, TargetIcon } from '../../../icons.ts'
+import { CloudIcon, GitBranchIcon, TagIcon, TargetIcon } from '../../../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../../../menu/trigger.ts'
 import type { CommitSummary } from '../../../types/domain.ts'
 import type { LocaleBinder } from '../../../types/dsh.ts'
-import { GraphCell, graphColorValue } from './GraphArtwork.ts'
-
-const h = createElement
+import { GraphCell, graphColorValue } from './GraphArtwork.tsx'
 
 /** Props of one commit row. */
 export interface GraphRowProps {
@@ -54,10 +51,10 @@ export interface GraphRowProps {
  * @returns icon element.
  */
 function badgeIconElement(icon: BadgeIcon): React.ReactElement {
-  if (icon === 'target') return h(TargetIcon, { size: 16 })
-  if (icon === 'cloud') return h(CloudIcon, { size: 16 })
-  if (icon === 'tag') return h(TagIcon, { size: 16 })
-  return h(GitBranchIcon, { size: 12 })
+  if (icon === 'target') return <TargetIcon size={16} />
+  if (icon === 'cloud') return <CloudIcon size={16} />
+  if (icon === 'tag') return <TagIcon size={16} />
+  return <GitBranchIcon size={12} />
 }
 
 /**
@@ -68,18 +65,20 @@ function badgeIconElement(icon: BadgeIcon): React.ReactElement {
  */
 function Badge(props: { badge: RefBadge }): React.ReactElement {
   const badge = props.badge
-  return h(
-    'span',
-    {
-      className: 'dshgg-graphBadge',
-      'data-icon': badge.icon,
-      'data-color': badge.color,
-      style: { backgroundColor: graphColorValue(badge.color) },
-      title: badge.refs.map((ref) => ref.name).join(', '),
-    },
-    badge.count > 1 ? h('span', { className: 'dshgg-graphBadgeCount' }, String(badge.count)) : null,
-    h('span', { className: 'dshgg-graphBadgeIcon' }, badgeIconElement(badge.icon)),
-    badge.name === null ? null : h('span', { className: 'dshgg-graphBadgeName' }, badge.name),
+  return (
+    <span
+      className='dshgg-graphBadge'
+      data-icon={badge.icon}
+      data-color={badge.color}
+      style={{ backgroundColor: graphColorValue(badge.color) }}
+      title={badge.refs.map((ref) => ref.name).join(', ')}
+    >
+      {badge.count > 1 ? (
+        <span className='dshgg-graphBadgeCount'>{String(badge.count)}</span>
+      ) : null}
+      <span className='dshgg-graphBadgeIcon'>{badgeIconElement(badge.icon)}</span>
+      {badge.name === null ? null : <span className='dshgg-graphBadgeName'>{badge.name}</span>}
+    </span>
   )
 }
 
@@ -127,30 +126,30 @@ export function GraphRow(props: GraphRowProps): React.ReactElement {
   const ago = formatAgo(t, commit.authoredAt)
   const titlePrefix =
     row.refs.length === 0 ? '' : `${row.refs.map((ref) => ref.name).join(', ')} · `
-  return h(
-    'div',
-    {
-      className: 'dshgg-row dshgg-graphRow',
-      'data-current': row.kind === 'HEAD' ? 'true' : undefined,
-      'data-expanded': props.expanded === true ? 'true' : undefined,
-      title: `${titlePrefix}${commit.shortOid} ${subject} · ${commit.author} · ${ago} · ${t('menu.hint')}`,
-      ...rowProps,
-    },
-    h(GraphCell, { geometry: props.geometry }),
-    h(
-      'span',
-      { className: 'dshgg-graphLabel' },
-      h('span', { className: 'dshgg-graphSubject' }, subject),
-      commit.author === '' ? null : h('span', { className: 'dshgg-graphAuthor' }, commit.author),
-    ),
-    badges.length === 0
-      ? null
-      : h(
-          'span',
-          { className: 'dshgg-graphBadges' },
-          badges.map((badge, index) =>
-            h(Badge, { key: `${badge.color}:${badge.icon}:${index}`, badge }),
-          ),
-        ),
+  return (
+    <div
+      className='dshgg-row dshgg-graphRow'
+      data-current={row.kind === 'HEAD' ? 'true' : undefined}
+      data-expanded={props.expanded === true ? 'true' : undefined}
+      title={`${titlePrefix}${commit.shortOid} ${subject} · ${commit.author} · ${ago} · ${t('menu.hint')}`}
+      {...rowProps}
+    >
+      <GraphCell geometry={props.geometry} />
+      <span className='dshgg-graphLabel'>
+        <span className='dshgg-graphSubject'>{subject}</span>
+        {commit.author === '' ? null : <span className='dshgg-graphAuthor'>{commit.author}</span>}
+      </span>
+      {badges.length === 0 ? null : (
+        <span className='dshgg-graphBadges'>
+          {badges.map((badge, index) => (
+            <Badge
+              // biome-ignore lint/suspicious/noArrayIndexKey: the badge order is part of the key's identity.
+              key={`${badge.color}:${badge.icon}:${index}`}
+              badge={badge}
+            />
+          ))}
+        </span>
+      )}
+    </div>
   )
 }

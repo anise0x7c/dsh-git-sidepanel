@@ -6,7 +6,7 @@
 
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { isMenuEscape } from '../menu-popover.ts'
+import { isMenuEscape } from '../menu-popover.tsx'
 
 /** Inputs of {@link useCardEscape}. */
 export interface UseCardEscapeOptions {

@@ -68,7 +68,7 @@ SOFTWARE.
 
 No codicon font, image or other asset file is distributed with the plugin. The
 branch, remote-branch, tag, target, ellipsis and other glyphs in
-`src/client/icons.ts` are original inline SVG drawn after the codicon designs,
+`src/client/icons.tsx` are original inline SVG drawn after the codicon designs,
 with sizes and badge layout adapted to the host's row metrics. Attribution:
 "Codicons by Microsoft, licensed under CC-BY-4.0 (icons and font) and MIT
 (build scripts)." Changes made: the glyphs were redrawn as inline SVG rather

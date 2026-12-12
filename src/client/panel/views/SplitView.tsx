@@ -8,8 +8,8 @@
  * no split left to move.
  */
 
-import type React from 'react'
-import { createElement, useRef, useState } from 'react'
+import * as React from 'react'
+import { useRef, useState } from 'react'
 import {
   adjustSplitRatio,
   clampSplitRatio,
@@ -18,8 +18,6 @@ import {
   MIN_SPLIT_RATIO,
   splitSizing,
 } from '../split.ts'
-
-const h = createElement
 
 /** Props of the resizable two-pane view. */
 export interface SplitViewProps {
@@ -112,32 +110,25 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
     props.onRatioChange(next)
   }
 
-  return h(
-    'div',
-    {
-      className: 'dshgg-split',
-      'data-resizing': dragging === true ? 'true' : undefined,
-    },
-    h(
-      'div',
-      {
-        className: 'dshgg-scroll dshgg-pane dshgg-paneTop',
-        'data-collapsed': sizing.workspaceFolded ? 'true' : undefined,
-        style: sizing.workspace,
-      },
-      props.workspace,
-    ),
-    h(
-      'div',
-      {
-        className: 'dshgg-splitter',
-        role: 'separator',
-        'aria-orientation': 'horizontal',
-        'aria-label': props.label,
-        'aria-valuemin': Math.round(MIN_SPLIT_RATIO * 100),
-        'aria-valuemax': Math.round(MAX_SPLIT_RATIO * 100),
-        'aria-valuenow': Math.round(ratio * 100),
-        ...(dividerEnabled
+  return (
+    <div className='dshgg-split' data-resizing={dragging === true ? 'true' : undefined}>
+      <div
+        className='dshgg-scroll dshgg-pane dshgg-paneTop'
+        data-collapsed={sizing.workspaceFolded ? 'true' : undefined}
+        style={sizing.workspace}
+      >
+        {props.workspace}
+      </div>
+      {/* biome-ignore lint/a11y/useSemanticElements: retain the existing focusable divider and its ARIA values. */}
+      <div
+        className='dshgg-splitter'
+        role='separator'
+        aria-orientation='horizontal'
+        aria-label={props.label}
+        aria-valuemin={Math.round(MIN_SPLIT_RATIO * 100)}
+        aria-valuemax={Math.round(MAX_SPLIT_RATIO * 100)}
+        aria-valuenow={Math.round(ratio * 100)}
+        {...(dividerEnabled
           ? {
               'data-dragging': dragging === true ? 'true' : undefined,
               tabIndex: 0,
@@ -152,20 +143,19 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
               'aria-disabled': 'true',
               'data-disabled': 'true',
               tabIndex: -1,
-            }),
-      },
-      h('span', { className: 'dshgg-splitterLine' }),
-    ),
-    h(
-      'div',
-      {
-        className: 'dshgg-scroll dshgg-pane dshgg-paneBottom',
-        'data-collapsed': props.graphCollapsed === true ? 'true' : undefined,
-        style: sizing.graph,
-        ref: props.graphRef,
-        onScroll: props.onGraphScroll,
-      },
-      props.graph,
-    ),
+            })}
+      >
+        <span className='dshgg-splitterLine' />
+      </div>
+      <div
+        className='dshgg-scroll dshgg-pane dshgg-paneBottom'
+        data-collapsed={props.graphCollapsed === true ? 'true' : undefined}
+        style={sizing.graph}
+        ref={props.graphRef}
+        onScroll={props.onGraphScroll}
+      >
+        {props.graph}
+      </div>
+    </div>
   )
 }

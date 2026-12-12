@@ -2,10 +2,7 @@
  * Icon button used by the panel toolbar and section headers.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
-
-const h = createElement
+import * as React from 'react'
 
 /** Props of the shared icon button. */
 export interface IconButtonProps {
@@ -29,17 +26,17 @@ export interface IconButtonProps {
  * @returns the button element.
  */
 export function IconButton(props: IconButtonProps): React.ReactElement {
-  return h(
-    'button',
-    {
-      type: 'button',
-      className: 'dshgg-iconBtn',
-      'aria-label': props.label,
-      title: props.title ?? props.label,
-      disabled: props.disabled === true,
-      onClick: props.onClick,
-      'data-spinning': props.spinning === true ? 'true' : undefined,
-    },
-    props.children,
+  return (
+    <button
+      type='button'
+      className='dshgg-iconBtn'
+      aria-label={props.label}
+      title={props.title ?? props.label}
+      disabled={props.disabled === true}
+      onClick={props.onClick}
+      data-spinning={props.spinning === true ? 'true' : undefined}
+    >
+      {props.children}
+    </button>
   )
 }

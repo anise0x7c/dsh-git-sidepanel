@@ -8,16 +8,13 @@
  * section's line layer, so this module only reserves their width.
  */
 
-import type React from 'react'
-import { createElement } from 'react'
+import * as React from 'react'
 import { errorText, splitPath, statusKey } from '../../../git/format.ts'
-import { HostFileIcon } from '../../../host-file-icon.ts'
+import { HostFileIcon } from '../../../host-file-icon.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../../../menu/trigger.ts'
 import type { CommitFileRow, Failure } from '../../../types/domain.ts'
 import type { LocaleBinder } from '../../../types/dsh.ts'
 import type { CommitExpansion } from '../../hooks/useCommitExpansion.ts'
-
-const h = createElement
 
 /** One row listed under an expanded commit. */
 export type ChangeRowItem =
@@ -69,11 +66,9 @@ export interface CommitChangeRowsProps {
  * @returns spacer element.
  */
 function graphArea(width: number): React.ReactElement {
-  return h('span', {
-    className: 'dshgg-graphChangeLanes',
-    style: { width: `${width}px` },
-    'aria-hidden': 'true',
-  })
+  return (
+    <span className='dshgg-graphChangeLanes' style={{ width: `${width}px` }} aria-hidden='true' />
+  )
 }
 
 /**
@@ -109,19 +104,24 @@ function ChangeFileRow(props: {
     trigger === null || props.menuTarget === undefined
       ? interactive
       : trigger(props.menuTarget, { ...interactive, 'aria-haspopup': 'menu' })
-  return h(
-    'div',
-    {
-      className: 'dshgg-row dshgg-graphChange',
-      'aria-label': `${props.t(statusKey(letter))} ${entry.path}`,
-      title: entry.origPath === undefined ? entry.path : `${entry.origPath} → ${entry.path}`,
-      ...rowProps,
-    },
-    graphArea(props.graphWidth),
-    h('span', { className: 'dshgg-rowIcon' }, h(HostFileIcon, { path: entry.path, size: 16 })),
-    h('span', { className: 'dshgg-fileName' }, name),
-    dir === '' ? null : h('span', { className: 'dshgg-fileDir' }, dir),
-    h('span', { className: 'dshgg-status', 'data-status': letter }, letter),
+  return (
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the row's role arrives through the spread menu-trigger props.
+    <div
+      className='dshgg-row dshgg-graphChange'
+      aria-label={`${props.t(statusKey(letter))} ${entry.path}`}
+      title={entry.origPath === undefined ? entry.path : `${entry.origPath} → ${entry.path}`}
+      {...rowProps}
+    >
+      {graphArea(props.graphWidth)}
+      <span className='dshgg-rowIcon'>
+        <HostFileIcon path={entry.path} size={16} />
+      </span>
+      <span className='dshgg-fileName'>{name}</span>
+      {dir === '' ? null : <span className='dshgg-fileDir'>{dir}</span>}
+      <span className='dshgg-status' data-status={letter}>
+        {letter}
+      </span>
+    </div>
   )
 }
 
@@ -135,15 +135,17 @@ export function renderCommitChangeRows(props: CommitChangeRowsProps): React.Reac
   return props.items.map((item) => {
     if (item.kind === 'file') {
       const target = props.fileTarget?.(item.entry.path)
-      return h(ChangeFileRow, {
-        key: `change:${props.oid}:${item.entry.path}`,
-        entry: item.entry,
-        graphWidth: props.graphWidth,
-        t,
-        onOpen: props.onOpen,
-        menuTrigger: props.menuTrigger,
-        ...(target === undefined ? {} : { menuTarget: target }),
-      })
+      return (
+        <ChangeFileRow
+          key={`change:${props.oid}:${item.entry.path}`}
+          entry={item.entry}
+          graphWidth={props.graphWidth}
+          t={t}
+          onOpen={props.onOpen}
+          menuTrigger={props.menuTrigger}
+          {...(target === undefined ? {} : { menuTarget: target })}
+        />
+      )
     }
     const note =
       item.kind === 'loading'
@@ -153,30 +155,30 @@ export function renderCommitChangeRows(props: CommitChangeRowsProps): React.Reac
           : item.kind === 'truncated'
             ? t('commitDetails.truncated', { n: item.count })
             : errorText(t, item.failure)
-    return h(
-      'div',
-      {
-        key: `change:${props.oid}:${item.kind}`,
-        className: 'dshgg-row dshgg-graphChange dshgg-graphChangeNote',
-        'data-note': item.kind,
-        role: item.kind === 'failure' ? 'alert' : 'status',
-      },
-      graphArea(props.graphWidth),
-      h('span', { className: 'dshgg-graphChangeText', title: note }, note),
-      item.kind === 'failure'
-        ? h(
-            'button',
-            {
-              type: 'button',
-              className: 'dshgg-graphChangeRetry',
-              onClick: (event: React.MouseEvent<HTMLElement>) => {
-                event.stopPropagation()
-                props.onRetry()
-              },
-            },
-            t('retry'),
-          )
-        : null,
+    return (
+      <div
+        key={`change:${props.oid}:${item.kind}`}
+        className='dshgg-row dshgg-graphChange dshgg-graphChangeNote'
+        data-note={item.kind}
+        role={item.kind === 'failure' ? 'alert' : 'status'}
+      >
+        {graphArea(props.graphWidth)}
+        <span className='dshgg-graphChangeText' title={note}>
+          {note}
+        </span>
+        {item.kind === 'failure' ? (
+          <button
+            type='button'
+            className='dshgg-graphChangeRetry'
+            onClick={(event: React.MouseEvent<HTMLElement>) => {
+              event.stopPropagation()
+              props.onRetry()
+            }}
+          >
+            {t('retry')}
+          </button>
+        ) : null}
+      </div>
     )
   })
 }

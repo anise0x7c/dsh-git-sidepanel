@@ -1,8 +1,8 @@
 import * as React from 'react'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { RemoteActionsState } from '../hooks/useRemoteActions.ts'
-import { GraphRemoteActions } from './GraphRemoteActions.ts'
-import { RemoteMenu } from './RemoteMenu.ts'
+import { GraphRemoteActions } from './GraphRemoteActions.tsx'
+import { RemoteMenu } from './RemoteMenu.tsx'
 
 type RemoteMenuModel = Pick<
   RemoteActionsState,

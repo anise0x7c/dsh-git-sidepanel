@@ -36,7 +36,8 @@ const HOST_PRIMITIVES_REQUEST = '@deepseek-ai/dsh-client-ui-primitives'
 /**
  * The two guarded client modules allowed to borrow from that host entry: the
  * file-type glyph and the native Toast host that renders type-distinguished
- * notifications.
+ * notifications. Like the pure set, each keeps its identity when the browser
+ * half renames it to `.tsx`.
  */
 const HOST_PRIMITIVES_MODULES = new Set([
   'src/client/host-file-icon.ts',
@@ -499,7 +500,7 @@ function externalDiagnostic(
   if (half === 'client' && dependency.specifier === 'react') return undefined
   if (
     half === 'client' &&
-    HOST_PRIMITIVES_MODULES.has(source) &&
+    HOST_PRIMITIVES_MODULES.has(asTypeScriptPath(source)) &&
     dependency.specifier === HOST_PRIMITIVES_REQUEST
   ) {
     return undefined

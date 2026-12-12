@@ -9,7 +9,7 @@ import { toFailure } from '../../data/caller.ts'
 import type { BranchInfo, Failure, RemoteBranchInfo, RpcCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
-import { useMenuDismiss } from '../menu-popover.ts'
+import { useMenuDismiss } from '../menu-popover.tsx'
 import type { Perform } from './useChangeActions.ts'
 
 /** Inputs of {@link useBranches}. */

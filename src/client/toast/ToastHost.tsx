@@ -10,12 +10,10 @@
  * native check, so the message type is distinguishable without reading the text.
  */
 
-import type React from 'react'
-import { createElement, useEffect, useState } from 'react'
-import { AlertIcon } from '../icons.ts'
+import * as React from 'react'
+import { useEffect, useState } from 'react'
+import { AlertIcon } from '../icons.tsx'
 import type { ToastNotice, ToastStore } from './notify.ts'
-
-const h = createElement
 
 /** One text action the host Toast renders after the message. */
 interface HostToastAction {
@@ -80,6 +78,7 @@ export function ToastHost(props: ToastHostProps): React.ReactElement | null {
   const [notice, setNotice] = useState<ToastNotice | null>(() => props.store.getSnapshot())
   useEffect(() => props.store.subscribe(() => setNotice(props.store.getSnapshot())), [props.store])
   if (hostToast === undefined || notice === null) return null
+  const HostToastComponent = hostToast
   const dismiss = (): void => props.store.dismiss()
   const action = notice.action
   const actions =
@@ -94,13 +93,15 @@ export function ToastHost(props: ToastHostProps): React.ReactElement | null {
             },
           },
         ]
-  return h(hostToast, {
-    key: notice.seq,
-    text: notice.text,
-    ...(notice.success
-      ? { tone: 'success' }
-      : { icon: h(AlertIcon, { size: 16 }), holdMs: FAILURE_HOLD_MS }),
-    ...(actions === undefined ? {} : { actions }),
-    onDone: dismiss,
-  })
+  return (
+    <HostToastComponent
+      key={notice.seq}
+      text={notice.text}
+      {...(notice.success
+        ? { tone: 'success' }
+        : { icon: <AlertIcon size={16} />, holdMs: FAILURE_HOLD_MS })}
+      {...(actions === undefined ? {} : { actions })}
+      onDone={dismiss}
+    />
+  )
 }

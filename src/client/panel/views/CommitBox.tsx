@@ -2,15 +2,13 @@
  * Commit message box: the textarea, its hint, and the split commit button.
  */
 
-import type React from 'react'
-import { createElement, useLayoutEffect, useRef } from 'react'
-import { CheckIcon, ChevronDownIcon, RefreshIcon, SparkleIcon } from '../../icons.ts'
+import * as React from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import { CheckIcon, ChevronDownIcon, RefreshIcon, SparkleIcon } from '../../icons.tsx'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { autoGrowTextArea } from '../autosize.ts'
 import type { CommitMode } from '../commit-mode.ts'
-import { CommitMenu } from './CommitMenu.ts'
-
-const h = createElement
+import { CommitMenu } from './CommitMenu.tsx'
 
 /** Props of the commit message box. */
 export interface CommitBoxProps {
@@ -89,17 +87,18 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
       : props.canSuggest
         ? t('commit.suggestHint')
         : t('commit.suggestUnavailable')
-  const primary = h(
-    'button',
-    {
-      type: 'button',
-      className: 'dshgg-btn dshgg-btnPrimary dshgg-commitMain',
-      disabled,
-      title,
-      onClick: () => (syncing ? props.onSync() : props.onChoose('commit')),
-    },
-    h(syncing ? RefreshIcon : CheckIcon, { size: 14 }),
-    label,
+  const PrimaryIcon = syncing ? RefreshIcon : CheckIcon
+  const primary = (
+    <button
+      type='button'
+      className='dshgg-btn dshgg-btnPrimary dshgg-commitMain'
+      disabled={disabled}
+      title={title}
+      onClick={() => (syncing ? props.onSync() : props.onChoose('commit'))}
+    >
+      <PrimaryIcon size={14} />
+      {label}
+    </button>
   )
   // The generation control floats inside the message box, so the box grows and
   // shrinks exactly as before; the textarea reserves room for it and the button
@@ -110,99 +109,85 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   // and down while the model writes (see `styles/commit-box.css`), so the
   // control keeps the identity it invites the click with.
   const suggestBusy = props.suggesting
-  const suggest = h(
-    'button',
-    {
-      type: 'button',
-      className: 'dshgg-commitSuggest',
-      disabled: props.busy !== null || !props.canSuggest,
-      'aria-disabled': suggestBusy || props.busy !== null ? 'true' : undefined,
-      title: suggestTitle,
-      'aria-label': suggestBusy ? t('commit.suggesting') : t('commit.suggest'),
-      'aria-busy': suggestBusy ? 'true' : undefined,
-      onClick: () => {
+  const suggest = (
+    <button
+      type='button'
+      className='dshgg-commitSuggest'
+      disabled={props.busy !== null || !props.canSuggest}
+      aria-disabled={suggestBusy || props.busy !== null ? 'true' : undefined}
+      title={suggestTitle}
+      aria-label={suggestBusy ? t('commit.suggesting') : t('commit.suggest')}
+      aria-busy={suggestBusy ? 'true' : undefined}
+      onClick={() => {
         if (!suggestBusy) props.onSuggest()
-      },
-    },
-    h(SparkleIcon, { size: 13 }),
+      }}
+    >
+      <SparkleIcon size={13} />
+    </button>
   )
   // The running state is the one piece of progress a screen reader cannot get
   // from the icon, and the answer itself lands in the message box that keeps
   // focus on the control.
-  const suggestionStatus = h(
-    'span',
-    { className: 'dshgg-srOnly', role: 'status', 'aria-live': 'polite' },
-    suggestBusy ? t('commit.suggesting') : '',
+  const suggestionStatus = (
+    <span className='dshgg-srOnly' role='status' aria-live='polite'>
+      {suggestBusy ? t('commit.suggesting') : ''}
+    </span>
   )
-  return h(
-    'div',
-    { className: 'dshgg-commitBox' },
-    h(
-      'div',
-      { className: 'dshgg-commitMessageWrap' },
-      h('textarea', {
-        ref: messageArea,
-        className: 'dshgg-commitMessage',
-        value: props.message,
-        rows: 1,
-        spellCheck: false,
-        placeholder: props.placeholder,
-        'aria-label': t('commit.action'),
-        disabled: props.busy !== null,
-        onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) =>
-          props.onChange(event.target.value),
-        onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-          if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-            event.preventDefault()
-            if (syncing) props.onSync()
-            else props.onChoose('commit')
+  return (
+    <div className='dshgg-commitBox'>
+      <div className='dshgg-commitMessageWrap'>
+        <textarea
+          ref={messageArea}
+          className='dshgg-commitMessage'
+          value={props.message}
+          rows={1}
+          spellCheck={false}
+          placeholder={props.placeholder}
+          aria-label={t('commit.action')}
+          disabled={props.busy !== null}
+          onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
+            props.onChange(event.target.value)
           }
-        },
-      }),
-      suggest,
-      suggestionStatus,
-    ),
-    h(
-      'div',
-      {
-        className: 'dshgg-commitActions',
-        ref: props.menuWrapRef,
-        'data-disabled': disabled ? 'true' : undefined,
-        'data-sync': syncing ? 'true' : undefined,
-      },
-      primary,
-      syncing
-        ? null
-        : [
-            h('span', {
-              key: 'divider',
-              className: 'dshgg-commitDivider',
-              'aria-hidden': 'true',
-            }),
-            h(
-              'button',
-              {
-                key: 'expand',
-                type: 'button',
-                className: 'dshgg-btn dshgg-btnPrimary dshgg-commitExpand',
-                'aria-label': t('commit.menu'),
-                title: t('commit.menu'),
-                'aria-haspopup': 'menu',
-                'aria-expanded': props.menuOpen,
-                disabled,
-                onClick: props.onToggleMenu,
-              },
-              h(ChevronDownIcon, { size: 12 }),
-            ),
-          ],
-      props.menuOpen && !syncing
-        ? h(CommitMenu, {
-            t,
-            blocked: disabled,
-            canPush: props.canPush,
-            onChoose: props.onChoose,
-          })
-        : null,
-    ),
+          onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+              event.preventDefault()
+              if (syncing) props.onSync()
+              else props.onChoose('commit')
+            }
+          }}
+        />
+        {suggest}
+        {suggestionStatus}
+      </div>
+      <div
+        className='dshgg-commitActions'
+        ref={props.menuWrapRef}
+        data-disabled={disabled ? 'true' : undefined}
+        data-sync={syncing ? 'true' : undefined}
+      >
+        {primary}
+        {syncing
+          ? null
+          : [
+              <span key='divider' className='dshgg-commitDivider' aria-hidden='true' />,
+              <button
+                key='expand'
+                type='button'
+                className='dshgg-btn dshgg-btnPrimary dshgg-commitExpand'
+                aria-label={t('commit.menu')}
+                title={t('commit.menu')}
+                aria-haspopup='menu'
+                aria-expanded={props.menuOpen}
+                disabled={disabled}
+                onClick={props.onToggleMenu}
+              >
+                <ChevronDownIcon size={12} />
+              </button>,
+            ]}
+        {props.menuOpen && !syncing ? (
+          <CommitMenu t={t} blocked={disabled} canPush={props.canPush} onChoose={props.onChoose} />
+        ) : null}
+      </div>
+    </div>
   )
 }

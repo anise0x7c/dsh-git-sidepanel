@@ -1,9 +1,9 @@
 import * as React from 'react'
 import { errorText } from '../../git/format.ts'
-import { AlertIcon, GitBranchIcon } from '../../icons.ts'
+import { AlertIcon, GitBranchIcon } from '../../icons.tsx'
 import type { Failure } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { EmptyState } from '../feedback.ts'
+import { EmptyState } from '../feedback.tsx'
 
 /** Initial or missing-repository state; null means that the split owns the body. */
 export type InitialPanelPhase =
