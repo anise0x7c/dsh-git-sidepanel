@@ -1,0 +1,131 @@
+/*
+ * AI commit settings: the form the plugin's page shows on DSH's Plugins page.
+ * It sits outside the sidebar panel, so nothing here is scoped to the panel
+ * root; the fields reuse the shared form vocabulary from `forms.module.css`
+ * and the buttons the shared control classes.
+ */
+
+.aiSettings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 640px;
+}
+
+/* The panel root owns the plugin's focus ring and this page renders outside
+ * it, so the form brings its own: the shared inputs only tint their border on
+ * focus, and the shared buttons draw no ring at all. */
+.aiSettings :focus-visible {
+  outline: var(--dsw-focus-ring-width) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.aiTitle {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-s-strong-14);
+}
+
+.aiDescription {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+}
+
+.aiField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.aiActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The action buttons stay focusable while unavailable, so they report that
+ * state instead of dropping the keyboard user's focus. */
+.aiActions button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.aiNote {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+}
+
+.aiInvalid {
+  margin: 0;
+  color: var(--dsw-alias-state-warn-label);
+  font: var(--dsw-font-xxs-12);
+}
+
+.aiFailure {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  font: var(--dsw-font-xxs-12);
+}
+
+.aiCount {
+  align-self: flex-end;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The instructions take prose, so the box is taller than the dialog-sized
+ * shared message field. */
+.aiInstructions {
+  min-height: 96px;
+  max-height: 240px;
+}
+
+/* The preview is prompt text: wrapped, scrollable and bounded, so a long
+ * system prompt never pushes the save controls out of reach. Each block is a
+ * read-only field, which makes it reachable, scrollable and selectable from
+ * the keyboard without a focus stop the page has to fake. The fieldset only
+ * groups the two blocks under one legend. */
+.aiPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.aiLegend {
+  padding: 0;
+}
+
+.aiPreviewLabel {
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-12);
+}
+
+.aiPreviewText {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 240px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: none;
+  background: var(--dsw-alias-markdown-code-block);
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+}

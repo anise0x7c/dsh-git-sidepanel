@@ -59,6 +59,12 @@ export const SPLIT_MOTION_MS = 200
 export const PROGRESS_MIN_VISIBLE_MS = 500
 export const MENU_TARGET = 'gitSidepanelItem'
 export const MENU_CONTRIBUTION_ID = 'git-sidepanel.actions'
+/**
+ * Id of the bundle's row in its loader patch. The Host's settings domain
+ * addresses a plugin's configuration form by that row id, so the settings
+ * page asks for this namespace.
+ */
+export const CONFIG_ENTRY_ID = 'git-sidepanel'
 
 let panelSequence = 0
 

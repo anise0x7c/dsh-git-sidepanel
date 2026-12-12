@@ -16,6 +16,15 @@ import type {
 } from '../../shared/git.ts'
 
 export type {
+  AiCommitLanguage,
+  AiCommitLimits,
+  AiCommitModelInfo,
+  AiCommitModelsResult,
+  AiCommitPromptPreview,
+  AiCommitProviderInfo,
+  AiCommitRoute,
+  AiCommitScope,
+  AiCommitSettings,
   BranchesResult,
   BranchInfo,
   ChangedFile,

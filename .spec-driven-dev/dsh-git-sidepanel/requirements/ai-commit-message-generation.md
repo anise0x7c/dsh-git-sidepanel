@@ -1,32 +1,44 @@
 ### Requirement: AI commit message generation
 
-The commit box SHALL offer an AI commit message control that asks the Session's
-model route — the selection the conversation projects, otherwise the profile's
-default route — for a Simplified Chinese message describing the uncommitted
-changes, and SHALL fill the message box with the answer. The control SHALL need
-no plugin setting and SHALL run no Git mutation, so a generation SHALL NOT
+The commit box SHALL offer an AI commit message control that asks the model
+route the plugin's AI commit settings select — by default the Session's route,
+the selection the conversation projects, otherwise the profile's default route
+— for a message describing the changes those settings select, all uncommitted
+changes unless staged changes only is saved, and SHALL fill the message box
+with the answer. With no setting saved the answer SHALL use the main language
+of the repository's recent commit subjects and English when the repository has
+no history. The control SHALL run no Git mutation, so a generation SHALL NOT
 commit, stage, discard or lock any Git operation, and the box SHALL stay
-editable while it runs. A generation SHALL fill the box only while the box still
-holds the text it held when the generation started, and SHALL offer an undo
-Toast that restores that earlier text only while the box still shows the
-generated answer. A late answer that arrives after the user typed, or after a
-commit cleared the box, SHALL be discarded without changing the box. The control
-SHALL be unavailable while another Git operation runs or while the working tree
-has nothing to describe, SHALL report its running state to assistive technology,
-and SHALL leave the request free of credential-looking paths. While a generation
-runs, the control SHALL keep the sparkle icon it shows at rest and drift that
-icon up and down around its resting place in a smooth wave, so it rises above
-and sinks below that place instead of only lifting from it; the control SHALL
-NOT replace the icon with a progress glyph, and SHALL hold the icon still when
-the user prefers reduced motion.
+editable while it runs. A generation SHALL fill the box only
+while the box still holds the text it held when the generation started, and
+SHALL offer an undo Toast that restores that earlier text only while the box
+still shows the generated answer. A late answer that arrives after the user
+typed, or after a commit cleared the box, SHALL be discarded without changing
+the box. The control SHALL be unavailable while another Git operation runs or
+while the working tree has nothing to describe, SHALL report its running state
+to assistive technology, and SHALL leave the request free of credential-looking
+paths. While a generation runs, the control SHALL keep the sparkle icon it
+shows at rest and drift that icon up and down around its resting place in a
+smooth wave, so it rises above and sinks below that place instead of only
+lifting from it; the control SHALL NOT replace the icon with a progress glyph,
+and SHALL hold the icon still when the user prefers reduced motion.
 
 #### Scenario: Generating a message for the changes
 
-- **GIVEN** the working tree has uncommitted changes and the Session has a model
-  route
+- **GIVEN** the working tree has uncommitted changes, the Session has a model
+  route and no AI commit setting is saved
 - **WHEN** the user activates the AI commit message control
-- **THEN** the box eventually holds a Simplified Chinese commit message
-  describing those changes, and the control stopped reporting progress
+- **THEN** the box eventually holds a commit message describing those changes
+  in the main language of the recent commit subjects, and the control stopped
+  reporting progress
+
+#### Scenario: A chosen language replaces the repository's habit
+
+- **GIVEN** the recent commit subjects are Chinese and the saved language is
+  English
+- **WHEN** the user generates a message
+- **THEN** the request instructs the model to write in English and no longer
+  to follow the recent subjects' language
 
 #### Scenario: A typed message wins over a late answer
 
@@ -59,8 +71,8 @@ the user prefers reduced motion.
 
 #### Scenario: Nothing to describe
 
-- **GIVEN** the working tree is clean, or every change is a credential-looking
-  path
+- **GIVEN** the working tree is clean, every change is a credential-looking
+  path, or the saved scope is staged changes only and nothing is staged
 - **WHEN** the user activates the control
 - **THEN** the panel reports that nothing can be described and the box is
   unchanged
@@ -74,7 +86,8 @@ the user prefers reduced motion.
 
 #### Scenario: No model route
 
-- **GIVEN** the profile has no model backend
+- **GIVEN** the profile has no model backend, or the saved route names a custom
+  model without both its provider and its model
 - **WHEN** the user activates the control
 - **THEN** the panel reports that no model route is available and every other Git
   operation keeps working

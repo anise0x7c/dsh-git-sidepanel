@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createFakeContext, loadClientBundle } from './support/fake-ctx.ts'
+import { createConfigForm, createFakeContext, loadClientBundle } from './support/fake-ctx.ts'
 
 const { registration, styleTags } = await loadClientBundle()
 
@@ -124,3 +124,47 @@ for (const service of ['shortcuts', 'contextMenus'] as const) {
     )
   })
 }
+
+test('the settings page registers only while the settings domain provides its form', () => {
+  const without = createFakeContext()
+  evaluateFactory().apply(without.ctx)
+  assert.equal(without.records.slots.length, 4, 'no settings page without the domain')
+
+  const form = createConfigForm()
+  const asked: string[] = []
+  const withForm = createFakeContext({
+    configForms: {
+      get(entryId) {
+        asked.push(entryId)
+        return form.form
+      },
+    },
+  })
+  evaluateFactory().apply(withForm.ctx)
+  assert.equal(withForm.records.slots.length, 5)
+  const page = withForm.records.slots.find(
+    ({ options }) => options.name === 'plugins.bundle.config',
+  )
+  assert.ok(page, 'the bundle configuration page was not registered')
+  assert.equal(page.options.key, 'dsh-git-sidepanel')
+  assert.equal(page.options.locale, 'gitSidepanel')
+  // The Slot calls the inject face when it composes the page's props.
+  const injected = page.options.inject?.() as { form?: { getSnapshot?: unknown } }
+  assert.deepEqual(asked, ['git-sidepanel'])
+  assert.equal(typeof injected.form?.getSnapshot, 'function')
+})
+
+test('a missing settings domain does not abort the other registrations', (context) => {
+  const warning = context.mock.method(console, 'warn', () => {})
+  const fake = createFakeContext()
+  const originalInject = fake.ctx.inject
+  fake.ctx.inject = (services, callback) => {
+    if (services.some((name) => name === 'configForms')) throw new Error('missing configForms')
+    originalInject(services, callback)
+  }
+  assert.doesNotThrow(() => evaluateFactory().apply(fake.ctx))
+  assert.equal(fake.records.tabTypes.length, 2)
+  assert.equal(fake.records.slots.length, 4)
+  assert.equal(warning.mock.callCount(), 1)
+  assert.equal(warning.mock.calls[0]?.arguments[0], '[git-sidepanel] settings form binding failed')
+})

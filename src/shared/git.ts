@@ -417,10 +417,93 @@ export interface CheckoutResult {
   branch: string
 }
 
+/**
+ * Language rule one generation follows.
+ *
+ * `auto` keeps the repository's own habit: the main language of the recent
+ * commit subjects, and English when the repository has no history.
+ */
+export type AiCommitLanguage = 'auto' | 'zh' | 'en'
+
+/** Model route one generation calls. */
+export type AiCommitRoute = 'session' | 'default' | 'custom'
+
+/** Changes one generation describes. */
+export type AiCommitScope = 'all' | 'staged'
+
+/**
+ * Settings of AI commit-message generation, as the plugin's configuration row
+ * stores them and the settings page edits them.
+ */
+export interface AiCommitSettings {
+  /** Language the generated message uses. */
+  language: AiCommitLanguage
+  /** Model route the generation calls. */
+  route: AiCommitRoute
+  /** Provider id of the custom route; empty for the other routes. */
+  provider: string
+  /** Model id of the custom route; empty for the other routes. */
+  model: string
+  /** Changes the generation describes. */
+  scope: AiCommitScope
+  /** Extra instructions appended to the system prompt; empty for none. */
+  instructions: string
+}
+
+/** Longest values the settings accept, as the Host schema enforces them. */
+export interface AiCommitLimits {
+  /** Characters one provider id may take. */
+  provider: number
+  /** Characters one model id may take. */
+  model: number
+  /** Characters the extra instructions may take. */
+  instructions: number
+}
+
+/**
+ * The prompt one generation would send for a set of settings, without any
+ * repository content: the system instructions and the user message with
+ * placeholders where the repository's subjects, branch and change excerpts go.
+ */
+export interface AiCommitPromptPreview {
+  /** System instructions. */
+  system: string
+  /** User message skeleton; no repository text is included. */
+  template: string
+  /** Value limits the settings page enforces before saving. */
+  limits: AiCommitLimits
+}
+
+/** One model a registered provider advertises. */
+export interface AiCommitModelInfo {
+  /** Model id passed to the route. */
+  id: string
+  /** Display name. */
+  name: string
+}
+
+/** One registered provider route and the models it advertises. */
+export interface AiCommitProviderInfo {
+  /** Provider route id. */
+  id: string
+  /** Display name. */
+  name: string
+  /** Advertised models, in the provider's own order. */
+  models: AiCommitModelInfo[]
+}
+
+/** Value of the `ai-commit-models` operation. */
+export interface AiCommitModelsResult {
+  /** Registered providers; empty when the Host cannot list them. */
+  providers: AiCommitProviderInfo[]
+}
+
 /** Result type of every RPC operation, keyed by operation name. */
 export interface GitGraphRpcValues {
   status: StatusResult
   'generate-commit-message': { message: string }
+  'ai-commit-prompt': AiCommitPromptPreview
+  'ai-commit-models': AiCommitModelsResult
   history: HistoryResult
   references: GraphReferences
   watch: WatchState
@@ -485,6 +568,9 @@ export type GitGraphRpcValue = GitGraphRpcValues[GitGraphOperation]
 export interface GitGraphPayloads {
   status: Record<never, never>
   'generate-commit-message': Record<never, never>
+  /** `settings` previews unsaved values; omitted settings use the saved ones. */
+  'ai-commit-prompt': { settings?: Partial<AiCommitSettings> }
+  'ai-commit-models': Record<never, never>
   /** `offset` skips that many of the newest commits; the first page omits it. */
   history: { offset?: number }
   references: Record<never, never>

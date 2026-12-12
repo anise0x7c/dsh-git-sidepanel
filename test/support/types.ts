@@ -9,6 +9,10 @@
  */
 
 import type {
+  ConfigForm,
+  ConfigFormOp,
+  ConfigFormSnapshot,
+  ConfigFormsService,
   ContextMenuAction,
   ContextMenuContribution,
   ContextMenusService,
@@ -33,6 +37,10 @@ export type { ClientContext } from '../../src/client/types/dsh.ts'
 /** A page captured by the right Sidebar's navigation controller. */
 /** Options of one keyed Slot registration. */
 export type {
+  ConfigForm,
+  ConfigFormOp,
+  ConfigFormSnapshot,
+  ConfigFormsService,
   ContextMenuAction,
   ContextMenuContribution,
   ContextMenusService,

@@ -15,6 +15,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { requestAdmissionRejection } from './host/admission.ts'
+import type { PluginConfig } from './host/config.ts'
 import type { HostContext } from './host/context.ts'
 import { GitGraphError, normalizeFailure } from './host/errors.ts'
 import { readJsonBody, sendJson } from './host/http/respond.ts'
@@ -28,6 +29,13 @@ import {
 } from './host/output.ts'
 import { dispatch, HEALTH_PATH, RPC_PATH } from './host/rpc.ts'
 import { createRepositoryWatchRegistry } from './host/watch/registry.ts'
+
+/**
+ * Configuration schema of the loader row; the settings page edits its
+ * `aiCommit` section live. Re-exported from the Host half only: a browser half
+ * that exports its own schema cannot receive the synchronized values.
+ */
+export { Config } from './host/config.ts'
 
 /**
  * Host services this bundle cannot run without. Connection is read through
@@ -88,9 +96,10 @@ function guardRequest(
 /**
  * Register the guarded route family.
  * @param ctx - Host context.
+ * @param config - resolved configuration of this plugin instance.
  * @returns disposer removing both routes.
  */
-export function apply(ctx: HostContext): () => void {
+export function apply(ctx: HostContext, config?: PluginConfig): () => void {
   // Each loaded plugin instance starts a fresh output channel.
   resetOutput()
   // The first row proves the channel works and when this instance loaded; the
@@ -147,7 +156,7 @@ export function apply(ctx: HostContext): () => void {
             return
           }
           try {
-            const value = await dispatch(ctx, payload, registry)
+            const value = await dispatch(ctx, payload, registry, config)
             sendJson(response, 200, { ok: true, value })
           } catch (error) {
             const failure = normalizeFailure(error)

@@ -26,6 +26,12 @@ if (unknown.length > 0 || (watch && check)) {
  * wrappers only.
  */
 const CLIENT_EXTERNALS = ['react', '@deepseek-ai/dsh-client-ui-primitives']
+/**
+ * The one runtime package the Host entry requests. DSH reads an exported
+ * `Config` through schemastery's own protocol, so the configuration schema
+ * is built with it; the package manager installs it beside the plugin.
+ */
+const HOST_EXTERNALS = ['@deepseek-ai/schemastery']
 
 const common: BuildOptions = {
   absWorkingDir: root,
@@ -110,10 +116,10 @@ function validateResult(result: BuildResult): OutputFile[] {
   for (const output of Object.values(result.metafile.outputs)) {
     for (const dependency of output.imports) {
       const allowed =
-        name === 'client.js' &&
-        CLIENT_EXTERNALS.includes(dependency.path) &&
-        dependency.external === true
-      if (name === 'index.js' ? !isBuiltin(dependency.path) : !allowed) {
+        name === 'client.js'
+          ? CLIENT_EXTERNALS.includes(dependency.path) && dependency.external === true
+          : isBuiltin(dependency.path) || HOST_EXTERNALS.includes(dependency.path)
+      if (!allowed) {
         problems.push(`unexpected runtime dependency: ${dependency.path}`)
       }
     }

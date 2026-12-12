@@ -40,10 +40,12 @@ use the linked docs for behavior and implementation details.
   `./client`. The four distribution files (`index.js`, `index.js.map`,
   `client.js`, `client.js.map`) are built by `pnpm build`, ignored by Git, and
   shipped only in the npm package; regenerate them from source.
-- Keep runtime dependencies at zero. Before adding a client external, check
-  `engines.dsh` in [package.json](package.json) and the module-table limits in
-  the runtime contracts. Do not use release-age exclusions to bypass pnpm's
-  24-hour window or upgrade to a patch on its release day.
+- Keep runtime dependencies to `@deepseek-ai/schemastery` alone: DSH validates
+  a plugin's exported `Config` with it, and only `src/host/config.ts` may import
+  it (the architecture gate enforces both). Before adding a client external,
+  check `engines.dsh` in [package.json](package.json) and the module-table
+  limits in the runtime contracts. Do not use release-age exclusions to bypass
+  pnpm's 24-hour window or upgrade to a patch on its release day.
 - Keep scratch output under ignored `.temp/`: caches, logs and browser profiles
   under `.temp/cache/`; screenshots and probe HTML under `.temp/preview/`.
   Don't create another root-level scratch directory or hand-edit `node_modules/`

@@ -193,10 +193,30 @@ export type LlmStreamChunk =
       }
     }
 
+/** One provider route the model service advertises. */
+export interface LlmProviderInfo {
+  /** Provider route id. */
+  readonly id: string
+  /** Display name. */
+  readonly name: string
+}
+
+/** One model a provider advertises. */
+export interface LlmModelInfo {
+  /** Model id passed to the route. */
+  readonly id: string
+  /** Display name. */
+  readonly name: string
+}
+
 /** Only the APIs required to generate a commit message. */
 export interface LlmService {
   /** Stream one completion. */
   stream(options: LlmGenerateOptions): AsyncIterable<LlmStreamChunk>
+  /** Registered provider routes; absent on a service that cannot list them. */
+  listProviders?(): readonly LlmProviderInfo[]
+  /** Models one provider advertises; absent on a service that cannot list them. */
+  listModels?(provider: string): Promise<readonly LlmModelInfo[]>
 }
 
 /** Cordis effect setup may return nothing or a lifetime-owned disposer. */

@@ -56,6 +56,14 @@ const HOST_PRIMITIVES_MODULES = new Set([
   'src/client/host-file-icon.ts',
   'src/client/toast/ToastHost.ts',
 ])
+/**
+ * The schema library the loader validates a plugin's configuration with. DSH
+ * reads an exported `Config` through schemastery's own protocol, so the Host
+ * half depends on it at runtime; only the configuration module may request it,
+ * which keeps the one runtime dependency visible in one place.
+ */
+const HOST_SCHEMA_REQUEST = '@deepseek-ai/schemastery'
+const HOST_SCHEMA_MODULES = new Set(['src/host/config.ts'])
 
 /** Architecture rule a violation belongs to. */
 export type ArchitectureRule =
@@ -581,6 +589,13 @@ function externalDiagnostic(
   if (!dependency.external) return undefined
   if (half === 'host' && isBuiltin(dependency.specifier)) return undefined
   if (half === 'client' && dependency.specifier === 'react') return undefined
+  if (
+    half === 'host' &&
+    HOST_SCHEMA_MODULES.has(asTypeScriptPath(source)) &&
+    dependency.specifier === HOST_SCHEMA_REQUEST
+  ) {
+    return undefined
+  }
   if (
     half === 'client' &&
     HOST_PRIMITIVES_MODULES.has(asTypeScriptPath(source)) &&

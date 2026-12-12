@@ -473,6 +473,40 @@ test('only the two guarded host-primitive wrappers may request the shared primit
   )
 })
 
+test('only the configuration module may request the schema library', () => {
+  assert.deepEqual(
+    check({
+      [HOST_ENTRY]: `import { Config } from './host/config.ts'\nexport { Config }`,
+      'src/host/config.ts': `
+        import z from '@deepseek-ai/schemastery'
+        export const Config = z.object({})
+      `,
+    }).violations,
+    [],
+  )
+  assertViolation(
+    {
+      [HOST_ENTRY]: `import { schema } from './host/other.ts'\nexport const value = schema`,
+      'src/host/other.ts': `
+        import z from '@deepseek-ai/schemastery'
+        export const schema = z.object({})
+      `,
+    },
+    'external-runtime',
+    /'@deepseek-ai\/schemastery' is not allowed in the host half/,
+  )
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `
+        import z from '@deepseek-ai/schemastery'
+        export const schema = z.object({})
+      `,
+    },
+    'external-runtime',
+    /'@deepseek-ai\/schemastery' is not allowed in the client half/,
+  )
+})
+
 test('browser TSX resolves explicit, extensionless and index specifiers', () => {
   const report = check({
     [HOST_ENTRY]: `export const inject = []\nexport function apply(): void {}`,

@@ -22,6 +22,10 @@ import type {
   ClientContext,
   ClientModule,
   ClientRegistration,
+  ConfigForm,
+  ConfigFormOp,
+  ConfigFormSnapshot,
+  ConfigFormsService,
   ContextMenuAction,
   ContextMenuContribution,
   FakeContext,
@@ -336,10 +340,15 @@ export function createMenuService(): MenuService {
  * @param options - context options.
  * @param options.sidebarRight - sidebarRight service stand-in.
  * @param options.contextMenus - whether the optional shared menu service is available.
+ * @param options.configForms - settings-domain forms; absent means the optional service is missing.
  * @returns context, recorders, menu service and an effect disposer.
  */
 export function createFakeContext(
-  options: { sidebarRight?: ClientContext['sidebarRight']; contextMenus?: boolean } = {},
+  options: {
+    sidebarRight?: ClientContext['sidebarRight']
+    contextMenus?: boolean
+    configForms?: ConfigFormsService
+  } = {},
 ): FakeContext {
   const menu = createMenuService()
   const effectCleanups: Array<() => void> = []
@@ -415,6 +424,11 @@ export function createFakeContext(
           typeof callback
         >[0])
       }
+      if (names.includes('configForms') && options.configForms !== undefined) {
+        callback({ ...ctx, configForms: options.configForms } as unknown as Parameters<
+          typeof callback
+        >[0])
+      }
     },
   }
   return {
@@ -427,6 +441,101 @@ export function createFakeContext(
       for (const dispose of [...effectCleanups].reverse()) dispose()
     },
   }
+}
+
+/** One configuration form stand-in plus its recorders. */
+export interface FakeConfigForm {
+  /** The form the settings-domain stand-in hands out. */
+  readonly form: ConfigForm<unknown>
+  /** Every mutation the page sent, in order. */
+  readonly writes: Array<{ ops: readonly ConfigFormOp[]; revision: number | undefined }>
+  /** Whether the next mutation is accepted; defaults to true. */
+  accept: boolean
+  /** Fence every mutation awaits first; undefined lets it answer at once. */
+  gate?: Promise<void>
+  /** Replace the published snapshot, as a Host-side change would. */
+  publish(snapshot: ConfigFormSnapshot<unknown>): void
+}
+
+/**
+ * Stand-in for one Host entry's configuration form.
+ *
+ * An accepted mutation is applied to the published values the way the Host
+ * applies it — a `set` writes one field of the section, an `unset` of the
+ * section drops it back to the inherited layer — and then published with the
+ * next revision, so a page that reads the mirror after saving sees the same
+ * round trip the real settings domain provides.
+ * @param initial - snapshot fields to override.
+ * @returns the form, its write recorder and a publisher.
+ */
+export function createConfigForm(
+  initial: Partial<ConfigFormSnapshot<unknown>> = {},
+): FakeConfigForm {
+  const listeners = new Set<() => void>()
+  const defaults = {
+    language: 'auto',
+    route: 'session',
+    provider: '',
+    model: '',
+    scope: 'all',
+    instructions: '',
+  }
+  let snapshot: ConfigFormSnapshot<unknown> = {
+    status: 'ready',
+    value: { aiCommit: { ...defaults } },
+    base: { aiCommit: { ...defaults } },
+    user: {},
+    revision: 1,
+    writable: true,
+    ...initial,
+  }
+  const record: FakeConfigForm = {
+    writes: [],
+    accept: true,
+    form: {
+      getSnapshot: () => snapshot,
+      subscribe(listener) {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      async mutate(ops, revision) {
+        record.writes.push({ ops, revision })
+        if (record.gate !== undefined) await record.gate
+        if (!record.accept) return false
+        const value = snapshot.value as { aiCommit?: Record<string, unknown> } | undefined
+        const base = snapshot.base as { aiCommit?: Record<string, unknown> } | undefined
+        let section = { ...(value?.aiCommit ?? {}) }
+        let user = snapshot.user as { aiCommit?: Record<string, unknown> } | undefined
+        for (const op of ops) {
+          const [head, field] = op.path
+          if (head !== 'aiCommit') continue
+          if (op.op === 'unset' && field === undefined) {
+            section = { ...(base?.aiCommit ?? {}) }
+            user = {}
+            continue
+          }
+          if (op.op === 'set' && field !== undefined) {
+            section[field] = op.value
+            user = { aiCommit: { ...(user?.aiCommit ?? {}), [field]: op.value } }
+          }
+        }
+        record.publish({
+          ...snapshot,
+          value: { aiCommit: section },
+          user: user ?? {},
+          revision: (snapshot.revision ?? 0) + 1,
+        })
+        return true
+      },
+    },
+    publish(next) {
+      snapshot = next
+      for (const listener of [...listeners]) listener()
+    },
+  }
+  return record
 }
 
 /** Re-export the module shape used by tests that evaluate the bundle factory. */

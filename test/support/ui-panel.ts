@@ -10,7 +10,10 @@
 
 import assert from 'node:assert/strict'
 import type { ToastStore } from '../../src/client/toast/notify.ts'
+import type { ConfigFormsService } from '../../src/client/types/dsh.ts'
 import type {
+  AiCommitModelsResult,
+  AiCommitSettings,
   BranchesResult,
   CommitDetails,
   GraphReferences,
@@ -24,8 +27,10 @@ import type {
   WatchState,
 } from '../../src/shared/git.ts'
 import {
+  createConfigForm,
   createFakeContext,
   dispatchDocumentKeydown,
+  type FakeConfigForm,
   loadClientBundle,
   translate,
 } from './fake-ctx.ts'
@@ -160,6 +165,8 @@ export interface LoadedComponents {
   notifications: MenuNotification[]
   /** Slot registrations, including the inject faces the host merges into props. */
   slots: SlotRegistration[]
+  /** The AI commit settings page, when the settings domain is available. */
+  settings?: TestComponent
   /** Dispose every effect the bundle registered, as unloading the plugin would. */
   dispose(): void
 }
@@ -548,6 +555,115 @@ export function slotComponent(seats: Map<string, TestComponent>, seat: string): 
   return component
 }
 
+/** Options of one mounted AI commit settings page. */
+export interface MountSettingsOptions {
+  /** Configuration form the settings-domain stand-in hands out. */
+  form?: FakeConfigForm
+  /** Routes the fake Host advertises; defaults to none. */
+  models?: AiCommitModelsResult
+  /** Whether a prompt preview request fails; evaluated per request. */
+  failPrompt?: () => boolean
+  /** Fence the route list awaits before it answers. */
+  modelsGate?: Promise<void>
+  /** Fail the route list request. */
+  failModels?: boolean
+  /** View the Plugins page asks the entry for. */
+  view?: 'page' | 'summary'
+  /** Locale binder override, for copy with interpolated values. */
+  t?: typeof translate
+}
+
+/** One mounted settings page plus its recorders. */
+export interface MountedSettings {
+  harness: TestHarness
+  calls: RpcRequestRecord[]
+  form: FakeConfigForm
+}
+
+/**
+ * Mount the bundle's AI commit settings page over the mini React runtime.
+ *
+ * The fake Host answers the two Session-less operations the page calls: the
+ * prompt preview echoes the settings it was sent, and the route list is the
+ * one the test supplies.
+ * @param options - form, advertised routes and the requested view.
+ * @returns the mounted page, its requests and the configuration form.
+ */
+export async function mountSettings(options: MountSettingsOptions = {}): Promise<MountedSettings> {
+  const calls: RpcRequestRecord[] = []
+  const form = options.form ?? createConfigForm()
+  const harness = createHarness({
+    fetch: async (_url: string, init: { body: string }): Promise<FetchResponseLike> => {
+      const request = JSON.parse(init.body) as RpcRequestRecord
+      calls.push(request)
+      if (request.op === 'ai-commit-prompt') {
+        if (options.failPrompt?.() === true) {
+          return {
+            ok: false,
+            status: 409,
+            json: async () => ({
+              ok: false,
+              error: { code: 'git-command-failed', message: 'no preview' },
+            }),
+          }
+        }
+        const settings = request.settings as AiCommitSettings | undefined
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            value: {
+              system: `system:${settings?.language ?? 'auto'}/${settings?.scope ?? 'all'}/${settings?.instructions ?? ''}`,
+              template: 'template:<N>',
+              limits: { provider: 200, model: 200, instructions: 2_000 },
+            },
+          }),
+        }
+      }
+      if (request.op === 'ai-commit-models') {
+        if (options.modelsGate !== undefined) await options.modelsGate
+        if (options.failModels === true) {
+          return {
+            ok: false,
+            status: 409,
+            json: async () => ({
+              ok: false,
+              error: { code: 'git-command-failed', message: 'no routes' },
+            }),
+          }
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, value: options.models ?? { providers: [] } }),
+        }
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
+    },
+    component: null,
+    props: {},
+  })
+  const components = loadComponents(harness, { configForms: { get: () => form.form } })
+  const component = components.settings
+  assert.ok(component !== undefined, 'the AI commit settings page was not registered')
+  harness.setComponent(component, { t: options.t ?? translate, view: options.view ?? 'page' })
+  await harness.render()
+  return { harness, calls, form }
+}
+
+/**
+ * Let the settings page finish what it deferred: the preview waits for a
+ * quiet period before it asks the Host, so a test runs the pending timers and
+ * settles the answers.
+ * @param mounted - the mounted settings page.
+ */
+export async function settleSettings(mounted: MountedSettings): Promise<void> {
+  await mounted.harness.flush()
+  mounted.harness.runTimeouts()
+  await mounted.harness.flush()
+}
+
 /**
  * Load the bundle's slot components, mirroring the host's Slot composition:
  * each registration's inject face is merged into the props its component sees.
@@ -557,7 +673,11 @@ export function slotComponent(seats: Map<string, TestComponent>, seat: string): 
  */
 export function loadComponents(
   harness: TestHarness,
-  options: { contextMenus?: boolean; hostModules?: Record<string, unknown> } = {},
+  options: {
+    contextMenus?: boolean
+    hostModules?: Record<string, unknown>
+    configForms?: ConfigFormsService
+  } = {},
 ): LoadedComponents {
   const module = registration.factory((specifier) => {
     if (specifier === 'react') return harness.React
@@ -565,10 +685,10 @@ export function loadComponents(
     if (hostModule !== undefined) return hostModule
     throw new Error(`unexpected require("${specifier}")`)
   })
-  const fake =
-    options.contextMenus === undefined
-      ? createFakeContext()
-      : createFakeContext({ contextMenus: options.contextMenus })
+  const fake = createFakeContext({
+    ...(options.contextMenus === undefined ? {} : { contextMenus: options.contextMenus }),
+    ...(options.configForms === undefined ? {} : { configForms: options.configForms }),
+  })
   // Register the bundle lifetime before applying it: a throw in `apply` still
   // leaves registered effects for the file-level cleanup to unwind.
   trackLifetime(() => fake.dispose())
@@ -580,6 +700,7 @@ export function loadComponents(
       return [`${slot.name}:${slot.key}`, injected]
     }),
   )
+  const settings = bySeat.get('plugins.bundle.config:dsh-git-sidepanel')
   return {
     git: slotComponent(bySeat, 'sidebar.right.pane.tab:dsh-git-sidepanel/git'),
     diff: slotComponent(bySeat, 'sidebar.right.pane.tab:dsh-git-sidepanel/diff'),
@@ -589,6 +710,7 @@ export function loadComponents(
     contributions: fake.menu.contributions,
     notifications: fake.menu.notifications,
     slots: fake.records.slots,
+    ...(settings === undefined ? {} : { settings }),
     dispose: () => fake.dispose(),
   }
 }

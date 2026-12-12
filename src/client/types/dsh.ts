@@ -369,6 +369,51 @@ export type UseContextMenu = () => ContextMenuBindings
 // biome-ignore lint/suspicious/noConfusingVoidType: models the host's void-or-disposer contract
 export type EffectCleanup = void | (() => void)
 
+/** One path-addressed edit of a configuration namespace. */
+export type ConfigFormOp =
+  | { readonly op: 'set'; readonly path: readonly string[]; readonly value: unknown }
+  | { readonly op: 'unset'; readonly path: readonly string[] }
+
+/** Client-side sync state of one configuration namespace. */
+export interface ConfigFormSnapshot<Value> {
+  /** `loading` until the first accepted section, `ready` while one stands, `unavailable` when the namespace is not exposed. */
+  readonly status: 'loading' | 'ready' | 'unavailable'
+  /** Last accepted values; undefined before the first acceptance. */
+  readonly value: Value | undefined
+  /** Layer the Host resolved the values over; what a field reverts to once cleared. */
+  readonly base: unknown
+  /** Raw user layer as stored. */
+  readonly user: unknown
+  /** Revision fencing the next write; undefined before the first Host view. */
+  readonly revision: number | undefined
+  /** Whether the Host document accepts writes. */
+  readonly writable: boolean
+}
+
+/** Accepted values and ordered writes shared by editors of one Host entry. */
+export interface ConfigForm<Value> {
+  /** Read the current sync snapshot, which keeps its reference until the next change. */
+  getSnapshot(): ConfigFormSnapshot<Value>
+  /** Observe snapshot replacements. */
+  subscribe(listener: () => void): () => void
+  /**
+   * Queue one atomic mutation of the namespace.
+   * @param ops - ordered field operations.
+   * @param expectedRevision - revision the editor read, fencing the write.
+   * @returns true for Host acceptance, false for refusal or skipped writes.
+   */
+  mutate(ops: readonly ConfigFormOp[], expectedRevision?: number): Promise<boolean>
+}
+
+/** Shared configuration forms the Host's settings domain provides. */
+export interface ConfigFormsService {
+  /**
+   * Read the form of one Host plugin entry, identified by its loader row id.
+   * The values stay untrusted here: each page narrows them to its own shape.
+   */
+  get(entryId: string): ConfigForm<unknown>
+}
+
 /** Client services the plugin injects or optionally injects. */
 export interface ClientServices {
   readonly locale: LocaleService
@@ -377,6 +422,7 @@ export interface ClientServices {
   readonly sidebarRight: SidebarRightService
   readonly shortcuts?: ShortcutsService
   readonly contextMenus?: ContextMenusService
+  readonly configForms?: ConfigFormsService
 }
 
 /** Client root context the bundle's `apply` receives. */

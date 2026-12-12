@@ -2,15 +2,17 @@
  * Plugin assembly for the browser half.
  *
  * Registers the two right-Sidebar tab types — the source-control panel and its
- * unified diff — the guide entry, the toggle shortcut and the context-menu
- * contribution. `apply` owns every registration and side effect (through
- * `ctx.effect`), so the bundle factory stays side-effect free. All repository
- * work travels over the bundle's guarded Host route; the modules under
- * src/client/ only render and ask for it.
+ * unified diff — the guide entry, the toggle shortcut, the context-menu
+ * contribution and the AI commit settings on the bundle's Plugins page.
+ * `apply` owns every registration and side effect (through `ctx.effect`), so
+ * the bundle factory stays side-effect free. All repository work travels over
+ * the bundle's guarded Host route; the modules under src/client/ only render
+ * and ask for it.
  */
 
 import type React from 'react'
 import {
+  CONFIG_ENTRY_ID,
   DIFF_ID,
   DIFF_KIND,
   GIT_ID,
@@ -19,6 +21,7 @@ import {
   MENU_CONTRIBUTION_ID,
   MENU_TARGET,
   NS,
+  PACKAGE_ID,
 } from './constants.ts'
 import { DiffPanel } from './diff/DiffPanel.tsx'
 import { GitBranchIcon } from './icons.tsx'
@@ -26,6 +29,7 @@ import { en } from './locale/en.ts'
 import { zh } from './locale/zh.ts'
 import { resolveMenuActions } from './menu/actions.ts'
 import { GitPanel } from './panel/GitPanel.tsx'
+import { AiCommitSettings } from './settings/AiCommitSettings.tsx'
 import { installStyles } from './styles.ts'
 import { DiffTabTitle, GitTabTitle } from './titles.tsx'
 import { createToastStore, type Notify } from './toast/notify.ts'
@@ -279,6 +283,37 @@ export function apply(ctx: ClientContext): void {
             resolve: (value) => resolveMenuActions(value, t, notify),
           }),
         'git-sidepanel: context menu actions',
+      )
+    },
+  )
+
+  // The AI commit settings are the bundle's own configuration, which DSH
+  // renders on the bundle's Plugins page. The page declares the slot and the
+  // settings domain provides the form, so both are optional here: without
+  // them the registration simply never becomes active and the panel keeps
+  // working with the Host's default behavior.
+  withOptionalService(
+    ctx,
+    'configForms',
+    {
+      bind: '[git-sidepanel] settings form binding failed',
+      register: '[git-sidepanel] settings page registration failed',
+    },
+    (settingsCtx) => {
+      settingsCtx.effect(
+        () =>
+          settingsCtx.slots.inject('plugins.bundle.config', () =>
+            settingsCtx.slots.register(
+              {
+                name: 'plugins.bundle.config',
+                key: PACKAGE_ID,
+                locale: NS,
+                inject: () => ({ form: settingsCtx.configForms.get(CONFIG_ENTRY_ID) }),
+              },
+              AiCommitSettings,
+            ),
+          ),
+        'git-sidepanel: AI commit settings page',
       )
     },
   )

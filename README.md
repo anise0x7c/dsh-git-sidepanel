@@ -16,6 +16,9 @@ already know 😉.
 - **Polished UI**: a Code OSS Git graph, the Host's file icons, near-native
   styling, native toasts, and floating panels with frosted-glass backdrops plus
   enter/leave animations.
+- **AI commit messages**: one click writes a commit message from the changes,
+  and the plugin's own page on DSH's Plugins page configures the language,
+  model, described changes and extra instructions, with a live prompt preview.
 - **Restrained on purpose**: Git runs on the Host's RPC route: no shell, no
   saved credentials. Lean by design — it does the necessary parts well.
 
@@ -85,8 +88,9 @@ retry later or install from a checkout.
   merge/rebase/create/rename/delete, remotes, stashes and tags. The branch
   toolbar keeps a **More actions...** menu with **Show Output**.
 - **Commit box** — a growing multi-line message field, `Ctrl+Enter` to commit,
-  and a menu for **Commit**, **Commit (Amend)**, **Commit and Push** and
-  **Commit and Sync**.
+  a menu for **Commit**, **Commit (Amend)**, **Commit and Push** and **Commit
+  and Sync**, and a sparkle control that writes the message with the Session's
+  AI.
 - **Workspace** — merge, staged and unstaged groups as flat lists ordered by
   path, name or status, or folder trees, each with its own counts, bulk actions
   and context menus, in a pane that splits against the graph at an adjustable
@@ -112,6 +116,15 @@ retry later or install from a checkout.
 - **Context menus** — on change rows, commit rows, group headers and diff
   headers, for viewing, staging, discarding, adding to `.gitignore` and copying
   paths.
+- **AI commit settings** — the plugin's page on DSH's Plugins page (Plugins →
+  the plugin) carries the AI commit settings: language (follow recent commits,
+  Simplified Chinese or English), model route (this session's model, the
+  profile default, or a provider and model you pick from the routes the Host
+  advertises), the changes to describe (everything uncommitted or staged
+  changes only) and extra instructions. The page previews the prompt your
+  values produce, without any repository content, and only **Save** writes the
+  profile; a saved change applies to the next generation without restarting
+  the plugin. **Restore defaults** drops the stored section again.
 
 The menu deliberately stays within these workflows: no worktrees, force push,
 cherry-pick, merge abort, cherry-pick abort, or remote tag listing.
@@ -124,9 +137,12 @@ cherry-pick, merge abort, cherry-pick abort, or remote tag listing.
 - Shared wire types: `src/shared/git.ts`, erased from runtime output.
 - Tests: checked TypeScript on Node's built-in test runner, with real Git and
   loopback fixtures, pure unit tests, loader tests and a tiny React renderer.
-- Zero runtime dependencies. The two host modules the client bundle requires,
-  `react` and `@deepseek-ai/dsh-client-ui-primitives`, are declared as peers
-  (the primitives entry optional) because DSH supplies them; `react` admits both
+- One runtime dependency, `@deepseek-ai/schemastery`: DSH validates a plugin's
+  exported `Config` with it, and the AI commit settings are that configuration.
+  The package manager installs it beside the plugin and the bundle contains
+  none of its code. The two host modules the client bundle requires, `react`
+  and `@deepseek-ai/dsh-client-ui-primitives`, are declared as peers (the
+  primitives entry optional) because DSH supplies them; `react` admits both
   the 18.3 and 19.3 lines a supported Host can put in its module table.
   TypeScript, tsx, esbuild and Biome are development-only.
 

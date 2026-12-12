@@ -74,6 +74,43 @@ with sizes and badge layout adapted to the host's row metrics. Attribution:
 (build scripts)." Changes made: the glyphs were redrawn as inline SVG rather
 than used as the upstream font or assets.
 
+## Runtime dependency (installed beside the plugin)
+
+The Host entry imports one package at runtime, and the package manager
+installs it next to the plugin. The distributed artifacts contain none of its
+code.
+
+- **`@deepseek-ai/schemastery`** — <https://github.com/shigma/schemastery> —
+  MIT, Copyright (c) 2021-present Shigma. DSH validates a plugin's exported
+  `Config` with it; `src/host/config.ts` builds the plugin's configuration
+  schema with it. Its own dependencies travel with it:
+  **`@deepseek-ai/cosmokit`** (MIT, Copyright (c) 2021-present Shigma) and
+  **`@standard-schema/spec`** (MIT, Copyright (c) 2024 Colin McDonnell).
+
+```text
+MIT License
+
+Copyright (c) 2021-present Shigma
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Not distributed
 
 - **React** and **`@deepseek-ai/dsh-client-ui-primitives`** are loaded from the

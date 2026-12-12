@@ -59,6 +59,9 @@ src/
     watch/registry.ts         shared repository watchers and change counters
     output.ts                 bounded Git, AI commit and plugin channels, request scoping and failure text
     session.ts                resolve Session working directory
+    config.ts                 the loader row's schemastery `Config`: the volatile `aiCommit` section
+    ai-commit-settings.ts     settings defaults, limits and tolerant reading (pure)
+    ai-commit-models.ts       registered providers and models the settings page offers
     suggest.ts                commit-message prompt, session model route and streaming
     errors.ts                 typed failure normalization
     rpc.ts                    operation dispatch and route constants
@@ -120,6 +123,7 @@ src/
       surfaces.ts            pure menu, operation prompt and covering-card transitions
       GitPanel.tsx            Host slot, command and view assembly
     diff/                     diff panel, pure diff rendering and its stylesheet
+    settings/                 the AI commit settings page: pure form rules, its state hook and the form view
     titles.tsx, plugin.ts     tab titles and plugin registration assembly
 scripts/
   build.ts                    both build targets, watch, read-only freshness gate
@@ -167,6 +171,10 @@ panel/inert -> no React, no ctx
 host-file-icon -> { icons, react, one guarded host-module request }
 toast/ToastHost -> { toast/notify, icons, react, one guarded host-module request }
 toast/notify -> no React, no ctx
+client-entry -> plugin -> settings/AiCommitSettings (optional settings-domain registration)
+settings/AiCommitSettings -> { settings/useAiCommitSettings, styles/*, types }
+settings/useAiCommitSettings -> { data/caller, panel/async-guard, settings/ai-commit-settings, types }
+settings/ai-commit-settings -> types only
 host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       git/files -> { exec, paths, errors, output }; git/changes -> { exec, paths, files, ignore, errors }
       git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors }
@@ -176,13 +184,16 @@ host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       git/ignore -> { errors, output }; session -> { context (type-only), errors }
       readers -> { exec, paths, files and errors as needed }
       suggest -> { output, errors, git/{diff,exec,status} }
+      config -> ai-commit-settings; ai-commit-settings -> config (type-only)
+      ai-commit-models -> context (type-only)
       validation -> { errors, git/exec, git/paths }; output -> shared types only
       watch/registry -> { git/exec, output, watch/classify }
       watch/classify -> nothing
       admission -> context (type-only)
       rpc -> { validation, session, errors, output, git/exec, readers, changes, mutations,
-               remotes, stash, tags, clone, integrate, watch (type-only) }
-      host-entry -> { rpc, http/*, admission, watch, errors }
+               remotes, stash, tags, clone, integrate, watch (type-only), suggest,
+               ai-commit-models, ai-commit-settings, config (type-only) }
+      host-entry -> { rpc, http/*, admission, watch, errors, config }
 either half -- import type --> shared/git
 ```
 
@@ -413,7 +424,28 @@ output module follows the overlays module in the assembly.
    Session working directory, and deliberately leaves the panel on its current
    repository. The branch toolbar's own **More actions...** menu is a one-row
    menu for Show Output; while no repository resolves, the empty state offers
-   Clone... so the form remains reachable.
+    Clone... so the form remains reachable.
+
+10. The AI commit settings are the bundle's own configuration. The Host half
+    exports a schemastery `Config` whose one volatile section, `aiCommit`,
+    resolves to a stable reference: `dispatch` reads it once per request, so a
+    generation describes the settings that were in effect when it started, and
+    a saved change reaches the next request without the plugin instance being
+    applied again. `suggest.ts` turns the settings into the system prompt
+    (language rule, scope rule, extra instructions) and the route it calls;
+    the staged scope reads the index side of each changed file only. The
+    browser half registers `plugins.bundle.config` under the package name when
+    the Host's settings domain (`configForms`) is available. The page asks that
+    domain for the form of the loader row (`git-sidepanel`), keeps a draft over
+    the mirror's snapshot, previews the draft through the Session-less
+    `ai-commit-prompt` operation — which answers with the system prompt and the
+    user-message skeleton and no repository text — after a short quiet period,
+    so typing costs one request per pause — and offers the routes
+    `ai-commit-models` lists within one bounded deadline, so a provider that
+    never answers cannot hold the list open. A save sends one `set` operation per changed
+    field with the revision the page read; **Restore defaults** unsets the
+    section. Both optional services are injected, so a Host without them shows
+    no page and the panel keeps its default behavior.
 
 ## Remote data flow
 
@@ -476,6 +508,20 @@ fetched refs appear.
   prompt text and generated messages are never recorded, and each channel is
   capped at 1,000 entries independently. The browser card asks only for its own
   Session's channel and never sends a repository path.
+- The AI commit settings travel as the loader row's `config.aiCommit` section:
+  `language` (`auto`, `zh`, `en`), `route` (`session`, `default`, `custom`),
+  `provider` and `model` (at most 200 characters each), `scope` (`all`,
+  `staged`) and `instructions` (at most 2,000 characters). The schema rejects
+  every other member and any longer text, and `ai-commit-settings.ts` reads a
+  reference, a plain section or nothing into one complete object. The two
+  Session-less operations answer before a working directory is resolved:
+  `ai-commit-prompt` takes optional untrusted settings and returns the system
+  prompt, the user-message skeleton and the limits, and `ai-commit-models`
+  returns the providers and models the model service advertises, or an empty
+  list when it cannot list them. Neither runs Git, reads a repository or calls
+  a model, and neither records anything in an output channel. The browser half
+  exports no `Config` of its own: a Client face that does would fail to
+  activate next to the Host's synchronized values.
 - The browser factory calls `window.__ModuleLoader__.load({id, factory})` and
   returns `{inject, apply}`. It registers nothing and touches no DOM outside
   `apply`; besides `react`, its only host access outside `apply` is the two
@@ -510,8 +556,18 @@ imports in tooling and source-level tests. esbuild
 emits self-contained JavaScript plus a source map that embeds the sources,
 targeting ES2022. The Host target is Node ESM; the browser is CJS inside its DSH
 loader wrapper, with CSS modules compiled to class-map modules and their text
-assembled by `styles/index.ts`; React stays external. Both are dependency-free
-at install.
+assembled by `styles/index.ts`; React stays external. Neither artifact bundles a
+third-party package.
+
+`@deepseek-ai/schemastery` is the bundle's one runtime dependency. DSH reads a
+plugin's exported `Config` through schemastery's own protocol, so the Host
+entry cannot declare the AI commit settings without it; the package manager
+installs it beside the plugin and neither artifact bundles its code. The
+architecture gate allows that one request from `src/host/config.ts` only, and
+the build rejects any other non-builtin import of the Host entry. The pinned
+range is `~3.19.0`, the line the oldest supported DSH uses; its volatile
+reference protocol is the registered `cosmokit.volatile.write` symbol, which
+the newer Host line reads unchanged.
 
 ```bash
 pnpm install --frozen-lockfile

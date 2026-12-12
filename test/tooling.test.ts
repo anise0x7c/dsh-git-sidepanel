@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -153,7 +163,10 @@ test('the maintenance gate checks without rebuilding or rewriting sources', () =
   assert.match(checkBuild, /--check/)
   assert.equal(manifest.scripts.precheck, undefined)
   assert.equal(manifest.scripts['pretest:run'], undefined)
-  assert.deepEqual(manifest.dependencies ?? {}, {})
+  // The schema library is the bundle's one runtime dependency: DSH reads an
+  // exported `Config` through schemastery's own protocol, so the Host half
+  // cannot declare its configuration without it. Nothing else may join it.
+  assert.deepEqual(manifest.dependencies, { '@deepseek-ai/schemastery': '~3.19.0' })
 })
 
 test('the published DSH range admits the 0.2.2 and 0.3 lines and matches the READMEs', async () => {
@@ -296,15 +309,28 @@ test('the release workflow creates the GitHub Release for the tagged version', a
   assert.ok(notes < release, 'the release body is the composed notes file')
 })
 
-test('the distributed Host entry loads and disposes without a compiler or node_modules', async () => {
+test('the distributed Host entry loads and disposes without a compiler or development dependencies', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'dsh-git-sidepanel-artifact-'))
   try {
     await cp(path.join(root, 'index.js'), path.join(directory, 'index.js'))
     await writeFile(path.join(directory, 'package.json'), '{"type":"module"}\n')
+    // The package manager installs the one runtime dependency beside the
+    // plugin; a link to the workspace copy stands in for that install here.
+    const scope = path.join(directory, 'node_modules', '@deepseek-ai')
+    await mkdir(scope, { recursive: true })
+    await symlink(
+      await realpath(path.join(root, 'node_modules', '@deepseek-ai', 'schemastery')),
+      path.join(scope, 'schemastery'),
+      'dir',
+    )
     const program = `
       import assert from 'node:assert/strict'
-      import { inject, apply } from './index.js'
+      import { inject, apply, Config } from './index.js'
       assert.deepEqual(inject, ['webServer'])
+      assert.equal(Config['~standard'].vendor, 'schemastery')
+      const resolved = Config({ aiCommit: { language: 'zh' } })
+      assert.equal(resolved.aiCommit.get().language, 'zh')
+      assert.equal(resolved.aiCommit.get().scope, 'all')
       const routes = new Map()
       const cleanup = apply({
         effect: (setup) => setup(),

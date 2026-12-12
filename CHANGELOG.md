@@ -5,6 +5,28 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+AI commit-message generation is configurable. The plugin's own page on DSH's
+Plugins page now carries a settings form for the answer's language (follow
+recent commits, Simplified Chinese or English), the model route (this
+session's model, the profile default, or a provider and model picked from the
+routes the Host advertises), the changes to describe (everything uncommitted
+or staged changes only) and extra instructions appended to the model's
+instructions. The page previews the prompt its current values produce — the
+system instructions and the user message with placeholders, and no repository
+content — and only **Save** writes the active profile; a saved change reaches
+the next generation through a live configuration reference, so the plugin does
+not restart, and **Restore defaults** drops the stored section. A refused save
+keeps the user's edits, and a Host without a plugin settings form shows no page
+and keeps the previous behavior: the Session's model route, the language of
+recent commits, and every uncommitted change.
+
+The Host half exports a schemastery `Config` for this, which makes
+`@deepseek-ai/schemastery` the bundle's one runtime dependency; the package
+manager installs it beside the plugin and neither artifact bundles its code.
+Two Session-less RPC operations join the route: `ai-commit-prompt` for the
+preview and `ai-commit-models` for the route list. Neither runs Git, reads a
+repository or calls a model.
+
 The panel's hooks are reorganized around shared primitives; no observable
 behavior changes. `useScmActions` was a 982-line hook whose single function
 returned 57 members and re-spelled "guard, close the menu, run, notify" about

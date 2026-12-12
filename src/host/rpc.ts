@@ -8,7 +8,10 @@
  * `git/`, and none of them run through a shell.
  */
 import { existsSync } from 'node:fs'
-import type { GitGraphRpcValue } from '../shared/git.ts'
+import type { AiCommitSettings, GitGraphRpcValue } from '../shared/git.ts'
+import { listAiCommitModels } from './ai-commit-models.ts'
+import { normalizeAiCommitSettings, readAiCommitSettings } from './ai-commit-settings.ts'
+import type { PluginConfig } from './config.ts'
 import type { HostContext } from './context.ts'
 import { GitGraphError } from './errors.ts'
 import { readBranches, readRemoteBranches } from './git/branches.ts'
@@ -67,7 +70,7 @@ import {
   runWithOutputSession,
 } from './output.ts'
 import { resolveSessionDirectory } from './session.ts'
-import { generateCommitMessage } from './suggest.ts'
+import { generateCommitMessage, previewPrompt } from './suggest.ts'
 import {
   branchNameOf,
   checkoutBranchNameOf,
@@ -100,12 +103,14 @@ export const HEALTH_PATH = '/api/dsh-git-sidepanel/health'
  * @param ctx - Host context.
  * @param payload - validated request.
  * @param registry - repository watch registry owned by the route setup.
+ * @param config - configuration the plugin instance was applied with.
  * @returns operation value.
  */
 export async function dispatch(
   ctx: HostContext,
   payload: Record<string, unknown>,
   registry: RepositoryWatchRegistry,
+  config?: PluginConfig,
 ): Promise<GitGraphRpcValue> {
   const op = payload.op
   // Unsubscribing must work even when the Session or its directory is gone:
@@ -114,6 +119,19 @@ export async function dispatch(
     registry.unwatch(panelOf(payload))
     return { ok: true }
   }
+  // The settings page belongs to no Session and reads no repository: it asks
+  // for the prompt a set of values produces and for the routes the Host
+  // advertises, both before a Session directory is resolved.
+  if (op === 'ai-commit-prompt')
+    return previewPrompt(
+      payload.settings === undefined
+        ? readAiCommitSettings(config)
+        : normalizeAiCommitSettings(payload.settings),
+    )
+  if (op === 'ai-commit-models') return listAiCommitModels(ctx)
+  // One request reads the live settings once, so every step below describes
+  // the same configuration even when a save lands while it runs.
+  const settings = readAiCommitSettings(config)
   const cwd = await resolveSessionDirectory(ctx, payload.sessionId, (reason, detail) => {
     // Resolution runs before the output scope exists, so the entry is tagged
     // with the wire identity instead of the active Session.
@@ -133,7 +151,7 @@ export async function dispatch(
   // output channel can keep two panels' commands apart.
   const sessionId = payload.sessionId as string
   return runWithOutputSession(sessionId, () =>
-    dispatchInSession(ctx, payload, registry, cwd, sessionId),
+    dispatchInSession(ctx, payload, registry, cwd, sessionId, settings),
   )
 }
 
@@ -144,6 +162,7 @@ export async function dispatch(
  * @param registry - repository watch registry.
  * @param cwd - resolved Session working directory.
  * @param sessionId - validated Session identity.
+ * @param settings - AI commit settings captured for this request.
  * @returns operation value.
  */
 async function dispatchInSession(
@@ -152,10 +171,12 @@ async function dispatchInSession(
   registry: RepositoryWatchRegistry,
   cwd: string,
   sessionId: string,
+  settings: AiCommitSettings,
 ): Promise<GitGraphRpcValue> {
   const op = payload.op
   if (op === 'status') return readStatus(cwd)
-  if (op === 'generate-commit-message') return generateCommitMessage(ctx, cwd, payload.sessionId)
+  if (op === 'generate-commit-message')
+    return generateCommitMessage(ctx, cwd, payload.sessionId, settings)
   if (op === 'clone') {
     // Cloning must run before repository discovery so a Session outside a
     // repository can create one inside its working directory.

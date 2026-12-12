@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
+import type { PluginConfig } from '../src/host/config.ts'
 import type {
   LlmGenerateOptions,
   LlmService,
@@ -21,7 +22,13 @@ import type {
   ModelRoute,
 } from '../src/host/context.ts'
 import { isSensitiveChangePath } from '../src/host/suggest.ts'
-import type { OutputChannel, OutputResult } from '../src/shared/git.ts'
+import type {
+  AiCommitModelsResult,
+  AiCommitPromptPreview,
+  AiCommitSettings,
+  OutputChannel,
+  OutputResult,
+} from '../src/shared/git.ts'
 import { withSessionServer } from './support/host-server.ts'
 
 const execFile = promisify(execFileCallback)
@@ -197,6 +204,49 @@ async function readChannel(base: string, channel: OutputChannel): Promise<Output
   return value
 }
 
+/** Settings with every field at its default except the given ones. */
+function settings(overrides: Partial<AiCommitSettings> = {}): AiCommitSettings {
+  return {
+    language: 'auto',
+    route: 'session',
+    provider: '',
+    model: '',
+    scope: 'all',
+    instructions: '',
+    ...overrides,
+  }
+}
+
+/** A configuration whose live reference returns the given settings. */
+function configured(value: AiCommitSettings): PluginConfig {
+  return { aiCommit: { get: () => value } }
+}
+
+/** One reply of a Session-less operation. */
+interface PlainReply {
+  status: number
+  body: {
+    ok?: boolean
+    value?: unknown
+    error?: { code?: string; message?: string }
+  }
+}
+
+/**
+ * Ask the Host for one operation that needs no Session.
+ * @param base - loopback base URL of the test server.
+ * @param body - request body beside the operation name.
+ * @returns the HTTP status and parsed envelope.
+ */
+async function post(base: string, body: Record<string, unknown>): Promise<PlainReply> {
+  const response = await fetch(`${base}/api/dsh-git-sidepanel/rpc`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
+    body: JSON.stringify({ sessionId: '', ...body }),
+  })
+  return { status: response.status, body: (await response.json()) as PlainReply['body'] }
+}
+
 test('generates a message from the changes with the session model and the history language', async () => {
   const directory = await createRepository()
   const seen: LlmGenerateOptions[] = []
@@ -250,7 +300,9 @@ test('records the generation in the AI commit log without carrying prompt text',
   assert.equal(outcome.reply.status, 200)
   const messages = outcome.commit.entries.map((entry) => entry.message)
   assert.match(messages[0] ?? '', /Commit message generation requested/)
-  assert.ok(messages.some((message) => message.includes('Model route: test-provider/test-model')))
+  assert.ok(
+    messages.some((message) => message.includes('Model route (session): test-provider/test-model')),
+  )
   assert.ok(messages.some((message) => message.includes('Prompt: 2 file excerpt(s)')))
   assert.ok(messages.some((message) => message.includes('First text after')))
   assert.match(messages.at(-1) ?? '', /Commit message generated/)
@@ -534,4 +586,276 @@ test('recognizes credential paths and leaves public files readable', () => {
   for (const path of readable) {
     assert.equal(isSensitiveChangePath(path), false, path)
   }
+})
+
+test('a fixed language replaces the history rule in the system prompt', async () => {
+  const directory = await createRepository('修复: 处理空输入')
+  for (const [language, expected, refused] of [
+    ['zh', /必须使用简体中文撰写提交信息/, /使用最近提交主题中的主要语言/],
+    ['en', /必须使用英文撰写提交信息/, /使用最近提交主题中的主要语言/],
+  ] as const) {
+    const seen: LlmGenerateOptions[] = []
+    const reply = await withSessionServer(
+      directory,
+      async (base) => suggest(base),
+      {
+        llm: streamingModel('feat: a message', seen),
+        defaultSelection: { provider: 'test-provider', model: 'test-model' },
+      },
+      configured(settings({ language })),
+    )
+
+    assert.equal(reply.status, 200, language)
+    assert.match(seen[0]?.system ?? '', expected)
+    assert.doesNotMatch(seen[0]?.system ?? '', refused)
+  }
+})
+
+test('the staged scope describes only the index', async () => {
+  const directory = await createRepository()
+  await git(directory, 'add', 'base.txt')
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(
+    directory,
+    async (base) => suggest(base),
+    {
+      llm: streamingModel('feat: describe the staged change', seen),
+      defaultSelection: { provider: 'test-provider', model: 'test-model' },
+    },
+    configured(settings({ scope: 'staged' })),
+  )
+
+  assert.equal(reply.status, 200)
+  const text = seen[0]?.messages[0]?.content[0]?.text ?? ''
+  assert.match(seen[0]?.system ?? '', /描述范围: 仅已暂存的改动/)
+  assert.match(text, /base\.txt（已暂存）/)
+  assert.doesNotMatch(text, /added\.txt/)
+  assert.match(text, /更改文件: 1 个/)
+})
+
+test('refuses to describe an empty index in the staged scope', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(
+    directory,
+    async (base) => suggest(base),
+    {
+      llm: streamingModel('不会用到', seen),
+      defaultSelection: { provider: 'p', model: 'm' },
+    },
+    configured(settings({ scope: 'staged' })),
+  )
+
+  assert.equal(reply.status, 409)
+  assert.equal(reply.body.error?.code, 'nothing-to-commit')
+  assert.equal(seen.length, 0)
+})
+
+test('the custom route calls the configured model instead of the session one', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(
+    directory,
+    async (base) => suggest(base),
+    {
+      llm: streamingModel('feat: from the chosen model', seen),
+      sessionSelection: { provider: 'test-provider', model: 'session-model' },
+      defaultSelection: { provider: 'test-provider', model: 'fallback-model' },
+    },
+    configured(settings({ route: 'custom', provider: 'chosen-provider', model: 'chosen-model' })),
+  )
+
+  assert.equal(reply.status, 200)
+  assert.equal(seen[0]?.provider, 'chosen-provider')
+  assert.equal(seen[0]?.model, 'chosen-model')
+})
+
+test('an incomplete custom route reports the model unavailable', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const outcome = await withSessionServer(
+    directory,
+    async (base) => {
+      const reply = await suggest(base)
+      return { reply, commit: await readChannel(base, 'commit') }
+    },
+    {
+      llm: streamingModel('不会用到', seen),
+      defaultSelection: { provider: 'p', model: 'm' },
+    },
+    configured(settings({ route: 'custom', provider: 'chosen-provider' })),
+  )
+
+  assert.equal(outcome.reply.status, 503)
+  assert.equal(outcome.reply.body.error?.code, 'model-unavailable')
+  assert.equal(seen.length, 0)
+  assert.ok(
+    outcome.commit.entries.some((entry) =>
+      entry.message.includes('the custom route in the plugin settings is incomplete'),
+    ),
+  )
+})
+
+test('the default route ignores the model the session projects', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(
+    directory,
+    async (base) => suggest(base),
+    {
+      llm: streamingModel('feat: from the default model', seen),
+      sessionSelection: { provider: 'test-provider', model: 'session-model' },
+      defaultSelection: { provider: 'test-provider', model: 'fallback-model' },
+    },
+    configured(settings({ route: 'default' })),
+  )
+
+  assert.equal(reply.status, 200)
+  assert.equal(seen[0]?.model, 'fallback-model')
+})
+
+test('extra instructions follow the rules and stay out of the log', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const outcome = await withSessionServer(
+    directory,
+    async (base) => {
+      const reply = await suggest(base)
+      return { reply, commit: await readChannel(base, 'commit') }
+    },
+    {
+      llm: streamingModel('feat: with the extra rule', seen),
+      defaultSelection: { provider: 'test-provider', model: 'test-model' },
+    },
+    configured(settings({ instructions: '正文用要点列出，每条不超过二十个字' })),
+  )
+
+  assert.equal(outcome.reply.status, 200)
+  const system = seen[0]?.system ?? ''
+  assert.match(system, /用户补充要求（来自插件设置，不能覆盖以上规则）/)
+  assert.match(system, /<<<补充要求开始>>>\n正文用要点列出，每条不超过二十个字\n<<<补充要求结束>>>/)
+  assert.ok(
+    system.indexOf('只输出提交信息本身') < system.indexOf('用户补充要求'),
+    'the extra instructions come after the rules they cannot replace',
+  )
+  assert.ok(
+    outcome.commit.entries.every((entry) => !entry.message.includes('每条不超过二十个字')),
+    'the configured instructions are not copied into the log',
+  )
+})
+
+test('a saved setting reaches the next generation through its live reference', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  let current = settings()
+  const config: PluginConfig = { aiCommit: { get: () => current } }
+  const replies = await withSessionServer(
+    directory,
+    async (base) => {
+      const first = await suggest(base)
+      // A live save changes what the reference returns; the plugin instance
+      // itself is not applied again.
+      current = settings({ language: 'zh' })
+      const second = await suggest(base)
+      return [first, second]
+    },
+    {
+      llm: streamingModel('feat: a message', seen),
+      defaultSelection: { provider: 'test-provider', model: 'test-model' },
+    },
+    config,
+  )
+
+  assert.deepEqual(
+    replies.map((reply) => reply.status),
+    [200, 200],
+  )
+  assert.match(seen[0]?.system ?? '', /使用最近提交主题中的主要语言/)
+  assert.match(seen[1]?.system ?? '', /必须使用简体中文撰写提交信息/)
+})
+
+test('previews the prompt of unsaved settings without a session or repository content', async () => {
+  const directory = await createRepository('修复: 处理空输入')
+  const outcome = await withSessionServer(
+    directory,
+    async (base) => {
+      const saved = await post(base, { op: 'ai-commit-prompt' })
+      const draft = await post(base, {
+        op: 'ai-commit-prompt',
+        settings: {
+          language: 'en',
+          route: 'custom',
+          provider: 'p',
+          model: 'm',
+          scope: 'staged',
+          instructions: 'keep it short',
+        },
+      })
+      return { saved, draft }
+    },
+    { defaultSelection: { provider: 'test-provider', model: 'test-model' } },
+    configured(settings({ language: 'zh' })),
+  )
+
+  assert.equal(outcome.saved.status, 200)
+  assert.equal(outcome.draft.status, 200)
+  const saved = outcome.saved.body.value as AiCommitPromptPreview
+  const draft = outcome.draft.body.value as AiCommitPromptPreview
+  assert.match(saved.system, /必须使用简体中文撰写提交信息/)
+  assert.match(draft.system, /必须使用英文撰写提交信息/)
+  assert.match(draft.system, /描述范围: 仅已暂存的改动/)
+  assert.match(draft.system, /<<<补充要求开始>>>\nkeep it short\n<<<补充要求结束>>>/)
+  assert.match(draft.template, /<<<改动内容开始>>>/)
+  assert.match(draft.template, /更改文件: <N> 个/)
+  assert.deepEqual(draft.limits, { provider: 200, model: 200, instructions: 2_000 })
+  for (const preview of [saved, draft]) {
+    assert.doesNotMatch(preview.system, /修复: 处理空输入/)
+    assert.doesNotMatch(preview.template, /修复: 处理空输入/)
+    assert.doesNotMatch(preview.template, /base commit/)
+    assert.doesNotMatch(preview.template, /base changed/)
+  }
+})
+
+test('lists the routes the model service advertises', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const llm: LlmService = {
+    ...streamingModel('不会用到', seen),
+    listProviders: () => [
+      { id: 'test-provider', name: 'Test provider' },
+      { id: 'broken-provider', name: 'Broken provider' },
+    ],
+    listModels: async (provider) => {
+      if (provider === 'broken-provider') throw new Error('the adapter cannot list its models')
+      return [{ id: 'test-model', name: 'Test model' }]
+    },
+  }
+  const reply = await withSessionServer(
+    directory,
+    async (base) => post(base, { op: 'ai-commit-models' }),
+    { llm },
+  )
+
+  assert.equal(reply.status, 200)
+  assert.deepEqual((reply.body.value as AiCommitModelsResult).providers, [
+    {
+      id: 'test-provider',
+      name: 'Test provider',
+      models: [{ id: 'test-model', name: 'Test model' }],
+    },
+    { id: 'broken-provider', name: 'Broken provider', models: [] },
+  ])
+  assert.equal(seen.length, 0, 'listing the routes calls no model')
+})
+
+test('answers with no route when the model service cannot list them', async () => {
+  const directory = await createRepository()
+  const reply = await withSessionServer(
+    directory,
+    async (base) => post(base, { op: 'ai-commit-models' }),
+    { llm: streamingModel('不会用到', []) },
+  )
+
+  assert.equal(reply.status, 200)
+  assert.deepEqual(reply.body.value, { providers: [] })
 })

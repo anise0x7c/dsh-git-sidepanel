@@ -9,6 +9,7 @@
 
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
+import type { PluginConfig } from '../../src/host/config.ts'
 import type {
   AgentDefaultModelService,
   ConnectionService,
@@ -73,12 +74,14 @@ type FakeService =
  * @param models - optional model services, so suggestion tests can stream a
  * deterministic completion instead of calling a provider.
  * @param services - optional Connection service the admission fallback reads.
+ * @param config - resolved configuration the plugin instance is applied with.
  * @returns the registered routes and their disposer.
  */
 export function createFakeContext(
   cwd: string,
   models: FakeModelServices = {},
   services: FakeHostServices = {},
+  config?: PluginConfig,
 ): TestHostServer {
   const routes = new Map<string, WebServerRoute>()
   let sessionsFailure = services.sessionsError
@@ -154,7 +157,7 @@ export function createFakeContext(
     },
     get,
   }
-  const dispose = apply(ctx)
+  const dispose = apply(ctx, config)
   return { routes, dispose }
 }
 
@@ -198,8 +201,9 @@ export async function withSessionServer<T>(
   cwd: string,
   operation: (baseUrl: string) => Promise<T>,
   models?: FakeModelServices,
+  config?: PluginConfig,
 ): Promise<T> {
-  const host = createFakeContext(cwd, models ?? {})
+  const host = createFakeContext(cwd, models ?? {}, {}, config)
   const other = routeServer(host.routes)
   await new Promise<void>((resolve) => {
     other.listen(0, '127.0.0.1', resolve)

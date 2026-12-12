@@ -18,6 +18,7 @@ import { css as commitBox } from '../panel/views/CommitBox.module.css'
 import { css as commitDetails } from '../panel/views/CommitDetails.module.css'
 import { css as graph } from '../panel/views/graph/graph.module.css'
 import { css as output } from '../panel/views/OutputPanel.module.css'
+import { css as aiCommitSettings } from '../settings/AiCommitSettings.module.css'
 import { css as chrome } from './chrome.module.css'
 import { css as controls } from './controls.module.css'
 import { css as forms } from './forms.module.css'
@@ -40,4 +41,5 @@ export const CSS = [
   output,
   graph,
   diff,
+  aiCommitSettings,
 ].join('\n')

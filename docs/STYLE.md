@@ -50,6 +50,7 @@ component that owns them.
 | `panel/views/OutputPanel.module.css` | Output tabs, log rows and the output-card modifier |
 | `panel/views/graph/graph.module.css` | Graph palette, line layer, node cell, commit rows, badges, expanded change rows, paging |
 | `diff/DiffPanel.module.css` | Diff header, path/badge, line grid and notes |
+| `settings/AiCommitSettings.module.css` | AI commit settings form layout, notes, counter and prompt preview |
 
 Feature modules are intended for their own component directory and the
 assembly. Shared modules may be imported anywhere. A new feature surface gets
