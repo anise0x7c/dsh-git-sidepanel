@@ -10,6 +10,7 @@ import { MAX_OUTPUT_LINES, OUTPUT_POLL_INTERVAL_MS } from '../../constants.ts'
 import { toFailure } from '../../data/caller.ts'
 import type { Failure, OutputChannel, OutputEntry, RpcCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
+import { useRequestGuard } from './guards.ts'
 
 /** Inputs of {@link useOutputLog}. */
 export interface UseOutputLogOptions {
@@ -59,22 +60,22 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
   const cursor = useRef(0)
   const inFlight = useRef(false)
   const clearing = useRef(false)
-  const generation = useRef(0)
   const hasLines = useRef(false)
   hasLines.current = lines.length > 0
+  const guard = useRequestGuard(refs)
 
   const load = useCallback(
     async (announce: boolean): Promise<void> => {
-      if (!refs.mounted.current || inFlight.current || clearing.current) return
+      if (!guard.mounted() || inFlight.current || clearing.current) return
       inFlight.current = true
-      const current = generation.current
+      const token = guard.current()
       // Only the opening read and an explicit Refresh announce themselves. A
       // background poll must not replace the empty note with the loading note
       // once a second.
       if (announce && !hasLines.current) setLoading(true)
       try {
         const value = await call('output', { since: cursor.current, channel })
-        if (!refs.mounted.current || generation.current !== current) return
+        if (!guard.isCurrent(token)) return
         const incoming = Array.isArray(value.entries) ? value.entries : []
         if (incoming.length > 0) {
           setLines((previous) => {
@@ -87,14 +88,14 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
         if (value.truncated === true) setTruncated(true)
         setFailure(null)
       } catch (error) {
-        if (!refs.mounted.current || generation.current !== current) return
+        if (!guard.isCurrent(token)) return
         setFailure(toFailure(error))
       } finally {
         inFlight.current = false
-        if (refs.mounted.current && generation.current === current) setLoading(false)
+        if (guard.isCurrent(token)) setLoading(false)
       }
     },
-    [call, refs, channel],
+    [call, guard, channel],
   )
 
   useEffect(() => {
@@ -113,22 +114,22 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
   const clear = useCallback(async (): Promise<void> => {
     if (clearing.current) return
     clearing.current = true
-    generation.current += 1
+    guard.invalidate()
     try {
       await call('clear-output', { channel })
-      if (!refs.mounted.current) return
+      if (!guard.mounted()) return
       cursor.current = 0
       setLines([])
       setTruncated(false)
       setFailure(null)
     } catch (error) {
-      if (!refs.mounted.current) return
+      if (!guard.mounted()) return
       setFailure(toFailure(error))
     } finally {
       clearing.current = false
-      if (refs.mounted.current) setLoading(false)
+      if (guard.mounted()) setLoading(false)
     }
-  }, [call, refs, channel])
+  }, [call, guard, channel])
 
   return {
     lines,

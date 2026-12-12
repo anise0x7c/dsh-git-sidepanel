@@ -1,15 +1,24 @@
 /**
  * Branch picker state: local and remote-tracking branch lists, their
- * loading/failure flags, the open state of the dropdown and its
- * outside-click/Escape dismissal, and checkout.
+ * loading/failure flags, and the checkouts its rows run.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
-import type { BranchInfo, Failure, RemoteBranchInfo, RpcCall } from '../../types/domain.ts'
+import type {
+  BranchInfo,
+  Failure,
+  RemoteBranchInfo,
+  RepositoryStatus,
+  RpcCall,
+} from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
+import { CHECKOUT_COMMANDS } from '../commands/checkout.ts'
+import type { CommandContext, CommandSurface } from '../commands/context.ts'
+import { runCommand } from '../commands/run.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useMenuDismiss } from '../menu-popover.tsx'
+import { useRequestGuard } from './guards.ts'
 import type { Perform } from './useChangeActions.ts'
 
 /** Inputs of {@link useBranches}. */
@@ -20,6 +29,8 @@ export interface UseBranchesOptions {
   readonly t: LocaleBinder
   /** Shared panel refs. */
   readonly refs: PanelRefs
+  /** Repository summary, or null outside a repository. */
+  readonly repo: RepositoryStatus | null
   /** Busy-locked action wrapper. */
   readonly perform: Perform
   /** Whether the panel shows this dropdown open. */
@@ -50,32 +61,36 @@ export interface BranchesState {
 
 /**
  * Own the branch dropdown. The list loads lazily on first open, and a checkout
- * runs through the shared action wrapper so it gets the busy lock and refresh.
+ * runs through the shared command runner so it gets the guard, the busy lock
+ * and the refresh; the picker keeps its own follow-up work and stays silent on
+ * a local checkout, because the dropdown itself already reports the choice.
  * @param options - hook inputs.
  * @returns branch state and handlers.
  */
 export function useBranches(options: UseBranchesOptions): BranchesState {
-  const { call, t, refs, perform, open, closeMenu } = options
+  const { call, t, refs, repo, perform, open, closeMenu } = options
   const [branches, setBranches] = useState<BranchInfo[] | null>(null)
   const [remoteBranches, setRemoteBranches] = useState<RemoteBranchInfo[] | null>(null)
   const [branchLoading, setBranchLoading] = useState(false)
   const [branchFailure, setBranchFailure] = useState<Failure | null>(null)
+  const guard = useRequestGuard(refs)
 
   const loadBranches = useCallback(async (): Promise<void> => {
-    if (refs.mounted.current) setBranchLoading(true)
+    const token = guard.begin()
+    if (guard.mounted()) setBranchLoading(true)
     try {
       const value = await call('branches')
-      if (!refs.mounted.current) return
+      if (!guard.isCurrent(token)) return
       setBranches(Array.isArray(value.branches) ? value.branches : [])
       setRemoteBranches(Array.isArray(value.remoteBranches) ? value.remoteBranches : [])
       setBranchFailure(null)
     } catch (error) {
-      if (!refs.mounted.current) return
+      if (!guard.isCurrent(token)) return
       setBranchFailure(toFailure(error))
     } finally {
-      if (refs.mounted.current) setBranchLoading(false)
+      if (guard.isCurrent(token)) setBranchLoading(false)
     }
-  }, [call, refs])
+  }, [call, guard])
 
   useMenuDismiss({
     open,
@@ -99,21 +114,29 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
     setBranchFailure(null)
   }, [])
 
+  const context: CommandContext = { call, t, repo, refs }
+  const surface: CommandSurface = { prepare: closeMenu, perform }
+  // The picker never refuses a row itself: it closes and lets the shared busy
+  // lock decide, exactly as its dropdown always did.
+  const picker = { guard: 'none' } as const
   const checkout = (branch: string): void => {
-    closeMenu()
-    void perform('checkout', () => call('checkout', { branch }), {
-      graph: true,
+    runCommand(CHECKOUT_COMMANDS.checkout, context, surface, branch, {
+      ...picker,
+      silent: true,
       after: resetBranches,
     })
   }
-
   const checkoutRemote = (remote: string, branch: string): void => {
-    closeMenu()
-    void perform('checkout-remote', () => call('checkout-remote', { remote, branch }), {
-      graph: true,
-      after: resetBranches,
-      notice: t('branch.checkedOutRemote', { name: `${remote}/${branch}` }),
-    })
+    runCommand(
+      CHECKOUT_COMMANDS.checkoutTracking,
+      context,
+      surface,
+      { remote, branch },
+      {
+        ...picker,
+        after: resetBranches,
+      },
+    )
   }
 
   return {

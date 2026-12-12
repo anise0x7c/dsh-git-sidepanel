@@ -17,7 +17,7 @@ import { useCommitExpansion } from './hooks/useCommitExpansion.ts'
 import { useCommitMenuActions } from './hooks/useCommitMenuActions.ts'
 import { useMenuCommands } from './hooks/useMenuCommands.ts'
 import { useMinimumVisible } from './hooks/useMinimumVisible.ts'
-import { useOutputLog } from './hooks/useOutputLog.ts'
+import { useOutputChannels } from './hooks/useOutputChannels.ts'
 import { usePanelDiffTabs } from './hooks/usePanelDiffTabs.ts'
 import { usePanelFeedback } from './hooks/usePanelFeedback.ts'
 import { pageGraphOnScroll, panelFoldState, usePanelLayout } from './hooks/usePanelLayout.ts'
@@ -99,6 +99,7 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
     call,
     t,
     refs,
+    repo,
     perform,
     open: menu === 'branch',
     closeMenu: surfaces.closeBranchMenu,
@@ -148,28 +149,13 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
   const commandOptions = useMenuCommands()
 
   const isOutput = card?.kind === 'output'
-  const gitOutput = useOutputLog({
+  const output = useOutputChannels({
     call,
     refs,
     visible,
-    channel: 'git',
-    active: isOutput && channel === 'git',
-  })
-  const commitOutput = useOutputLog({
-    call,
-    refs,
-    visible,
-    channel: 'commit',
-    active: isOutput && channel === 'commit',
-  })
-  const pluginOutput = useOutputLog({
-    call,
-    refs,
-    visible,
-    channel: 'plugin',
-    active: isOutput && channel === 'plugin',
-  })
-  const output = { git: gitOutput, commit: commitOutput, plugin: pluginOutput }[channel]
+    active: isOutput,
+    channel,
+  }).current
   const selected = card?.kind === 'details' ? card : null
   const details = useCommitDetails({ call, refs, selection: selected })
   const expansion = useCommitExpansion({ call, refs })
@@ -442,7 +428,9 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
                 void loadStatus()
               }}
               onRefresh={refreshAll}
-              onClone={scm.clone}
+              onClone={() => {
+                scm.commands.run('clone')
+              }}
             />
           </div>
         ) : (
@@ -489,7 +477,9 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
                     sort={changeView.sort}
                     counts={{ staged: stagedRows.length, changed: changedRows.length }}
                     message={message}
-                    actions={scm}
+                    lists={scm.lists}
+                    reload={scm.reload}
+                    commands={scm.commands}
                   />
                 }
                 openSections={openSections}
@@ -574,7 +564,7 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
           ) : prompt.kind === 'reference' ? (
             <PanelPrompt t={t} busy={busy} kind='reference' model={reference} />
           ) : prompt.kind === 'scm' ? (
-            <PanelPrompt t={t} busy={busy} kind='scm' model={scm} />
+            <PanelPrompt t={t} busy={busy} kind='scm' model={scm.form} />
           ) : (
             <PanelPrompt
               t={t}

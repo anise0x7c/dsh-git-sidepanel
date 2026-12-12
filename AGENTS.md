@@ -76,6 +76,15 @@ use the linked docs for behavior and implementation details.
   contracts for the commit graph palette exception.
 - Keep menu triggers keyboard-accessible (`tabIndex` and `aria-haspopup="menu"`
   where appropriate). Preserve the Host's dismissal and focus behavior.
+- Take asynchronous guards from [guards.ts](src/client/panel/hooks/guards.ts)
+  instead of reading `mounted`, counting requests or numbering repositories in a
+  feature hook; only the documented exceptions may read `mounted` directly.
+- Add a menu command as one entry in `src/client/panel/commands/*` and one row in
+  its view, not as another hand-written guard/close/run wrapper.
+- Keep hooks inside the architecture gate's limits (300 lines per module, 150 per
+  function, 12 returned members) and lower or delete the matching
+  [baseline](test/support/hook-baseline.ts) entry when a refactor shrinks a
+  module.
 
 ## Tests
 

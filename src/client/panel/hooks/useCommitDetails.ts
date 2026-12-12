@@ -15,6 +15,7 @@ import type {
   RpcCall,
 } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
+import { useRequestGuard } from './guards.ts'
 
 /** The fields a graph row carries into the details header before the Host answers. */
 export type CommitSummaryPreview = Pick<
@@ -98,12 +99,11 @@ interface ScopedCommitDetails {
 export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetailsState {
   const { call, refs, selection } = options
   const [snapshot, setSnapshot] = useState<ScopedCommitDetails | null>(null)
-  const requestToken = useRef(0)
+  const guard = useRequestGuard(refs)
 
   const load = useCallback(
     async (target: CommitSelection, resetFolders: boolean): Promise<void> => {
-      requestToken.current += 1
-      const token = requestToken.current
+      const token = guard.begin()
       // The new selection's answer replaces whatever the panel showed before;
       // a retry keeps the folder tree the user already collapsed.
       setSnapshot((current) => ({
@@ -118,7 +118,7 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
       }))
       try {
         const value = await call('commit-details', { oid: target.commit.oid })
-        if (!refs.mounted.current || requestToken.current !== token) return
+        if (!guard.isCurrent(token)) return
         setSnapshot((current) =>
           current !== null && current.selection === target
             ? {
@@ -133,7 +133,7 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
             : current,
         )
       } catch (error) {
-        if (!refs.mounted.current || requestToken.current !== token) return
+        if (!guard.isCurrent(token)) return
         setSnapshot((current) =>
           current !== null && current.selection === target
             ? { ...current, failure: toFailure(error), loading: false }
@@ -141,7 +141,7 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
         )
       }
     },
-    [call, refs],
+    [call, guard],
   )
 
   // Latest committed retry target. Stored retry actions (for example the one a
@@ -154,15 +154,15 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
   useEffect(() => {
     if (selection === null) {
       // Drop the closed selection's answer, including one still in flight.
-      requestToken.current += 1
+      guard.invalidate()
       setSnapshot(null)
       return undefined
     }
     void load(selection, true)
     return () => {
-      requestToken.current += 1
+      guard.invalidate()
     }
-  }, [selection, load])
+  }, [selection, load, guard])
 
   const retryCommit = useCallback((): void => {
     if (selection === null) return

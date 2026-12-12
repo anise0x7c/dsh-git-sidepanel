@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type { CommitSummary, Failure, GraphReferences, RpcCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
+import { useRequestGuard } from './guards.ts'
 
 /** Inputs of {@link useHistory}. */
 export interface UseHistoryOptions {
@@ -70,13 +71,12 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
   // refresh starts a new generation, so a page that was already in flight when
   // it began cannot append its rows to the replacement list.
   const offset = useRef(0)
-  const generation = useRef(0)
   const moreInFlight = useRef(false)
+  const guard = useRequestGuard(refs)
 
   const loadGraph = useCallback(async (): Promise<void> => {
-    const current = generation.current + 1
-    generation.current = current
-    if (refs.mounted.current) {
+    const token = guard.begin()
+    if (guard.mounted()) {
       setGraphLoading(true)
       // Clear the previous failure so an explicit retry can report again; the
       // dedupe in the notice hook re-arms only when this value goes null.
@@ -84,7 +84,7 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
     }
     try {
       const value = await call('history')
-      if (!refs.mounted.current || generation.current !== current) return
+      if (!guard.isCurrent(token)) return
       const commits = Array.isArray(value.commits) ? value.commits : []
       offset.current = commits.length
       setGraph(commits)
@@ -93,7 +93,7 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
       setReferences(isReferences(value.references) ? value.references : null)
       setGraphFailure(null)
     } catch (error) {
-      if (!refs.mounted.current || generation.current !== current) return
+      if (!guard.isCurrent(token)) return
       const failure = toFailure(error)
       if (failure.code === 'not-a-repository') {
         offset.current = 0
@@ -103,14 +103,14 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
         setMoreFailure(null)
       } else setGraphFailure(failure)
     } finally {
-      if (refs.mounted.current && generation.current === current) setGraphLoading(false)
+      if (guard.isCurrent(token)) setGraphLoading(false)
     }
-  }, [call, refs])
+  }, [call, guard])
 
   const refreshReferences = useCallback(async (): Promise<GraphReferences | null> => {
     try {
       const value = await call('references')
-      if (!refs.mounted.current) return null
+      if (!guard.mounted()) return null
       setReferences(value)
       return value
     } catch (error) {
@@ -119,16 +119,16 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
       console.warn('[git-sidepanel] graph references could not be refreshed', error)
       return null
     }
-  }, [call, refs])
+  }, [call, guard])
 
   const loadMore = useCallback(async (): Promise<void> => {
-    if (!refs.mounted.current || moreInFlight.current || graphLoading || !hasMore) return
-    const current = generation.current
+    if (!guard.mounted() || moreInFlight.current || graphLoading || !hasMore) return
+    const token = guard.current()
     moreInFlight.current = true
     setMoreLoading(true)
     try {
       const value = await call('history', { offset: offset.current })
-      if (!refs.mounted.current || generation.current !== current) return
+      if (!guard.isCurrent(token)) return
       const page = Array.isArray(value.commits) ? value.commits : []
       offset.current += page.length
       setGraph((previous) => {
@@ -140,13 +140,13 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
       setHasMore(value.hasMore === true)
       setMoreFailure(null)
     } catch (error) {
-      if (!refs.mounted.current || generation.current !== current) return
+      if (!guard.isCurrent(token)) return
       setMoreFailure(toFailure(error))
     } finally {
       moreInFlight.current = false
-      if (refs.mounted.current) setMoreLoading(false)
+      if (guard.mounted()) setMoreLoading(false)
     }
-  }, [call, graphLoading, hasMore, refs])
+  }, [call, graphLoading, hasMore, guard])
 
   useEffect(() => {
     void loadGraph()

@@ -10,6 +10,16 @@ import {
   HOST_ENTRY,
   validateArchitecture,
 } from './support/architecture.ts'
+import {
+  GUARDS_MODULE,
+  HOOK_FUNCTION_LINES,
+  HOOK_LIMITS,
+  HOOK_MODULE_LINES,
+  HOOK_RETURN_MEMBERS,
+  MOUNTED_EXCEPTIONS,
+  PANEL_ASSEMBLY_CALLS,
+} from './support/hook-baseline.ts'
+import { isHookModule, isPanelAssembly, measureHookShape } from './support/hook-shape.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -757,6 +767,84 @@ test('views receive the request layer only as types, while hooks may own the cal
   )
 })
 
+test('the pure zone includes the shared async guard scopes and keeps React out', () => {
+  assert.deepEqual(
+    check({
+      [CLIENT_ENTRY]: `
+        import { createTokenScope } from './client/panel/async-guard.ts'
+        import { useRequestGuard } from './client/panel/hooks/guards.ts'
+        export const all = [createTokenScope, useRequestGuard]
+      `,
+      'src/client/panel/async-guard.ts': `export function createTokenScope(): { begin(): number } { return { begin: () => 1 } }`,
+      'src/client/panel/hooks/guards.ts': `
+        import { useRef } from 'react'
+        import { createTokenScope } from '../async-guard.ts'
+        export function useRequestGuard(): unknown {
+          const scope = useRef(createTokenScope())
+          return scope.current
+        }
+      `,
+    }).violations,
+    [],
+  )
+
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { createTokenScope } from './client/panel/async-guard.ts'\nexport const scope = createTokenScope`,
+      'src/client/panel/async-guard.ts': `
+        import { useRef } from 'react'
+        export function createTokenScope(): unknown { return useRef(0) }
+      `,
+    },
+    'pure-dependency',
+    /panel\/async-guard\.ts.*runtime dependency on 'react'/,
+  )
+})
+
+test('the pure zone includes the menu command tables and the list transitions', () => {
+  assert.deepEqual(
+    check({
+      [CLIENT_ENTRY]: `
+        import { runCommand } from './client/panel/commands/run.ts'
+        import { scmListsReducer } from './client/panel/scm-lists.ts'
+        export const all = [runCommand, scmListsReducer]
+      `,
+      'src/client/panel/commands/run.ts': `
+        import { allows } from './predicates.ts'
+        export function runCommand(): boolean { return allows() }
+      `,
+      'src/client/panel/commands/predicates.ts': `export function allows(): boolean { return true }`,
+      'src/client/panel/scm-lists.ts': `export function scmListsReducer(): number { return 0 }`,
+    }).violations,
+    [],
+  )
+
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { runCommand } from './client/panel/commands/run.ts'\nexport const run = runCommand`,
+      'src/client/panel/commands/run.ts': `
+        import { useRef } from 'react'
+        export function runCommand(): unknown { return useRef(0) }
+      `,
+    },
+    'pure-dependency',
+    /panel\/commands\/run\.ts.*runtime dependency on 'react'/,
+  )
+
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { scmListsReducer } from './client/panel/scm-lists.ts'\nexport const reduce = scmListsReducer`,
+      'src/client/panel/scm-lists.ts': `
+        import { toFailure } from '../data/caller.ts'
+        export function scmListsReducer(): unknown { return toFailure(null) }
+      `,
+      'src/client/data/caller.ts': `export function toFailure(error: unknown): unknown { return error }`,
+    },
+    'pure-dependency',
+    /panel\/scm-lists\.ts.*data\/caller\.ts/,
+  )
+})
+
 test('panel submodules cannot depend on the GitPanel entry at runtime', () => {
   const allowed = check({
     [CLIENT_ENTRY]: `
@@ -795,4 +883,178 @@ test('panel submodules cannot depend on the GitPanel entry at runtime', () => {
     'panel-entry',
     /hooks\/useThing\.ts.*imports the GitPanel entry src\/client\/panel\/GitPanel\.tsx at runtime/,
   )
+})
+
+test('a small hook module and a lean assembly entry pass the governance rules', () => {
+  assert.deepEqual(
+    check({
+      [CLIENT_ENTRY]: `import { GitPanel } from './client/panel/GitPanel.tsx'\nexport const panel = GitPanel`,
+      'src/client/panel/GitPanel.tsx': `
+        import * as React from 'react'
+        import { useThing } from './hooks/useThing.ts'
+        export function GitPanel(): React.ReactElement {
+          return <div>{useThing()}</div>
+        }
+      `,
+      'src/client/panel/hooks/useThing.ts': `
+        import { useRef } from 'react'
+        export function useThing(): number {
+          const value = useRef(0)
+          return value.current
+        }
+      `,
+    }).violations,
+    [],
+  )
+})
+
+test('a hook outside the exception list may not read mounted itself', () => {
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { useThing } from './client/panel/hooks/useThing.ts'\nexport const thing = useThing`,
+      'src/client/panel/hooks/useThing.ts': `
+        import type { PanelRefs } from '../menu.ts'
+        import { useRef } from 'react'
+        export function useThing(refs: PanelRefs): boolean {
+          const value = useRef(true)
+          return refs.mounted.current && value.current
+        }
+      `,
+    },
+    'hook-guard',
+    /src\/client\/panel\/hooks\/useThing\.ts:\d+ reads `mounted` directly; take it from src\/client\/panel\/hooks\/guards\.ts/,
+  )
+})
+
+test('an excepted hook module keeps reading mounted without a violation', () => {
+  assert.deepEqual(
+    check({
+      [CLIENT_ENTRY]: `import { useRepoStatus } from './client/panel/hooks/useRepoStatus.ts'\nexport const status = useRepoStatus`,
+      'src/client/panel/hooks/useRepoStatus.ts': `
+        import type { PanelRefs } from '../menu.ts'
+        import { useRef } from 'react'
+        export function useRepoStatus(refs: PanelRefs): boolean {
+          const value = useRef(true)
+          return refs.mounted.current && value.current
+        }
+      `,
+    }).violations,
+    [],
+  )
+})
+
+test('a hook module over the line limit is rejected', () => {
+  const padding = Array.from({ length: 320 }, (_value, index) => `const pad${index} = ${index}`)
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { pad } from './client/panel/hooks/useThing.ts'\nexport const value = pad`,
+      'src/client/panel/hooks/useThing.ts': `export const pad = 1\n${padding.join('\n')}\n`,
+    },
+    'hook-size',
+    /src\/client\/panel\/hooks\/useThing\.ts is 321 lines; the hook module limit is 300/,
+  )
+})
+
+test('a function over the line limit is rejected', () => {
+  const body = Array.from({ length: 160 }, (_value, index) => `  const step${index} = ${index}`)
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { useBig } from './client/panel/hooks/useThing.ts'\nexport const value = useBig`,
+      'src/client/panel/hooks/useThing.ts': `export function useBig(): number {\n${body.join('\n')}\n  return 0\n}\n`,
+    },
+    'hook-size',
+    /function useBig is 163 lines; the limit is 150/,
+  )
+})
+
+test('a hook returning more members than the limit is rejected', () => {
+  const members = Array.from({ length: 13 }, (_value, index) => `member${index}: ${index}`)
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { useWide } from './client/panel/hooks/useThing.ts'\nexport const value = useWide`,
+      'src/client/panel/hooks/useThing.ts': `export function useWide(): Record<string, number> {\n  return { ${members.join(', ')} }\n}\n`,
+    },
+    'hook-size',
+    /hook useWide returns 13 members; the limit is 12/,
+  )
+})
+
+test('the panel assembly entry may not call more hooks than its recorded count', () => {
+  const calls = Array.from(
+    { length: PANEL_ASSEMBLY_CALLS + 1 },
+    (_value, index) => `useHook${index}()`,
+  )
+  assertViolation(
+    {
+      [CLIENT_ENTRY]: `import { GitPanel } from './client/panel/GitPanel.tsx'\nexport const panel = GitPanel`,
+      'src/client/panel/GitPanel.tsx': `
+        import * as React from 'react'
+        export function GitPanel(): React.ReactElement {
+          return <div>{${calls.join(', ')}}</div>
+        }
+      `,
+    },
+    'panel-assembly',
+    new RegExp(
+      `calls ${PANEL_ASSEMBLY_CALLS + 1} hooks directly; the assembly limit is ${PANEL_ASSEMBLY_CALLS}`,
+    ),
+  )
+})
+
+test('the hook baseline records only modules that still exceed the default limits', async () => {
+  const files = new Map<string, string>()
+  await collectSources(path.join(root, 'src'), 'src/', files)
+  const shapes = new Map<string, ReturnType<typeof measureHookShape>>()
+  for (const [file, source] of files) {
+    const shape = measureHookShape(file, source)
+    if (shape !== undefined) shapes.set(file, shape)
+  }
+
+  for (const [file, limit] of Object.entries(HOOK_MODULE_LINES)) {
+    const shape = shapes.get(file)
+    assert.ok(shape !== undefined, `${file} is baselined but no longer a measured module`)
+    assert.ok(
+      shape.moduleLines > HOOK_LIMITS.moduleLines,
+      `${file} fits the default module limit; delete its baseline entry`,
+    )
+    assert.ok(shape.moduleLines <= limit, `${file} grew past its recorded ${limit} lines`)
+  }
+  for (const [file, limit] of Object.entries(HOOK_FUNCTION_LINES)) {
+    const shape = shapes.get(file)
+    assert.ok(shape !== undefined, `${file} is baselined but no longer a measured module`)
+    assert.ok(shape.longestFunction !== undefined, `${file} has no function to baseline`)
+    assert.ok(
+      shape.longestFunction.lines > HOOK_LIMITS.functionLines,
+      `${file} fits the default function limit; delete its baseline entry`,
+    )
+    assert.ok(
+      shape.longestFunction.lines <= limit,
+      `${file} grew past its recorded ${limit}-line function`,
+    )
+  }
+  for (const [file, limit] of Object.entries(HOOK_RETURN_MEMBERS)) {
+    const shape = shapes.get(file)
+    assert.ok(shape !== undefined, `${file} is baselined but no longer a measured module`)
+    assert.ok(shape.widestReturn !== undefined, `${file} has no hook return to baseline`)
+    assert.ok(
+      shape.widestReturn.members > HOOK_LIMITS.returnMembers,
+      `${file} fits the default return limit; delete its baseline entry`,
+    )
+    assert.ok(
+      shape.widestReturn.members <= limit,
+      `${file} grew past its recorded ${limit} returned members`,
+    )
+  }
+  for (const file of MOUNTED_EXCEPTIONS) {
+    const shape = shapes.get(file)
+    assert.ok(shape !== undefined, `${file} is excepted but no longer a measured module`)
+    if (file === GUARDS_MODULE) continue
+    assert.ok(
+      shape.mountedLines.length > 0,
+      `${file} no longer reads \`mounted\`; delete its exception entry`,
+    )
+  }
+  for (const file of shapes.keys()) {
+    assert.ok(isHookModule(file) || isPanelAssembly(file), `${file} should not be measured`)
+  }
 })

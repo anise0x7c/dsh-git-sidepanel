@@ -17,12 +17,25 @@
  * The rules mirror the documented module boundaries: one runtime cycle-free
  * graph per distribution entry, isolated Host/browser halves, type-only shared
  * wire declarations, a small pure client zone, one-directional panel/view
- * ownership and no unreachable executable modules.
+ * ownership and no unreachable executable modules. The hook governance rules
+ * (`hook-guard`, `hook-size`, `panel-assembly`) keep the panel hooks small and
+ * route their asynchronous guards through one module; they ratchet against
+ * `hook-baseline.ts` instead of failing the existing tree.
  */
 
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
 import * as ts from 'typescript'
+import {
+  GUARDS_MODULE,
+  HOOK_FUNCTION_LINES,
+  HOOK_LIMITS,
+  HOOK_MODULE_LINES,
+  HOOK_RETURN_MEMBERS,
+  MOUNTED_EXCEPTIONS,
+  PANEL_ASSEMBLY_CALLS,
+} from './hook-baseline.ts'
+import { isHookModule, isPanelAssembly, measureHookShape } from './hook-shape.ts'
 
 /** Virtual path of the distribution Host entry. */
 export const HOST_ENTRY = 'src/host-entry.ts'
@@ -49,8 +62,11 @@ export type ArchitectureRule =
   | 'cross-runtime'
   | 'dynamic-import'
   | 'external-runtime'
+  | 'hook-guard'
+  | 'hook-size'
   | 'jsx-binding'
   | 'orphan-module'
+  | 'panel-assembly'
   | 'panel-entry'
   | 'pure-dependency'
   | 'runtime-cycle'
@@ -181,6 +197,9 @@ export function validateArchitecture(files: ReadonlyMap<string, string>): Archit
   for (const record of records.values()) {
     violations.push(...checkDependencies(record, records, sharedModules))
   }
+  for (const [file, source] of sources) {
+    violations.push(...checkHookShape(file, source))
+  }
   violations.push(...checkCycles(records))
   violations.push(...checkOrphans(records))
 
@@ -214,8 +233,10 @@ function halfOf(file: string): Half {
  */
 const PURE_CLIENT_MODULES = new Set([
   'src/client/constants.ts',
+  'src/client/panel/async-guard.ts',
   'src/client/panel/change-groups.ts',
   'src/client/panel/scroll.ts',
+  'src/client/panel/scm-lists.ts',
   'src/client/panel/surfaces.ts',
   'src/client/panel/split.ts',
 ])
@@ -229,6 +250,7 @@ function isPureClientModule(file: string): boolean {
   return (
     file.startsWith('src/client/git/') ||
     file.startsWith('src/client/locale/') ||
+    file.startsWith('src/client/panel/commands/') ||
     PURE_CLIENT_MODULES.has(asTypeScriptPath(file))
   )
 }
@@ -385,6 +407,67 @@ function statementName(node: ts.Statement): string {
 
 function lineOf(file: ts.SourceFile, node: ts.Node): number {
   return file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1
+}
+
+/**
+ * Check one module against the hook governance rules. A hook module may not
+ * grow past its recorded shape, a hook outside the exception list may not read
+ * `mounted` itself, and the panel assembly entry may not call more hooks than
+ * its recorded count.
+ * @param file - virtual module path.
+ * @param source - module source.
+ * @returns every governance violation of this module.
+ */
+function checkHookShape(file: string, source: string): ArchitectureViolation[] {
+  const shape = measureHookShape(file, source)
+  if (shape === undefined) return []
+  const violations: ArchitectureViolation[] = []
+
+  if (isHookModule(file)) {
+    if (!MOUNTED_EXCEPTIONS.includes(file)) {
+      for (const line of shape.mountedLines) {
+        violations.push({
+          rule: 'hook-guard',
+          message: `${file}:${line} reads \`mounted\` directly; take it from ${GUARDS_MODULE}`,
+        })
+      }
+    }
+
+    const moduleLimit = HOOK_MODULE_LINES[file] ?? HOOK_LIMITS.moduleLines
+    if (shape.moduleLines > moduleLimit) {
+      violations.push({
+        rule: 'hook-size',
+        message: `${file} is ${shape.moduleLines} lines; the hook module limit is ${moduleLimit}`,
+      })
+    }
+
+    const longest = shape.longestFunction
+    const functionLimit = HOOK_FUNCTION_LINES[file] ?? HOOK_LIMITS.functionLines
+    if (longest !== undefined && longest.lines > functionLimit) {
+      violations.push({
+        rule: 'hook-size',
+        message: `${file}:${longest.line} function ${longest.name} is ${longest.lines} lines; the limit is ${functionLimit}`,
+      })
+    }
+
+    const widest = shape.widestReturn
+    const returnLimit = HOOK_RETURN_MEMBERS[file] ?? HOOK_LIMITS.returnMembers
+    if (widest !== undefined && widest.members > returnLimit) {
+      violations.push({
+        rule: 'hook-size',
+        message: `${file}:${widest.line} hook ${widest.name} returns ${widest.members} members; the limit is ${returnLimit}`,
+      })
+    }
+  }
+
+  if (isPanelAssembly(file) && shape.hookCalls > PANEL_ASSEMBLY_CALLS) {
+    violations.push({
+      rule: 'panel-assembly',
+      message: `${file} calls ${shape.hookCalls} hooks directly; the assembly limit is ${PANEL_ASSEMBLY_CALLS}`,
+    })
+  }
+
+  return violations
 }
 
 function checkDependencies(

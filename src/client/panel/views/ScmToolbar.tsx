@@ -25,7 +25,7 @@ import type {
 } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitMode } from '../commit-mode.ts'
-import type { ScmActionsState, ScmListState } from '../hooks/useScmActions.ts'
+import type { ScmCommandsState } from '../hooks/useScmCommands.ts'
 import {
   MenuDisclosure,
   MenuGroup,
@@ -34,6 +34,7 @@ import {
   MenuSeparator,
   MoreActionsMenu,
 } from '../menu-popover.tsx'
+import type { ScmListState, ScmMenuData } from '../scm-lists.ts'
 import type { ScmCounts } from '../scm-menu.ts'
 import {
   abortRebaseEnabled,
@@ -62,8 +63,12 @@ export interface ScmToolbarProps {
   readonly counts: ScmCounts
   /** Commit-message draft. */
   readonly message: string
-  /** Lists, dialog bindings and commands owned by `useScmActions`. */
-  readonly actions: ScmActionsState
+  /** Lazy lists, loading flags and failures per submenu. */
+  readonly lists: ScmMenuData
+  /** Re-read every menu list; failed submenus offer this through their note. */
+  readonly reload: () => void
+  /** The menu's command entry point. */
+  readonly commands: ScmCommandsState
 }
 
 /** Props of one in-place disclosure and its group. */
@@ -473,8 +478,8 @@ function localBranchRows(options: ScmLocalBranchOptions): React.ReactNode {
  * @returns the More actions trigger and, while open, the menu rows.
  */
 export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
-  const { t, actions } = props
-  const data = actions.data
+  const { t, commands } = props
+  const data = props.lists
   const availability = scmAvailability({
     repo: props.repo,
     busy: props.busy,
@@ -483,7 +488,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
   })
   const blocked = availability.blocked
   const repo = availability.repo
-  const retry = actions.reload
+  const retry = props.reload
   const item = (
     key: string,
     label: string,
@@ -505,7 +510,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
       key={mode}
       label={label}
       disabled={!commitModeEnabled(mode, availability)}
-      onSelect={() => actions.commit(mode)}
+      onSelect={() => commands.run('commit', mode)}
     />
   )
   const stashItem = (
@@ -517,20 +522,20 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
 
   const sortRows: React.ReactNode[] = [
     checkedItem('scm-sort-tree', t('scm.viewAsTree'), props.view === 'tree', () =>
-      actions.chooseView('tree'),
+      commands.run('chooseView', 'tree'),
     ),
     checkedItem('scm-sort-list', t('scm.viewAsList'), props.view === 'list', () =>
-      actions.chooseView('list'),
+      commands.run('chooseView', 'list'),
     ),
     <MenuSeparator key='view-sort-sep' />,
     checkedItem('scm-sort-name', t('scm.sortName'), props.sort === 'name', () =>
-      actions.chooseSort('name'),
+      commands.run('chooseSort', 'name'),
     ),
     checkedItem('scm-sort-path', t('scm.sortPath'), props.sort === 'path', () =>
-      actions.chooseSort('path'),
+      commands.run('chooseSort', 'path'),
     ),
     checkedItem('scm-sort-status', t('scm.sortStatus'), props.sort === 'status', () =>
-      actions.chooseSort('status'),
+      commands.run('chooseSort', 'status'),
     ),
   ]
 
@@ -549,7 +554,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
               label={branch.name}
               checked={branch.current}
               disabled={blocked || branch.current}
-              onSelect={() => actions.checkout(branch.name)}
+              onSelect={() => commands.run('checkout', branch.name)}
             />
           ),
         })}
@@ -560,7 +565,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           list: data.remoteBranches,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: actions.checkoutRemote,
+          onPick: (branch) => commands.run('checkoutRemote', branch),
         })}
       </ScmGroup>
       <ScmGroup key='checkout-tags' label={t('scm.tagsHeading')}>
@@ -569,10 +574,15 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           list: data.tags,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: actions.checkoutRef,
+          onPick: (ref) => commands.run('checkoutRef', ref),
         })}
       </ScmGroup>
-      {item('checkout-commit', t('scm.checkoutCommit'), actions.checkoutCommit, blocked || !repo)}
+      {item(
+        'checkout-commit',
+        t('scm.checkoutCommit'),
+        () => commands.run('checkoutCommit'),
+        blocked || !repo,
+      )}
     </ScmGroup>
   )
 
@@ -586,13 +596,13 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
         key='undo-commit'
         label={t('commit.undo')}
         disabled={!undoCommitEnabled(availability)}
-        onSelect={actions.undoCommit}
+        onSelect={() => commands.run('undoCommit')}
       />
       <MenuItem
         key='abort-rebase'
         label={t('commit.abortRebase')}
         disabled={!abortRebaseEnabled(availability)}
-        onSelect={actions.abortRebase}
+        onSelect={() => commands.run('abortRebase')}
       />
       <MenuSeparator key='commit-sep-amend' />
       {commitItem('amend', t('commit.amend'))}
@@ -610,19 +620,19 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
       {item(
         'stage-all',
         t('actions.stageAll'),
-        actions.stageAllChanges,
+        () => commands.run('stageAllChanges'),
         blocked || !repo || !availability.changed,
       )}
       {item(
         'unstage-all',
         t('actions.unstageAll'),
-        actions.unstageAllChanges,
+        () => commands.run('unstageAllChanges'),
         blocked || !repo || !availability.staged,
       )}
       {item(
         'discard-all',
         t('actions.discardAll'),
-        actions.discardAllChanges,
+        () => commands.run('discardAllChanges'),
         blocked || !repo || !availability.changed,
       )}
     </ScmGroup>
@@ -631,31 +641,31 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
   const remoteBlocked = blocked || !availability.branch || !availability.upstream
   const pullPushGroup = (
     <ScmGroup key='pull-push' label={t('scm.pullPush')}>
-      {item('sync', t('remote.sync'), actions.sync, remoteBlocked)}
-      {item('pull-group', t('scm.pull'), actions.pull, remoteBlocked)}
-      {item('pull-rebase', t('remote.pullRebase'), actions.pullRebase, remoteBlocked)}
+      {item('sync', t('remote.sync'), () => commands.run('sync'), remoteBlocked)}
+      {item('pull-group', t('scm.pull'), () => commands.run('pull'), remoteBlocked)}
+      {item('pull-rebase', t('remote.pullRebase'), () => commands.run('pullRebase'), remoteBlocked)}
       <ScmGroup key='pull-from' label={t('scm.pullFrom')}>
         {remoteBranchRows({
           t,
           list: data.remoteBranches,
           disabled: blocked || !availability.branch,
           onRetry: retry,
-          onPick: actions.pullFrom,
+          onPick: (branch) => commands.run('pullFrom', branch),
         })}
       </ScmGroup>
-      {item('push-group', t('scm.push'), actions.push, remoteBlocked)}
+      {item('push-group', t('scm.push'), () => commands.run('push'), remoteBlocked)}
       <ScmGroup key='push-to' label={t('scm.pushTo')}>
         {remoteRows({
           t,
           list: data.remotes,
           disabled: blocked || !availability.branch,
           onRetry: retry,
-          onPick: actions.pushTo,
+          onPick: (remote) => commands.run('pushTo', remote),
         })}
       </ScmGroup>
-      {item('fetch', t('scm.fetch'), actions.fetch, blocked || !repo)}
-      {item('fetch-prune', t('scm.fetchPrune'), actions.fetchPrune, blocked || !repo)}
-      {item('fetch-all', t('scm.fetchAll'), actions.fetchAll, blocked || !repo)}
+      {item('fetch', t('scm.fetch'), () => commands.run('fetch'), blocked || !repo)}
+      {item('fetch-prune', t('scm.fetchPrune'), () => commands.run('fetchPrune'), blocked || !repo)}
+      {item('fetch-all', t('scm.fetchAll'), () => commands.run('fetchAll'), blocked || !repo)}
     </ScmGroup>
   )
 
@@ -670,7 +680,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           excludeCurrent: true,
           disabled: branchBlocked,
           onRetry: retry,
-          onPick: actions.merge,
+          onPick: (ref) => commands.run('merge', ref),
         })}
       </ScmGroup>
       <ScmGroup key='rebase' label={t('scm.rebaseOnto')}>
@@ -681,13 +691,13 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           excludeCurrent: true,
           disabled: branchBlocked,
           onRetry: retry,
-          onPick: actions.rebase,
+          onPick: (ref) => commands.run('rebase', ref),
         })}
       </ScmGroup>
       {item(
         'create-branch',
         t('branch.create'),
-        actions.createBranch,
+        () => commands.run('createBranch'),
         blocked || !availability.head,
       )}
       <ScmGroup key='create-branch-from' label={t('scm.createBranchFrom')}>
@@ -698,10 +708,15 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           tags: data.tags,
           originate: blocked || !repo,
           onRetry: retry,
-          onPick: actions.createBranchFrom,
+          onPick: (ref) => commands.run('createBranchFrom', ref),
         })}
       </ScmGroup>
-      {item('rename-branch', t('scm.renameBranch'), actions.renameBranch, branchBlocked)}
+      {item(
+        'rename-branch',
+        t('scm.renameBranch'),
+        () => commands.run('renameBranch'),
+        branchBlocked,
+      )}
       <ScmGroup key='delete-branch' label={t('scm.deleteBranch')}>
         {localBranchRows({
           t,
@@ -709,7 +724,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           excludeCurrent: true,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: actions.deleteBranch,
+          onPick: (branch) => commands.run('deleteBranch', branch),
         })}
       </ScmGroup>
       <ScmGroup key='delete-remote-branch' label={t('scm.deleteRemoteBranch')}>
@@ -718,32 +733,54 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           list: data.remoteBranches,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: actions.deleteRemoteBranch,
+          onPick: (branch) => commands.run('deleteRemoteBranch', branch),
         })}
       </ScmGroup>
       {/* Publish belongs to a branch without an upstream, like the graph menu. */}
       {...(availability.upstream
         ? []
-        : [item('publish', t('remote.publishBranch'), actions.publish, branchBlocked)])}
+        : [
+            item(
+              'publish',
+              t('remote.publishBranch'),
+              () => commands.run('publish'),
+              branchBlocked,
+            ),
+          ])}
     </ScmGroup>
   )
 
   const remotesGroup = (
     <ScmGroup key='remotes' label={t('scm.remotes')}>
-      {item('add-remote', t('remote.add'), actions.addRemote, blocked || !repo)}
-      {item('remove-remote', t('remote.remove'), actions.removeRemote, blocked || !repo)}
+      {item('add-remote', t('remote.add'), () => commands.run('addRemote'), blocked || !repo)}
+      {item(
+        'remove-remote',
+        t('remote.remove'),
+        () => commands.run('removeRemote'),
+        blocked || !repo,
+      )}
     </ScmGroup>
   )
 
   const stashGroup = (
     <ScmGroup key='stash' label={t('scm.stash')}>
-      {stashItem('stash', t('stash.stash'), actions.stash, false)}
-      {stashItem('stash-untracked', t('stash.includeUntracked'), actions.stashUntracked, false)}
-      {stashItem('stash-staged', t('stash.staged'), actions.stashStaged, !availability.staged)}
+      {stashItem('stash', t('stash.stash'), () => commands.run('stash'), false)}
+      {stashItem(
+        'stash-untracked',
+        t('stash.includeUntracked'),
+        () => commands.run('stashUntracked'),
+        false,
+      )}
+      {stashItem(
+        'stash-staged',
+        t('stash.staged'),
+        () => commands.run('stashStaged'),
+        !availability.staged,
+      )}
       {stashItem(
         'stash-apply-latest',
         t('stash.applyLatest'),
-        actions.applyLatestStash,
+        () => commands.run('applyLatestStash'),
         data.stashes.items.length === 0,
       )}
       <ScmGroup key='stash-apply' label={t('stash.apply')}>
@@ -752,13 +789,13 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           list: data.stashes,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: (entry) => actions.applyStash(entry.ref),
+          onPick: (entry) => commands.run('applyStash', entry.ref),
         })}
       </ScmGroup>
       {stashItem(
         'stash-pop-latest',
         t('stash.popLatest'),
-        actions.popLatestStash,
+        () => commands.run('popLatestStash'),
         data.stashes.items.length === 0,
       )}
       <ScmGroup key='stash-pop' label={t('stash.pop')}>
@@ -767,7 +804,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           list: data.stashes,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: (entry) => actions.popStash(entry.ref),
+          onPick: (entry) => commands.run('popStash', entry.ref),
         })}
       </ScmGroup>
       <ScmGroup key='stash-drop' label={t('stash.drop')}>
@@ -776,13 +813,13 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           list: data.stashes,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: (entry) => actions.dropStash(entry.ref),
+          onPick: (entry) => commands.run('dropStash', entry.ref),
         })}
       </ScmGroup>
       {stashItem(
         'stash-drop-all',
         t('stash.dropAll'),
-        actions.dropAllStashes,
+        () => commands.run('dropAllStashes'),
         data.stashes.items.length === 0,
       )}
       <ScmGroup key='stash-view' label={t('stash.view')}>
@@ -791,7 +828,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           list: data.stashes,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: actions.viewStash,
+          onPick: (entry) => commands.run('viewStash', entry),
         })}
       </ScmGroup>
     </ScmGroup>
@@ -799,14 +836,19 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
 
   const tagsGroup = (
     <ScmGroup key='tags' label={t('scm.tags')}>
-      {item('create-tag', t('scm.createTag'), actions.createTag, blocked || !availability.head)}
+      {item(
+        'create-tag',
+        t('scm.createTag'),
+        () => commands.run('createTag'),
+        blocked || !availability.head,
+      )}
       <ScmGroup key='delete-tag' label={t('scm.deleteTag')}>
         {tagRows({
           t,
           list: data.tags,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: actions.deleteTag,
+          onPick: (tag) => commands.run('deleteTag', tag),
         })}
       </ScmGroup>
       <ScmGroup key='delete-remote-tag' label={t('scm.deleteRemoteTag')}>
@@ -815,13 +857,13 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
           list: data.remotes,
           disabled: blocked || !repo,
           onRetry: retry,
-          onPick: actions.deleteRemoteTag,
+          onPick: (remote) => commands.run('deleteRemoteTag', remote),
         })}
       </ScmGroup>
       {item(
         'push-tags',
         t('scm.pushTags'),
-        actions.pushTags,
+        () => commands.run('pushTags'),
         blocked || !repo || (data.remotes.loaded && data.remotes.items.length === 0),
       )}
     </ScmGroup>
@@ -832,11 +874,11 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
       {...sortRows}
     </ScmGroup>,
     <MenuSeparator key='actions-sep' />,
-    item('pull', t('scm.pull'), actions.pull, remoteBlocked),
-    item('push', t('scm.push'), actions.push, remoteBlocked),
-    item('clone', t('scm.clone'), actions.clone, blocked),
+    item('pull', t('scm.pull'), () => commands.run('pull'), remoteBlocked),
+    item('push', t('scm.push'), () => commands.run('push'), remoteBlocked),
+    item('clone', t('scm.clone'), () => commands.run('clone'), blocked),
     checkoutGroup,
-    item('fetch', t('scm.fetch'), actions.fetch, blocked || !repo),
+    item('fetch', t('scm.fetch'), () => commands.run('fetch'), blocked || !repo),
     <MenuSeparator key='groups-sep' />,
     commitGroup,
     changesGroup,
@@ -846,7 +888,7 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
     stashGroup,
     tagsGroup,
     <MenuSeparator key='output-sep' />,
-    item('show-output', t('menu.showOutput'), actions.showOutput, false),
+    item('show-output', t('menu.showOutput'), () => commands.run('showOutput'), false),
   ]
 
   return (

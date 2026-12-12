@@ -5,6 +5,23 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+The panel's hooks are reorganized around shared primitives; no observable
+behavior changes. `useScmActions` was a 982-line hook whose single function
+returned 57 members and re-spelled "guard, close the menu, run, notify" about
+twenty times: it is now a composer over `useScmLists`, `useScmCommands` and
+`useScmDialog`, and every menu row runs one command by name through the shared
+runner in `panel/commands/`. The command tables are shared with the commit graph
+header's remote menu, so Fetch, Pull, Pull (Rebase), Push, Sync and Push Tags
+send one request per command from either surface, and `useRemoteActions` is
+split into its list cache, its read-then-act intents and its form. The eight
+hand-written "is the panel mounted, is this answer still the newest" guards now
+come from `panel/hooks/guards.ts` over the pure scopes of
+`panel/async-guard.ts`, and the three output channels answer through one hook
+call. The architecture gate gained `hook-guard`, `hook-size` and
+`panel-assembly` rules that ratchet against `test/support/hook-baseline.ts`, so
+a hook cannot grow past its recorded shape and a new one must fit the default
+limits.
+
 Every browser module that renders React is now TSX. The 28 client modules that
 still built their elements with `createElement`/`h()` — the icons, the tab
 titles, the diff panel, the panel chrome, the rows and menu popover, every view

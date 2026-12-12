@@ -1,0 +1,150 @@
+/**
+ * The Source Control menu's five lazy lists.
+ *
+ * Opening the menu, or moving to another repository while it is open, starts
+ * one read round for local and remote branches, tags, stashes and remotes. The
+ * round is tagged with the repository generation and the newest request, so a
+ * late answer can never fill a newer repository's lists, and one failed read
+ * leaves the other submenus usable.
+ */
+
+import { useCallback, useEffect, useState } from 'react'
+import { toFailure } from '../../data/caller.ts'
+import type { RepositoryStatus, RpcCall } from '../../types/domain.ts'
+import type { PanelRefs } from '../menu.ts'
+import {
+  EMPTY_SCM_MENU_DATA,
+  type ScmListsEvent,
+  type ScmMenuData,
+  scmListsReducer,
+} from '../scm-lists.ts'
+import { useRepositoryGeneration, useRequestGuard } from './guards.ts'
+
+/** Inputs of {@link useScmLists}. */
+export interface UseScmListsOptions {
+  /** Panel RPC caller. */
+  readonly call: RpcCall
+  /** Shared panel refs. */
+  readonly refs: PanelRefs
+  /** Repository summary, or null outside a repository. */
+  readonly repo: RepositoryStatus | null
+  /** Whether the toolbar menu is open. Opening is the lazy-read trigger. */
+  readonly open: boolean
+}
+
+/** The menu's lists and the read round behind them. */
+export interface ScmListsState {
+  /** Lazy lists, loading flags and failures per submenu. */
+  readonly lists: ScmMenuData
+  /** Re-read every list; failed submenus offer this through their note. */
+  readonly reload: () => void
+}
+
+/**
+ * Own the Source Control menu's lazy lists.
+ * @param options - hook inputs.
+ * @returns the lists and their re-read.
+ */
+export function useScmLists(options: UseScmListsOptions): ScmListsState {
+  const { call, refs, repo, open } = options
+  const [lists, setLists] = useState<ScmMenuData>(EMPTY_SCM_MENU_DATA)
+  const generation = useRepositoryGeneration({ root: repo === null ? null : repo.root, call })
+  const guard = useRequestGuard(refs)
+
+  const dispatch = useCallback((event: ScmListsEvent): void => {
+    setLists((current) => scmListsReducer(current, event))
+  }, [])
+
+  const reload = useCallback((): void => {
+    const token = guard.begin()
+    const identityToken = generation.current()
+    const alive = (): boolean => guard.isCurrent(token) && generation.isCurrent(identityToken)
+    dispatch({ type: 'start' })
+
+    // One `branches` read fills both reference lists, and one failure covers
+    // both: the submenu shows them as one family.
+    const readBranches = async (): Promise<void> => {
+      try {
+        const value = await call('branches')
+        if (!alive()) return
+        dispatch({
+          type: 'loaded',
+          key: 'branches',
+          items: Array.isArray(value?.branches) ? value.branches : [],
+        })
+        dispatch({
+          type: 'loaded',
+          key: 'remoteBranches',
+          items: Array.isArray(value?.remoteBranches) ? value.remoteBranches : [],
+        })
+      } catch (error) {
+        if (!alive()) return
+        const failure = toFailure(error)
+        dispatch({ type: 'failed', key: 'branches', failure })
+        dispatch({ type: 'failed', key: 'remoteBranches', failure })
+      }
+    }
+
+    const readTags = async (): Promise<void> => {
+      try {
+        const value = await call('tags')
+        if (!alive()) return
+        dispatch({
+          type: 'loaded',
+          key: 'tags',
+          items: Array.isArray(value?.tags) ? value.tags : [],
+        })
+      } catch (error) {
+        if (!alive()) return
+        dispatch({ type: 'failed', key: 'tags', failure: toFailure(error) })
+      }
+    }
+
+    const readStashes = async (): Promise<void> => {
+      try {
+        const value = await call('stashes')
+        if (!alive()) return
+        dispatch({
+          type: 'loaded',
+          key: 'stashes',
+          items: Array.isArray(value?.stashes) ? value.stashes : [],
+        })
+      } catch (error) {
+        if (!alive()) return
+        dispatch({ type: 'failed', key: 'stashes', failure: toFailure(error) })
+      }
+    }
+
+    const readRemotes = async (): Promise<void> => {
+      try {
+        const value = await call('remotes')
+        if (!alive()) return
+        dispatch({
+          type: 'loaded',
+          key: 'remotes',
+          items: Array.isArray(value?.remotes) ? value.remotes : [],
+        })
+      } catch (error) {
+        if (!alive()) return
+        dispatch({ type: 'failed', key: 'remotes', failure: toFailure(error) })
+      }
+    }
+
+    // The test harness answers unknown operations with `{ ok: true }`, so a
+    // missing array reads as an empty list instead of throwing.
+    void readBranches()
+    void readTags()
+    void readStashes()
+    void readRemotes()
+  }, [call, dispatch, generation, guard])
+
+  // Opening the menu, or moving to another repository while it is open, starts
+  // a fresh read round. The generation token in the deps catches A -> B -> A.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the open edge and the repository identity may start reads.
+  useEffect(() => {
+    if (!open) return
+    reload()
+  }, [open, generation.token])
+
+  return { lists, reload }
+}

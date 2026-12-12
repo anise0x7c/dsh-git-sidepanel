@@ -4,11 +4,12 @@
  * each one, its loading/failure flags, and the toggle/retry transitions.
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import { sortChangeEntries } from '../../git/list.ts'
 import type { CommitFileRow, Failure, RpcCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
+import { useKeyedRequestGuard } from './guards.ts'
 
 /** The read state of one expanded commit's file list. */
 export interface CommitExpansion {
@@ -53,7 +54,7 @@ const LOADING: CommitExpansion = { loading: true, failure: null, files: [], trun
 export function useCommitExpansion(options: UseCommitExpansionOptions): CommitExpansionState {
   const { call, refs } = options
   const [expanded, setExpanded] = useState<ReadonlyMap<string, CommitExpansion>>(() => new Map())
-  const tokens = useRef(new Map<string, number>())
+  const guard = useKeyedRequestGuard(refs)
 
   /**
    * Replace one commit's entry, or remove it with null.
@@ -69,21 +70,10 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
     })
   }, [])
 
-  /**
-   * Start a new token for one commit so earlier answers are ignored.
-   * @param oid - commit id.
-   * @returns the new token.
-   */
-  const nextToken = useCallback((oid: string): number => {
-    const token = (tokens.current.get(oid) ?? 0) + 1
-    tokens.current.set(oid, token)
-    return token
-  }, [])
-
   const load = useCallback(
     async (oid: string): Promise<void> => {
-      const token = nextToken(oid)
-      const current = (): boolean => refs.mounted.current && tokens.current.get(oid) === token
+      const token = guard.begin(oid)
+      const current = (): boolean => guard.isCurrent(oid, token)
       put(oid, LOADING)
       try {
         const value = await call('commit-details', { oid })
@@ -97,7 +87,7 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
         put(oid, { loading: false, failure: toFailure(error), files: [], truncated: false })
       }
     },
-    [call, refs, put, nextToken],
+    [call, guard, put],
   )
 
   const toggleCommit = useCallback(
@@ -105,13 +95,13 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
       if (commit === null || commit === undefined || typeof commit.oid !== 'string') return
       const oid = commit.oid
       if (expanded.has(oid)) {
-        nextToken(oid)
+        guard.invalidate(oid)
         put(oid, null)
         return
       }
       void load(oid)
     },
-    [expanded, load, put, nextToken],
+    [expanded, load, put, guard],
   )
 
   const retryCommit = useCallback(

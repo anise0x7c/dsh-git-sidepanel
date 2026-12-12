@@ -10,6 +10,7 @@ import { useRef } from 'react'
 import type { RpcCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
+import { useRequestGuard } from './guards.ts'
 import type { Perform } from './useChangeActions.ts'
 
 /** Open dialog for a graph operation, with editable fields where applicable. */
@@ -112,6 +113,7 @@ export function useCommitMenuActions(options: UseCommitMenuActionsOptions): Comm
   // A native context menu can close without choosing a command, so a recorded
   // row stays pending until a form actually opens on it.
   const pendingInvoker = useRef<CommitMenuInvoker | null>(null)
+  const guard = useRequestGuard(refs)
 
   const rememberTrigger = (element: CommitMenuInvoker): void => {
     pendingInvoker.current = element
@@ -133,7 +135,7 @@ export function useCommitMenuActions(options: UseCommitMenuActionsOptions): Comm
   const restoreFocus = (element: CommitMenuInvoker | null): void => {
     if (element === null) return
     queueMicrotask(() => {
-      if (refs.mounted.current && element.isConnected !== false) element.focus()
+      if (guard.mounted() && element.isConnected !== false) element.focus()
     })
   }
 

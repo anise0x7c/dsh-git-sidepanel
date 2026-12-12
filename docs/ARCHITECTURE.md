@@ -78,11 +78,15 @@ src/
     menu/                     captured targets and triggers, clipboard, actions, command bus
     panel/
       controls.tsx, rows.tsx  controls and rows for the flat and tree change lists and the commit-details folder tree
+      async-guard.ts           pure request-token and repository-generation scopes
       change-groups.ts        pure grouping, path ordering and display-letter rules
       change-view.ts          pure per-group folder-collapse rules for the tree view
       commit-mode.ts          commit variants shared by the actions, menus and tests
+      commands/               pure menu command declarations, availability rules and the shared runner
       scm-menu.ts             pure Source Control menu availability rules
       scm-dialog.ts           pure Source Control form vocabulary and clone-folder suggestion
+      scm-lists.ts            pure Source Control list state and its transitions
+      remote-dialog.ts        pure remote form vocabulary
       Section.tsx             collapsible section header
       feedback.tsx            empty states
       FloatingPanel.tsx       shared panel-local floating operation surface and actions
@@ -98,7 +102,11 @@ src/
                               output, expansion, changes, change view, commit menu, remotes,
                               SCM actions, live updates, failure notices, menu commands
                               and transient UI
-      hooks/useScmActions.ts   Source Control lists, commands and form state
+      hooks/guards.ts         the shared mounted/request/repository guards every read goes through
+      hooks/useScmActions.ts  Source Control composer: lists, command entry point and forms
+      hooks/useScmLists.ts, useScmCommands.ts, useScmDialog.ts   the three Source Control slices
+      hooks/useRemoteList.ts, useRemoteIntents.ts, useRemoteForm.ts   the three remote slices
+      hooks/useOutputChannels.ts   the three output channels behind one hook call
       views/                  the Workspace section, its Source Control menu and its
                               nested change groups, the branch/commit/graph sections, the
                               commit action
@@ -136,7 +144,12 @@ client-entry -> plugin -> { titles, panel/GitPanel, diff/DiffPanel, menu/*, loca
                             styles, constants, icons }
 GitPanel -> { panel/hooks/*, panel/views/*, panel/menu, git/list, constants }
 GitPanel -> panel/hooks/* -> { data/caller, panel/menu, panel/menu-popover, panel/surfaces,
-                               panel/scm-menu, panel/scm-dialog, git/*, menu/bus, constants }
+                               panel/scm-menu, panel/scm-dialog, panel/scm-lists,
+                               panel/remote-dialog, panel/commands/*, panel/async-guard,
+                               git/*, menu/bus, constants }
+panel/commands/* -> { panel/confirm, panel/scm-dialog, panel/remote-dialog (type-only),
+                      hooks/useChangeActions (type-only), panel/menu (type-only) }
+panel/async-guard -> types only; panel/scm-lists -> types only
 panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/autosize,
                   panel/change-groups, panel/change-view, panel/commit-mode, panel/controls,
                   panel/feedback, panel/menu-popover, panel/scm-menu, panel/scm-dialog,
@@ -144,6 +157,7 @@ panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/a
                   git/format, git/graph, git/tree,
                   hooks/useSurfacePresence, type-only hooks/types }
 pure git/menu/locale logic -> no React, no ctx
+pure panel/commands, panel/async-guard, panel/scm-lists -> no React, no ctx, no requests
 panel/inert -> no React, no ctx
 host-file-icon -> { icons, react, one guarded host-module request }
 toast/ToastHost -> { toast/notify, icons, react, one guarded host-module request }
@@ -188,6 +202,17 @@ escapes and orphaned executable modules. Whole-clause `import type` and
 side effects under `verbatimModuleSyntax` and count as runtime edges. Type-only
 view/hook contracts are permitted. This checks module reachability, not whether
 every public export or semantic branch has a consumer.
+
+The same gate keeps the panel hooks small: `hook-guard` forbids a direct
+`mounted` read outside the shared guards and the three documented exceptions
+(`useChangeActions` owns the busy lock, `useRepoStatus` coalesces status reads,
+`useLiveUpdates` owns the watch subscription), `hook-size` bounds a hook module
+to 300 lines, one function to 150 lines and a returned object to 12 members, and
+`panel-assembly` bounds the direct hook calls of `GitPanel.tsx`. Modules that
+already exceeded a limit when the gate landed record their measured value in
+`test/support/hook-baseline.ts`; a baseline may only shrink, and an entry whose
+module now fits the default limit must be deleted, so the exceptions disappear
+as the code is refactored.
 
 ## Data flow
 
@@ -321,26 +346,29 @@ every public export or semantic branch has a consumer.
    while it is open and visible, and shares the details card's overlay surface,
    so only one of the two is ever composed.
 9. The Workspace header's **More actions...** menu is the Source Control menu
-   (`views/ScmToolbar`), rendered from one `useScmActions` hook and the pure
+   (`views/ScmToolbar`), rendered from the three slices one `useScmActions` call
+   composes — `useScmLists`, `useScmCommands`, `useScmDialog` — and the pure
    `scm-menu.ts` availability rules. Opening it starts one read round for local
    and remote branches, tags, stashes and remotes, tagged with the repository
    generation and the newest request id, so a late answer cannot fill a newer
-   repository and one failed list leaves the others usable. Every command closes
-   the menu before it runs and goes through the panel's existing `perform`
-   wrapper, so the same busy lock, Toast and status refresh apply; writes that
-   move references also clear the branch picker's cached lists. Commit variants
-   reuse `useChangeActions`: only the plain and combined variants keep the smart
-   stage-all prompt, the All variants stage without asking, and the amend and
-   sign-off flags reach the Host. Clone, Checkout Commit..., Create Branch
-   from..., Rename Branch... and Delete Remote Tag... are forms in the shared
-   floating prompt, and Undo
-   Last Commit, stash drops, tag deletion and remote-branch deletion reuse the
-   shared confirmation. `clone` is dispatched before repository discovery,
-   resolves its destination lexically inside the Session working directory, and
-   deliberately leaves the panel on its current repository. The branch
-   toolbar's own **More actions...** menu is a one-row menu for Show Output;
-   while no repository resolves, the empty state offers Clone... so the form
-   remains reachable.
+   repository and one failed list leaves the others usable. Every row runs one
+   command by name through `panel/commands/run.ts`, which checks the guard,
+   retires the menu and then acts, so the same busy lock, Toast and status
+   refresh apply as on the inline controls; writes that move references also
+   clear the branch picker's cached lists. The command tables are shared with
+   the graph header's remote menu, so Fetch, Pull, Pull (Rebase), Push, Sync and
+   the tag push send one request per command from either surface. Commit
+   variants reuse `useChangeActions`: only the plain and combined variants keep
+   the smart stage-all prompt, the All variants stage without asking, and the
+   amend and sign-off flags reach the Host. Clone, Checkout Commit..., Create
+   Branch from..., Rename Branch... and Delete Remote Tag... are forms in the
+   shared floating prompt, and Undo Last Commit, stash drops, tag deletion and
+   remote-branch deletion reuse the shared confirmation. `clone` is dispatched
+   before repository discovery, resolves its destination lexically inside the
+   Session working directory, and deliberately leaves the panel on its current
+   repository. The branch toolbar's own **More actions...** menu is a one-row
+   menu for Show Output; while no repository resolves, the empty state offers
+   Clone... so the form remains reachable.
 
 ## Remote data flow
 
@@ -512,6 +540,18 @@ release.
   Graph changes must keep the Code OSS equivalence test green or document the
   deviation in the oracle's header and the change's design notes.
 - Put new state/request logic in a hook and new presentation in a view.
+- Add a menu command as one entry in `panel/commands/*` and one row in the view;
+  never re-spell a guard, a request or a notice in a hook. A command that needs
+  work another hook owns is a `delegate` entry, so it still follows the shared
+  guard-and-retire order.
+- Take every asynchronous guard from `panel/hooks/guards.ts` (`useRequestGuard`,
+  `useKeyedRequestGuard`, `useRepositoryGeneration`) instead of reading
+  `mounted`, counting requests or numbering repositories in a feature hook.
+- Keep a hook small: the gate bounds a hook module to 300 lines, one function to
+  150 lines and a returned object to 12 members, and `GitPanel.tsx` may not grow
+  its direct hook calls. Lower a `test/support/hook-baseline.ts` entry when a
+  refactor shrinks a module, and delete it once the module fits the default
+  limit.
 - Add new mutually exclusive surfaces through the panel's pure transitions, not
   by closing sibling surfaces from every trigger. Keep focus and presence in
   their adapters and I/O in the existing data and operation hooks.
