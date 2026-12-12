@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.4.1
 
 Admit DSH 0.3.x. `engines.dsh` widens from `>=0.2.2-rc.5 <0.3.0-0` to
 `>=0.2.2-rc.5 <0.4.0-0`, so a 0.3.0-alpha.1 Host installs and loads the bundle
