@@ -6,6 +6,8 @@
  */
 
 import * as React from 'react'
+import chrome from '../../styles/chrome.module.css'
+import states from '../../styles/states.module.css'
 import { Section } from '../Section.tsx'
 import type { ChangeGroupsProps } from './ChangeGroups.tsx'
 import { ChangeGroups } from './ChangeGroups.tsx'
@@ -32,9 +34,9 @@ export interface WorkspaceSectionProps extends ChangeGroupsProps {
 export function WorkspaceSection(props: WorkspaceSectionProps): React.ReactElement {
   const t = props.t
   const clean = props.clean ? (
-    <div className='dshgg-clean'>
-      <span className='dshgg-cleanTitle'>{t('clean.title')}</span>
-      <span className='dshgg-cleanDesc'>{t('clean.desc')}</span>
+    <div className={states.clean}>
+      <span className={states.cleanTitle}>{t('clean.title')}</span>
+      <span className={states.cleanDesc}>{t('clean.desc')}</span>
     </div>
   ) : null
   return (
@@ -48,7 +50,7 @@ export function WorkspaceSection(props: WorkspaceSectionProps): React.ReactEleme
       // commit graph header's remote controls.
       actions={props.scmMenu}
     >
-      <div className='dshgg-workspaceGroups'>
+      <div className={chrome.workspaceGroups}>
         <ChangeGroups {...props} />
         {clean}
       </div>

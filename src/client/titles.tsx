@@ -5,6 +5,7 @@
 import * as React from 'react'
 import { baseName } from './git/format.ts'
 import { FileIcon, GitBranchIcon } from './icons.tsx'
+import foundation from './styles/foundation.module.css'
 import type { LocaleBinder, TabInfoHook } from './types/dsh.ts'
 
 /** Props shared by both tab-title components. */
@@ -32,9 +33,9 @@ export function GitTabTitle(props: GitTabTitleProps): React.ReactElement {
   const tabInfo = props.useTabInfo()
   const title = typeof props.t === 'function' ? props.t('title') : tabInfo.tab.title
   return (
-    <span className='dshgg-title'>
+    <span className={foundation.title}>
       <GitBranchIcon size={14} />
-      <span className='dshgg-titleText'>{title}</span>
+      <span className={foundation.titleText}>{title}</span>
     </span>
   )
 }
@@ -61,9 +62,9 @@ export function DiffTabTitle(props: DiffTabTitleProps): React.ReactElement {
         : ''
   const label = shortOid === '' ? name : `${name} \u00b7 ${shortOid}`
   return (
-    <span className='dshgg-title'>
+    <span className={foundation.title}>
       <FileIcon size={14} />
-      <span className='dshgg-titleText'>{label}</span>
+      <span className={foundation.titleText}>{label}</span>
     </span>
   )
 }

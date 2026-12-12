@@ -4,6 +4,8 @@
  */
 
 import * as React from 'react'
+import { cx } from '../../styles/cx.ts'
+import menus from '../../styles/menus.module.css'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import { MenuItem, MenuSeparator, MenuSurface } from '../menu-popover.tsx'
@@ -43,7 +45,7 @@ export function CommitMenu(props: CommitMenuProps): React.ReactElement {
     />
   )
   return (
-    <MenuSurface label={t('commit.menu')} alignEnd className='dshgg-commitMenu'>
+    <MenuSurface label={t('commit.menu')} alignEnd className={cx(menus.commitMenu)}>
       {item('commit', t('commit.action'), props.blocked)}
       {item('amend', t('commit.amend'), props.blocked)}
       <MenuSeparator key='separator' />

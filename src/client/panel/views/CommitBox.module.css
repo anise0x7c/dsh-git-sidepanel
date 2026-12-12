@@ -1,6 +1,10 @@
-/* ------------------------------------------------------------ commit box --- */
+/*
+ * Commit box: the message field, its one-click generation control and the split
+ * commit button. The box owns its own vertical rhythm and the split button's
+ * shared disabled tone; the buttons themselves compose the shared `btn` classes.
+ */
 
-.dshgg-commitBox {
+.commitBox {
   display: flex;
   flex: none;
   flex-direction: column;
@@ -13,12 +17,12 @@
    the font shorthand, and `overflow-y: auto` keeps the message reachable before
    the first measurement. The trailing inset reserves the generation button's
    column, so typed text never runs under it. */
-.dshgg-commitMessageWrap {
+.commitMessageWrap {
   position: relative;
   display: flex;
 }
 
-.dshgg-commitMessage {
+.commitMessage {
   box-sizing: border-box;
   width: 100%;
   padding: 6px 36px 6px 8px;
@@ -32,15 +36,15 @@
   outline: none;
 }
 
-.dshgg-commitMessage::placeholder {
+.commitMessage::placeholder {
   color: var(--dsw-alias-label-dimmed);
 }
 
-.dshgg-commitMessage:focus {
+.commitMessage:focus {
   border-color: var(--dsw-alias-state-business-primary);
 }
 
-.dshgg-commitMessage:disabled {
+.commitMessage:disabled {
   opacity: 0.5;
 }
 
@@ -50,7 +54,7 @@
    lines, and the control has to stay beside the first one. The offset is the
    textarea's 0.5px border and 6px padding plus half a line, minus half the
    24px button. */
-.dshgg-commitSuggest {
+.commitSuggest {
   position: absolute;
   top: calc(6.5px + (var(--dsw-font-xs-13-line-height, 20px) - 24px) / 2);
   right: 3px;
@@ -67,18 +71,18 @@
   cursor: pointer;
 }
 
-.dshgg-commitSuggest:disabled {
+.commitSuggest:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-.dshgg-commitSuggest[aria-disabled="true"] {
+.commitSuggest[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }
 
 @media (hover: hover) {
-  .dshgg-commitSuggest:hover:not(:disabled):not([aria-disabled="true"]) {
+  .commitSuggest:hover:not(:disabled):not([aria-disabled="true"]) {
     color: var(--dsw-alias-label-primary);
     background: var(--dsw-alias-interactive-bg-hover);
   }
@@ -90,7 +94,7 @@
    each crest and trough. The 13px icon sits in a 24px button, so the drift
    stays inside its hover surface, and transforming the icon touches no layout
    or hit area. */
-.dshgg-commitSuggest[aria-busy="true"] svg {
+.commitSuggest[aria-busy="true"] svg {
   animation: dshgg-suggest-float 2.4s infinite;
 }
 
@@ -117,7 +121,7 @@
    one primary fill, separated by a hairline. An empty message or a running
    action disables the whole control, so both halves and the hairline dim
    together instead of reading as separate controls. */
-.dshgg-commitActions {
+.commitActions {
   position: relative;
   display: flex;
   align-items: stretch;
@@ -127,15 +131,11 @@
 
 /* The wrapper dims as one control; its buttons opt out of their own disabled
    opacity so the two halves and the hairline keep a single tone. */
-.dshgg-commitActions[data-disabled="true"] {
+.commitActions[data-disabled="true"] {
   opacity: 0.4;
 }
 
-.dshgg-commitActions[data-disabled="true"] > .dshgg-btn {
-  opacity: 1;
-}
-
-.dshgg-commitMain {
+.commitMain {
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
@@ -144,11 +144,11 @@
 
 /* Syncing a clean workspace is one undivided control: the commit modes have
    nothing to commit, so the main button keeps every corner rounded. */
-.dshgg-commitActions[data-sync="true"] > .dshgg-commitMain {
+.commitActions[data-sync="true"] > .commitMain {
   border-radius: var(--dsw-radius-sm);
 }
 
-.dshgg-commitExpand {
+.commitExpand {
   flex: none;
   width: 30px;
   height: 100%;
@@ -156,7 +156,12 @@
   border-radius: 0 var(--dsw-radius-sm) var(--dsw-radius-sm) 0;
 }
 
-.dshgg-commitDivider {
+.commitActions[data-disabled="true"] > .commitMain,
+.commitActions[data-disabled="true"] > .commitExpand {
+  opacity: 1;
+}
+
+.commitDivider {
   flex: none;
   width: 0.5px;
   margin: 6px 0;
@@ -164,11 +169,15 @@
   opacity: 0.35;
 }
 
-.dshgg-commitActions .dshgg-commitMain:hover:not(:disabled),
-.dshgg-commitActions .dshgg-commitExpand:hover:not(:disabled) {
+.commitActions .commitMain:hover:not(:disabled),
+.commitActions .commitExpand:hover:not(:disabled) {
   background: var(--dsw-alias-button-primary-hover);
 }
 
-.dshgg-commitMenu {
-  min-width: 200px;
+@media (prefers-reduced-motion: reduce) {
+  /* The generation control still reports its running state; the sparkle just
+     stops drifting. */
+  .commitSuggest[aria-busy="true"] svg {
+    animation: none;
+  }
 }

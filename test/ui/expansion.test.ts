@@ -181,8 +181,8 @@ test('the file rows keep the plain icon without a usable host icon', async () =>
 test('the line layer runs the expanded commit lanes through its file rows', async () => {
   const mounted = await mountGit()
   const layer = (): TestElement => {
-    const [element] = mounted.harness.findAll(
-      (candidate) => candidate.props?.className === 'dshgg-graphLayer',
+    const [element] = mounted.harness.findAll((candidate) =>
+      hasClass(candidate, 'dshgg-graphLayer'),
     )
     assert.ok(element, 'no line layer rendered')
     return element

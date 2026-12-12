@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createFakeContext, loadClientBundle, translate } from './support/fake-ctx.ts'
+import { normalizeScopedStyles } from './support/style.ts'
 import type {
   CapturedTargetValue,
   ClientModule,
@@ -29,6 +30,13 @@ function element(node: TestNode): TestElement {
     'expected a rendered element',
   )
   return node as TestElement
+}
+
+/** Whether one rendered element carries a public class alias. */
+function hasClass(element: TestElement, name: string): boolean {
+  return String(element.props.className ?? '')
+    .split(/\s+/)
+    .includes(name)
 }
 
 /** Read one slot component from the recorded seats, failing loudly when absent. */
@@ -99,7 +107,7 @@ test('the bundle registers its two right-Sidebar types, bodies, titles, and shor
   const styleTag = styleTags[0]
   assert.ok(styleTag)
   assert.equal(styleTag.getAttribute('data-plugin'), 'dsh-git-sidepanel')
-  const graphStyles = styleTag.textContent
+  const graphStyles = normalizeScopedStyles(styleTag.textContent ?? '')
   // The graph's restyled palette: gold, crimson, copper, emerald and violet
   // rotation colors plus blue, purple and orange references, with light and
   // dark reference variants.
@@ -256,7 +264,7 @@ test('the bundle registers its two right-Sidebar types, bodies, titles, and shor
   )
   assert.match(
     graphStyles,
-    /\.dshgg-fileActions \.dshgg-iconBtn\s*\{[^}]*width: 22px;[^}]*height: 22px;[^}]*padding: 2px;/,
+    /\.dshgg-rowAction\s*\{[^}]*width: 22px;[^}]*height: 22px;[^}]*padding: 2px;/,
   )
   assert.match(
     graphStyles,
@@ -422,12 +430,12 @@ test('components render without a browser and expose stable markup entry points'
     gitPanel({ sessionId: 'session-1', t: translate, useTabInfo, useSessions: () => undefined }),
   )
   assert.equal(panelElement.type, 'div')
-  assert.equal(panelElement.props.className, 'dshgg-root')
+  assert.ok(hasClass(panelElement, 'dshgg-root'))
   assert.ok(panelElement.props['data-dsh-git-sidepanel'] !== undefined)
 
   const diffElement = element(diffPanel({ sessionId: 'session-1', t: translate, useTabInfo }))
   assert.equal(diffElement.type, 'div')
-  assert.equal(diffElement.props.className, 'dshgg-diffRoot')
+  assert.ok(hasClass(diffElement, 'dshgg-diffRoot'))
 
   const gitTitleElement = element(gitTitle({ t: translate, useTabInfo }))
   assert.equal(gitTitleElement.type, 'span')
@@ -461,7 +469,7 @@ test('components render without a browser and expose stable markup entry points'
       useTabInfo: () => ({ sidebar: {}, panel: {}, tab: restoredTab }),
     }),
   )
-  assert.equal(restored.props.className, 'dshgg-diffRoot')
+  assert.ok(hasClass(restored, 'dshgg-diffRoot'))
 })
 
 test('the bundle contributes row, group, commit, and diff context-menu actions', async () => {

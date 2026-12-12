@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const css = readFileSync(
-  new URL('../../src/client/styles/commit-box.css', import.meta.url),
+  new URL('../../src/client/panel/views/CommitBox.module.css', import.meta.url),
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -23,12 +23,12 @@ const css = readFileSync(
  */
 function declarationsOf(selector: string): string {
   const match = new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`).exec(css)
-  assert.ok(match?.[1] !== undefined, `commit-box.css has no ${selector} rule`)
+  assert.ok(match?.[1] !== undefined, `CommitBox.module.css has no ${selector} rule`)
   return match[1]
 }
 
 test('the generation button centres on the message first line', () => {
-  const button = declarationsOf('.dshgg-commitSuggest')
+  const button = declarationsOf('.commitSuggest')
   const top = /top:\s*([^;]+);/.exec(button)?.[1]
   assert.ok(top !== undefined, 'the generation button declares a top offset')
   assert.match(
@@ -39,7 +39,7 @@ test('the generation button centres on the message first line', () => {
   assert.match(top, /,\s*\d+px\)/, 'the token carries a fallback for a Host that lacks it')
   assert.match(button, /height:\s*24px;/, 'the offset subtracts half of the button height')
 
-  const message = declarationsOf('.dshgg-commitMessage')
+  const message = declarationsOf('.commitMessage')
   assert.match(
     message,
     /padding:\s*6px\s+36px\s+6px\s+8px;/,

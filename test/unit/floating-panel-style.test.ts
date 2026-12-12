@@ -4,27 +4,26 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-const styleDirectory = new URL('../../src/client/styles/', import.meta.url)
-const assembly = readFileSync(new URL('index.ts', styleDirectory), 'utf8')
+const clientDirectory = new URL('../../src/client/', import.meta.url)
+const assembly = readFileSync(new URL('styles/index.ts', clientDirectory), 'utf8')
 
 /**
- * The sheet is split by area and assembled in `styles/index.ts`. These checks
- * are structural, so the files are read in name order; the runtime cascade
- * order lives in the assembly module, whose equivalence with the former single
- * sheet was verified when it was split.
+ * Every stylesheet is a CSS module assembled by `styles/index.ts`. These checks
+ * are structural, so the files are read in path order; the runtime cascade
+ * order lives in the assembly module.
  */
-const sections = readdirSync(styleDirectory)
-  .filter((name) => name.endsWith('.css'))
+const sections = readdirSync(clientDirectory, { recursive: true })
+  .filter((name): name is string => typeof name === 'string' && name.endsWith('.module.css'))
   .sort()
 for (const name of sections) {
   assert.match(
     assembly,
-    new RegExp(`from '\\./${name.replaceAll('.', '\\.')}'`),
+    new RegExp(`${name.split('/').pop()?.replaceAll('.', '\\.') ?? name}`),
     `styles/index.ts must import ${name}`,
   )
 }
 const css = sections
-  .map((name) => readFileSync(new URL(name, styleDirectory), 'utf8'))
+  .map((name) => readFileSync(new URL(name, clientDirectory), 'utf8'))
   .join('\n')
   .replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -77,9 +76,9 @@ function supportBlocks(): string[] {
 }
 
 test('floating CSS anchors an isolated nonmodal layer without changing split geometry', () => {
-  const root = declarations('.dshgg-root')
-  const layer = declarations('.dshgg-root .dshgg-floating-panel-layer')
-  const card = declarations('.dshgg-root .dshgg-floating-panel')
+  const root = declarations(':global(.dshgg-root)')
+  const layer = declarations(':global(.dshgg-root) .floating-panel-layer')
+  const card = declarations(':global(.dshgg-root) .floating-panel')
   assert.match(root, /\bposition:\s*relative\s*;/)
   assert.match(root, /\bisolation:\s*isolate\s*;/)
   assert.match(layer, /\bposition:\s*absolute\s*;/)
@@ -96,17 +95,21 @@ test('floating CSS anchors an isolated nonmodal layer without changing split geo
   assert.match(card, /\bbox-sizing:\s*border-box\s*;/)
   assert.doesNotMatch(layer + card, /\bposition:\s*fixed\s*;/)
   for (const rule of rules) {
-    for (const selector of rule.selectors.filter((value) => value.includes('.dshgg-floating-'))) {
-      assert.match(selector, /^\.dshgg-root\s/, `floating styles stay plugin-scoped: ${selector}`)
+    for (const selector of rule.selectors.filter((value) => value.includes('.floating-'))) {
+      assert.match(
+        selector,
+        /^:global\(\.dshgg-root\)\s/,
+        `floating styles stay plugin-scoped: ${selector}`,
+      )
     }
   }
 })
 
 test('floating CSS fills the pane with equal gutters while preserving content and button spacing', () => {
-  const layer = declarations('.dshgg-root .dshgg-floating-panel-layer')
-  const body = declarations('.dshgg-root .dshgg-floating-panel-body')
-  const footer = declarations('.dshgg-root .dshgg-floating-panel-footer')
-  const actions = declarations('.dshgg-root .dshgg-floating-panel-footer .dshgg-btn')
+  const layer = declarations(':global(.dshgg-root) .floating-panel-layer')
+  const body = declarations(':global(.dshgg-root) .floating-panel-body')
+  const footer = declarations(':global(.dshgg-root) .floating-panel-footer')
+  const actions = declarations('.footerButton')
   assert.match(layer, /\binset:\s*4px\s*;/, 'left, right and bottom gutters stay equal')
   assert.match(layer, /\bjustify-content:\s*flex-end\s*;/)
   assert.match(body, /\bpadding:\s*12px\s+8px\s*;/)
@@ -116,11 +119,11 @@ test('floating CSS fills the pane with equal gutters while preserving content an
 })
 
 test('floating CSS has native frosted enhancement and a solid theme fallback', () => {
-  const card = declarations('.dshgg-root .dshgg-floating-panel')
+  const card = declarations(':global(.dshgg-root) .floating-panel')
   assert.match(card, /\bborder-radius:\s*var\(--dsw-[^;]+;/)
   assert.match(card, /\bbox-shadow:\s*var\(--dsw-[^;]*elevation-prominent[^;]*\)\s*;/)
   const fallback = declarations(
-    '.dshgg-root .dshgg-floating-panel',
+    ':global(.dshgg-root) .floating-panel',
     supportBlocks().reduce((source, block) => source.replace(block, ''), css),
   )
   assert.match(
@@ -133,7 +136,7 @@ test('floating CSS has native frosted enhancement and a solid theme fallback', (
     /\bbackground(?:-color)?:[^;]*(?:transparent|color-mix)/,
     'solid readability does not depend on backdrop filtering support',
   )
-  const filtered = supportBlocks().filter((block) => block.includes('.dshgg-floating-panel'))
+  const filtered = supportBlocks().filter((block) => block.includes('.floating-panel'))
   assert.ok(
     filtered.some((block) => /@supports[^{}]*backdrop-filter/.test(block)),
     'frosting is a progressive enhancement behind feature detection',
@@ -149,7 +152,7 @@ test('floating CSS has native frosted enhancement and a solid theme fallback', (
     ),
   )
   const floating = rules
-    .filter((rule) => rule.selectors.some((selector) => selector.includes('.dshgg-floating-')))
+    .filter((rule) => rule.selectors.some((selector) => selector.includes('.floating-')))
     .map((rule) => rule.declarations)
     .join('\n')
   assert.doesNotMatch(
@@ -160,9 +163,9 @@ test('floating CSS has native frosted enhancement and a solid theme fallback', (
 })
 
 test('floating CSS scrolls short-panel content while keeping a wrapping footer reachable', () => {
-  const card = declarations('.dshgg-root .dshgg-floating-panel')
-  const body = declarations('.dshgg-root .dshgg-floating-panel-body')
-  const footer = declarations('.dshgg-root .dshgg-floating-panel-footer')
+  const card = declarations(':global(.dshgg-root) .floating-panel')
+  const body = declarations(':global(.dshgg-root) .floating-panel-body')
+  const footer = declarations(':global(.dshgg-root) .floating-panel-footer')
   assert.match(card, /\bdisplay:\s*flex\s*;/)
   assert.match(card, /\bflex-direction:\s*column\s*;/)
   assert.match(card, /\bmin-height:\s*0\s*;/)
@@ -184,7 +187,7 @@ test('floating CSS scrolls short-panel content while keeping a wrapping footer r
   assert.match(footer, /\bflex(?:-shrink)?:\s*(?:none|0(?:\s+0\s+auto)?)\s*;/)
   assert.match(footer, /\bflex-wrap:\s*wrap\s*;/)
   assert.match(footer, /\bmin-width:\s*0\s*;/)
-  const actions = declarations('.dshgg-root .dshgg-floating-panel-footer .dshgg-btn')
+  const actions = declarations('.footerButton')
   assert.match(
     actions,
     /\bwhite-space:\s*normal\s*;/,
@@ -193,7 +196,7 @@ test('floating CSS scrolls short-panel content while keeping a wrapping footer r
   assert.match(actions, /\boverflow-wrap:\s*anywhere\s*;/)
   assert.match(actions, /\bheight:\s*auto\s*;/)
   assert.match(actions, /\bmax-width:\s*100%\s*;/)
-  const fields = declarations('.dshgg-dialogInput')
+  const fields = declarations('.dialogInput')
   assert.match(fields, /\bmin-width:\s*0\s*;/)
   assert.match(fields, /\bwidth:\s*100%\s*;/)
   assert.match(fields, /\bbox-sizing:\s*border-box\s*;/)

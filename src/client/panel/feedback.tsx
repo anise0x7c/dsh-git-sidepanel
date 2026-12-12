@@ -6,6 +6,7 @@
  */
 
 import * as React from 'react'
+import states from '../styles/states.module.css'
 
 /** Props of the centered empty state. */
 export interface EmptyStateProps {
@@ -26,11 +27,11 @@ export interface EmptyStateProps {
  */
 export function EmptyState(props: EmptyStateProps): React.ReactElement {
   return (
-    <div className='dshgg-state'>
-      <span className='dshgg-stateIcon'>{props.icon}</span>
-      <p className='dshgg-stateTitle'>{props.title}</p>
-      {props.desc === undefined ? null : <p className='dshgg-stateDesc'>{props.desc}</p>}
-      {props.action === undefined ? null : <div className='dshgg-stateAction'>{props.action}</div>}
+    <div className={states.state}>
+      <span className={states.stateIcon}>{props.icon}</span>
+      <p className={states.stateTitle}>{props.title}</p>
+      {props.desc === undefined ? null : <p className={states.stateDesc}>{props.desc}</p>}
+      {props.action === undefined ? null : <div className={states.stateAction}>{props.action}</div>}
     </div>
   )
 }

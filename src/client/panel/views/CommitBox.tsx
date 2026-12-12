@@ -5,9 +5,13 @@
 import * as React from 'react'
 import { useLayoutEffect, useRef } from 'react'
 import { CheckIcon, ChevronDownIcon, RefreshIcon, SparkleIcon } from '../../icons.tsx'
+import controls from '../../styles/controls.module.css'
+import { cx } from '../../styles/cx.ts'
+import foundation from '../../styles/foundation.module.css'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { autoGrowTextArea } from '../autosize.ts'
 import type { CommitMode } from '../commit-mode.ts'
+import classes from './CommitBox.module.css'
 import { CommitMenu } from './CommitMenu.tsx'
 
 /** Props of the commit message box. */
@@ -91,7 +95,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   const primary = (
     <button
       type='button'
-      className='dshgg-btn dshgg-btnPrimary dshgg-commitMain'
+      className={cx(controls.btn, controls.btnPrimary, classes.commitMain)}
       disabled={disabled}
       title={title}
       onClick={() => (syncing ? props.onSync() : props.onChoose('commit'))}
@@ -106,13 +110,13 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   // focusable — it only reports `aria-disabled` — so keyboard focus never
   // falls back to the document, and a second press is guarded instead of
   // disabling the element under the pointer. The sparkle stays and floats up
-  // and down while the model writes (see `styles/commit-box.css`), so the
+  // and down while the model writes (see `CommitBox.module.css`), so the
   // control keeps the identity it invites the click with.
   const suggestBusy = props.suggesting
   const suggest = (
     <button
       type='button'
-      className='dshgg-commitSuggest'
+      className={classes.commitSuggest}
       disabled={props.busy !== null || !props.canSuggest}
       aria-disabled={suggestBusy || props.busy !== null ? 'true' : undefined}
       title={suggestTitle}
@@ -129,16 +133,16 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   // from the icon, and the answer itself lands in the message box that keeps
   // focus on the control.
   const suggestionStatus = (
-    <span className='dshgg-srOnly' role='status' aria-live='polite'>
+    <span className={foundation.srOnly} role='status' aria-live='polite'>
       {suggestBusy ? t('commit.suggesting') : ''}
     </span>
   )
   return (
-    <div className='dshgg-commitBox'>
-      <div className='dshgg-commitMessageWrap'>
+    <div className={classes.commitBox}>
+      <div className={classes.commitMessageWrap}>
         <textarea
           ref={messageArea}
-          className='dshgg-commitMessage'
+          className={classes.commitMessage}
           value={props.message}
           rows={1}
           spellCheck={false}
@@ -160,7 +164,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
         {suggestionStatus}
       </div>
       <div
-        className='dshgg-commitActions'
+        className={classes.commitActions}
         ref={props.menuWrapRef}
         data-disabled={disabled ? 'true' : undefined}
         data-sync={syncing ? 'true' : undefined}
@@ -169,11 +173,11 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
         {syncing
           ? null
           : [
-              <span key='divider' className='dshgg-commitDivider' aria-hidden='true' />,
+              <span key='divider' className={classes.commitDivider} aria-hidden='true' />,
               <button
                 key='expand'
                 type='button'
-                className='dshgg-btn dshgg-btnPrimary dshgg-commitExpand'
+                className={cx(controls.btn, controls.btnPrimary, classes.commitExpand)}
                 aria-label={t('commit.menu')}
                 title={t('commit.menu')}
                 aria-haspopup='menu'

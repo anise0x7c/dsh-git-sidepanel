@@ -1,23 +1,27 @@
-/* -------------------------------------------------------- graph dialogs --- */
+/*
+ * Form fields shared by the floating prompt's reference, remote and SCM forms.
+ * The prompt surface and its footer live in `overlays.module.css`; this module
+ * owns only the label/input/select vocabulary the forms compose.
+ */
 
-.dshgg-dialogField {
+.dialogField {
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin-top: 8px;
 }
 
-.dshgg-dialogLabel,
-.dshgg-dialogHint {
+.dialogLabel,
+.dialogHint {
   color: var(--dsw-alias-label-secondary);
   font: var(--dsw-font-xxs-12);
 }
 
-.dshgg-dialogHint {
+.dialogHint {
   margin-top: 4px;
 }
 
-.dshgg-dialogInput {
+.dialogInput {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -31,23 +35,23 @@
   outline: none;
 }
 
-.dshgg-dialogInput:focus {
+.dialogInput:focus {
   border-color: var(--dsw-alias-state-business-primary);
 }
 
-.dshgg-dialogInput:disabled {
+.dialogInput:disabled {
   opacity: 0.5;
 }
 
-.dshgg-dialogSelect {
+.dialogSelect {
   cursor: pointer;
 }
 
-.dshgg-dialogSelect:disabled {
+.dialogSelect:disabled {
   cursor: default;
 }
 
-.dshgg-dialogMessage {
+.dialogMessage {
   min-height: 48px;
   max-height: 120px;
   resize: vertical;

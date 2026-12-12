@@ -15,11 +15,16 @@ import type {
   MenuTargetKind,
   MenuTriggerFactory,
 } from '../../menu/trigger.ts'
+import chrome from '../../styles/chrome.module.css'
+import controls from '../../styles/controls.module.css'
+import foundation from '../../styles/foundation.module.css'
+import overlays from '../../styles/overlays.module.css'
 import type { CommitFileRow, Failure } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
 import type { CommitSummaryPreview, LoadedCommitDetails } from '../hooks/useCommitDetails.ts'
 import { renderFileTree } from '../rows.tsx'
+import classes from './CommitDetails.module.css'
 
 /** Props of the commit-details view. */
 export interface CommitDetailsProps {
@@ -72,7 +77,7 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
   let filesBody: React.ReactNode
   if (props.loading === true && !hasDetails) {
     filesBody = (
-      <div key='loading' className='dshgg-commitNote'>
+      <div key='loading' className={classes.commitNote}>
         {t('commitDetails.loading')}
       </div>
     )
@@ -80,16 +85,16 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
     // The Toast carries the failure text and icon; this note keeps the retry
     // reachable after the notice fades.
     filesBody = (
-      <div key='error' className='dshgg-commitNote'>
+      <div key='error' className={classes.commitNote}>
         {t('error.title')}{' '}
-        <button type='button' className='dshgg-linkBtn' onClick={props.onRetry}>
+        <button type='button' className={controls.linkBtn} onClick={props.onRetry}>
           {t('retry')}
         </button>
       </div>
     )
   } else if (files.length === 0) {
     filesBody = (
-      <div key='empty' className='dshgg-commitNote'>
+      <div key='empty' className={classes.commitNote}>
         {t('commitDetails.empty')}
       </div>
     )
@@ -109,8 +114,8 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
   }
 
   return (
-    <div className='dshgg-commitView' data-commit={commit.oid ?? ''}>
-      <div className='dshgg-commitToolbar'>
+    <div className={classes.commitView} data-commit={commit.oid ?? ''}>
+      <div className={overlays.commitToolbar}>
         <IconButton
           label={t('commitDetails.back')}
           title={t('commitDetails.back')}
@@ -118,31 +123,36 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
         >
           <ArrowLeftIcon size={14} />
         </IconButton>
-        <span className='dshgg-commitHash' title={typeof commit.oid === 'string' ? commit.oid : ''}>
+        <span
+          className={classes.commitHash}
+          title={typeof commit.oid === 'string' ? commit.oid : ''}
+        >
           {typeof commit.shortOid === 'string' ? commit.shortOid : ''}
         </span>
-        <span className='dshgg-commitSubject' title={subject}>
+        <span className={overlays.commitSubject} title={subject}>
           {subject}
         </span>
       </div>
-      <div className='dshgg-commitMeta'>
+      <div className={classes.commitMeta}>
         {author === '' ? null : <span key='author'>{author}</span>}
         {author === '' ? null : (
-          <span key='dot' className='dshgg-dot'>
+          <span key='dot' className={foundation.dot}>
             {'\u00b7'}
           </span>
         )}
         <span key='time'>{formatAgo(t, Number(commit.authoredAt) || 0)}</span>
       </div>
-      {body === '' ? null : <pre className='dshgg-commitBody'>{body}</pre>}
-      <div className='dshgg-commitFilesHeader'>
-        <span className='dshgg-sectionTitle'>{t('commitDetails.files')}</span>
+      {body === '' ? null : <pre className={classes.commitBody}>{body}</pre>}
+      <div className={classes.commitFilesHeader}>
+        <span className={chrome.sectionTitle}>{t('commitDetails.files')}</span>
         {files.length === 0 ? null : (
-          <span className='dshgg-sectionCount'>{String(files.length)}</span>
+          <span className={chrome.sectionCount}>{String(files.length)}</span>
         )}
       </div>
       {props.details?.truncated === true ? (
-        <div className='dshgg-commitNote'>{t('commitDetails.truncated', { n: files.length })}</div>
+        <div className={classes.commitNote}>
+          {t('commitDetails.truncated', { n: files.length })}
+        </div>
       ) : null}
       {filesBody}
     </div>

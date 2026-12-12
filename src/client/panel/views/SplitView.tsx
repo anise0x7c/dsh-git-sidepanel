@@ -10,6 +10,9 @@
 
 import * as React from 'react'
 import { useRef, useState } from 'react'
+import chrome from '../../styles/chrome.module.css'
+import { cx } from '../../styles/cx.ts'
+import foundation from '../../styles/foundation.module.css'
 import {
   adjustSplitRatio,
   clampSplitRatio,
@@ -111,9 +114,9 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
   }
 
   return (
-    <div className='dshgg-split' data-resizing={dragging === true ? 'true' : undefined}>
+    <div className={chrome.split} data-resizing={dragging === true ? 'true' : undefined}>
       <div
-        className='dshgg-scroll dshgg-pane dshgg-paneTop'
+        className={cx(foundation.scroll, chrome.pane, chrome.paneTop)}
         data-collapsed={sizing.workspaceFolded ? 'true' : undefined}
         style={sizing.workspace}
       >
@@ -121,7 +124,7 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
       </div>
       {/* biome-ignore lint/a11y/useSemanticElements: retain the existing focusable divider and its ARIA values. */}
       <div
-        className='dshgg-splitter'
+        className={chrome.splitter}
         role='separator'
         aria-orientation='horizontal'
         aria-label={props.label}
@@ -145,10 +148,10 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
               tabIndex: -1,
             })}
       >
-        <span className='dshgg-splitterLine' />
+        <span className={chrome.splitterLine} />
       </div>
       <div
-        className='dshgg-scroll dshgg-pane dshgg-paneBottom'
+        className={cx(foundation.scroll, chrome.pane, chrome.paneBottom)}
         data-collapsed={props.graphCollapsed === true ? 'true' : undefined}
         style={sizing.graph}
         ref={props.graphRef}

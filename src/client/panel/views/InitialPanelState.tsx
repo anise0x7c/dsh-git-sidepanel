@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { errorText } from '../../git/format.ts'
 import { AlertIcon, GitBranchIcon } from '../../icons.tsx'
+import controls from '../../styles/controls.module.css'
+import { cx } from '../../styles/cx.ts'
 import type { Failure } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { EmptyState } from '../feedback.tsx'
@@ -61,16 +63,24 @@ export function InitialPanelState({
         missingRepo ? (
           <>
             {onClone === undefined ? null : (
-              <button type='button' className='dshgg-btn dshgg-btnPrimary' onClick={onClone}>
+              <button
+                type='button'
+                className={cx(controls.btn, controls.btnPrimary)}
+                onClick={onClone}
+              >
                 {t('scm.clone')}
               </button>
             )}
-            <button type='button' className='dshgg-btn dshgg-btnGhost' onClick={onRefresh}>
+            <button
+              type='button'
+              className={cx(controls.btn, controls.btnGhost)}
+              onClick={onRefresh}
+            >
               {t('refresh')}
             </button>
           </>
         ) : (
-          <button type='button' className='dshgg-btn dshgg-btnGhost' onClick={onRetry}>
+          <button type='button' className={cx(controls.btn, controls.btnGhost)} onClick={onRetry}>
             {t('retry')}
           </button>
         )

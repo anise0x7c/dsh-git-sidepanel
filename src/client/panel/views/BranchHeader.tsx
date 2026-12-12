@@ -5,6 +5,10 @@
 
 import * as React from 'react'
 import { ChevronDownIcon, GitBranchIcon, RefreshIcon } from '../../icons.tsx'
+import chrome from '../../styles/chrome.module.css'
+import { cx } from '../../styles/cx.ts'
+import foundation from '../../styles/foundation.module.css'
+import menus from '../../styles/menus.module.css'
 import type { BranchInfo, Failure, RemoteBranchInfo, RepositoryStatus } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { BranchMenu } from '../BranchMenu.tsx'
@@ -68,11 +72,11 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
   const t = props.t
   const repo = props.repo
   return (
-    <div className='dshgg-toolbar'>
-      <div className='dshgg-branchWrap' ref={props.wrapRef}>
+    <div className={chrome.toolbar}>
+      <div className={chrome.branchWrap} ref={props.wrapRef}>
         <button
           type='button'
-          className='dshgg-branchChip'
+          className={chrome.branchChip}
           onClick={props.onToggleMenu}
           disabled={repo === null || props.busy !== null}
           aria-haspopup='menu'
@@ -88,22 +92,22 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
         >
           <GitBranchIcon size={14} />
           {props.branchLabel === undefined || props.branchLabel === null ? null : (
-            <span className='dshgg-branchName'>{props.branchLabel}</span>
+            <span className={chrome.branchName}>{props.branchLabel}</span>
           )}
           {props.ahead > 0 ? (
-            <span className='dshgg-sync' title={t('branch.ahead', { n: props.ahead })}>
+            <span className={chrome.sync} title={t('branch.ahead', { n: props.ahead })}>
               <span>{'\u2191'}</span>
               {String(props.ahead)}
             </span>
           ) : null}
           {props.behind > 0 ? (
-            <span className='dshgg-sync' title={t('branch.behind', { n: props.behind })}>
+            <span className={chrome.sync} title={t('branch.behind', { n: props.behind })}>
               <span>{'\u2193'}</span>
               {String(props.behind)}
             </span>
           ) : null}
           {repo?.upstream === undefined || repo?.upstream === null ? null : (
-            <span className='dshgg-upstream' title={t('branch.upstream', { name: repo.upstream })}>
+            <span className={chrome.upstream} title={t('branch.upstream', { name: repo.upstream })}>
               {repo.upstream}
             </span>
           )}
@@ -122,7 +126,7 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
           />
         ) : null}
       </div>
-      <span className='dshgg-spacer' />
+      <span className={foundation.spacer} />
       <IconButton
         label={t('refresh')}
         title={t('refresh')}
@@ -139,13 +143,13 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
           if (!next) props.onCloseToolbarMenu()
           else if (!props.toolbarMenu) props.onToggleToolbarMenu()
         }}
-        wrapClassName='dshgg-toolbarMenuWrap'
+        wrapClassName={cx(menus.toolbarMenuWrap)}
       >
         <MenuItem label={t('menu.showOutput')} onSelect={props.onShowOutput} />
       </MoreActionsMenu>
       {props.progress ? (
-        <span className='dshgg-progress' role='progressbar' aria-label={t('progress.label')}>
-          <span className='dshgg-progressBar' />
+        <span className={chrome.progress} role='progressbar' aria-label={t('progress.label')}>
+          <span className={chrome.progressBar} />
         </span>
       ) : null}
     </div>

@@ -1,5 +1,7 @@
 /*
- * Git source-control panel styles.
+ * Foundation: the panel shell, its scroll frame, tab titles and disclosure
+ * chevron. Every class here is shared by more than one surface, so it is the
+ * only module that owns global page structure.
  *
  * Every color, border, surface and focus ring comes from the host's `--dsw-*`
  * theme tokens, and text uses the host's `--dsw-font-*` scale, so the panel
@@ -10,9 +12,9 @@
  * Control Graph, including its `scmGraph.*` palette and 22px rows.
  */
 
-/* ------------------------------------------------------------------ base --- */
-
-.dshgg-root {
+/* The panel root is deliberately global: it is the mount point the host slot
+ * renders, and the stylesheet's only unscoped class. */
+:global(.dshgg-root) {
   position: relative;
   isolation: isolate;
   display: flex;
@@ -26,28 +28,28 @@
   background: transparent;
 }
 
-.dshgg-root button,
-.dshgg-root textarea {
+:global(.dshgg-root) button,
+:global(.dshgg-root) textarea {
   font-family: inherit;
 }
 
-.dshgg-root button {
+:global(.dshgg-root) button {
   box-sizing: border-box;
 }
 
-.dshgg-root :focus-visible {
+:global(.dshgg-root) :focus-visible {
   outline: var(--dsw-focus-ring-width) solid
     var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -2px;
 }
 
-.dshgg-spacer {
+.spacer {
   flex: 1;
 }
 
 /* Visually hidden live-region text: present for assistive technology, without
    taking layout space or a tab stop. */
-.dshgg-srOnly {
+.srOnly {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -59,7 +61,7 @@
   clip-path: inset(50%);
 }
 
-.dshgg-dot {
+.dot {
   flex: none;
   color: var(--dsw-alias-label-caption);
 }
@@ -67,7 +69,7 @@
 /* The stage is the positioning box shared by the panel content and the details
  * card that overlays it, so both keep the same height and the card never
  * resizes the content beneath it. */
-.dshgg-stage {
+.stage {
   position: relative;
   display: flex;
   flex: 1 1 auto;
@@ -77,10 +79,62 @@
   overflow: clip;
 }
 
-.dshgg-content {
+.content {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+/* The one scroll frame every section body, pane and overlay card uses. */
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 0 6px 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Tab titles. */
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.titleText {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Section and branch disclosure chevron. */
+.chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-caption);
+  transition: transform 150ms var(--ds-ease-in-out);
+}
+
+.chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
 }

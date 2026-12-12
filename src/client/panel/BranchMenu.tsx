@@ -6,6 +6,7 @@
 import * as React from 'react'
 import { errorText } from '../git/format.ts'
 import { CloudIcon } from '../icons.tsx'
+import controls from '../styles/controls.module.css'
 import type { BranchInfo, Failure, RemoteBranchInfo } from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
 import { MenuItem, MenuNote, MenuSurface } from './menu-popover.tsx'
@@ -46,7 +47,7 @@ export function BranchMenu(props: BranchMenuProps): React.ReactElement {
     content = (
       <MenuNote>
         {errorText(t, props.failure)}{' '}
-        <button type='button' className='dshgg-linkBtn' onClick={props.onRetry}>
+        <button type='button' className={controls.linkBtn} onClick={props.onRetry}>
           {t('retry')}
         </button>
       </MenuNote>

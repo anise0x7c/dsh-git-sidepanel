@@ -2,6 +2,10 @@
 
 import * as React from 'react'
 import { useId, useRef } from 'react'
+import controls from '../styles/controls.module.css'
+import { cx } from '../styles/cx.ts'
+import forms from '../styles/forms.module.css'
+import overlays from '../styles/overlays.module.css'
 
 /** Props of the shared floating operation panel. */
 export interface FloatingPanelProps {
@@ -39,9 +43,9 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
   const hasDescription = props.description !== undefined && props.description.trim() !== ''
   const canSubmit = props.canSubmit !== false
   return (
-    <div className='dshgg-floating-panel-layer'>
+    <div className={overlays.floatingPanelLayer}>
       <div
-        className='dshgg-floating-panel'
+        className={overlays.floatingPanel}
         role='alertdialog'
         aria-label={props.title}
         aria-labelledby={titleId}
@@ -62,26 +66,26 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
           if (!props.busy) props.onCancel()
         }}
       >
-        <div className='dshgg-floating-panel-body'>
-          <div id={titleId} className='dshgg-confirmTitle'>
+        <div className={overlays.floatingPanelBody}>
+          <div id={titleId} className={overlays.confirmTitle}>
             {props.title}
           </div>
           {hasDescription ? (
-            <div id={descriptionId} className='dshgg-confirmDesc'>
+            <div id={descriptionId} className={overlays.confirmDesc}>
               {props.description}
             </div>
           ) : null}
           {props.children}
           {props.busy && props.progress ? (
-            <div className='dshgg-dialogHint' role='status'>
+            <div className={forms.dialogHint} role='status'>
               {props.progress}
             </div>
           ) : null}
         </div>
-        <div className='dshgg-floating-panel-footer'>
+        <div className={overlays.floatingPanelFooter}>
           <button
             type='button'
-            className='dshgg-btn dshgg-btnGhost'
+            className={cx(controls.btn, controls.btnGhost, overlays.footerButton)}
             // biome-ignore lint/a11y/noAutofocus: the prompt deliberately opens with focus on Cancel so keyboard users can dismiss it.
             autoFocus={props.focusCancel !== false}
             aria-disabled={props.busy ? 'true' : undefined}
@@ -93,7 +97,7 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
           </button>
           <button
             type='button'
-            className='dshgg-btn dshgg-btnPrimary'
+            className={cx(controls.btn, controls.btnPrimary, overlays.footerButton)}
             disabled={!props.busy && !canSubmit}
             aria-disabled={props.busy || !canSubmit ? 'true' : undefined}
             onClick={() => {

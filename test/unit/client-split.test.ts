@@ -274,57 +274,57 @@ describe('split stylesheet contract', () => {
 
   test('the collapsed-header height and gap match the pure geometry', () => {
     assert.match(
-      read('section.css'),
-      /\.dshgg-sectionHeader\s*\{[^}]*\bheight:\s*30px/,
+      read('chrome.module.css'),
+      /\.sectionHeader\s*\{[^}]*\bheight:\s*30px/,
       'SECTION_HEADER_HEIGHT must match the section header',
     )
     assert.match(
-      read('scroll.css'),
-      /\.dshgg-scroll\s*\{[^}]*\bgap:\s*2px/,
+      read('foundation.module.css'),
+      /\.scroll\s*\{[^}]*\bgap:\s*2px/,
       'SECTION_GAP must match the pane gap',
     )
     assert.match(
-      read('section.css'),
-      /\.dshgg-workspaceGroups\s*\{[^}]*\bgap:\s*2px/,
+      read('chrome.module.css'),
+      /\.workspaceGroups\s*\{[^}]*\bgap:\s*2px/,
       'SECTION_GAP must match the nested group rhythm',
     )
     assert.match(
-      read('section.css'),
-      /\.dshgg-section\[data-depth="1"\]\s*>\s*\.dshgg-sectionHeader\s*\{[^}]*\btop:\s*30px/,
+      read('chrome.module.css'),
+      /\.section\[data-depth="1"\]\s*>\s*\.sectionHeader\s*\{[^}]*\btop:\s*30px/,
       'a nested header pins below the Workspace header',
     )
     assert.equal(SPLIT_MOTION_MS, 200)
   })
 
   test('panes transition their fold, except while dragging', () => {
-    const split = read('split.css')
+    const split = read('chrome.module.css')
     assert.match(split, new RegExp(`transition:[^;]*flex-basis ${SPLIT_MOTION_MS}ms`))
     assert.match(split, new RegExp(`transition:[^;]*flex-grow ${SPLIT_MOTION_MS}ms`))
     assert.match(
       split,
-      /\.dshgg-split\[data-resizing="true"\] \.dshgg-pane\s*\{\s*transition:\s*none/,
+      /\.split\[data-resizing="true"\] \.pane\s*\{\s*transition:\s*none/,
       'a pointer drag must not lag behind the divider',
     )
     assert.match(
-      read('motion.css'),
-      /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.dshgg-pane\s*\{\s*transition:\s*none/,
+      read('chrome.module.css'),
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.pane\s*\{\s*transition:\s*none/,
       'reduced motion takes the new pane height at once',
     )
   })
 
   test('a collapsed divider keeps its line but drops its hover and drag affordances', () => {
-    const split = read('split.css')
+    const split = read('chrome.module.css')
     assert.match(
       split,
-      /@media \(hover: hover\)[\s\S]*\.dshgg-splitter:not\(\[data-disabled="true"\]\):hover/,
+      /@media \(hover: hover\)[\s\S]*\.splitter:not\(\[data-disabled="true"\]\):hover/,
       'the hover highlight excludes the inert divider',
     )
-    assert.match(split, /\.dshgg-splitter\[data-disabled="true"\]\s*\{\s*cursor:\s*default/)
+    assert.match(split, /\.splitter\[data-disabled="true"\]\s*\{\s*cursor:\s*default/)
     assert.match(
       split,
-      /\.dshgg-splitterLine\s*\{[^}]*background:/,
+      /\.splitterLine\s*\{[^}]*background:/,
       'the disabled divider still paints its hairline',
     )
-    assert.match(split, /\.dshgg-pane\[data-collapsed="true"\]\s*\{[^}]*overflow-y:\s*hidden/)
+    assert.match(split, /\.pane\[data-collapsed="true"\]\s*\{[^}]*overflow-y:\s*hidden/)
   })
 })

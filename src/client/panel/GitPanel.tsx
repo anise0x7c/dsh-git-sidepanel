@@ -2,6 +2,7 @@
 import * as React from 'react'
 import { PROGRESS_MIN_VISIBLE_MS } from '../constants.ts'
 import { sortChangeEntries } from '../git/list.ts'
+import foundation from '../styles/foundation.module.css'
 import type { Notify } from '../toast/notify.ts'
 import type { CommitFileRow } from '../types/domain.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
@@ -419,7 +420,7 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
           />
         )}
         {initialPhase !== null ? (
-          <div className='dshgg-scroll'>
+          <div className={foundation.scroll}>
             <InitialPanelState
               t={t}
               phase={initialPhase}

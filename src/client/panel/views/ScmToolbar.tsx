@@ -13,6 +13,9 @@ import * as React from 'react'
 import { Fragment, useState } from 'react'
 import { errorText } from '../../git/format.ts'
 import { CloudIcon, TagIcon } from '../../icons.tsx'
+import controls from '../../styles/controls.module.css'
+import { cx } from '../../styles/cx.ts'
+import menus from '../../styles/menus.module.css'
 import type {
   BranchInfo,
   ChangeSort,
@@ -109,7 +112,7 @@ function failureNote(t: LocaleBinder, failure: Failure, onRetry: () => void): Re
   return (
     <MenuNote>
       {errorText(t, failure)}{' '}
-      <button type='button' className='dshgg-linkBtn' onClick={onRetry}>
+      <button type='button' className={controls.linkBtn} onClick={onRetry}>
         {t('retry')}
       </button>
     </MenuNote>
@@ -896,8 +899,8 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
       t={t}
       open={props.open}
       onOpenChange={props.onOpenChange}
-      wrapClassName='dshgg-viewWrap'
-      menuClassName='dshgg-panelMenu dshgg-scmMenu'
+      wrapClassName={cx(menus.viewWrap)}
+      menuClassName={cx(menus.panelMenu, menus.scmMenu)}
       floating
     >
       {rows}

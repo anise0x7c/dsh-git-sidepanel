@@ -3,6 +3,8 @@
  */
 
 import * as React from 'react'
+import classes from '../styles/controls.module.css'
+import { cx } from '../styles/cx.ts'
 
 /** Props of the shared icon button. */
 export interface IconButtonProps {
@@ -18,6 +20,8 @@ export interface IconButtonProps {
   readonly onClick?: React.MouseEventHandler<HTMLButtonElement>
   /** Icon element. */
   readonly children?: React.ReactNode
+  /** Extra class for a control variant, such as the compact row action. */
+  readonly className?: string
 }
 
 /**
@@ -29,7 +33,7 @@ export function IconButton(props: IconButtonProps): React.ReactElement {
   return (
     <button
       type='button'
-      className='dshgg-iconBtn'
+      className={cx(classes.iconBtn, props.className)}
       aria-label={props.label}
       title={props.title ?? props.label}
       disabled={props.disabled === true}

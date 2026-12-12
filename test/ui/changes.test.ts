@@ -258,9 +258,7 @@ test('the change lists and commit details keep the plain icon without a usable h
 
 test('a clean repository shows the clean text without a check icon', async () => {
   const mounted = await mountGit({ status: createStatus({ files: [] }) })
-  const clean = mounted.harness.findAll(
-    (element) => String(element.props?.className ?? '') === 'dshgg-clean',
-  )[0]
+  const clean = mounted.harness.findAll((element) => hasClass(element, 'dshgg-clean'))[0]
   assert.ok(clean, 'no clean-workspace state rendered')
   assert.match(elementText(clean), /clean\.title/)
   assert.match(elementText(clean), /clean\.desc/)

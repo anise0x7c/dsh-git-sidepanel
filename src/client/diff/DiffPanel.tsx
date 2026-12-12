@@ -12,9 +12,11 @@ import { IconButton } from '../panel/controls.tsx'
 import { EmptyState } from '../panel/feedback.tsx'
 import { useFailureToasts } from '../panel/hooks/useFailureToasts.ts'
 import { usePanelWiring } from '../panel/menu.ts'
+import controls from '../styles/controls.module.css'
 import type { Notify } from '../toast/notify.ts'
 import type { DiffResult, Failure } from '../types/domain.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
+import classes from './DiffPanel.module.css'
 import { renderDiff } from './render.tsx'
 
 /** Props of the diff tab body. */
@@ -146,20 +148,22 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
   const rawOrigPath = params.origPath
   const header =
     path !== null ? (
-      <div className='dshgg-diffHeader' {...(headerMenu ?? {})}>
-        <span className='dshgg-diffPath'>
-          <span className='dshgg-diffName'>{baseName(path)}</span>
+      <div className={classes.diffHeader} {...(headerMenu ?? {})}>
+        <span className={classes.diffPath}>
+          <span className={classes.diffName}>{baseName(path)}</span>
           {rawOrigPath === undefined || rawOrigPath === null || rawOrigPath === '' ? null : (
-            <span className='dshgg-diffFrom'>{t('diff.from', { path: String(rawOrigPath) })}</span>
+            <span className={classes.diffFrom}>
+              {t('diff.from', { path: String(rawOrigPath) })}
+            </span>
           )}
         </span>
-        <span className='dshgg-diffBadge' data-kind={badgeKind}>
+        <span className={classes.diffBadge} data-kind={badgeKind}>
           {badgeLabel}
         </span>
         {state.phase === 'ready' && state.diff !== null && state.diff.binary !== true ? (
-          <span className='dshgg-diffStats'>
-            <span className='dshgg-diffAdd'>{`+${state.diff.additions}`}</span>
-            <span className='dshgg-diffDel'>{`\u2212${state.diff.deletions}`}</span>
+          <span className={classes.diffStats}>
+            <span className={classes.diffAdd}>{`+${state.diff.additions}`}</span>
+            <span className={classes.diffDel}>{`\u2212${state.diff.deletions}`}</span>
           </span>
         ) : null}
         <IconButton label={t('diff.refresh')} title={t('diff.refresh')} onClick={retry}>
@@ -174,14 +178,14 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
       <EmptyState icon={<FileIcon size={26} />} title={t('diff.title')} desc={t('diff.pick')} />
     )
   } else if (state.phase === 'loading') {
-    content = <div className='dshgg-diffNote'>{t('diff.loading')}</div>
+    content = <div className={classes.diffNote}>{t('diff.loading')}</div>
   } else if (state.phase === 'error') {
     // The failure text and warning icon belong to the Toast; this note keeps a
     // retry control in the tab after the notice fades.
     content = (
-      <div className='dshgg-diffNote'>
+      <div className={classes.diffNote}>
         {t('diff.error')}{' '}
-        <button type='button' className='dshgg-linkBtn' onClick={retry}>
+        <button type='button' className={controls.linkBtn} onClick={retry}>
           {t('retry')}
         </button>
       </div>
@@ -191,9 +195,9 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
   }
 
   return (
-    <div className='dshgg-diffRoot' data-dsh-git-sidepanel-diff=''>
+    <div className={classes.diffRoot} data-dsh-git-sidepanel-diff=''>
       {header}
-      <div className='dshgg-diffBody'>{content}</div>
+      <div className={classes.diffBody}>{content}</div>
     </div>
   )
 }

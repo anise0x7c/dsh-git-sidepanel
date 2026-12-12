@@ -9,6 +9,9 @@ import type { FileTreeFolderRow, FileTreeRow } from '../git/tree.ts'
 import { HostFileIcon } from '../host-file-icon.tsx'
 import { ChevronRightIcon, MinusIcon, PlusIcon, UndoIcon } from '../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../menu/trigger.ts'
+import controls from '../styles/controls.module.css'
+import { cx } from '../styles/cx.ts'
+import foundation from '../styles/foundation.module.css'
 import type { LocaleBinder } from '../types/dsh.ts'
 import { IconButton } from './controls.tsx'
 
@@ -92,6 +95,7 @@ export function FileRow<Entry extends FileRowEntry>(
         label={props.t('actions.unstage')}
         title={props.t('actions.unstage')}
         disabled={props.busy === true}
+        className={cx(controls.rowAction)}
         onClick={(event) => {
           event.stopPropagation()
           props.onUnstage(entry)
@@ -107,6 +111,7 @@ export function FileRow<Entry extends FileRowEntry>(
         label={props.t('actions.stage')}
         title={props.t('actions.stage')}
         disabled={props.busy === true}
+        className={cx(controls.rowAction)}
         onClick={(event) => {
           event.stopPropagation()
           props.onStage(entry)
@@ -122,6 +127,7 @@ export function FileRow<Entry extends FileRowEntry>(
           label={props.t('actions.discard')}
           title={props.t('actions.discard')}
           disabled={props.busy === true}
+          className={cx(controls.rowAction)}
           onClick={(event) => {
             event.stopPropagation()
             props.onDiscard?.(entry)
@@ -154,7 +160,7 @@ export function FileRow<Entry extends FileRowEntry>(
     // biome-ignore lint/a11y/useKeyWithClickEvents: the row's key handler arrives through its menu-trigger props.
     // biome-ignore lint/a11y/useSemanticElements: the row keeps the shared row layout and its host menu trigger.
     <div
-      className='dshgg-row dshgg-fileRow'
+      className={cx(controls.row, controls.fileRow)}
       role='button'
       tabIndex={0}
       aria-label={`${props.t(statusKey(letter))} ${entry.path}`}
@@ -163,22 +169,22 @@ export function FileRow<Entry extends FileRowEntry>(
       {...rowProps}
       {...(paddingLeft === undefined ? {} : { style: { paddingLeft } })}
     >
-      <span className='dshgg-rowIcon'>
+      <span className={controls.rowIcon}>
         <HostFileIcon path={entry.path} size={16} />
       </span>
-      <span className='dshgg-fileName'>{name}</span>
+      <span className={controls.fileName}>{name}</span>
       {entry.origPath === undefined ? null : (
-        <span className='dshgg-fileArrow' title={entry.origPath}>
+        <span className={controls.fileArrow} title={entry.origPath}>
           {`\u2190 ${splitPath(entry.origPath).name}`}
         </span>
       )}
       {dir === '' || props.showDirectory === false ? null : (
-        <span className='dshgg-fileDir' title={entry.path}>
+        <span className={controls.fileDir} title={entry.path}>
           {dir}
         </span>
       )}
-      <span className='dshgg-fileActions'>{actionButtons}</span>
-      <span className='dshgg-status' data-status={letter}>
+      <span className={controls.fileActions}>{actionButtons}</span>
+      <span className={controls.status} data-status={letter}>
         {letter}
       </span>
     </div>
@@ -273,7 +279,7 @@ export function FileFolderRow(props: {
   return (
     // biome-ignore lint/a11y/useSemanticElements: the folder row keeps the shared row layout.
     <div
-      className='dshgg-row dshgg-folderRow'
+      className={cx(controls.row, controls.folderRow)}
       role='button'
       tabIndex={0}
       aria-expanded={open}
@@ -286,12 +292,12 @@ export function FileFolderRow(props: {
         props.onToggle(folder.path)
       }}
     >
-      <span className='dshgg-folderToggle'>
-        <span className='dshgg-chevron' data-open={open ? 'true' : 'false'}>
+      <span className={controls.folderToggle}>
+        <span className={foundation.chevron} data-open={open ? 'true' : 'false'}>
           <ChevronRightIcon size={12} />
         </span>
       </span>
-      <span className='dshgg-folderName'>{folder.label}</span>
+      <span className={controls.folderName}>{folder.label}</span>
     </div>
   )
 }

@@ -1,4 +1,9 @@
-/* ---------------------------------------------------------------- graph --- */
+/*
+ * Commit graph: the palette, the one line layer, the node cell, commit rows,
+ * reference badges, expanded change rows and end-of-graph paging. The graph is
+ * one cohesive surface, so all of its classes share this module even though
+ * several components render them.
+ */
 
 /* The commit graph follows Code OSS's Source Control Graph, so its palette is
  * derived from Code OSS's `scmGraph.*` color set rather than host tokens: five
@@ -9,7 +14,7 @@
  * 2:1 contrast ratio against the panel background in both themes, so the graph
  * reads as the plugin's own rendering without becoming hard to see. Badge text
  * uses the host's base background, standing in for Code OSS's `panel.background`. */
-.dshgg-root {
+:global(.dshgg-root) {
   --dshgg-scm-lane1: #d6a700;
   --dshgg-scm-lane2: #e0065b;
   --dshgg-scm-lane3: #a66200;
@@ -21,7 +26,7 @@
   --dshgg-scm-label-foreground: var(--dsw-alias-bg-base);
 }
 
-body[data-ds-dark-theme] .dshgg-root {
+:global(body[data-ds-dark-theme]) :global(.dshgg-root) {
   --dshgg-scm-ref: #00a8fb;
   --dshgg-scm-remote: #c27fdd;
 }
@@ -30,12 +35,12 @@ body[data-ds-dark-theme] .dshgg-root {
  * it paints over a row's hover surface, and the row's cell keeps the node. Its
  * inset matches the shared row's horizontal padding, so a lane and the node on
  * its row start on the same content edge. */
-.dshgg-graphBody {
+.graphBody {
   --dshgg-graph-inset: 6px;
   position: relative;
 }
 
-.dshgg-graphLayer {
+.graphLayer {
   position: absolute;
   top: 0;
   left: var(--dshgg-graph-inset);
@@ -48,7 +53,7 @@ body[data-ds-dark-theme] .dshgg-root {
 
 /* The row's cell is as wide as its graph width and as tall as the row; both come
  * from the element's own attributes. */
-.dshgg-graphSvg {
+.graphSvg {
   display: block;
   flex: none;
 }
@@ -56,7 +61,7 @@ body[data-ds-dark-theme] .dshgg-root {
 /* Code OSS's one-pixel strokes. Every segment of one color in the whole graph
  * shares an element, so a lane crossing a row boundary is one continuous
  * stroke and no seam can appear between two rows. */
-.dshgg-graphEdge {
+.graphEdge {
   fill: none;
   stroke-width: 1px;
   stroke-linecap: round;
@@ -67,17 +72,17 @@ body[data-ds-dark-theme] .dshgg-root {
  * is driven by the section's hovered row, because the gap belongs to the line
  * layer rather than to the row. */
 @media (hover: hover) {
-  .dshgg-graphRow:hover .dshgg-graphNode {
+  .graphRow:hover .graphNode {
     r: var(--dshgg-node-hover-r);
   }
 
-  .dshgg-graphRow:hover .dshgg-graphNode[data-paint="ring"] {
+  .graphRow:hover .graphNode[data-paint="ring"] {
     stroke-width: var(--dshgg-node-hover-stroke);
   }
 }
 
 /* Code OSS `.monaco-icon-label`: subject and description ellipsize together. */
-.dshgg-graphLabel {
+.graphLabel {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -87,33 +92,33 @@ body[data-ds-dark-theme] .dshgg-root {
   text-overflow: ellipsis;
 }
 
-.dshgg-graphSubject {
+.graphSubject {
   white-space: pre;
 }
 
-.dshgg-graphAuthor {
+.graphAuthor {
   margin-left: 0.5em;
   font-size: 0.9em;
   white-space: pre;
   opacity: 0.7;
 }
 
-.dshgg-graphRow[data-current="true"] .dshgg-graphSubject,
-.dshgg-graphRow[data-current="true"] .dshgg-graphAuthor {
+.graphRow[data-current="true"] .graphSubject,
+.graphRow[data-current="true"] .graphAuthor {
   font-weight: 600;
 }
 
 /* Code OSS `.label-container` and `.label`. The host's superellipse corner
  * shape would turn the clamped corner radius into a rounded square, so a badge
  * opts back into circular corner arcs and keeps the capsule silhouette. */
-.dshgg-graphBadges {
+.graphBadges {
   display: flex;
   flex-shrink: 0;
   gap: 4px;
   margin-left: 4px;
 }
 
-.dshgg-graphBadge {
+.graphBadge {
   display: flex;
   align-items: center;
   color: var(--dshgg-scm-label-foreground);
@@ -122,12 +127,12 @@ body[data-ds-dark-theme] .dshgg-root {
   corner-shape: round;
 }
 
-.dshgg-graphBadgeCount {
+.graphBadgeCount {
   padding-left: 4px;
   font-size: 12px;
 }
 
-.dshgg-graphBadgeIcon {
+.graphBadgeIcon {
   display: flex;
   padding: 1px;
 }
@@ -135,11 +140,11 @@ body[data-ds-dark-theme] .dshgg-root {
 /* The icon element is sized by its own attributes: 16px, or 12px for branches,
  * matching Code OSS's codicon font sizes inside an 18px badge. */
 
-.dshgg-graphBadge[data-icon="branch"] .dshgg-graphBadgeIcon {
+.graphBadge[data-icon="branch"] .graphBadgeIcon {
   padding: 3px;
 }
 
-.dshgg-graphBadgeName {
+.graphBadgeName {
   max-width: 100px;
   padding-right: 4px;
   overflow: hidden;
@@ -150,7 +155,7 @@ body[data-ds-dark-theme] .dshgg-root {
 
 /* End-of-graph paging: the load control keeps the section's inset instead of a
  * 22-pixel commit row, and a failed page puts its note beside the retry. */
-.dshgg-graphMore {
+.graphMore {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -158,20 +163,20 @@ body[data-ds-dark-theme] .dshgg-root {
   margin: 2px 6px 8px;
 }
 
-.dshgg-graphMoreText {
+.graphMoreText {
   min-width: 0;
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxs-12);
   overflow-wrap: anywhere;
 }
 
-.dshgg-graphMoreBtn {
+.graphMoreBtn {
   margin: 2px 6px 8px;
 }
 
 /* The paging control stays focusable while it loads, so it dims instead of
  * becoming disabled and dropping keyboard focus. */
-.dshgg-graphMoreBtn[data-loading="true"] {
+.graphMoreBtn[data-loading="true"] {
   opacity: 0.6;
   cursor: default;
 }
@@ -180,7 +185,7 @@ body[data-ds-dark-theme] .dshgg-root {
  * itself. The shared row carries their layout; each keeps a graph area as wide
  * as the commit's outgoing lanes, and the lanes themselves come from the
  * section's line layer. */
-.dshgg-graphChangeLanes {
+.graphChangeLanes {
   display: block;
   flex: none;
   height: 22px;
@@ -188,21 +193,21 @@ body[data-ds-dark-theme] .dshgg-root {
 
 /* A note row takes the shared row's metrics but neither its pointer skin nor
  * its hover surface: it is a status line, not a target. */
-.dshgg-graphChange[data-note] {
+.graphChange[data-note] {
   cursor: default;
 }
 
 @media (hover: hover) {
-  .dshgg-graphChange[data-note]:hover {
+  .graphChange[data-note]:hover {
     background: none;
   }
 }
 
-.dshgg-graphChangeNote {
+.graphChangeNote {
   color: var(--dsw-alias-label-tertiary);
 }
 
-.dshgg-graphChangeText {
+.graphChangeText {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -211,11 +216,11 @@ body[data-ds-dark-theme] .dshgg-root {
   text-overflow: ellipsis;
 }
 
-.dshgg-graphChangeNote[data-note="failure"] .dshgg-graphChangeText {
+.graphChangeNote[data-note="failure"] .graphChangeText {
   color: var(--dsw-alias-state-error-primary);
 }
 
-.dshgg-graphChangeRetry {
+.graphChangeRetry {
   flex: none;
   margin-left: 8px;
   padding: 0 4px;
@@ -227,7 +232,7 @@ body[data-ds-dark-theme] .dshgg-root {
   cursor: pointer;
 }
 
-.dshgg-graphChangeRetry:focus-visible {
+.graphChangeRetry:focus-visible {
   outline: var(--dsw-focus-ring-width) solid
     var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }

@@ -70,10 +70,18 @@ use the linked docs for behavior and implementation details.
   comments. Keep functions small and give exported helpers concise JSDoc.
 - Bind visible strings through `ctx.locale.bind('gitSidepanel')`; keep keys and
   interpolation placeholders in sync across both UI dictionaries.
-- Use `--dsw-*` for Host theme tokens. Keep the shared `.dshgg-row` responsible
-  for height, padding, hover surface and focus ring; row-specific styles add
-  content or graph geometry, not a second row layout. Refer to the runtime
-  contracts for the commit graph palette exception.
+- Author styles as CSS modules. A feature keeps `<Component>.module.css` beside
+  its `.tsx`; shared primitives live under `src/client/styles/`. Import the
+  default class map and resolve classes with `cx`; do not write a raw
+  `dshgg-` class name outside the panel root and the two drawing hooks. One
+  class has one owner, and a rule's subject class must live in that owner. Read
+  [the style guide](docs/STYLE.md) before adding a class, a shared primitive or
+  a global escape; a cross-module ancestor uses the other module's
+  `:global(.dshgg-<alias>)`, never a local class.
+- Use `--dsw-*` for Host theme tokens. Keep the shared `.row` responsible for
+  height, padding, hover surface and focus ring; row-specific styles add content
+  or graph geometry, not a second row layout. Put motion with the surface it
+  moves. Refer to the runtime contracts for the commit graph palette exception.
 - Keep menu triggers keyboard-accessible (`tabIndex` and `aria-haspopup="menu"`
   where appropriate). Preserve the Host's dismissal and focus behavior.
 - Take asynchronous guards from [guards.ts](src/client/panel/hooks/guards.ts)
@@ -98,6 +106,11 @@ use the linked docs for behavior and implementation details.
   its helpers to [ui-panel](test/support/ui-panel.ts) instead of growing a
   private fixture. Mount and clean up through that harness, so a failure still
   restores the timer, fetch and document globals.
+- Run `test/style-architecture.test.ts` through `pnpm check`; it rejects
+  duplicate class owners, unassembled or orphaned stylesheets, unknown or unused
+  classes, plain `.css` files, raw class names, implicit foreign contexts,
+  global escapes, `!important`, off-palette colors and bad keyframes. Add an
+  intentional-violation case when you add a style rule to the gate.
 - Have doubles mirror the real Host's payloads and call ordering; use the
   existing [fake context](test/support/fake-ctx.ts) as a starting point.
   Prefer a failing regression test first. Do not weaken behavioral assertions

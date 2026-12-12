@@ -5,20 +5,19 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { DETAILS_MOTION_MS, PROMPT_MOTION_MS } from '../../src/client/constants.ts'
 
-const readSheet = (name: string): string =>
-  readFileSync(new URL(`../../src/client/styles/${name}`, import.meta.url), 'utf8').replace(
+const readSheet = (path: string): string =>
+  readFileSync(new URL(`../../src/client/${path}`, import.meta.url), 'utf8').replace(
     /\/\*[\s\S]*?\*\//g,
     '',
   )
 
-// The details card's surface, the toolbar's activity bar and the AI commit
-// control live in their own sheets, so every sheet that can change their motion
-// is searched.
+// Reduced-motion rules live with the surface they still, so the search order
+// puts the earliest block first and every later block stays in the slice.
 const css = [
-  readSheet('motion.css'),
-  readSheet('commit-detail.css'),
-  readSheet('toolbar.css'),
-  readSheet('commit-box.css'),
+  readSheet('styles/controls.module.css'),
+  readSheet('panel/views/CommitBox.module.css'),
+  readSheet('styles/chrome.module.css'),
+  readSheet('styles/overlays.module.css'),
 ].join('\n')
 
 /**
@@ -43,7 +42,7 @@ function keyframes(name: string): string {
 }
 
 test('the operation prompt rises from the pane bottom and lowers away again', () => {
-  const wrapper = declarations('.dshgg-root .dshgg-promptMotion')
+  const wrapper = declarations(':global(.dshgg-root) .promptMotion')
   assert.match(wrapper, /\bposition:\s*absolute\s*;/, 'the motion box lies out of flow')
   assert.match(wrapper, /\binset:\s*0\s*;/, 'it spans the pane it clips')
   assert.match(
@@ -54,10 +53,10 @@ test('the operation prompt rises from the pane bottom and lowers away again', ()
   assert.doesNotMatch(wrapper, /\bdisplay:\s*contents\s*;/)
   assert.match(wrapper, /\bpointer-events:\s*none\s*;/, 'the box passes pointer input through')
   const enter = declarations(
-    '.dshgg-root .dshgg-promptMotion[data-phase="enter"] .dshgg-floating-panel',
+    ':global(.dshgg-root) .promptMotion[data-phase="enter"] .floating-panel',
   )
   const leave = declarations(
-    '.dshgg-root .dshgg-promptMotion[data-phase="leave"] .dshgg-floating-panel',
+    ':global(.dshgg-root) .promptMotion[data-phase="leave"] .floating-panel',
   )
   assert.match(enter, new RegExp(`\\banimation:\\s*dshgg-prompt-rise\\s+${PROMPT_MOTION_MS}ms\\b`))
   assert.match(enter, /\bboth\b/, 'the entering card keeps its final position')
@@ -68,13 +67,13 @@ test('the operation prompt rises from the pane bottom and lowers away again', ()
 })
 
 test('the commit details view travels in from the right edge and back out', () => {
-  const wrapper = declarations('.dshgg-root .dshgg-commitMotion')
+  const wrapper = declarations(':global(.dshgg-root) .commitMotion')
   assert.match(wrapper, /\bposition:\s*absolute\s*;/, 'the card overlays the content')
   assert.match(wrapper, /\binset:\s*4px\s*;/, 'it keeps the pane edge gap')
   assert.match(wrapper, /\bz-index:\s*15\s*;/, 'it sits above the content and below the prompt')
   assert.match(wrapper, /\bpointer-events:\s*none\s*;/, 'the layer passes input to the card')
-  const enter = declarations('.dshgg-root .dshgg-commitMotion[data-phase="enter"]')
-  const leave = declarations('.dshgg-root .dshgg-commitMotion[data-phase="leave"]')
+  const enter = declarations(':global(.dshgg-root) .commitMotion[data-phase="enter"]')
+  const leave = declarations(':global(.dshgg-root) .commitMotion[data-phase="leave"]')
   assert.match(
     enter,
     new RegExp(`\\banimation:\\s*dshgg-details-enter\\s+${DETAILS_MOTION_MS}ms\\b`),
@@ -84,13 +83,13 @@ test('the commit details view travels in from the right edge and back out', () =
     new RegExp(`\\banimation:\\s*dshgg-details-leave\\s+${DETAILS_MOTION_MS}ms\\b`),
   )
   assert.match(leave, /\bpointer-events:\s*none\s*;/)
-  const card = declarations('.dshgg-root .dshgg-commitCard')
+  const card = declarations(':global(.dshgg-root) .commitCard')
   assert.match(card, /\bbackground:\s*var\(--dsw-alias-bg-layer-1\)\s*;/)
   assert.match(card, /\bborder:\s*0\.5px\s+solid\s+var\(--dsw-alias-border-l1\)\s*;/)
   assert.doesNotMatch(card, /\bbox-shadow\s*:/, 'the card no longer paints a shadow')
   assert.match(card, /\bpointer-events:\s*auto\s*;/)
   const leaveCard = declarations(
-    '.dshgg-root .dshgg-commitMotion[data-phase="leave"] .dshgg-commitCard',
+    ':global(.dshgg-root) .commitMotion[data-phase="leave"] .commitCard',
   )
   assert.match(leaveCard, /\bpointer-events:\s*none\s*;/, 'a leaving card takes no input')
   assert.match(keyframes('dshgg-details-enter'), /translateX\(calc\(100% \+ \d+px\)\)/)
@@ -98,15 +97,19 @@ test('the commit details view travels in from the right edge and back out', () =
 })
 
 test('the details card borrows the operation prompt native frosted material', () => {
-  const supportsAt = css.indexOf('@supports (backdrop-filter: blur(1px))')
+  // The prompt and the card both have a frosted block; the card's block
+  // follows the card base, so anchor the split there instead of at the first
+  // `@supports` in the concatenated sheet.
+  const cardBaseAt = css.indexOf(':global(.dshgg-root) .commitCard')
+  const supportsAt = css.indexOf('@supports (backdrop-filter: blur(1px))', cardBaseAt)
   assert.ok(supportsAt !== -1, 'frosting is a progressive enhancement behind feature detection')
   const fallback = css.slice(0, supportsAt)
-  const card = declarations('.dshgg-root .dshgg-commitCard', fallback)
+  const card = declarations(':global(.dshgg-root) .commitCard', fallback)
   assert.match(card, /\bbackground:\s*var\(--dsw-alias-bg-layer-1\)\s*;/, 'a solid theme surface')
   assert.doesNotMatch(card, /\bbackdrop-filter\s*:/, 'the fallback needs no filtering')
 
   const filtered = css.slice(supportsAt)
-  const frosted = declarations('.dshgg-root .dshgg-commitCard', filtered)
+  const frosted = declarations(':global(.dshgg-root) .commitCard', filtered)
   assert.match(
     frosted,
     /\bbackground:\s*var\(--dsw-specific-menu, var\(--dsw-alias-bg-layer-1\)\)\s*;/,
@@ -122,18 +125,18 @@ test('reduced motion keeps both surfaces still', () => {
   const reduced = css.slice(start)
   assert.match(
     reduced,
-    /\.dshgg-promptMotion\[data-phase\][^{]*\.dshgg-floating-panel[^{]*\{[^}]*animation:\s*none\s*;/,
+    /\.promptMotion\[data-phase\][^{]*\.floating-panel[^{]*\{[^}]*animation:\s*none\s*;/,
   )
-  assert.match(reduced, /\.dshgg-commitMotion\[data-phase\][^{]*\{[^}]*animation:\s*none\s*;/)
+  assert.match(reduced, /\.commitMotion\[data-phase\][^{]*\{[^}]*animation:\s*none\s*;/)
 })
 
 test('the toolbar loading bar sweeps its track and stills under reduced motion', () => {
-  const track = declarations('.dshgg-progress')
+  const track = declarations('.progress')
   assert.match(track, /\bposition:\s*absolute\s*;/, 'the bar does not take toolbar layout height')
   assert.match(track, /\bbottom:\s*0\s*;/, 'the bar rides the toolbar edge')
   assert.match(track, /\boverflow:\s*hidden\s*;/, 'the track clips the moving segment')
   assert.match(track, /\bpointer-events:\s*none\s*;/, 'the indicator takes no input')
-  const bar = declarations('.dshgg-progressBar')
+  const bar = declarations('.progressBar')
   assert.match(bar, /\banimation:\s*dshgg-progress-slide\s+[^;]+\s+infinite\s*;/)
   assert.match(bar, /\bbackground:\s*var\(--dsw-[^;]+;/, 'the bar uses a host theme token')
   const sweep = keyframes('dshgg-progress-slide')
@@ -141,14 +144,14 @@ test('the toolbar loading bar sweeps its track and stills under reduced motion',
   assert.match(sweep, /translateX\(\d+%\)/, 'the segment ends beyond the right edge')
   const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
   assert.match(
-    declarations('.dshgg-progressBar', reduced),
+    declarations('.progressBar', reduced),
     /\banimation:\s*none\s*;/,
     'reduced motion holds the bar still',
   )
 })
 
 test('the AI commit control floats its own sparkle while it waits', () => {
-  const busy = declarations('.dshgg-commitSuggest[aria-busy="true"] svg')
+  const busy = declarations('.commitSuggest[aria-busy="true"] svg')
   assert.match(busy, /\banimation:\s*dshgg-suggest-float\s+[^;]+\s+infinite\s*;/)
   assert.doesNotMatch(busy, /dshgg-spin/, 'the waiting motion turns nothing')
   assert.doesNotMatch(busy, /\bscale\(/, 'the waiting motion never squashes the icon')
@@ -159,7 +162,7 @@ test('the AI commit control floats its own sparkle while it waits', () => {
   assert.doesNotMatch(float, /\bscale\(/, 'the waiting motion drifts instead of hopping')
   const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
   assert.match(
-    declarations('.dshgg-commitSuggest[aria-busy="true"] svg', reduced),
+    declarations('.commitSuggest[aria-busy="true"] svg', reduced),
     /\banimation:\s*none\s*;/,
     'reduced motion holds the waiting sparkle still',
   )

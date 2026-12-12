@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const sheet = readFileSync(
-  new URL('../../src/client/styles/scm-menu.css', import.meta.url),
+  new URL('../../src/client/styles/menus.module.css', import.meta.url),
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -23,25 +23,25 @@ function declarations(selector: string): string {
 }
 
 test('the Source Control menu scrolls within the viewport without a scrollbar', () => {
-  const menu = declarations('.dshgg-menu.dshgg-panelMenu')
+  const menu = declarations('.menu.panelMenu')
   assert.match(menu, /max-height:\s*calc\(100dvh - 128px\)/)
   assert.match(menu, /overflow-y:\s*auto/)
   assert.match(menu, /scrollbar-width:\s*none/)
   assert.doesNotMatch(menu, /max-height:\s*min\(/)
 
-  const scrollbar = declarations('.dshgg-menu.dshgg-panelMenu::-webkit-scrollbar')
+  const scrollbar = declarations('.menu.panelMenu::-webkit-scrollbar')
   assert.match(scrollbar, /display:\s*none/)
 })
 
 test('an expanded group dims its surface and a nested group darkens further', () => {
-  const group = declarations('.dshgg-panelMenu .dshgg-menuGroup')
+  const group = declarations('.panelMenu .menuGroup')
   assert.match(
     group,
     /background:\s*color-mix\(in srgb, var\(--dsw-static-neutral-1000\) 10%, transparent\)/,
   )
   assert.match(group, /border-radius:\s*var\(--dsw-radius-md\)/)
 
-  const nested = declarations('.dshgg-panelMenu .dshgg-menuGroup .dshgg-menuGroup')
+  const nested = declarations('.panelMenu .menuGroup .menuGroup')
   assert.match(
     nested,
     /background:\s*color-mix\(in srgb, var\(--dsw-static-neutral-1000\) 18%, transparent\)/,

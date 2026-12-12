@@ -32,6 +32,23 @@ shared wire module and the pure logic stay `.ts`, the bundle still lowers JSX
 with the classic `React.createElement` transform, and the architecture gate
 still recognises the two guarded host-primitive wrappers after the rename.
 
+The browser stylesheet is now a set of CSS modules instead of nineteen
+area-named sheets that shared the `dshgg-` prefix. The build scopes every local
+class to its source path (`dshgg-commitCard_<hash>`) and keeps the historical
+alias in the DOM, so a component's styles have one owning module and another
+surface can no longer restyle its class by source order. Feature modules live
+beside their components (`CommitBox`, `CommitDetails`, `OutputPanel`, `graph`,
+`DiffPanel`); shared primitives live under `styles/` as foundation, controls,
+chrome, menus, forms, states and overlays. The former `motion.css` rules moved
+to the surfaces they animate, and the details/output card keeps one shared
+surface module plus an output modifier. `scripts/css-modules.ts` compiles the
+modules, `styles/index.ts` keeps the cascade order, and
+`test/style-architecture.test.ts` rejects duplicate owners, unassembled or
+orphaned stylesheets, unknown or unused classes, raw class names, global
+escapes, `!important`, off-palette colors and bad keyframes. Visual behavior and
+the `dshgg-` DOM aliases are unchanged; each styled element gains its scoped
+class beside the alias.
+
 Releases now run from the pushed tag. `vX.Y.Z` starts
 `.github/workflows/release.yml`, which installs from the committed lockfile,
 builds the ignored entries, runs `pnpm check`, and then creates the GitHub

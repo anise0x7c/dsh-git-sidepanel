@@ -15,9 +15,12 @@ import type {
 import { refBadges } from '../../../git/graph.ts'
 import { CloudIcon, GitBranchIcon, TagIcon, TargetIcon } from '../../../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../../../menu/trigger.ts'
+import controls from '../../../styles/controls.module.css'
+import { cx } from '../../../styles/cx.ts'
 import type { CommitSummary } from '../../../types/domain.ts'
 import type { LocaleBinder } from '../../../types/dsh.ts'
 import { GraphCell, graphColorValue } from './GraphArtwork.tsx'
+import graph from './graph.module.css'
 
 /** Props of one commit row. */
 export interface GraphRowProps {
@@ -67,17 +70,17 @@ function Badge(props: { badge: RefBadge }): React.ReactElement {
   const badge = props.badge
   return (
     <span
-      className='dshgg-graphBadge'
+      className={graph.graphBadge}
       data-icon={badge.icon}
       data-color={badge.color}
       style={{ backgroundColor: graphColorValue(badge.color) }}
       title={badge.refs.map((ref) => ref.name).join(', ')}
     >
       {badge.count > 1 ? (
-        <span className='dshgg-graphBadgeCount'>{String(badge.count)}</span>
+        <span className={graph.graphBadgeCount}>{String(badge.count)}</span>
       ) : null}
-      <span className='dshgg-graphBadgeIcon'>{badgeIconElement(badge.icon)}</span>
-      {badge.name === null ? null : <span className='dshgg-graphBadgeName'>{badge.name}</span>}
+      <span className={graph.graphBadgeIcon}>{badgeIconElement(badge.icon)}</span>
+      {badge.name === null ? null : <span className={graph.graphBadgeName}>{badge.name}</span>}
     </span>
   )
 }
@@ -128,19 +131,19 @@ export function GraphRow(props: GraphRowProps): React.ReactElement {
     row.refs.length === 0 ? '' : `${row.refs.map((ref) => ref.name).join(', ')} · `
   return (
     <div
-      className='dshgg-row dshgg-graphRow'
+      className={cx(controls.row, graph.graphRow)}
       data-current={row.kind === 'HEAD' ? 'true' : undefined}
       data-expanded={props.expanded === true ? 'true' : undefined}
       title={`${titlePrefix}${commit.shortOid} ${subject} · ${commit.author} · ${ago} · ${t('menu.hint')}`}
       {...rowProps}
     >
       <GraphCell geometry={props.geometry} />
-      <span className='dshgg-graphLabel'>
-        <span className='dshgg-graphSubject'>{subject}</span>
-        {commit.author === '' ? null : <span className='dshgg-graphAuthor'>{commit.author}</span>}
+      <span className={graph.graphLabel}>
+        <span className={graph.graphSubject}>{subject}</span>
+        {commit.author === '' ? null : <span className={graph.graphAuthor}>{commit.author}</span>}
       </span>
       {badges.length === 0 ? null : (
-        <span className='dshgg-graphBadges'>
+        <span className={graph.graphBadges}>
           {badges.map((badge, index) => (
             <Badge
               // biome-ignore lint/suspicious/noArrayIndexKey: the badge order is part of the key's identity.

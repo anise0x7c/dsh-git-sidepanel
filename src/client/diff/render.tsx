@@ -6,6 +6,7 @@ import * as React from 'react'
 import { MAX_RENDERED_DIFF_LINES } from '../constants.ts'
 import type { DiffResult } from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
+import classes from './DiffPanel.module.css'
 
 /**
  * Render one diff payload.
@@ -15,28 +16,28 @@ import type { LocaleBinder } from '../types/dsh.ts'
  */
 export function renderDiff(t: LocaleBinder, diff: DiffResult | null | undefined): React.ReactNode {
   if (diff === null || diff === undefined)
-    return <div className='dshgg-diffNote'>{t('diff.empty')}</div>
-  if (diff.binary === true) return <div className='dshgg-diffNote'>{t('diff.binary')}</div>
+    return <div className={classes.diffNote}>{t('diff.empty')}</div>
+  if (diff.binary === true) return <div className={classes.diffNote}>{t('diff.binary')}</div>
   const hunks = Array.isArray(diff.hunks) ? diff.hunks : []
   if (hunks.length === 0) {
     // A pure rename has no line changes; Git reports the two paths instead.
     if (typeof diff.renameFrom === 'string' && typeof diff.renameTo === 'string') {
-      return <div className='dshgg-diffNote'>{t('diff.renamed', { path: diff.renameFrom })}</div>
+      return <div className={classes.diffNote}>{t('diff.renamed', { path: diff.renameFrom })}</div>
     }
-    return <div className='dshgg-diffNote'>{t('diff.empty')}</div>
+    return <div className={classes.diffNote}>{t('diff.empty')}</div>
   }
   const rows: React.ReactNode[] = []
   let rendered = 0
   let clipped = false
   if (diff.truncated === true)
     rows.push(
-      <div key='truncated' className='dshgg-diffNote'>
+      <div key='truncated' className={classes.diffNote}>
         {t('diff.truncated')}
       </div>,
     )
   for (const [index, hunk] of hunks.entries()) {
     rows.push(
-      <div key={`hunk:${index}`} className='dshgg-hunkHeader'>
+      <div key={`hunk:${index}`} className={classes.hunkHeader}>
         {hunk.header ?? ''}
       </div>,
     )
@@ -62,11 +63,11 @@ export function renderDiff(t: LocaleBinder, diff: DiffResult | null | undefined)
         newLine += 1
       }
       rows.push(
-        <div key={`line:${index}:${lineIndex}`} className='dshgg-diffLine' data-type={line.t}>
-          <span className='dshgg-gutter'>{oldNumber}</span>
-          <span className='dshgg-gutter'>{newNumber}</span>
-          <span className='dshgg-marker'>{line.t === ' ' ? '' : line.t}</span>
-          <span className='dshgg-code'>{line.text === '' ? ' ' : line.text}</span>
+        <div key={`line:${index}:${lineIndex}`} className={classes.diffLine} data-type={line.t}>
+          <span className={classes.gutter}>{oldNumber}</span>
+          <span className={classes.gutter}>{newNumber}</span>
+          <span className={classes.marker}>{line.t === ' ' ? '' : line.t}</span>
+          <span className={classes.code}>{line.text === '' ? ' ' : line.text}</span>
         </div>,
       )
       rendered += 1
@@ -75,7 +76,7 @@ export function renderDiff(t: LocaleBinder, diff: DiffResult | null | undefined)
   }
   if (clipped)
     rows.push(
-      <div key='clipped' className='dshgg-diffNote'>
+      <div key='clipped' className={classes.diffNote}>
         {t('diff.truncated')}
       </div>,
     )

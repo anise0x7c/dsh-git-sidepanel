@@ -1,8 +1,14 @@
 /**
- * The browser bundle imports its stylesheet as text; esbuild's `text` loader
- * supplies it, and this declaration gives TypeScript the same shape.
+ * CSS module contract for the browser bundle.
+ *
+ * The build's `dsh-css-modules` plugin turns each `*.module.css` import into a
+ * generated module exporting the scoped stylesheet text and a class map. The
+ * map carries both the source class name and its camelCase alias, so a
+ * hyphenated class can be written `styles.floatingPanel` while the DOM keeps
+ * the historical `dshgg-floating-panel` alias for tests and debugging.
  */
-declare module '*.css' {
-  const content: string
-  export default content
+declare module '*.module.css' {
+  const classes: Readonly<Record<string, string>>
+  export const css: string
+  export default classes
 }

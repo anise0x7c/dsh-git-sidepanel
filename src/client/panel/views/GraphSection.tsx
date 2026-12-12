@@ -18,6 +18,9 @@ import {
   graphRowGeometry,
 } from '../../git/graph.ts'
 import type { MenuTarget, MenuTriggerFactory } from '../../menu/trigger.ts'
+import controls from '../../styles/controls.module.css'
+import { cx } from '../../styles/cx.ts'
+import states from '../../styles/states.module.css'
 import type { CommitFileRow, CommitSummary, Failure, GraphReferences } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitExpansion } from '../hooks/useCommitExpansion.ts'
@@ -26,6 +29,7 @@ import type { ChangeRowItem } from './graph/CommitChangeRows.tsx'
 import { changeRowItems, renderCommitChangeRows } from './graph/CommitChangeRows.tsx'
 import { GraphRow } from './graph/CommitGraphRow.tsx'
 import { GraphBody } from './graph/GraphArtwork.tsx'
+import graph from './graph/graph.module.css'
 
 /** Menu wiring the history section receives from the panel. */
 export interface GraphSectionMenu {
@@ -134,7 +138,7 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
   const rows: React.ReactNode[] = []
   if (props.loading === true && commits === null) {
     rows.push(
-      <div key='loading' className='dshgg-note'>
+      <div key='loading' className={states.note}>
         {t('graph.loading')}
       </div>,
     )
@@ -142,16 +146,20 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
     // The failure text and its type icon are the native Toast's job; the pane
     // keeps a compact retry so the read stays reachable after the notice fades.
     rows.push(
-      <div key='error' className='dshgg-graphMore'>
-        <span className='dshgg-graphMoreText'>{t('error.title')}</span>
-        <button type='button' className='dshgg-btn dshgg-btnGhost' onClick={props.onRetry}>
+      <div key='error' className={graph.graphMore}>
+        <span className={graph.graphMoreText}>{t('error.title')}</span>
+        <button
+          type='button'
+          className={cx(controls.btn, controls.btnGhost)}
+          onClick={props.onRetry}
+        >
           {t('retry')}
         </button>
       </div>,
     )
   } else if (commits === null || commits.length === 0) {
     rows.push(
-      <div key='empty' className='dshgg-note'>
+      <div key='empty' className={states.note}>
         {t('graph.empty')}
       </div>,
     )
@@ -204,9 +212,9 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
     const moreFailure = props.moreFailure ?? null
     if (loadMore !== null && moreFailure !== null) {
       rows.push(
-        <div key='moreError' className='dshgg-graphMore'>
-          <span className='dshgg-graphMoreText'>{errorText(t, moreFailure)}</span>
-          <button type='button' className='dshgg-btn dshgg-btnGhost' onClick={loadMore}>
+        <div key='moreError' className={graph.graphMore}>
+          <span className={graph.graphMoreText}>{errorText(t, moreFailure)}</span>
+          <button type='button' className={cx(controls.btn, controls.btnGhost)} onClick={loadMore}>
             {t('retry')}
           </button>
         </div>,
@@ -220,7 +228,7 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
         <button
           key='more'
           type='button'
-          className='dshgg-btn dshgg-btnGhost dshgg-graphMoreBtn'
+          className={cx(controls.btn, controls.btnGhost, graph.graphMoreBtn)}
           data-loading={loading ? 'true' : undefined}
           aria-busy={loading ? 'true' : undefined}
           aria-disabled={loading ? 'true' : undefined}

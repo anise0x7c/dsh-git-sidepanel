@@ -11,6 +11,10 @@
 import * as React from 'react'
 import { useEffect, useRef } from 'react'
 import { CheckIcon, ChevronDownIcon, MoreIcon } from '../icons.tsx'
+import { menuAnchor } from '../menu/anchor.ts'
+import controls from '../styles/controls.module.css'
+import { cx } from '../styles/cx.ts'
+import menus from '../styles/menus.module.css'
 import type { LocaleBinder } from '../types/dsh.ts'
 
 const menuEscapeKeys = new WeakSet<KeyboardEvent>()
@@ -84,7 +88,7 @@ export interface MenuSurfaceProps {
   readonly label: string
   /** Align the popup to the wrapper's trailing edge. */
   readonly alignEnd?: boolean
-  /** Extra class names, such as `dshgg-commitMenu`. */
+  /** Extra resolved class names, such as the commit menu's width modifier. */
   readonly className?: string
   /** Position overrides for a popup that escapes a scrolling pane. */
   readonly style?: React.CSSProperties
@@ -98,12 +102,9 @@ export interface MenuSurfaceProps {
  * @returns the popup element.
  */
 export function MenuSurface(props: MenuSurfaceProps): React.ReactElement {
-  const classes = ['dshgg-menu']
-  if (props.alignEnd === true) classes.push('dshgg-menuEnd')
-  if (props.className !== undefined) classes.push(props.className)
   return (
     <div
-      className={classes.join(' ')}
+      className={cx(menus.menu, props.alignEnd === true && menus.menuEnd, props.className)}
       role='menu'
       aria-label={props.label}
       {...(props.style === undefined ? {} : { style: props.style })}
@@ -143,7 +144,7 @@ export function MenuItem(props: MenuItemProps): React.ReactElement {
   return (
     <button
       type='button'
-      className='dshgg-menuItem'
+      className={menus.menuItem}
       role={radio ? 'menuitemradio' : 'menuitem'}
       {...(radio ? { 'aria-checked': props.checked === true } : {})}
       {...(props.dataAction === undefined ? {} : { 'data-action': props.dataAction })}
@@ -156,8 +157,8 @@ export function MenuItem(props: MenuItemProps): React.ReactElement {
         if (props.disabled !== true) props.onSelect()
       }}
     >
-      {hasCheck ? <span className='dshgg-menuCheck'>{check}</span> : null}
-      <span className='dshgg-menuLabel'>{props.label}</span>
+      {hasCheck ? <span className={menus.menuCheck}>{check}</span> : null}
+      <span className={menus.menuLabel}>{props.label}</span>
     </button>
   )
 }
@@ -182,12 +183,12 @@ export function MenuDisclosure(props: MenuDisclosureProps): React.ReactElement {
     <button
       type='button'
       role='menuitem'
-      className='dshgg-menuItem dshgg-menuDisclosure'
+      className={cx(menus.menuItem, menus.menuDisclosure)}
       aria-expanded={props.expanded}
       onClick={props.onToggle}
     >
-      <span className='dshgg-menuLabel'>{props.label}</span>
-      <ChevronDownIcon size={12} className='dshgg-menuCaret' />
+      <span className={menus.menuLabel}>{props.label}</span>
+      <ChevronDownIcon size={12} className={cx(menus.menuCaret)} />
     </button>
   )
 }
@@ -208,7 +209,7 @@ export interface MenuGroupProps {
 export function MenuGroup(props: MenuGroupProps): React.ReactElement {
   return (
     // biome-ignore lint/a11y/useSemanticElements: the group stays inside the popup's menu surface.
-    <div className='dshgg-menuGroup' role='group' aria-label={props.label}>
+    <div className={menus.menuGroup} role='group' aria-label={props.label}>
       {...flatChildren(props.children)}
     </div>
   )
@@ -220,7 +221,7 @@ export function MenuGroup(props: MenuGroupProps): React.ReactElement {
  */
 export function MenuSeparator(): React.ReactElement {
   // biome-ignore lint/a11y/useSemanticElements: the separator keeps the popup's existing markup.
-  return <div className='dshgg-menuSeparator' role='separator' />
+  return <div className={menus.menuSeparator} role='separator' />
 }
 
 /** Props of a non-interactive menu note. */
@@ -235,7 +236,7 @@ export interface MenuNoteProps {
  * @returns the note element.
  */
 export function MenuNote(props: MenuNoteProps): React.ReactElement {
-  return <div className='dshgg-menuNote'>{...flatChildren(props.children)}</div>
+  return <div className={menus.menuNote}>{...flatChildren(props.children)}</div>
 }
 
 /** Props of the shared More actions trigger and popup. */
@@ -248,7 +249,7 @@ export interface MoreActionsMenuProps {
   readonly onOpenChange: (open: boolean) => void
   /** Wrapper class that positions the popup for its surface. */
   readonly wrapClassName: string
-  /** Extra popup class, such as `dshgg-panelMenu`, applied to the menu surface. */
+  /** Extra resolved popup classes, such as the panel and SCM width modifiers. */
   readonly menuClassName?: string
   /** Disable the trigger and close the popup while it is disabled. */
   readonly disabled?: boolean
@@ -309,7 +310,7 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
     <div className={props.wrapClassName} ref={wrap}>
       <button
         type='button'
-        className='dshgg-iconBtn'
+        className={controls.iconBtn}
         aria-label={t('menu.more')}
         title={t('menu.more')}
         aria-haspopup='menu'
@@ -354,53 +355,4 @@ function fixedMenuStyle(trigger: HTMLButtonElement | null): React.CSSProperties 
   const rect = trigger.getBoundingClientRect()
   const anchor = menuAnchor(rect, { width: window.innerWidth, height: window.innerHeight })
   return anchor === undefined ? undefined : { position: 'fixed', left: 'auto', ...anchor }
-}
-
-/** Rect a popup anchors below. */
-export interface MenuAnchorRect {
-  /** Bottom edge in viewport coordinates. */
-  readonly bottom: number
-  /** Right edge in viewport coordinates. */
-  readonly right: number
-  /** Trigger width. */
-  readonly width: number
-  /** Trigger height. */
-  readonly height: number
-}
-
-/** Viewport a popup must fit inside. */
-export interface MenuAnchorViewport {
-  /** Viewport width. */
-  readonly width: number
-  /** Viewport height. */
-  readonly height: number
-}
-
-/** Viewport position and height cap of one anchored popup. */
-export interface MenuAnchor {
-  /** Top edge. */
-  readonly top: number
-  /** Distance from the viewport's right edge. */
-  readonly right: number
-  /** Height cap, so the popup scrolls instead of crossing the viewport bottom. */
-  readonly maxHeight: number
-}
-
-/**
- * Place a popup below its trigger and keep it inside the viewport.
- * @param rect - trigger rect in viewport coordinates.
- * @param viewport - viewport size.
- * @returns the anchor geometry, or undefined for a zero-size trigger.
- */
-export function menuAnchor(
-  rect: MenuAnchorRect,
-  viewport: MenuAnchorViewport,
-): MenuAnchor | undefined {
-  if (rect.width === 0 && rect.height === 0) return undefined
-  const top = rect.bottom + 6
-  return {
-    top,
-    right: Math.max(8, viewport.width - rect.right),
-    maxHeight: Math.max(160, viewport.height - top - 8),
-  }
 }

@@ -6,6 +6,8 @@
 
 import * as React from 'react'
 import { RepoFetchIcon, RepoPullIcon, RepoPushIcon } from '../../icons.tsx'
+import { cx } from '../../styles/cx.ts'
+import menus from '../../styles/menus.module.css'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
 import { MoreActionsMenu } from '../menu-popover.tsx'
@@ -75,8 +77,8 @@ export function GraphRemoteActions(props: GraphRemoteActionsProps): React.ReactE
           if (!next) props.onCloseMenu()
           else if (!props.menuOpen) props.onToggleMenu()
         }}
-        wrapClassName='dshgg-remoteWrap'
-        menuClassName='dshgg-panelMenu'
+        wrapClassName={cx(menus.remoteWrap)}
+        menuClassName={cx(menus.panelMenu)}
         disabled={!props.hasRepo}
       >
         {props.menuNode}

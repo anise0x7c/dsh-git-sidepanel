@@ -48,7 +48,7 @@ test('the commit button follows the message and posts a commit', async () => {
   const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
   const emptyBox = messageBox()
   assert.equal(emptyBox?.props.rows, 1, 'the message box starts one line high')
-  assert.equal(emptyBox?.props.className, 'dshgg-commitMessage')
+  assert.ok(emptyBox !== undefined && hasClass(emptyBox, 'dshgg-commitMessage'))
   mounted.harness.change(emptyBox, 'feat: git sidebar')
   await mounted.harness.flush()
   assert.equal(commitButton().props.disabled, false)

@@ -68,14 +68,16 @@ src/
     assets.d.ts               ambient CSS-module declaration for the typecheck
     constants.ts              identifiers, paths, rendering limits
     locale/{en,zh}.ts          UI dictionaries
-    styles/                   per-area CSS sections (including scm-menu.css) and the ordered cascade assembly
+    styles/                   shared CSS modules (foundation, controls, chrome, menus,
+                              forms, states, overlays), the ordered assembly and `cx`
     styles.ts                 effect-owned, refcounted style lease
     icons.tsx                 SVG renderers
     host-file-icon.tsx        the host's file-type glyph, resolved softly with the plugin icon as fallback
     toast/                    the single-notice store and the native Toast host with a shared-service fallback
     data/caller.ts            the only fetch layer
     git/{format,list,tree,graph}.ts pure formatting, selected list ordering, commit-file tree, Code OSS graph port
-    menu/                     captured targets and triggers, clipboard, actions, command bus
+    menu/                     captured targets and triggers, clipboard, actions, command bus,
+                              and the pure popup anchor math
     panel/
       controls.tsx, rows.tsx  controls and rows for the flat and tree change lists and the commit-details folder tree
       async-guard.ts           pure request-token and repository-generation scopes
@@ -109,18 +111,19 @@ src/
       hooks/useOutputChannels.ts   the three output channels behind one hook call
       views/                  the Workspace section, its Source Control menu and its
                               nested change groups, the branch/commit/graph sections, the
-                              commit action
-                              menu, remote controls, reference/remote dialogs, the
-                              commit-details card, the SCM toolbar and forms, the
-                              three-channel output card and the split view
+                              commit action menu, remote controls, reference/remote
+                              dialogs, the commit-details card, the SCM toolbar and forms,
+                              the three-channel output card and the split view; each
+                              feature surface keeps its stylesheet beside it
         ScmToolbar.tsx, ScmDialog.tsx Source Control menu rows and the shared SCM forms
         graph/                shared SVG artwork, commit row/badge and expanded change-row presentation
       surfaces.ts            pure menu, operation prompt and covering-card transitions
       GitPanel.tsx            Host slot, command and view assembly
-    diff/                     diff panel and pure diff rendering
+    diff/                     diff panel, pure diff rendering and its stylesheet
     titles.tsx, plugin.ts     tab titles and plugin registration assembly
 scripts/
   build.ts                    both build targets, watch, read-only freshness gate
+  css-modules.ts              scoped CSS-module transform and its esbuild plugin
   verify-contract.ts          integration with the real installed DSH registry
 test/
   *.test.ts                   Host contract, loader, workflow and architecture regressions
@@ -131,6 +134,7 @@ test/
                               diff, menu, menu-fallback, scm-menu, live, toast
   types/rpc.type-test.ts      compile-only RPC request/response assertions
   support/architecture.ts     TypeScript-AST import graph checks over virtual source trees
+  support/style-architecture.ts  CSS-module ownership, usage and scoping checks
   support/ui-panel.ts         shared rendered-UI harness: bundle loader, mountGit and helpers
   unit/*.test.ts              pure modules, no Git process or DOM
   support/*.ts                fixtures, minimal React, fake context/menu/Host, shared test
@@ -158,6 +162,7 @@ panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/a
                   hooks/useSurfacePresence, type-only hooks/types }
 pure git/menu/locale logic -> no React, no ctx
 pure panel/commands, panel/async-guard, panel/scm-lists -> no React, no ctx, no requests
+styles/cx -> no React, no ctx; component CSS modules -> build-time resources only
 panel/inert -> no React, no ctx
 host-file-icon -> { icons, react, one guarded host-module request }
 toast/ToastHost -> { toast/notify, icons, react, one guarded host-module request }
@@ -213,6 +218,46 @@ already exceeded a limit when the gate landed record their measured value in
 `test/support/hook-baseline.ts`; a baseline may only shrink, and an entry whose
 module now fits the default limit must be deleted, so the exceptions disappear
 as the code is refactored.
+
+## Style architecture
+
+The browser half ships one injected stylesheet, but its authoring surface is a
+set of CSS modules. `scripts/css-modules.ts` is the build's only CSS transform:
+it scopes every local class to its source path, keeps the historical
+`dshgg-<name>` alias in the DOM, and emits a generated JavaScript module that
+exports the scoped CSS text and the class map. `styles/index.ts` imports each
+module's `css` export and concatenates them in cascade order; components import
+the default map and resolve classes through `styles/cx.ts`.
+
+Shared modules live under `src/client/styles/` (foundation, controls, chrome,
+menus, forms, states, overlays). A feature surface keeps its module beside its
+component: `panel/views/CommitBox.module.css`, `CommitDetails.module.css`,
+`OutputPanel.module.css`, `graph/graph.module.css` and
+`diff/DiffPanel.module.css`. [The style guide](STYLE.md) is the ownership map
+and authoring guide.
+
+The style gate (`test/style-architecture.test.ts` over
+`test/support/style-architecture.ts`) rejects a class owned by two stylesheets,
+a class read but not exported, an owned class no component reads, a stylesheet
+missing from the assembly or from component imports, a raw class name outside
+the documented global set, a `:global` escape beyond the panel root,
+`!important`, a raw color outside the graph palette, and duplicate or
+unprefixed keyframes. The real tree is checked alongside intentional violation
+fixtures, so a new exception must be added to the checker and this guide in the
+same change.
+
+A local class in a selector must be owned by that module or rendered from that
+module's map; a cross-module ancestor uses its stable alias explicitly, as in
+`:global(.dshgg-sectionHeader) .iconBtn`. The gate's `foreign-context` rule
+rejects the implicit form, because the scoped selector would silently match
+nothing.
+
+The old split-by-area sheet is gone. `motion.css` used to restyle classes owned
+by the commit box, toolbar, split and overlays; its rules now live with the
+surface that owns the animation. The details/output card is the one deliberate
+shared primitive: `overlays.module.css` owns the card surface and its header
+row, and `OutputPanel.module.css` adds the `.outputCard` modifier because the
+output module follows the overlays module in the assembly.
 
 ## Data flow
 
@@ -446,11 +491,12 @@ fetched refs appear.
 - Absolute copy paths use `repo.root`, never the possibly nested Session cwd.
 - All static UI copy comes from the bound English/Chinese dictionaries; a Git
   or Host failure detail whose code has no dictionary entry is shown verbatim.
-  Styling retains the Host theme tokens and keyboard/menu focus semantics. The
-  one exception is the commit graph, which uses a restyled version of Code OSS's
-  `scmGraph.*` palette as `--dshgg-scm-*` variables (same hue families,
-  contrast-checked, dark variants under `body[data-ds-dark-theme]`) and Code
-  OSS's 22px graph rows and curve geometry.
+  Styling retains the Host theme tokens and keyboard/menu focus semantics, and
+  every local class is scoped to its CSS module with a readable `dshgg-` alias
+  in the DOM. The one exception is the commit graph, which uses a restyled
+  version of Code OSS's `scmGraph.*` palette as `--dshgg-scm-*` variables (same
+  hue families, contrast-checked, dark variants under `body[data-ds-dark-theme]`)
+  and Code OSS's 22px graph rows and curve geometry.
 
 ## Build and quality gates
 
@@ -463,8 +509,9 @@ to the Host-provided `React.createElement` / `React.Fragment` without a
 imports in tooling and source-level tests. esbuild
 emits self-contained JavaScript plus a source map that embeds the sources,
 targeting ES2022. The Host target is Node ESM; the browser is CJS inside its DSH
-loader wrapper, with CSS imported as text and React external. Both are
-dependency-free at install.
+loader wrapper, with CSS modules compiled to class-map modules and their text
+assembled by `styles/index.ts`; React stays external. Both are dependency-free
+at install.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -555,6 +602,10 @@ release.
 - Add new mutually exclusive surfaces through the panel's pure transitions, not
   by closing sibling surfaces from every trigger. Keep focus and presence in
   their adapters and I/O in the existing data and operation hooks.
+- Add a component's styles as `<Component>.module.css` beside it and import the
+  class map; add shared primitives under `src/client/styles/` only when a second
+  surface truly shares the treatment. Follow [the style guide](STYLE.md) and run
+  the style gate before adding a new global escape or raw value.
 - Extend shared DTOs and validate Host inputs before adding an RPC operation.
 - Update source, tests and docs, run `pnpm build && pnpm check`, then run the
   real DSH contract check when touching registration or menu boundaries.

@@ -7,9 +7,12 @@
 import * as React from 'react'
 import { errorText, formatLogTimestamp } from '../../git/format.ts'
 import { ArrowLeftIcon, RefreshIcon, TrashIcon } from '../../icons.tsx'
+import controls from '../../styles/controls.module.css'
+import overlays from '../../styles/overlays.module.css'
 import type { Failure, OutputChannel, OutputEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
+import classes from './OutputPanel.module.css'
 
 /** Empty note each channel shows before the first entry. */
 const EMPTY_NOTE: Readonly<Record<OutputChannel, string>> = {
@@ -61,9 +64,9 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
 
   const failureNote =
     props.failure === null ? null : (
-      <div key='failure' className='dshgg-outputNote'>
+      <div key='failure' className={classes.outputNote}>
         {errorText(t, props.failure)}{' '}
-        <button type='button' className='dshgg-linkBtn' onClick={props.onRefresh}>
+        <button type='button' className={controls.linkBtn} onClick={props.onRefresh}>
           {t('retry')}
         </button>
       </div>
@@ -74,35 +77,35 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
     body = failureNote
   } else if (props.loading && props.lines.length === 0) {
     body = (
-      <div key='loading' className='dshgg-outputNote'>
+      <div key='loading' className={classes.outputNote}>
         {t('output.loading')}
       </div>
     )
   } else if (props.lines.length === 0) {
     body = (
-      <div key='empty' className='dshgg-outputNote'>
+      <div key='empty' className={classes.outputNote}>
         {t(EMPTY_NOTE[props.channel])}
       </div>
     )
   } else {
     body = props.lines.map((entry) => (
-      <div key={entry.seq} className='dshgg-outputLine' data-level={entry.level}>
-        <span className='dshgg-outputTime'>{formatLogTimestamp(entry.at)}</span>
-        <span className='dshgg-outputTag'>{`[${entry.level}]`}</span>
-        <span className='dshgg-outputScope'>{`[${entry.scope}]`}</span>
-        <span className='dshgg-outputMessage'>{entry.message}</span>
+      <div key={entry.seq} className={classes.outputLine} data-level={entry.level}>
+        <span className={classes.outputTime}>{formatLogTimestamp(entry.at)}</span>
+        <span className={classes.outputTag}>{`[${entry.level}]`}</span>
+        <span className={classes.outputScope}>{`[${entry.scope}]`}</span>
+        <span className={classes.outputMessage}>{entry.message}</span>
       </div>
     ))
   }
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: retain the existing named region and layout.
-    <div className='dshgg-outputView' data-output='' role='region' aria-label={title}>
-      <div className='dshgg-commitToolbar'>
+    <div className={classes.outputView} data-output='' role='region' aria-label={title}>
+      <div className={overlays.commitToolbar}>
         <IconButton label={t('output.back')} title={t('output.back')} onClick={props.onBack}>
           <ArrowLeftIcon size={14} />
         </IconButton>
-        <span className='dshgg-commitSubject' title={title}>
+        <span className={overlays.commitSubject} title={title}>
           {title}
         </span>
         <IconButton
@@ -118,10 +121,10 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
         </IconButton>
       </div>
       {/* biome-ignore lint/a11y/useSemanticElements: this is a labelled button group, not form fields. */}
-      <div className='dshgg-outputTabs' role='group' aria-label={t('output.channelLabel')}>
+      <div className={classes.outputTabs} role='group' aria-label={t('output.channelLabel')}>
         <button
           type='button'
-          className='dshgg-outputTab'
+          className={classes.outputTab}
           data-channel='git'
           aria-pressed={props.channel === 'git'}
           onClick={() => props.onSelectChannel('git')}
@@ -130,7 +133,7 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
         </button>
         <button
           type='button'
-          className='dshgg-outputTab'
+          className={classes.outputTab}
           data-channel='commit'
           aria-pressed={props.channel === 'commit'}
           onClick={() => props.onSelectChannel('commit')}
@@ -139,7 +142,7 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
         </button>
         <button
           type='button'
-          className='dshgg-outputTab'
+          className={classes.outputTab}
           data-channel='plugin'
           aria-pressed={props.channel === 'plugin'}
           onClick={() => props.onSelectChannel('plugin')}
@@ -148,13 +151,13 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
         </button>
       </div>
       {props.truncated && props.lines.length > 0 ? (
-        <div className='dshgg-outputTruncated' role='status'>
+        <div className={classes.outputTruncated} role='status'>
           {t('output.truncated')}
         </div>
       ) : null}
       {props.failure !== null && props.lines.length > 0 ? failureNote : null}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: focus lets keyboard users scroll the log. */}
-      <div className='dshgg-outputBody' ref={bodyRef} tabIndex={0}>
+      <div className={classes.outputBody} ref={bodyRef} tabIndex={0}>
         {body}
       </div>
     </div>

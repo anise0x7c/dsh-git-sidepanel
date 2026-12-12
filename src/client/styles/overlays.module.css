@@ -1,0 +1,262 @@
+/*
+ * Overlay surfaces: the nonmodal operation prompt, the commit-details/output
+ * card and the motion wrappers that carry both. They overlay the still-mounted
+ * panel instead of entering the split, and they share the host's frosted
+ * material with a solid fallback.
+ */
+
+/* ------------------------------------------------------------- prompt --- */
+
+/* This local layer never participates in the pane split or intercepts clicks
+   outside the card. No portal, viewport positioning or modal backdrop. */
+:global(.dshgg-root) .floating-panel-layer {
+  position: absolute;
+  inset: 4px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+:global(.dshgg-root) .floating-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  /* If even the wrapping footer exceeds the pane, every action stays reachable. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-lg);
+  box-shadow: var(--dsw-elevation-prominent);
+  pointer-events: auto;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+/* Keep the solid theme surface on browsers without backdrop filtering. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :global(.dshgg-root) .floating-panel {
+    background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
+    backdrop-filter: var(--dsw-menu-backdrop-filter);
+    -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);
+  }
+}
+
+:global(.dshgg-root) .floating-panel-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+:global(.dshgg-root) .floating-panel-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+/* The footer adapts the shared button to a wrapping, multi-line action. The
+ * modifier belongs to the prompt because the prompt owns the footer's weight
+ * and spacing; the base control remains in `controls.module.css`. */
+.footerButton {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 6px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:global(.dshgg-root) .floating-panel [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.confirmTitle {
+  font: var(--dsw-font-xs-strong-13);
+  overflow-wrap: anywhere;
+}
+
+.confirmDesc {
+  margin-top: 3px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-12);
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------- card --- */
+
+/* The details card keeps the scroll frame's scrolling and padding, and adds the
+ * border and solid theme surface that separate it from the content it overlays
+ * while it slides in and out. The solid surface is the readable fallback for
+ * the native frosted material below. */
+:global(.dshgg-root) .commitCard {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 8px 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-lg);
+  pointer-events: auto;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+/* Match the bottom operation prompt's native frosted material. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :global(.dshgg-root) .commitCard {
+    background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
+    backdrop-filter: var(--dsw-menu-backdrop-filter);
+    -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);
+  }
+}
+
+/* The card's header row is shared by commit details and the output log. */
+.commitToolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  min-width: 0;
+}
+
+.commitSubject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--dsw-font-xs-strong-13);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* -------------------------------------------------------------- motion --- */
+
+/* The operation prompt rises from the pane's bottom edge when it opens and
+ * lowers out again when it is dismissed. The card keeps a 4px gap above that
+ * edge, so the leaving card travels its own height plus that gap to clear the
+ * pane.
+ *
+ * This box clips the layer itself. The host's tab body clips at the same
+ * bounds, so the card is cut at the pane's edges exactly as before; clipping
+ * here as well keeps the translated card out of every ancestor's scrollable
+ * area, so a focused prompt button cannot scroll the pane down to reveal
+ * itself while the card is still below the edge. A leaving prompt takes no
+ * pointer input, and the box itself lies out of flow and passes every pointer
+ * event through to the card. */
+:global(.dshgg-root) .promptMotion {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  overflow: clip;
+  pointer-events: none;
+}
+
+:global(.dshgg-root) .promptMotion[data-phase="enter"] .floating-panel {
+  animation: dshgg-prompt-rise 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:global(.dshgg-root) .promptMotion[data-phase="leave"] .floating-panel {
+  animation: dshgg-prompt-lower 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+/* The commit details card travels in from the pane's right edge and back out
+ * that way. It overlays the still-mounted change list, graph and commit box,
+ * so the exit reveals them instead of a blank pane. The layer sits inside the
+ * stage's 4px inset, so it clears the pane by its own width plus that gap. A
+ * card on its way out accepts no input either. */
+:global(.dshgg-root) .commitMotion {
+  position: absolute;
+  inset: 4px;
+  z-index: 15;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+:global(.dshgg-root) .commitMotion[data-phase="enter"] {
+  animation: dshgg-details-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:global(.dshgg-root) .commitMotion[data-phase="leave"] {
+  animation: dshgg-details-leave 200ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+:global(.dshgg-root) .commitMotion[data-phase="leave"] .commitCard {
+  pointer-events: none;
+}
+
+@keyframes dshgg-prompt-rise {
+  from {
+    transform: translateY(calc(100% + 8px));
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes dshgg-prompt-lower {
+  from {
+    transform: none;
+  }
+
+  to {
+    transform: translateY(calc(100% + 8px));
+  }
+}
+
+@keyframes dshgg-details-enter {
+  from {
+    transform: translateX(calc(100% + 8px));
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes dshgg-details-leave {
+  from {
+    transform: none;
+  }
+
+  to {
+    transform: translateX(calc(100% + 8px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Both surfaces appear and leave at their final position instead. */
+  :global(.dshgg-root) .promptMotion[data-phase] .floating-panel,
+  :global(.dshgg-root) .commitMotion[data-phase] {
+    animation: none;
+  }
+}

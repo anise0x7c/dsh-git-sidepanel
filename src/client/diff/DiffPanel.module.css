@@ -1,6 +1,10 @@
-/* ----------------------------------------------------------------- diff --- */
+/*
+ * The diff tab: header, path and change badge, and the unified line grid. The
+ * line grid is the only place that paints diff addition/deletion surfaces, so
+ * the whole diff surface stays in this module.
+ */
 
-.dshgg-diffRoot {
+.diffRoot {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -10,7 +14,7 @@
   font: var(--dsw-font-xs-13);
 }
 
-.dshgg-diffHeader {
+.diffHeader {
   display: flex;
   flex: none;
   align-items: center;
@@ -23,7 +27,7 @@
   border-bottom: 0.5px solid var(--dsw-alias-border-l3);
 }
 
-.dshgg-diffPath {
+.diffPath {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -31,14 +35,14 @@
   min-width: 0;
 }
 
-.dshgg-diffName {
+.diffName {
   overflow: hidden;
   font: var(--dsw-font-xs-strong-13);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.dshgg-diffFrom {
+.diffFrom {
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxxs-11);
@@ -46,7 +50,7 @@
   text-overflow: ellipsis;
 }
 
-.dshgg-diffBadge {
+.diffBadge {
   flex: none;
   height: 20px;
   padding: 0 7px;
@@ -58,18 +62,18 @@
   border-radius: 999px;
 }
 
-.dshgg-diffBadge[data-kind="staged"],
-.dshgg-diffBadge[data-kind="untracked"] {
+.diffBadge[data-kind="staged"],
+.diffBadge[data-kind="untracked"] {
   color: var(--dsw-alias-state-success-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent);
 }
 
-.dshgg-diffBadge[data-kind="commit"] {
+.diffBadge[data-kind="commit"] {
   color: var(--dsw-alias-state-business-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
 }
 
-.dshgg-diffStats {
+.diffStats {
   display: inline-flex;
   flex: none;
   gap: 6px;
@@ -78,15 +82,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.dshgg-diffAdd {
+.diffAdd {
   color: var(--dsw-alias-state-success-primary);
 }
 
-.dshgg-diffDel {
+.diffDel {
   color: var(--dsw-alias-state-error-primary);
 }
 
-.dshgg-diffBody {
+.diffBody {
   flex: 1;
   min-height: 0;
   padding: 4px 0 16px;
@@ -96,7 +100,7 @@
   line-height: 20px;
 }
 
-.dshgg-hunkHeader {
+.hunkHeader {
   padding: 4px 10px 2px;
   margin-top: 4px;
   color: var(--dsw-alias-label-tertiary);
@@ -105,14 +109,14 @@
   white-space: pre;
 }
 
-.dshgg-diffLine {
+.diffLine {
   display: grid;
   grid-template-columns: 40px 40px 14px minmax(0, 1fr);
   min-width: max-content;
   min-height: 20px;
 }
 
-.dshgg-gutter {
+.gutter {
   padding-right: 6px;
   color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
@@ -120,52 +124,52 @@
   user-select: none;
 }
 
-.dshgg-marker {
+.marker {
   color: var(--dsw-alias-label-tertiary);
   font-weight: 500;
   text-align: center;
   user-select: none;
 }
 
-.dshgg-code {
+.code {
   min-width: 0;
   padding: 0 10px;
   white-space: pre;
 }
 
-.dshgg-diffLine[data-type="+"] {
+.diffLine[data-type="+"] {
   background: var(--dsw-alias-file-diff-added-bg);
 }
 
-.dshgg-diffLine[data-type="+"] .dshgg-gutter {
+.diffLine[data-type="+"] .gutter {
   background: var(--dsw-alias-file-diff-added-gutter);
 }
 
-.dshgg-diffLine[data-type="+"] .dshgg-marker {
+.diffLine[data-type="+"] .marker {
   color: var(--dsw-alias-file-diff-added-marker);
 }
 
-.dshgg-diffLine[data-type="-"] {
+.diffLine[data-type="-"] {
   background: var(--dsw-alias-file-diff-deleted-bg);
 }
 
-.dshgg-diffLine[data-type="-"] .dshgg-gutter {
+.diffLine[data-type="-"] .gutter {
   background: var(--dsw-alias-file-diff-deleted-gutter);
 }
 
-.dshgg-diffLine[data-type="-"] .dshgg-marker {
+.diffLine[data-type="-"] .marker {
   color: var(--dsw-alias-file-diff-deleted-marker);
 }
 
-.dshgg-diffLine[data-type="+"] .dshgg-gutter:first-child {
+.diffLine[data-type="+"] .gutter:first-child {
   box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-added-marker);
 }
 
-.dshgg-diffLine[data-type="-"] .dshgg-gutter:first-child {
+.diffLine[data-type="-"] .gutter:first-child {
   box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-deleted-marker);
 }
 
-.dshgg-diffNote {
+.diffNote {
   display: flex;
   flex-direction: column;
   align-items: flex-start;

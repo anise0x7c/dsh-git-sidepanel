@@ -7,6 +7,7 @@
 
 import * as React from 'react'
 import type { GraphColor, GraphLayer, GraphRowGeometry } from '../../../git/graph.ts'
+import graph from './graph.module.css'
 
 /**
  * CSS value of a graph color identifier.
@@ -39,9 +40,9 @@ export interface GraphBodyProps {
 export function GraphBody(props: GraphBodyProps): React.ReactElement {
   const layer = props.layer
   return (
-    <div className='dshgg-graphBody'>
+    <div className={graph.graphBody}>
       <svg
-        className='dshgg-graphLayer'
+        className={graph.graphLayer}
         width={layer.width}
         height={layer.height}
         viewBox={`0 0 ${layer.width} ${layer.height}`}
@@ -75,7 +76,7 @@ export function GraphBody(props: GraphBodyProps): React.ReactElement {
             <path
               // biome-ignore lint/suspicious/noArrayIndexKey: the drawn order is the key's identity; it stays stable.
               key={`${path.color}:${path.width ?? 1}:${index}`}
-              className='dshgg-graphEdge'
+              className={graph.graphEdge}
               data-color={path.color}
               data-width={path.width === undefined ? undefined : String(path.width)}
               d={path.d}
@@ -106,7 +107,7 @@ export function GraphCell(props: { geometry: GraphRowGeometry }): React.ReactEle
   const node = geometry.node
   return (
     <svg
-      className='dshgg-graphSvg'
+      className={graph.graphSvg}
       width={geometry.width}
       height={geometry.height}
       viewBox={`0 0 ${geometry.width} ${geometry.height}`}
@@ -117,7 +118,7 @@ export function GraphCell(props: { geometry: GraphRowGeometry }): React.ReactEle
         <circle
           // biome-ignore lint/suspicious/noArrayIndexKey: the drawn order is the key's identity; it stays stable.
           key={`node:${index}`}
-          className='dshgg-graphNode'
+          className={graph.graphNode}
           data-shape={node.shape}
           data-paint={circle.paint}
           data-color={node.color}

@@ -147,7 +147,7 @@ test('refresh returns the graph to the first page', async () => {
 test('the commit graph draws one line layer and a node per row', async () => {
   const mounted = await mountGit()
   const layers = mounted.harness.findAll(
-    (element) => element.type === 'svg' && element.props.className === 'dshgg-graphLayer',
+    (element) => element.type === 'svg' && hasClass(element, 'dshgg-graphLayer'),
   )
   assert.equal(layers.length, 1, 'the rows share one layer')
   const [layer] = layers
@@ -179,7 +179,7 @@ test('the commit graph draws one line layer and a node per row', async () => {
   assert.ok(lines)
   assert.equal(lines.props.mask, `url(#${String(mask.props.id)})`)
   const cells = mounted.harness.findAll(
-    (element) => element.type === 'svg' && element.props.className === 'dshgg-graphSvg',
+    (element) => element.type === 'svg' && hasClass(element, 'dshgg-graphSvg'),
   )
   assert.equal(cells.length, 2, 'one graph cell per commit row')
   for (const cell of cells) {
@@ -195,7 +195,7 @@ test('the commit graph draws one line layer and a node per row', async () => {
     ['0 0 22 22', '0 0 22 22'],
   )
   const nodes = mounted.harness.findAll(
-    (element) => element.type === 'circle' && element.props.className === 'dshgg-graphNode',
+    (element) => element.type === 'circle' && hasClass(element, 'dshgg-graphNode'),
   )
   assert.deepEqual(
     nodes.map((node) => [
@@ -214,7 +214,7 @@ test('the commit graph draws one line layer and a node per row', async () => {
   assert.equal(nodes[0]?.props.style?.stroke, 'var(--dshgg-scm-ref)')
   assert.equal(nodes[1]?.props.style?.fill, 'var(--dshgg-scm-ref)')
   const paths = mounted.harness.findAll(
-    (element) => element.type === 'path' && element.props.className === 'dshgg-graphEdge',
+    (element) => element.type === 'path' && hasClass(element, 'dshgg-graphEdge'),
   )
   assert.deepEqual(
     paths.map((path) => [path.props.d, path.props.style?.stroke]),
@@ -232,9 +232,7 @@ test('the commit graph draws one line layer and a node per row', async () => {
 
 test('hovering a row closes its node gap in the line layer', async () => {
   const mounted = await mountGit()
-  const body = mounted.harness.findAll(
-    (element) => String(element.props?.className ?? '') === 'dshgg-graphBody',
-  )[0]
+  const body = mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphBody'))[0]
   assert.ok(body)
   const gaps = (): [unknown, unknown][] =>
     mounted.harness
@@ -330,7 +328,7 @@ test('a merge fans out to the right and joins its fork point like Code OSS', asy
     [33, 33, 33, 33],
   )
   const nodeOf = (cell: TestElement): TestElement => {
-    const [node] = collectElements(cell, (element) => element.props.className === 'dshgg-graphNode')
+    const [node] = collectElements(cell, (element) => hasClass(element, 'dshgg-graphNode'))
     assert.ok(node)
     return node
   }
@@ -350,7 +348,7 @@ test('a merge fans out to the right and joins its fork point like Code OSS', asy
     'the row cell holds only its node',
   )
   const [layer] = mounted.harness.findAll(
-    (element) => element.type === 'svg' && element.props.className === 'dshgg-graphLayer',
+    (element) => element.type === 'svg' && hasClass(element, 'dshgg-graphLayer'),
   )
   assert.ok(layer)
   const layerPaths = collectElements(layer, (element) => element.type === 'path')
@@ -374,36 +372,38 @@ test('a merge fans out to the right and joins its fork point like Code OSS', asy
     /^M 11 11 V 22 M 11 21 V 22 M 11 22 V 33 M 11 33 V 44 M 11 43 V 44 M 11 44 V 66 /,
     'the checked-out lane runs through every row, bridging the row edges',
   )
-  const labels = mounted.harness.findAll(
-    (element) => element.props.className === 'dshgg-graphLabel',
-  )
+  const labels = mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphLabel'))
   assert.deepEqual(
     labels.map((label) =>
-      label.children.filter(isElement).map((child) => [child.props.className, elementText(child)]),
+      label.children
+        .filter(isElement)
+        .map((child) => [
+          hasClass(child, 'dshgg-graphSubject') ? 'subject' : 'author',
+          elementText(child),
+        ]),
     ),
     [
       [
-        ['dshgg-graphSubject', 'Merge feature'],
-        ['dshgg-graphAuthor', 'Ann'],
+        ['subject', 'Merge feature'],
+        ['author', 'Ann'],
       ],
       [
-        ['dshgg-graphSubject', 'Main work'],
-        ['dshgg-graphAuthor', 'Ann'],
+        ['subject', 'Main work'],
+        ['author', 'Ann'],
       ],
       [
-        ['dshgg-graphSubject', 'Feature work'],
-        ['dshgg-graphAuthor', 'Bob'],
+        ['subject', 'Feature work'],
+        ['author', 'Bob'],
       ],
       [
-        ['dshgg-graphSubject', 'Initial commit'],
-        ['dshgg-graphAuthor', 'Bob'],
+        ['subject', 'Initial commit'],
+        ['author', 'Bob'],
       ],
     ],
     'each row shows the subject and the author, like Code OSS',
   )
-  const featureBadges = collectElements(
-    rows[2] as TestElement,
-    (element) => element.props.className === 'dshgg-graphBadge',
+  const featureBadges = collectElements(rows[2] as TestElement, (element) =>
+    hasClass(element, 'dshgg-graphBadge'),
   )
   assert.deepEqual(
     featureBadges.map((badge) => [
@@ -459,7 +459,7 @@ test('lanes right of a joined lane shift left with Code OSS curves', async () =>
   }
   const mounted = await mountGit({ history })
   const cells = mounted.harness.findAll(
-    (element) => element.type === 'svg' && element.props.className === 'dshgg-graphSvg',
+    (element) => element.type === 'svg' && hasClass(element, 'dshgg-graphSvg'),
   )
   assert.deepEqual(
     cells.map((cell) => cell.props.width),
@@ -474,7 +474,7 @@ test('lanes right of a joined lane shift left with Code OSS curves', async () =>
     'the row cell holds only its node',
   )
   const [layer] = mounted.harness.findAll(
-    (element) => element.type === 'svg' && element.props.className === 'dshgg-graphLayer',
+    (element) => element.type === 'svg' && hasClass(element, 'dshgg-graphLayer'),
   )
   assert.ok(layer)
   const layerPaths = collectElements(layer, (element) => element.type === 'path')
@@ -541,7 +541,7 @@ test('a remote-tracking base branch keeps the cloud badge', async () => {
   const mounted = await mountGit({ history })
   const [tip] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphRow'))
   assert.ok(tip)
-  const badges = collectElements(tip, (element) => element.props.className === 'dshgg-graphBadge')
+  const badges = collectElements(tip, (element) => hasClass(element, 'dshgg-graphBadge'))
   assert.deepEqual(
     badges.map((badge) => [badge.props['data-icon'], badge.props['data-color']]),
     [

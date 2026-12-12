@@ -1,6 +1,10 @@
-/* -------------------------------------------------------------- feedback --- */
+/*
+ * Empty, clean and note states shared by the panel body, the commit graph and
+ * the output card. A state is informational; it never paints the row skin or
+ * takes a pointer gesture.
+ */
 
-.dshgg-state {
+.state {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -9,18 +13,18 @@
   text-align: center;
 }
 
-.dshgg-stateIcon {
+.stateIcon {
   display: flex;
   color: var(--dsw-alias-label-tertiary);
 }
 
-.dshgg-stateTitle {
+.stateTitle {
   margin: 0;
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-xs-strong-13);
 }
 
-.dshgg-stateDesc {
+.stateDesc {
   max-width: 280px;
   margin: 0;
   color: var(--dsw-alias-label-secondary);
@@ -28,7 +32,7 @@
   overflow-wrap: anywhere;
 }
 
-.dshgg-stateAction {
+.stateAction {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -36,19 +40,13 @@
   margin-top: 8px;
 }
 
-.dshgg-note {
+.note {
   padding: 4px 6px 8px;
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxs-12);
 }
 
-.dshgg-menuNote {
-  padding: 8px;
-  color: var(--dsw-alias-label-tertiary);
-  font: var(--dsw-font-xxs-12);
-}
-
-.dshgg-clean {
+.clean {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -57,12 +55,12 @@
   text-align: center;
 }
 
-.dshgg-cleanTitle {
+.cleanTitle {
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-xs-strong-13);
 }
 
-.dshgg-cleanDesc {
+.cleanDesc {
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxs-12);
 }

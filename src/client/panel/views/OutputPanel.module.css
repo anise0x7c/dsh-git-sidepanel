@@ -1,17 +1,22 @@
-/* ----------------------------------------------------------- output log --- */
+/*
+ * Output log card: the Git, AI commit and plugin channels behind one tabbed
+ * code surface. It reuses the shared details card and header row from
+ * `overlays.module.css`; this module owns the log body, tabs and the modifier
+ * that turns the card into a fixed-toolbar, scrolling-body surface.
+ */
 
 /* The output card keeps the details card's border, frosted surface and motion,
  * but it scrolls its body instead of the whole card, so its toolbar stays put
- * while the log grows. The body itself is a solid code surface so the rows stay
- * readable while the frosted card floats over the list beneath it. */
-.dshgg-root .dshgg-commitCard.dshgg-outputCard {
+ * while the log grows. The selector carries the root for the same specificity
+ * as the card base and relies on this module's later cascade position. */
+:global(.dshgg-root) .outputCard {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding-bottom: 8px;
 }
 
-.dshgg-outputView {
+.outputView {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -26,7 +31,7 @@
  * on the card. The pill borrows the card's corner radius so the two rounded
  * surfaces share one curve. Hover draws an inset outline instead of a fill, so
  * an unselected tab never reads as selected. */
-.dshgg-outputTabs {
+.outputTabs {
   display: flex;
   flex: none;
   gap: 6px;
@@ -35,7 +40,7 @@
   background: transparent;
 }
 
-.dshgg-outputTab {
+.outputTab {
   flex: 1 1 0;
   min-width: 0;
   height: 26px;
@@ -51,18 +56,18 @@
 
 /* A selected tab is filled, so the outline is only for the label waiting for a
  * click. Focus keeps the host ring, which the outline would otherwise replace. */
-.dshgg-outputTab:not([aria-pressed="true"]):not(:focus-visible):hover {
+.outputTab:not([aria-pressed="true"]):not(:focus-visible):hover {
   outline: 1px solid var(--dsw-alias-border-l3);
   outline-offset: -1px;
 }
 
-.dshgg-outputTab[aria-pressed="true"] {
+.outputTab[aria-pressed="true"] {
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
   background: var(--dsw-alias-markdown-code-block);
 }
 
-.dshgg-outputBody {
+.outputBody {
   flex: 1 1 auto;
   min-height: 0;
   padding: 6px 6px 8px;
@@ -74,7 +79,7 @@
   border-radius: var(--dsw-radius-lg);
 }
 
-.dshgg-outputLine {
+.outputLine {
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -83,44 +88,44 @@
   overflow-wrap: anywhere;
 }
 
-.dshgg-outputTime {
+.outputTime {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
-.dshgg-outputTag {
+.outputTag {
   flex: none;
   color: var(--dsw-alias-label-secondary);
 }
 
-.dshgg-outputScope {
+.outputScope {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
 }
 
-.dshgg-outputMessage {
+.outputMessage {
   flex: 1 1 auto;
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.dshgg-outputLine[data-level="warning"] .dshgg-outputTag {
+.outputLine[data-level="warning"] .outputTag {
   color: var(--dsw-alias-state-warn-label);
 }
 
-.dshgg-outputLine[data-level="error"] .dshgg-outputTag {
+.outputLine[data-level="error"] .outputTag {
   color: var(--dsw-alias-state-error-primary);
 }
 
-.dshgg-outputNote {
+.outputNote {
   padding: 6px;
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxs-12);
 }
 
-.dshgg-outputTruncated {
+.outputTruncated {
   margin: 2px 2px 6px;
   padding: 4px 6px;
   color: var(--dsw-alias-state-warn-label);

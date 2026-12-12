@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { menuAnchor } from '../../src/client/panel/menu-popover.tsx'
+import { menuAnchor } from '../../src/client/menu/anchor.ts'
 
 test('a floating menu anchors below its trigger and against the viewport', () => {
   assert.deepEqual(

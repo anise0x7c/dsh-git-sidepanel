@@ -2,6 +2,8 @@
 
 import * as React from 'react'
 import { useRef } from 'react'
+import { cx } from '../../styles/cx.ts'
+import forms from '../../styles/forms.module.css'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { FloatingPanel, isCompositionKey } from '../FloatingPanel.tsx'
 import type { CommitMenuDialog as CommitMenuDialogState } from '../hooks/useCommitMenuActions.ts'
@@ -89,11 +91,11 @@ export function CommitMenuDialog(props: CommitMenuDialogProps): React.ReactEleme
       onSubmit={submit}
     >
       {dialog.kind === 'deleteBranch' ? null : (
-        <label className='dshgg-dialogField'>
-          <span className='dshgg-dialogLabel'>{t('menu.referenceName')}</span>
+        <label className={forms.dialogField}>
+          <span className={forms.dialogLabel}>{t('menu.referenceName')}</span>
           <input
             type='text'
-            className='dshgg-dialogInput'
+            className={forms.dialogInput}
             aria-label={t('menu.referenceName')}
             value={dialog.name}
             maxLength={200}
@@ -109,10 +111,10 @@ export function CommitMenuDialog(props: CommitMenuDialogProps): React.ReactEleme
         </label>
       )}
       {dialog.kind !== 'createTag' ? null : (
-        <label className='dshgg-dialogField'>
-          <span className='dshgg-dialogLabel'>{t('menu.tagMessage')}</span>
+        <label className={forms.dialogField}>
+          <span className={forms.dialogLabel}>{t('menu.tagMessage')}</span>
           <textarea
-            className='dshgg-dialogInput dshgg-dialogMessage'
+            className={cx(forms.dialogInput, forms.dialogMessage)}
             aria-label={t('menu.tagMessage')}
             value={dialog.message}
             maxLength={20_000}
@@ -124,7 +126,7 @@ export function CommitMenuDialog(props: CommitMenuDialogProps): React.ReactEleme
             }}
             onKeyDown={annotationEnter}
           />
-          <span className='dshgg-dialogHint'>{t('menu.tagMessageHint')}</span>
+          <span className={forms.dialogHint}>{t('menu.tagMessageHint')}</span>
         </label>
       )}
     </FloatingPanel>

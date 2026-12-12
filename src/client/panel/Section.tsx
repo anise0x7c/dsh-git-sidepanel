@@ -8,6 +8,9 @@ import { version as reactVersion, useEffect, useState } from 'react'
 import { SPLIT_MOTION_MS } from '../constants.ts'
 import { ChevronRightIcon } from '../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../menu/trigger.ts'
+import chrome from '../styles/chrome.module.css'
+import { cx } from '../styles/cx.ts'
+import foundation from '../styles/foundation.module.css'
 import { inertValue } from './inert.ts'
 
 /** `inert` value for the React line this Host supplies. */
@@ -85,31 +88,31 @@ export function Section(props: SectionProps): React.ReactElement {
         })
   return (
     <section
-      className='dshgg-section'
+      className={chrome.section}
       data-section={props.id}
       data-depth={String(depth)}
       aria-label={props.title}
     >
-      <div className='dshgg-sectionHeader' {...(menuProps ?? {})}>
+      <div className={chrome.sectionHeader} {...(menuProps ?? {})}>
         <button
           type='button'
-          className='dshgg-sectionToggle'
+          className={chrome.sectionToggle}
           aria-expanded={props.open}
           onClick={props.onToggle}
         >
-          <span className='dshgg-chevron' data-open={props.open === true ? 'true' : 'false'}>
+          <span className={foundation.chevron} data-open={props.open === true ? 'true' : 'false'}>
             <ChevronRightIcon size={12} />
           </span>
-          <span className='dshgg-sectionTitle'>{props.title}</span>
+          <span className={chrome.sectionTitle}>{props.title}</span>
           {props.count === undefined || props.count === null ? null : (
-            <span className='dshgg-sectionCount'>{String(props.count)}</span>
+            <span className={chrome.sectionCount}>{String(props.count)}</span>
           )}
         </button>
-        {actions === null ? null : <div className='dshgg-sectionActions'>{actions}</div>}
+        {actions === null ? null : <div className={chrome.sectionActions}>{actions}</div>}
       </div>
       {bodyVisible ? (
         <div
-          className='dshgg-sectionBody'
+          className={cx(chrome.sectionBody)}
           // A folded body stays visible while the pane clips it, but its
           // rows must not take focus or be announced as available content.
           {...(props.open === true ? {} : { 'aria-hidden': 'true', inert: INERT })}

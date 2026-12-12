@@ -10,6 +10,7 @@
 
 import * as React from 'react'
 import { useRef } from 'react'
+import forms from '../../styles/forms.module.css'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { FloatingPanel, isCompositionKey } from '../FloatingPanel.tsx'
 import type { ScmDialogState } from '../scm-dialog.ts'
@@ -111,11 +112,11 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
   const fields: React.ReactNode[] = []
   if (dialog.kind === 'clone') {
     fields.push(
-      <label key='url' className='dshgg-dialogField'>
-        <span className='dshgg-dialogLabel'>{t('scm.cloneUrl')}</span>
+      <label key='url' className={forms.dialogField}>
+        <span className={forms.dialogLabel}>{t('scm.cloneUrl')}</span>
         <input
           type='text'
-          className='dshgg-dialogInput'
+          className={forms.dialogInput}
           aria-label={t('scm.cloneUrl')}
           value={dialog.url}
           maxLength={4096}
@@ -129,11 +130,11 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
           onKeyDown={enter}
         />
       </label>,
-      <label key='path' className='dshgg-dialogField'>
-        <span className='dshgg-dialogLabel'>{t('scm.clonePath')}</span>
+      <label key='path' className={forms.dialogField}>
+        <span className={forms.dialogLabel}>{t('scm.clonePath')}</span>
         <input
           type='text'
-          className='dshgg-dialogInput'
+          className={forms.dialogInput}
           aria-label={t('scm.clonePath')}
           placeholder={t('scm.clonePathPlaceholder')}
           value={dialog.path}
@@ -150,11 +151,11 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
   } else if (dialog.kind === 'checkoutRef') {
     const label = t('scm.checkoutCommitField')
     fields.push(
-      <label key='ref' className='dshgg-dialogField'>
-        <span className='dshgg-dialogLabel'>{label}</span>
+      <label key='ref' className={forms.dialogField}>
+        <span className={forms.dialogLabel}>{label}</span>
         <input
           type='text'
-          className='dshgg-dialogInput'
+          className={forms.dialogInput}
           aria-label={label}
           value={dialog.ref}
           maxLength={300}
@@ -174,11 +175,11 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
       dialog.kind === 'deleteRemoteTag' ? t('scm.deleteRemoteTagField') : t('menu.referenceName')
     const value = dialog.kind === 'deleteRemoteTag' ? dialog.tag : dialog.name
     fields.push(
-      <label key='name' className='dshgg-dialogField'>
-        <span className='dshgg-dialogLabel'>{label}</span>
+      <label key='name' className={forms.dialogField}>
+        <span className={forms.dialogLabel}>{label}</span>
         <input
           type='text'
-          className='dshgg-dialogInput'
+          className={forms.dialogInput}
           aria-label={label}
           value={value}
           maxLength={200}

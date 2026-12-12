@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const sheet = readFileSync(
-  new URL('../../src/client/styles/branch-menu.css', import.meta.url),
+  new URL('../../src/client/styles/menus.module.css', import.meta.url),
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -26,13 +26,13 @@ test('an unavailable menu command dims like the host menu rows', () => {
   // The host's menu draws disabled rows at 40% opacity with a not-allowed
   // pointer; the plugin's own menus follow that treatment instead of leaving
   // the row looking enabled.
-  const disabled = declarations('.dshgg-menuItem:disabled')
+  const disabled = declarations('.menuItem:disabled')
   assert.match(disabled, /opacity:\s*0\.4/)
   assert.match(disabled, /cursor:\s*not-allowed/)
 })
 
 test('an unavailable menu command never takes the hover fill', () => {
-  const hover = declarations('.dshgg-menuItem:hover:not(:disabled)')
+  const hover = declarations('.menuItem:hover:not(:disabled)')
   assert.match(hover, /background:\s*var\(--dsw-alias-interactive-bg-hover\)/)
-  assert.doesNotMatch(sheet, /\.dshgg-menuItem:hover\s*\{/)
+  assert.doesNotMatch(sheet, /\.menuItem:hover\s*\{/)
 })

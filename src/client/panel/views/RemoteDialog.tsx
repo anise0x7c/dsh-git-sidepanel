@@ -5,6 +5,8 @@
 
 import * as React from 'react'
 import { useRef } from 'react'
+import { cx } from '../../styles/cx.ts'
+import forms from '../../styles/forms.module.css'
 import type { RemoteInfo } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { FloatingPanel, isCompositionKey } from '../FloatingPanel.tsx'
@@ -76,11 +78,11 @@ export function RemoteDialog(props: RemoteDialogProps): React.ReactElement {
         onCancel={props.onCancel}
         onSubmit={submit}
       >
-        <label className='dshgg-dialogField'>
-          <span className='dshgg-dialogLabel'>{t('remote.nameField')}</span>
+        <label className={forms.dialogField}>
+          <span className={forms.dialogLabel}>{t('remote.nameField')}</span>
           <input
             type='text'
-            className='dshgg-dialogInput'
+            className={forms.dialogInput}
             aria-label={t('remote.nameField')}
             value={dialog.name}
             maxLength={200}
@@ -94,11 +96,11 @@ export function RemoteDialog(props: RemoteDialogProps): React.ReactElement {
             onKeyDown={enter}
           />
         </label>
-        <label className='dshgg-dialogField'>
-          <span className='dshgg-dialogLabel'>{t('remote.urlField')}</span>
+        <label className={forms.dialogField}>
+          <span className={forms.dialogLabel}>{t('remote.urlField')}</span>
           <input
             type='text'
-            className='dshgg-dialogInput'
+            className={forms.dialogInput}
             aria-label={t('remote.urlField')}
             placeholder={t('remote.urlPlaceholder')}
             value={dialog.url}
@@ -141,10 +143,10 @@ export function RemoteDialog(props: RemoteDialogProps): React.ReactElement {
       onCancel={props.onCancel}
       onSubmit={props.onSubmit}
     >
-      <label className='dshgg-dialogField'>
-        <span className='dshgg-dialogLabel'>{selectLabel}</span>
+      <label className={forms.dialogField}>
+        <span className={forms.dialogLabel}>{selectLabel}</span>
         <select
-          className='dshgg-dialogInput dshgg-dialogSelect'
+          className={cx(forms.dialogInput, forms.dialogSelect)}
           aria-label={selectLabel}
           value={dialog.name}
           disabled={busy}

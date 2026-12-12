@@ -150,6 +150,10 @@ CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装位�
 边界、循环依赖和不可达的生产模块。架构测试包含故意违规，以确保这些规则不会悄悄
 变成空操作。
 
+样式采用 CSS Modules，每个类只有一个归属文件；功能样式与组件放在一起，共享
+原语放在 `src/client/styles/` 下。见[样式架构](<docs/STYLE.md>)；`pnpm check`
+会运行归属与作用域门禁。
+
 `index.js`、`index.js.map`、`client.js` 与 `client.js.map` 由 `pnpm build`
 生成，被 Git 忽略，并包含在发布包中；切勿手改。从源码目录安装或运行测试前
 必须先构建；安装已发布的包不需要构建、TypeScript loader 或开发依赖。开发依赖

@@ -12,9 +12,12 @@ import * as React from 'react'
 import { errorText, splitPath, statusKey } from '../../../git/format.ts'
 import { HostFileIcon } from '../../../host-file-icon.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../../../menu/trigger.ts'
+import controls from '../../../styles/controls.module.css'
+import { cx } from '../../../styles/cx.ts'
 import type { CommitFileRow, Failure } from '../../../types/domain.ts'
 import type { LocaleBinder } from '../../../types/dsh.ts'
 import type { CommitExpansion } from '../../hooks/useCommitExpansion.ts'
+import graph from './graph.module.css'
 
 /** One row listed under an expanded commit. */
 export type ChangeRowItem =
@@ -67,7 +70,7 @@ export interface CommitChangeRowsProps {
  */
 function graphArea(width: number): React.ReactElement {
   return (
-    <span className='dshgg-graphChangeLanes' style={{ width: `${width}px` }} aria-hidden='true' />
+    <span className={graph.graphChangeLanes} style={{ width: `${width}px` }} aria-hidden='true' />
   )
 }
 
@@ -107,18 +110,18 @@ function ChangeFileRow(props: {
   return (
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the row's role arrives through the spread menu-trigger props.
     <div
-      className='dshgg-row dshgg-graphChange'
+      className={cx(controls.row, graph.graphChange)}
       aria-label={`${props.t(statusKey(letter))} ${entry.path}`}
       title={entry.origPath === undefined ? entry.path : `${entry.origPath} → ${entry.path}`}
       {...rowProps}
     >
       {graphArea(props.graphWidth)}
-      <span className='dshgg-rowIcon'>
+      <span className={controls.rowIcon}>
         <HostFileIcon path={entry.path} size={16} />
       </span>
-      <span className='dshgg-fileName'>{name}</span>
-      {dir === '' ? null : <span className='dshgg-fileDir'>{dir}</span>}
-      <span className='dshgg-status' data-status={letter}>
+      <span className={controls.fileName}>{name}</span>
+      {dir === '' ? null : <span className={controls.fileDir}>{dir}</span>}
+      <span className={controls.status} data-status={letter}>
         {letter}
       </span>
     </div>
@@ -158,18 +161,18 @@ export function renderCommitChangeRows(props: CommitChangeRowsProps): React.Reac
     return (
       <div
         key={`change:${props.oid}:${item.kind}`}
-        className='dshgg-row dshgg-graphChange dshgg-graphChangeNote'
+        className={cx(controls.row, graph.graphChange, graph.graphChangeNote)}
         data-note={item.kind}
         role={item.kind === 'failure' ? 'alert' : 'status'}
       >
         {graphArea(props.graphWidth)}
-        <span className='dshgg-graphChangeText' title={note}>
+        <span className={graph.graphChangeText} title={note}>
           {note}
         </span>
         {item.kind === 'failure' ? (
           <button
             type='button'
-            className='dshgg-graphChangeRetry'
+            className={graph.graphChangeRetry}
             onClick={(event: React.MouseEvent<HTMLElement>) => {
               event.stopPropagation()
               props.onRetry()

@@ -49,9 +49,7 @@ test('the panel renders the workspace, its nested groups, status letters and the
   for (const id of ['merge', 'staged', 'changes']) {
     assert.equal(sectionOf(mounted, id).props['data-depth'], '1', `${id} is a nested group`)
   }
-  const badges = mounted.harness.findAll(
-    (element) => String(element.props?.className ?? '') === 'dshgg-graphBadge',
-  )
+  const badges = mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphBadge'))
   assert.deepEqual(
     badges.map((badge) => [
       badge.props['data-icon'],
@@ -352,10 +350,7 @@ test('a clean workspace keeps the workspace pane share of the split', async () =
     'no collapsed group means the pane is not folded',
   )
   const workspace = sectionOf(mounted, 'workspace')
-  const clean = collectElements(
-    workspace,
-    (element) => String(element.props?.className ?? '') === 'dshgg-clean',
-  )
+  const clean = collectElements(workspace, (element) => hasClass(element, 'dshgg-clean'))
   assert.equal(clean.length, 1, 'the clean-workspace text lives inside the Workspace section')
   assert.equal(
     mounted.harness.findAll(
@@ -389,9 +384,8 @@ test('each section header belongs to its own section so only one can stick', asy
     // its containing block: the header is a direct child, never a sibling
     // shared by a stack of sections.
     const header = elementOf(section.children[0])
-    assert.equal(
-      header.props.className,
-      'dshgg-sectionHeader',
+    assert.ok(
+      hasClass(header, 'dshgg-sectionHeader'),
       `${String(section.props['data-section'])} must lead with its own header`,
     )
   }
