@@ -150,8 +150,30 @@ test('the row settings page registers only while the settings domain provides it
   assert.equal(page.options.locale, 'gitSidepanel')
   // The Slot calls the inject face when it composes the page's props.
   const injected = page.options.inject?.() as { settingsForm?: { getSnapshot?: unknown } }
+  // One form serves the page and the panels' profile record, so it is asked for once.
   assert.deepEqual(asked, ['git-sidepanel'])
   assert.equal(typeof injected.settingsForm?.getSnapshot, 'function')
+})
+
+test('the Git pane receives the profile record of its view and order choices', () => {
+  for (const available of [false, true]) {
+    const fake = createFakeContext(
+      available ? { configForms: { get: () => createConfigForm().form } } : {},
+    )
+    evaluateFactory().apply(fake.ctx)
+    const gitBody = fake.records.slots.find(
+      ({ options }) =>
+        options.name === 'sidebar.right.pane.tab' && options.key === 'dsh-git-sidepanel/git',
+    )
+    assert.ok(gitBody, 'the Git pane body was not registered')
+    const injected = gitBody.options.inject?.() as {
+      changePreference?: { attach?: unknown; getSnapshot?: unknown; write?: unknown }
+    }
+    const record = injected.changePreference
+    assert.equal(typeof record?.attach, 'function')
+    assert.equal(typeof record?.getSnapshot, 'function')
+    assert.equal(typeof record?.write, 'function')
+  }
 })
 
 test('a missing settings domain does not abort the other registrations', (context) => {

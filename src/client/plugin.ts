@@ -3,11 +3,12 @@
  *
  * Registers the two right-Sidebar tab types — the source-control panel and its
  * unified diff — the guide entry, the toggle shortcut, the context-menu
- * contribution and the AI commit settings on the bundle row's own page.
- * `apply` owns every registration and side effect (through `ctx.effect`), so
- * the bundle factory stays side-effect free. All repository work travels over
- * the bundle's guarded Host route; the modules under src/client/ only render
- * and ask for it.
+ * contribution and the AI commit settings on the bundle row's own page. The
+ * row's configuration form is also the profile record the panels store their
+ * file view and display order in. `apply` owns every registration and side
+ * effect (through `ctx.effect`), so the bundle factory stays side-effect free.
+ * All repository work travels over the bundle's guarded Host route; the modules
+ * under src/client/ only render and ask for it.
  */
 
 import type React from 'react'
@@ -28,6 +29,7 @@ import { GitBranchIcon } from './icons.tsx'
 import { en } from './locale/en.ts'
 import { zh } from './locale/zh.ts'
 import { resolveMenuActions } from './menu/actions.ts'
+import { createChangePreferenceSource } from './panel/change-preference.ts'
 import { GitPanel } from './panel/GitPanel.tsx'
 import { AiCommitSettings } from './settings/AiCommitSettings.tsx'
 import { installStyles } from './styles.ts'
@@ -113,6 +115,11 @@ function withOptionalService<Service extends keyof ClientServices>(
  */
 export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
+  // One profile-backed record of the file view and display order, shared by
+  // every panel this plugin instance mounts. It follows the settings domain's
+  // form for the bundle's row; without that domain it stays unavailable and the
+  // panels keep the flat list in path order.
+  const changePreference = createChangePreferenceSource()
   // One single-notice store backs every success and failure notice. The
   // guarded native Toast host renders it; when the host provides no Toast
   // component the same callback falls back to the shared notification service.
@@ -187,7 +194,7 @@ export function apply(ctx: ClientContext): void {
     GIT_ID,
     GitPanel,
     'git-sidepanel: git tab body',
-    () => ({ notify }),
+    () => ({ notify, changePreference }),
   )
   registerPaneSlot(
     ctx,
@@ -293,7 +300,8 @@ export function apply(ctx: ClientContext): void {
   // domain provides the form, so both are optional here: without them the
   // registration simply never becomes active and the panel keeps working with
   // the Host's default behavior. The page's own `form` prop stays untouched:
-  // the injected name is its own, so the two never collide.
+  // the injected name is its own, so the two never collide. The same form is
+  // the profile record the panels' view and order choices are stored in.
   withOptionalService(
     ctx,
     'configForms',
@@ -302,6 +310,11 @@ export function apply(ctx: ClientContext): void {
       register: '[git-sidepanel] settings page registration failed',
     },
     (settingsCtx) => {
+      const settingsForm = settingsCtx.configForms.get(CONFIG_ENTRY_ID)
+      settingsCtx.effect(() => {
+        changePreference.attach(settingsForm)
+        return () => changePreference.attach(undefined)
+      }, 'git-sidepanel: change view profile record')
       settingsCtx.effect(
         () =>
           settingsCtx.slots.inject('plugins.row.config', () =>
@@ -310,9 +323,7 @@ export function apply(ctx: ClientContext): void {
                 name: 'plugins.row.config',
                 key: ROW_CONFIG_KEY,
                 locale: NS,
-                inject: () => ({
-                  settingsForm: settingsCtx.configForms.get(CONFIG_ENTRY_ID),
-                }),
+                inject: () => ({ settingsForm }),
               },
               AiCommitSettings,
             ),

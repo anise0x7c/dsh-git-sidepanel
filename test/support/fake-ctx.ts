@@ -461,7 +461,7 @@ export interface FakeConfigForm {
  * Stand-in for one Host entry's configuration form.
  *
  * An accepted mutation is applied to the published values the way the Host
- * applies it — a `set` writes one field of the section, an `unset` of the
+ * applies it — a `set` writes one field of the named section, an `unset` of a
  * section drops it back to the inherited layer — and then published with the
  * next revision, so a page that reads the mirror after saving sees the same
  * round trip the real settings domain provides.
@@ -473,17 +473,20 @@ export function createConfigForm(
 ): FakeConfigForm {
   const listeners = new Set<() => void>()
   const defaults = {
-    language: 'auto',
-    route: 'session',
-    provider: '',
-    model: '',
-    scope: 'all',
-    instructions: '',
+    aiCommit: {
+      language: 'auto',
+      route: 'session',
+      provider: '',
+      model: '',
+      scope: 'all',
+      instructions: '',
+    },
+    changes: { view: 'list', sort: 'path' },
   }
   let snapshot: ConfigFormSnapshot<unknown> = {
     status: 'ready',
-    value: { aiCommit: { ...defaults } },
-    base: { aiCommit: { ...defaults } },
+    value: { aiCommit: { ...defaults.aiCommit }, changes: { ...defaults.changes } },
+    base: { aiCommit: { ...defaults.aiCommit }, changes: { ...defaults.changes } },
     user: {},
     revision: 1,
     writable: true,
@@ -504,27 +507,28 @@ export function createConfigForm(
         record.writes.push({ ops, revision })
         if (record.gate !== undefined) await record.gate
         if (!record.accept) return false
-        const value = snapshot.value as { aiCommit?: Record<string, unknown> } | undefined
-        const base = snapshot.base as { aiCommit?: Record<string, unknown> } | undefined
-        let section = { ...(value?.aiCommit ?? {}) }
-        let user = snapshot.user as { aiCommit?: Record<string, unknown> } | undefined
+        type Sections = Record<string, Record<string, unknown>>
+        const value: Sections = { ...(snapshot.value as Sections | undefined) }
+        const base = snapshot.base as Sections | undefined
+        const user: Sections = { ...(snapshot.user as Sections | undefined) }
         for (const op of ops) {
           const [head, field] = op.path
-          if (head !== 'aiCommit') continue
+          if (head === undefined) continue
           if (op.op === 'unset' && field === undefined) {
-            section = { ...(base?.aiCommit ?? {}) }
-            user = {}
+            // The section inherits again, so only its own record goes.
+            if (base?.[head] !== undefined) value[head] = { ...base[head] }
+            delete user[head]
             continue
           }
           if (op.op === 'set' && field !== undefined) {
-            section[field] = op.value
-            user = { aiCommit: { ...(user?.aiCommit ?? {}), [field]: op.value } }
+            value[head] = { ...(value[head] ?? {}), [field]: op.value }
+            user[head] = { ...(user[head] ?? {}), [field]: op.value }
           }
         }
         record.publish({
           ...snapshot,
-          value: { aiCommit: section },
-          user: user ?? {},
+          value,
+          user,
           revision: (snapshot.revision ?? 0) + 1,
         })
         return true

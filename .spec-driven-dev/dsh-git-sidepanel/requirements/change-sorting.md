@@ -6,7 +6,8 @@ default and SHALL keep the existing case-insensitive, numeric-aware order.
 Name order SHALL compare the file's basename first and then its full path;
 status order SHALL compare the row's display letter first and then its path.
 The order SHALL apply to all three change groups at once, SHALL persist with
-the file view across panel openings and page reloads, and SHALL change no
+the file view in the plugin's configuration in the active profile, so it
+survives panel openings, page reloads and other browsers, and SHALL change no
 repository state. In the folder tree, files inside a folder SHALL follow the
 chosen order while folders stay ordered by name.
 
@@ -22,7 +23,8 @@ chosen order while folders stay ordered by name.
 - **WHEN** the user chooses Sort by Status
 - **THEN** rows group by their displayed status letter and then by path
 
-#### Scenario: The order is remembered
+#### Scenario: The order is stored in the profile
 
 - **WHEN** the user chooses a sort order, closes the tab and opens it again
-- **THEN** the change groups use the chosen order
+- **THEN** the change groups use the chosen order, because the active profile
+  records it

@@ -39,11 +39,11 @@ test('without host context menus the inline controls keep working', async () => 
 
 test('without the host notification service the pane still registers and commits', async () => {
   const mounted = await mountGit({ menuService: false })
-  assert.equal(
-    mounted.components.slots.length,
-    4,
-    'the Git pane is registered once without its service',
+  const panes = mounted.components.slots.filter(
+    ({ options }) =>
+      options.name === 'sidebar.right.pane.tab' && options.key === 'dsh-git-sidepanel/git',
   )
+  assert.equal(panes.length, 1, 'the Git pane is registered once without its service')
   assert.equal(
     mounted.components.contributions.length,
     0,

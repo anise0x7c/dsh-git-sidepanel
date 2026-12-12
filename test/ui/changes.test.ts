@@ -8,8 +8,12 @@
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { CHANGE_VIEW_STORAGE_KEY } from '../../src/client/panel/view-preference.ts'
+import {
+  LEGACY_CHANGE_SORT_KEY,
+  LEGACY_CHANGE_VIEW_KEY,
+} from '../../src/client/panel/change-preference.ts'
 import type { ChangeEntry } from '../../src/shared/git.ts'
+import { createConfigForm } from '../support/fake-ctx.ts'
 import { createStatus, STATUS } from '../support/fixtures.ts'
 import type { TestComponent, TestElement } from '../support/types.ts'
 import type { MountedGit } from '../support/ui-panel.ts'
@@ -722,28 +726,53 @@ test('a clean workspace still offers both views', async () => {
   await mounted.harness.dispose()
 })
 
-test('the chosen view is remembered when the panel is opened again', async () => {
-  const storage = createMemoryStorage()
-  const first = await mountGit({ storage })
+test('the chosen view is stored in the profile and read back when the panel opens again', async () => {
+  const form = createConfigForm()
+  const first = await mountGit({ preferenceForm: form })
   await chooseView(first, 'scm.viewAsTree')
   assert.ok(folderRows(first).length > 0, 'the tree renders folder rows')
-  assert.equal(storage.getItem(CHANGE_VIEW_STORAGE_KEY), 'tree', 'the choice is stored')
+  assert.deepEqual(
+    (form.form.getSnapshot().value as { changes?: { view?: unknown } }).changes?.view,
+    'tree',
+    'the choice is stored in the profile',
+  )
   await first.harness.dispose()
 
-  const second = await mountGit({ storage })
+  const second = await mountGit({ preferenceForm: form })
   assert.ok(folderRows(second).length > 0, 'the reopened panel shows the tree again')
   assert.equal(fileRows(second, 'README.md').length, 1, 'the tree still lists the root-level file')
   await openViewSubmenu(second)
-  assert.deepEqual(markedItems(second), [0, 3], 'the menu marks the remembered tree view')
+  assert.deepEqual(markedItems(second), [0, 3], 'the menu marks the stored tree view')
   await second.harness.dispose()
 })
 
 test('a stored view the plugin does not know opens the flat list', async () => {
-  const storage = createMemoryStorage()
-  storage.setItem(CHANGE_VIEW_STORAGE_KEY, 'grid')
-  const mounted = await mountGit({ storage })
+  const mounted = await mountGit({
+    preferenceForm: createConfigForm({
+      value: { changes: { view: 'grid', sort: 'path' } },
+      user: { changes: { view: 'grid' } },
+    }),
+  })
   assert.equal(folderRows(mounted).length, 0, 'an unknown value renders the flat list')
   await openViewSubmenu(mounted)
   assert.deepEqual(markedItems(mounted), [1, 3], 'the menu marks the flat list')
+  await mounted.harness.dispose()
+})
+
+test('a view an earlier release kept in browser storage is imported into the profile once', async () => {
+  const storage = createMemoryStorage()
+  storage.setItem(LEGACY_CHANGE_VIEW_KEY, 'tree')
+  storage.setItem(LEGACY_CHANGE_SORT_KEY, 'name')
+  const form = createConfigForm()
+  const mounted = await mountGit({ storage, preferenceForm: form })
+  await mounted.harness.flush()
+  assert.ok(folderRows(mounted).length > 0, 'the imported tree view is in effect')
+  assert.deepEqual(
+    (form.form.getSnapshot().value as { changes?: unknown }).changes,
+    { view: 'tree', sort: 'name' },
+    'the profile holds both imported choices',
+  )
+  assert.equal(storage.getItem(LEGACY_CHANGE_VIEW_KEY), null, 'the browser key is dropped')
+  assert.equal(storage.getItem(LEGACY_CHANGE_SORT_KEY), null, 'the browser key is dropped')
   await mounted.harness.dispose()
 })

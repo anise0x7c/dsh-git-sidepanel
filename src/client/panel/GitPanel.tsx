@@ -6,6 +6,7 @@ import foundation from '../styles/foundation.module.css'
 import type { Notify } from '../toast/notify.ts'
 import type { CommitFileRow } from '../types/domain.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
+import type { ChangePreferenceSource } from './change-preference.ts'
 import type { CommitMode } from './commit-mode.ts'
 import type { ConfirmState } from './confirm.ts'
 import { useBranches } from './hooks/useBranches.ts'
@@ -47,10 +48,19 @@ export interface GitPanelProps {
   readonly useTabInfo: TabInfoHook
   readonly useContextMenu?: UseContextMenu
   readonly notify: Notify
+  /** Profile record of the change groups' file view and display order. */
+  readonly changePreference: ChangePreferenceSource
 }
 
 /** Render and wire the Session's toolbar, split, and transient surfaces. */
-export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: GitPanelProps) {
+export function GitPanel({
+  sessionId,
+  t,
+  useTabInfo,
+  useContextMenu,
+  notify,
+  changePreference,
+}: GitPanelProps) {
   const tab = useTabInfo().tab
   const visible = tab.visible !== false
   const root = React.useRef<HTMLDivElement | null>(null)
@@ -60,7 +70,7 @@ export function GitPanel({ sessionId, t, useTabInfo, useContextMenu, notify }: G
   const surfaces = usePanelSurfaces(refs, visible)
   const { state, dispatch } = surfaces
   const { menu, prompt, card, channel } = state
-  const changeView = useChangeView()
+  const changeView = useChangeView(changePreference)
   const {
     statusState,
     history,

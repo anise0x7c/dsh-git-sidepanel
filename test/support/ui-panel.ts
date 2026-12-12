@@ -151,6 +151,8 @@ export interface MountOptions {
   tabInfo?: UiTabInfo
   /** Browser storage the page exposes; defaults to a fresh in-memory one per mount. */
   storage?: Storage
+  /** Configuration form the settings-domain stand-in hands out; defaults to a fresh one per mount. */
+  preferenceForm?: FakeConfigForm
 }
 
 /** Components loaded from one bundle registration. */
@@ -179,6 +181,8 @@ export interface MountedGit {
   components: LoadedComponents
   useTabInfo: UiTabInfo
   menu: MenuMock
+  /** The profile configuration form the panel's view and order choices travel through. */
+  form: FakeConfigForm
 }
 
 let registration: ClientRegistration
@@ -300,8 +304,10 @@ export function createHarness(options: Parameters<typeof createHarnessRuntime>[0
  */
 export async function mountGit(options: MountOptions = {}): Promise<MountedGit> {
   // The page always provides a storage; a mount that does not pass one starts
-  // empty, so the remembered view never leaks between tests.
+  // empty, so nothing an earlier release remembered leaks between tests. The
+  // profile record is the settings form the settings-domain stand-in hands out.
   trackLifetime(installStorage(options.storage ?? createMemoryStorage()))
+  const form = options.preferenceForm ?? createConfigForm()
   const calls: RpcRequestRecord[] = []
   const statusPages = options.statusPages ?? [options.status ?? STATUS]
   const failedStatusPages = new Set(options.failStatusPages ?? [])
@@ -514,6 +520,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   const components = loadComponents(harness, {
     ...(options.menuService === undefined ? {} : { contextMenus: options.menuService }),
     ...(options.hostModules === undefined ? {} : { hostModules: options.hostModules }),
+    configForms: { get: () => form.form },
   })
   const component = options.diff === true ? components.diff : components.git
   const menu = createMenuMock()
@@ -545,7 +552,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     )
   }
   await harness.render()
-  return { harness, calls, openedTabs, components, useTabInfo, menu }
+  return { harness, calls, openedTabs, components, useTabInfo, menu, form }
 }
 
 /** Read one registered slot component, failing loudly when the seat is empty. */

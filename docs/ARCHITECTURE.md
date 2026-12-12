@@ -59,7 +59,7 @@ src/
     watch/registry.ts         shared repository watchers and change counters
     output.ts                 bounded Git, AI commit and plugin channels, request scoping and failure text
     session.ts                resolve Session working directory
-    config.ts                 the loader row's schemastery `Config`: the volatile `aiCommit` section
+    config.ts                 the loader row's schemastery `Config`: the volatile `aiCommit` and `changes` sections
     ai-commit-settings.ts     settings defaults, limits and tolerant reading (pure)
     ai-commit-models.ts       registered providers and models the settings page offers
     suggest.ts                commit-message prompt, session model route and streaming
@@ -86,6 +86,7 @@ src/
       async-guard.ts           pure request-token and repository-generation scopes
       change-groups.ts        pure grouping, path ordering and display-letter rules
       change-view.ts          pure per-group folder-collapse rules for the tree view
+      change-preference.ts    profile record of the file view and display order, with the one-time browser import
       commit-mode.ts          commit variants shared by the actions, menus and tests
       commands/               pure menu command declarations, availability rules and the shared runner
       scm-menu.ts             pure Source Control menu availability rules
@@ -148,13 +149,13 @@ test/
 ## Dependency direction
 
 ```text
-client-entry -> plugin -> { titles, panel/GitPanel, diff/DiffPanel, menu/*, locale/*, toast/*,
-                            styles, constants, icons }
+client-entry -> plugin -> { titles, panel/GitPanel, panel/change-preference, diff/DiffPanel,
+                            menu/*, locale/*, toast/*, styles, constants, icons }
 GitPanel -> { panel/hooks/*, panel/views/*, panel/menu, git/list, constants }
 GitPanel -> panel/hooks/* -> { data/caller, panel/menu, panel/menu-popover, panel/surfaces,
                                panel/scm-menu, panel/scm-dialog, panel/scm-lists,
                                panel/remote-dialog, panel/commands/*, panel/async-guard,
-                               git/*, menu/bus, constants }
+                               panel/change-preference, git/*, menu/bus, constants }
 panel/commands/* -> { panel/confirm, panel/scm-dialog, panel/remote-dialog (type-only),
                       hooks/useChangeActions (type-only), panel/menu (type-only) }
 panel/async-guard -> types only; panel/scm-lists -> types only
@@ -315,10 +316,13 @@ output module follows the overlays module in the assembly.
     The layout hook keeps the ratio so commit details (opened from the commit row's
    View Details menu action) can overlay the still-mounted split as a card and
    reveal it again, while commit metadata and files load lazily. The Workspace
-   header's Source Control menu (`views/ScmToolbar.tsx`) offers the file views
-   and display orders to `useChangeView`, which also owns each group's
-   collapsed folders (`panel/change-view.ts` is the pure rule); both choices are
-   read from and written to browser storage by `view-preference.ts`.
+    header's Source Control menu (`views/ScmToolbar.tsx`) offers the file views
+    and display orders to `useChangeView`, which also owns each group's
+    collapsed folders (`panel/change-view.ts` is the pure rule); both choices are
+    read from and written to the profile's `changes` section by
+    `panel/change-preference.ts`, the source the plugin attaches to the settings
+    domain's form for the row and that imports an earlier release's browser keys
+    once, before dropping them.
    `groupChangeEntries` and `buildFileTree` apply the order to list rows and to
    tree file siblings while folder rows keep name order. `ChangeGroups` renders
    every group through `renderFileRows` or, in the tree view, through

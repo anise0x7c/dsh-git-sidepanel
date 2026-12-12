@@ -4,23 +4,19 @@
  * These tests exercise the real panel wiring: opening the toolbar menu loads
  * the five lists, a disclosure expands in place, a command runs through the
  * shared busy/refresh wrapper, and the prompt layer renders the forms the menu
- * opens. They assert Host request payloads and localStorage choices rather than
- * component internals; see `support/ui-panel.ts` for the fixture.
+ * opens. They assert Host request payloads and the profile writes the view and
+ * order choices produce rather than component internals; see
+ * `support/ui-panel.ts` for the fixture.
  */
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import {
-  CHANGE_SORT_STORAGE_KEY,
-  CHANGE_VIEW_STORAGE_KEY,
-} from '../../src/client/panel/view-preference.ts'
 import { createBranches, createRepo, createStatus, REPO } from '../support/fixtures.ts'
 import type { MountedGit } from '../support/ui-panel.ts'
 import {
   buttonByText,
   buttonContaining,
   commitBox,
-  createMemoryStorage,
   dialogInput,
   dispatchDocumentPointerdown,
   disposeUiLifetimes,
@@ -91,9 +87,8 @@ test('opening the Workspace menu loads the five Source Control lists in parallel
   await mounted.harness.dispose()
 })
 
-test('the View & Sort rows persist the view and order and close the menu', async () => {
-  const storage = createMemoryStorage()
-  const mounted = await mountGit({ storage })
+test('the View & Sort rows store the view and order in the profile and close the menu', async () => {
+  const mounted = await mountGit()
   await openWorkspaceMenu(mounted)
   const topLevelViews = mounted.harness
     .findAll((element) => hasClass(element, 'dshgg-menuItem'))
@@ -102,7 +97,9 @@ test('the View & Sort rows persist the view and order and close the menu', async
   await openGroup(mounted, 'scm.viewSort')
   mounted.harness.click(menuItem(mounted, 'scm.viewAsTree'))
   await mounted.harness.flush()
-  assert.equal(storage.getItem(CHANGE_VIEW_STORAGE_KEY), 'tree')
+  assert.deepEqual(mounted.form.writes.at(-1)?.ops, [
+    { op: 'set', path: ['changes', 'view'], value: 'tree' },
+  ])
   assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], false)
 
   await openWorkspaceMenu(mounted)
@@ -116,7 +113,9 @@ test('the View & Sort rows persist the view and order and close the menu', async
   )
   mounted.harness.click(menuItem(mounted, 'scm.sortName'))
   await mounted.harness.flush()
-  assert.equal(storage.getItem(CHANGE_SORT_STORAGE_KEY), 'name')
+  assert.deepEqual(mounted.form.writes.at(-1)?.ops, [
+    { op: 'set', path: ['changes', 'sort'], value: 'name' },
+  ])
   assert.equal(workspaceButton(mounted, 'menu.more').props['aria-expanded'], false)
   await mounted.harness.dispose()
 })

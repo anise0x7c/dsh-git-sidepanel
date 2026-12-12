@@ -35,7 +35,7 @@ command or form starts.
 every change group to the folder tree or the flat list, and the three sort
 orders from the change-sorting requirement, with a separator between the two
 view choices and the three order choices, marking the active view and order
-and remembering both choices.
+and storing both choices in the plugin's configuration in the active profile.
 
 **Checkout to...** SHALL list local branches, then remote-tracking branches,
 then tags, and SHALL end with **Checkout Commit...**, which asks for a local

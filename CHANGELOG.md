@@ -5,6 +5,16 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+The change groups' file view and display order now live in the active profile
+instead of the browser. The Workspace menu's **View & Sort** choices are
+written to the `changes` section of the plugin's configuration through the
+Host's settings mirror — the same form the component's settings page edits — so
+a choice follows the profile across browsers and machines, and a profile that
+refuses the write keeps it for the mounted panel only. The first opening after
+this change imports the view and order an earlier release kept in browser
+storage into a profile that records neither, and then drops those two browser
+keys; nothing else reads or writes browser storage any more.
+
 AI commit-message generation is configurable. The page of the plugin's
 component on DSH's Plugins page — the one the component's name under
 Components opens — now carries a settings form for the answer's language

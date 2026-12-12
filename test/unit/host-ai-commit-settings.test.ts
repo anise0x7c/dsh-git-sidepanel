@@ -90,6 +90,16 @@ describe('the configuration schema', () => {
     assert.equal(next.language, 'auto')
     assert.equal(next.scope, 'staged')
   })
+
+  test('resolves the browser half’s view and order section to its defaults', () => {
+    assert.deepEqual(parse({}).changes.get(), { view: 'list', sort: 'path' })
+    assert.deepEqual(parse({ changes: { view: 'tree', sort: 'status' } }).changes.get(), {
+      view: 'tree',
+      sort: 'status',
+    })
+    assert.throws(() => parse({ changes: { view: 'grid' } }), /expected/)
+    assert.throws(() => parse({ changes: { sort: 'size' } }), /expected/)
+  })
 })
 
 describe('normalizeAiCommitSettings', () => {
