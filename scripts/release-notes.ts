@@ -5,7 +5,7 @@
  * The body is the tag's `## X.Y.Z` section from `CHANGELOG.md` plus the install
  * copy every release repeats, so the release page, the changelog and the
  * published package cannot disagree. The tag must name the version in
- * `package.json`; a mismatch stops the release before anything is published.
+ * `package.json`; a mismatch stops the release before the page is created.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -19,7 +19,7 @@ export interface ReleaseTarget {
   tag: string
   /** The npm version, without the prefix. */
   version: string
-  /** Stable releases move `latest`; a preview publishes under `dev`. */
+  /** A stable release moves `latest`; a preview is published under `dev`. */
   distTag: 'latest' | 'dev'
   /** GitHub marks a preview as a pre-release and keeps `latest` alone. */
   prerelease: boolean

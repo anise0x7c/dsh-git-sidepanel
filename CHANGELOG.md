@@ -7,15 +7,15 @@ is the `engines.dsh` range in `package.json`.
 
 Releases now run from the pushed tag. `vX.Y.Z` starts
 `.github/workflows/release.yml`, which installs from the committed lockfile,
-builds the ignored entries, runs `pnpm check`, publishes the package to npm, and
-only then creates the GitHub Release from that version's changelog section — so
-the release page, the changelog and the registry cannot disagree. A
-`vX.Y.Z-dev.N` tag publishes under the `dev` dist-tag and is marked a
-pre-release; a version already on the registry is kept instead of republished.
-The workflow stops when the tag, `package.json`'s version and the `## X.Y.Z`
-heading disagree, and `pnpm publish` now rebuilds the entries through
-`prepublishOnly`. The committed lockfile also records the peer range widened in
-1.4.1, so the frozen installation matches `package.json` again.
+builds the ignored entries, runs `pnpm check`, and then creates the GitHub
+Release from that version's changelog section — so the release page and the
+changelog cannot disagree. A `vX.Y.Z-dev.N` tag is marked a pre-release;
+re-running the workflow refreshes the body in place. The workflow stops when the
+tag, `package.json`'s version and the `## X.Y.Z` heading disagree. Publishing
+stays a local step: `pnpm publish` now rebuilds the entries through
+`prepublishOnly`, and the workflow holds no registry credentials. The committed
+lockfile also records the peer range widened in 1.4.1, so the frozen
+installation matches `package.json` again.
 
 ## 1.4.1
 

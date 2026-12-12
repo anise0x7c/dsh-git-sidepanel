@@ -120,20 +120,20 @@ README 概览，不要写进 `docs/ARCHITECTURE.md`。
   changelog 已经说清了。
 - **正式版用 `X.Y.Z`，由推送的 tag 发布。** `version` 与
   [CHANGELOG.md](CHANGELOG.md) 条目写在同一个改动里，重新生成产物（产物不进入
-  Git），然后推送 `vX.Y.Z` tag。[Release workflow](.github/workflows/release.yml)
-  接手后续：冻结安装、构建、`pnpm check`、不带 dist-tag 发布到 npm（注册表的
-  `latest` 随之前进），最后用该版本的 changelog 段落创建 GitHub Release。不要
-  手动发布，也不要手动创建 release。[LICENSE](LICENSE) 与
+  Git），先手动 `pnpm publish`（`prepublishOnly` 会重建产物，注册表拿到的是打
+  tag 的那个状态），再推送 `vX.Y.Z` tag。
+  [Release workflow](.github/workflows/release.yml) 接手后续：冻结安装、构建、
+  `pnpm check`，最后用该版本的 changelog 段落创建 GitHub Release。不要手动
+  创建 release。[LICENSE](LICENSE) 与
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 要在改变分发内容的同一个改动里
   保持最新。
-- **预览版用下一个正式版的预发布号** —— `X.Y.Z-dev.N` —— 同一个工作流会把它
-  发在 `dev` dist-tag 下，并把 GitHub Release 标为 pre-release。`latest` 必须
-  始终指向最新的正式版：每次发布后用 `npm dist-tag ls dsh-git-sidepanel` 确认；
-  不要给已发布的版本重打 tag 或重新发布，递增 `N` 即可。
-- **工作流需要 npm 凭据。** 添加仓库 secret `NPM_TOKEN`（对该包有发布权限的
-  npm automation 或 granular token），或为本仓库与 `release.yml` 配置 trusted
-  publishing。两者都没有时，发布会失败，也不会创建 release。重试时从 Actions
-  页面针对已有 tag 运行：注册表上已有的版本会被保留，release 正文原地更新。
+- **预览版用下一个正式版的预发布号** —— `X.Y.Z-dev.N` —— 手动
+  `pnpm publish --tag dev` 发布并打上 `vX.Y.Z-dev.N` tag，同一个工作流再把它
+  标为 pre-release。`latest` 必须始终指向最新的正式版：每次发布后用
+  `npm dist-tag ls dsh-git-sidepanel` 确认；不要给已发布的版本重打 tag 或重新
+  发布，递增 `N` 即可。
+- **工作流不需要 npm 凭据。** 它只用 job 自带的 token 创建 GitHub Release，npm
+  发布留在本地。重试时从 Actions 页面针对已有 tag 运行：release 正文原地更新。
 - **`engines.dsh` 描述该版本实际能跑的 Host 线。** 版本范围不含当前宿主时，自带的
   管理器与 Discover 都会拒绝安装，所以写给尚未发布 DSH 线的预览版在那边装不上；
   不要在那里宣传它，改为引导读者从源码目录安装。

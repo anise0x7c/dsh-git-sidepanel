@@ -491,15 +491,16 @@ still refused. A tab kind is a registry-wide key that holds one type per priorit
 band, and every sidebar plugin registers at the `extension` band, which is why the
 kinds carry the package id rather than a bare `git`.
 
-Publication is the same gate plus the registry. Pushing a `vX.Y.Z` or
+Publication is the same gate plus the release page. Pushing a `vX.Y.Z` or
 `vX.Y.Z-dev.N` tag runs [release.yml](../.github/workflows/release.yml) on
-Node 24: a frozen install, `pnpm build`, `pnpm check`, `npm publish` with an npm
-provenance attestation, then a GitHub Release. `scripts/release-notes.ts`
-composes the body from the tag's `## X.Y.Z` changelog section and the repeated
-install copy, refuses a tag that disagrees with `package.json`, and names the
-dist-tag a preview moves. The release is created only after the publish
-succeeds, so its npm link is live; an already published version is kept rather
-than rewritten.
+Node 24: a frozen install, `pnpm build`, `pnpm check`, then a GitHub Release.
+`scripts/release-notes.ts` composes the body from the tag's `## X.Y.Z` changelog
+section and the repeated install copy, refuses a tag that disagrees with
+`package.json`, and names the dist-tag a preview uses. Publishing to npm stays a
+local `pnpm publish`, which the maintainer runs before pushing the tag, so the
+workflow needs no registry credentials and the release body's npm link is live.
+Re-running the workflow refreshes the body in place instead of creating a second
+release.
 
 ## Adding code
 

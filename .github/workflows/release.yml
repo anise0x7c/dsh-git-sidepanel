@@ -1,10 +1,11 @@
 name: Release
 
 # A pushed version tag is the release. The job reinstalls from the committed
-# lockfile, builds the ignored artifacts, runs the read-only gate, publishes the
-# package to npm and then creates the GitHub Release whose notes are the tag's
-# changelog section. Run it from the Actions tab against an existing tag to
-# retry: an already published version is kept, not rewritten.
+# lockfile, builds the ignored artifacts, runs the read-only gate and creates the
+# GitHub Release whose notes are the tag's changelog section. Publishing to npm
+# stays a local step, so the workflow holds no registry credentials. Run it from
+# the Actions tab against an existing tag to retry: the release body is refreshed
+# in place.
 on:
   push:
     tags:
@@ -18,7 +19,6 @@ on:
 
 permissions:
   contents: write # create and edit the GitHub Release
-  id-token: write # npm provenance attestation and npm trusted publishing
 
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref_name }}
@@ -55,39 +55,13 @@ jobs:
       - name: Compose the release notes from the changelog
         run: node --import tsx scripts/release-notes.ts "$TAG" .temp/release-notes.md
 
-      - name: Resolve the version and the dist-tag
+      - name: Resolve whether the tag is a preview
         run: |
           version=$(node -p "require('./package.json').version")
-          package_name=$(node -p "require('./package.json').name")
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "PACKAGE=$package_name" >> "$GITHUB_ENV"
           if [[ "$version" == *-* ]]; then
-            echo "DIST_TAG=dev" >> "$GITHUB_ENV"
             echo "PRERELEASE=true" >> "$GITHUB_ENV"
           else
-            echo "DIST_TAG=latest" >> "$GITHUB_ENV"
             echo "PRERELEASE=false" >> "$GITHUB_ENV"
-          fi
-
-      - name: Configure npm authentication
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [[ -n "$NPM_TOKEN" ]]; then
-            # An automation or granular token with publish rights on the package.
-            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$HOME/.npmrc"
-          else
-            # Trusted publishing: npm exchanges the job's OIDC token for a
-            # short-lived credential, so no token is written.
-            rm -f "$HOME/.npmrc"
-          fi
-
-      - name: Publish to npm
-        run: |
-          if npm view "$PACKAGE@$VERSION" version > /dev/null 2>&1; then
-            echo "::notice::$PACKAGE@$VERSION is already on the registry; keeping it."
-          else
-            npm publish --tag "$DIST_TAG" --provenance
           fi
 
       - name: Create or refresh the GitHub Release
@@ -104,6 +78,3 @@ jobs:
           else
             gh release create "$TAG" --title "$TAG" --notes-file .temp/release-notes.md "${flags[@]}"
           fi
-
-      - name: Confirm the dist-tags
-        run: npm dist-tag ls "$PACKAGE"
