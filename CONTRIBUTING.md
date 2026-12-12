@@ -141,16 +141,26 @@ never a second package, index source or catalog entry.
   that are deleted once they reach `main`. A `dev/*` branch that `main` only
   fast-forwards onto carries no commit of its own; the tags and the changelog
   already say which release contains what.
-- **Stable releases use `X.Y.Z`.** Bump `version` and write the
-  [CHANGELOG.md](CHANGELOG.md) entry in the same change, regenerate the
-  artifacts (they are not tracked), tag `vX.Y.Z`, and publish without a
-  dist-tag so the registry's `latest` moves. [LICENSE](LICENSE) and
+- **Stable releases use `X.Y.Z` and ship from a pushed tag.** Bump `version`
+  and write the [CHANGELOG.md](CHANGELOG.md) entry in the same change,
+  regenerate the artifacts (they are not tracked), then push `vX.Y.Z`. The
+  [Release workflow](.github/workflows/release.yml) takes over: frozen install,
+  build, `pnpm check`, npm publish without a dist-tag so the registry's `latest`
+  moves, and a GitHub Release whose notes are that changelog section. Do not
+  publish or create the release by hand. [LICENSE](LICENSE) and
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) stay current in the same
   change that changes what ships.
 - **Previews use a prerelease of the next stable version** — `X.Y.Z-dev.N` —
-  published with `npm publish --tag dev`. `latest` keeps pointing at the newest
-  stable: confirm with `npm dist-tag ls dsh-git-sidepanel` after every publish,
-  and never retag or republish a version — bump `N` instead.
+  and the same workflow publishes it under the `dev` dist-tag and marks the
+  GitHub Release a pre-release. `latest` keeps pointing at the newest stable:
+  confirm with `npm dist-tag ls dsh-git-sidepanel` after every publish, and
+  never retag or republish a version — bump `N` instead.
+- **The workflow needs npm credentials.** Add a repository secret `NPM_TOKEN`
+  (an npm automation or granular token with publish rights on the package), or
+  configure trusted publishing for this repository and `release.yml`. Without
+  either, the publish fails and no release is created. Run the workflow from
+  the Actions tab against an existing tag to retry: a version already on the
+  registry is kept, and the release body is refreshed in place.
 - **`engines.dsh` describes the Host line the version really runs on.** The
   built-in manager and the Discover tab refuse a version whose range excludes
   the running Host, so a preview written for an unreleased DSH line cannot be

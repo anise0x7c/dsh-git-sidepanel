@@ -109,6 +109,9 @@ use the linked docs for behavior and implementation details.
 - Releases follow [CONTRIBUTING.md](CONTRIBUTING.md#releases): one package name,
   stable `X.Y.Z` under `latest`, previews as `X.Y.Z-dev.N` under the `dev`
   dist-tag, and no second package, index entry or long-lived `dev/*` branch.
+  Pushing the version tag runs the
+  [Release workflow](.github/workflows/release.yml), which publishes and creates
+  the GitHub Release; do not publish or create the release by hand.
 - Keep [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
   current. A file derived from another project keeps that project's copyright
   line and is named there with its license and holder; a newly distributed

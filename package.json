@@ -63,6 +63,8 @@
   "scripts": {
     "build": "node --import tsx scripts/build.ts",
     "dev": "node --import tsx scripts/build.ts --watch",
+    "prepublishOnly": "pnpm build",
+    "release:notes": "node --import tsx scripts/release-notes.ts",
     "test": "pnpm build && pnpm test:run",
     "test:run": "node --import tsx --test test/*.test.ts test/unit/*.test.ts test/ui/*.test.ts",
     "typecheck": "tsc --noEmit",

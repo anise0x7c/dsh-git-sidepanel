@@ -467,7 +467,7 @@ one place the lines disagree in the DOM: React 19 reads an empty string as false
 and React 18 drops a boolean, so the `inert` value follows `React.version`.
 `engines.dsh` stays the
 compatibility gate: DSH checks it before peer ranges and ignores the peers when it
-is present. Its range is `>=0.2.2-rc.5 <0.3.0-0`: 0.2.2-rc.5 is the current stable
+is present. Its range is `>=0.2.2-rc.5 <0.4.0-0`: 0.2.2-rc.5 is the current stable
 line and already provides every client service, Slot seat and module-table seed the
 bundle uses, so the route-admission difference alone does not justify rejecting
 it, and the open upper bound admits the 0.3 line, whose delta from
@@ -490,6 +490,16 @@ kinds are admitted next to a foreign `git` type and that a duplicate kind is
 still refused. A tab kind is a registry-wide key that holds one type per priority
 band, and every sidebar plugin registers at the `extension` band, which is why the
 kinds carry the package id rather than a bare `git`.
+
+Publication is the same gate plus the registry. Pushing a `vX.Y.Z` or
+`vX.Y.Z-dev.N` tag runs [release.yml](../.github/workflows/release.yml) on
+Node 24: a frozen install, `pnpm build`, `pnpm check`, `npm publish` with an npm
+provenance attestation, then a GitHub Release. `scripts/release-notes.ts`
+composes the body from the tag's `## X.Y.Z` changelog section and the repeated
+install copy, refuses a tag that disagrees with `package.json`, and names the
+dist-tag a preview moves. The release is created only after the publish
+succeeds, so its npm link is live; an already published version is kept rather
+than rewritten.
 
 ## Adding code
 

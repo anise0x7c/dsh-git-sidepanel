@@ -265,6 +265,36 @@ test('generated artifacts ship in the package but stay out of the source reposit
     /- run: pnpm build\s*\n\s*- run: pnpm check/,
     'CI builds the ignored artifacts before the read-only gate',
   )
+  // A manual publish must ship current entries too, not whatever a checkout
+  // happened to build last.
+  assert.equal(manifest.scripts.prepublishOnly, 'pnpm build')
+  assert.equal(manifest.scripts['release:notes'], 'node --import tsx scripts/release-notes.ts')
+})
+
+test('the release workflow publishes the tagged version and creates its release', async () => {
+  const workflow = await readFile(path.join(root, '.github/workflows/release.yml'), 'utf8')
+  assert.match(workflow, /- 'v\*\.\*\.\*'/, 'a version tag is the release trigger')
+  assert.match(workflow, /contents: write/, 'creating the GitHub Release needs contents: write')
+  assert.match(workflow, /id-token: write/, 'npm provenance needs an OIDC token')
+  assert.match(workflow, /pnpm install --frozen-lockfile/)
+  assert.match(workflow, /--provenance/)
+  const build = workflow.indexOf('run: pnpm build')
+  const gate = workflow.indexOf('run: pnpm check')
+  const notes = workflow.indexOf('scripts/release-notes.ts')
+  const publish = workflow.indexOf('npm publish')
+  const release = workflow.indexOf('gh release create')
+  for (const [step, index] of [
+    ['build', build],
+    ['gate', gate],
+    ['notes', notes],
+    ['publish', publish],
+    ['release', release],
+  ] as const) {
+    assert.notEqual(index, -1, `the workflow keeps the ${step} step`)
+  }
+  assert.ok(build < gate, 'the ignored artifacts are built before the read-only gate')
+  assert.ok(gate < publish, 'a red gate stops the publish')
+  assert.ok(publish < release, 'the release links the package only after it is published')
 })
 
 test('the distributed Host entry loads and disposes without a compiler or node_modules', async () => {
