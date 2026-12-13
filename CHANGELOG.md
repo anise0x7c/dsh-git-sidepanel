@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.5.1
 
 Repositories created with `extensions.objectFormat = sha256` now render their
 commit graph. The history, reference, diff, stash and context-menu paths
