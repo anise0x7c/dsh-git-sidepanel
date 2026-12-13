@@ -387,6 +387,24 @@ test('falls back to the profile default route when the session projects none', a
   assert.equal(seen[0]?.model, 'fallback-model')
 })
 
+test('reads the session model through a 0.2.2 projection service that has no getProjections', async () => {
+  // 0.3.0 renamed the read face; `snapshot` is now only a deprecated forwarder
+  // there, while a 0.2.2 Host has no `getProjections` at all. The fake exposes
+  // one face per run, so this test fails if the read names the other one.
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: streamingModel('feat: from the older projection face', seen),
+    sessionSelection: { provider: 'old-provider', model: 'old-model' },
+    sessionSelectionFace: 'snapshot',
+    defaultSelection: { provider: 'test-provider', model: 'fallback-model' },
+  })
+
+  assert.equal(reply.status, 200)
+  assert.equal(seen[0]?.provider, 'old-provider')
+  assert.equal(seen[0]?.model, 'old-model')
+})
+
 test('records both broken model routes before reporting the model unavailable', async () => {
   const directory = await createRepository()
   const outcome = await withSessionServer(

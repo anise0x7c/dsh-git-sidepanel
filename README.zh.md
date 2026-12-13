@@ -119,13 +119,16 @@ Linux 浏览器没有默认快捷键，请在 DSH 的快捷键设置中自行指
   打包它的任何代码。客户端包所需的两个宿主模块 `react` 与
   `@deepseek-ai/dsh-client-ui-primitives` 声明为 peer（其中 primitives 为
   可选），因为由 DSH 提供；`react` 同时接受受支持 Host 可能提供的 18.3 与
-  19.3 两条线。TypeScript、tsx、esbuild 与 Biome 仅在开发期使用。
+  19.3 两条线。0.3 线把 primitives 作为独立的插件包行提供而不再由页面外壳
+  内置，因此清单还在 `dsh.client.external` 中列出该包：这条声明才保证加载器
+  先取到该行再创建本插件的工厂函数。TypeScript、tsx、esbuild 与 Biome 仅在
+  开发期使用。
 
 ## 开发
 
 开发时使用 Node ≥ 24.21 以及 `packageManager` 中锁定的 pnpm 版本（12.26.0）。
 这个下限不是开发偏好：受支持的 Host 都跑在 Node 24 上——0.2.2 线自带 24.21.0，
-0.2.3 线是 24.22.3——`engines.node` 声明的也是同一范围，因此能加载本插件的
+0.2.3 与 0.3 线是 24.22.3——`engines.node` 声明的也是同一范围，因此能加载本插件的
 Node 也能构建它。若机器上还没有 pnpm，先执行一次 `npm i -g pnpm@12.26.0`；
 `packageManager` 锁定会让之后的所有命令都使用 12.26.0。
 

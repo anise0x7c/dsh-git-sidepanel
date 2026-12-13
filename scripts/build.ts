@@ -8,9 +8,10 @@ import { type BuildOptions, type BuildResult, build, context, type OutputFile } 
 import { cssModulesPlugin } from './css-modules.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const manifest: { name: string } = JSON.parse(
-  await readFile(path.join(root, 'package.json'), 'utf8'),
-)
+const manifest: {
+  name: string
+  dsh?: { client?: { external?: string[] } }
+} = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 const args = new Set(process.argv.slice(2))
 const watch = args.has('--watch')
 const check = args.has('--check')
@@ -108,6 +109,16 @@ function validateResult(result: BuildResult): OutputFile[] {
     if (!text.includes('require("react")')) problems.push('React is not external')
     if (!text.includes('require("@deepseek-ai/dsh-client-ui-primitives")')) {
       problems.push('the guarded host primitives request is not external')
+    }
+    // A host module this factory requires must name its package row, or the
+    // loader may create this entry before that row has arrived and the guarded
+    // require silently falls back. React is the page shell's seed, not a row.
+    const declared = manifest.dsh?.client?.external ?? []
+    for (const host of CLIENT_EXTERNALS) {
+      if (host === 'react') continue
+      if (!declared.includes(host) && !declared.includes(`${host}/client`)) {
+        problems.push(`host module ${host} is not declared in dsh.client.external`)
+      }
     }
     if (text.includes('jsx-runtime')) {
       problems.push('the automatic JSX runtime is not allowed; use the classic React transform')

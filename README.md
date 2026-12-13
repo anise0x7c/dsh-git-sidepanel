@@ -146,6 +146,10 @@ cherry-pick, merge abort, cherry-pick abort, or remote tag listing.
   and `@deepseek-ai/dsh-client-ui-primitives`, are declared as peers (the
   primitives entry optional) because DSH supplies them; `react` admits both
   the 18.3 and 19.3 lines a supported Host can put in its module table.
+  A 0.3 Host supplies the primitives as a plugin package row rather than from
+  its page shell, so the manifest also names that row in `dsh.client.external`;
+  that declaration is what makes the loader arrive the row before this plugin's
+  factory.
   TypeScript, tsx, esbuild and Biome are development-only.
 
 ## Development
@@ -153,10 +157,10 @@ cherry-pick, merge abort, cherry-pick abort, or remote tag listing.
 For development, use Node ≥ 24.21 and the pnpm version pinned in
 `packageManager` (12.26.0). That floor is not a development preference: every
 supported Host runs Node 24 — the 0.2.2 line bundles 24.21.0 and the 0.2.3 line
-24.22.3 — and `engines.node` states the same range, so the Node that can load
-the plugin can also build it. If the machine has no pnpm yet, install the pinned
-version once with `npm i -g pnpm@12.26.0`; the `packageManager` pin keeps every
-later command on 12.26.0.
+24.22.3, as does the 0.3 line — and `engines.node` states the same range, so the
+Node that can load the plugin can also build it. If the machine has no pnpm
+yet, install the pinned version once with `npm i -g pnpm@12.26.0`; the
+`packageManager` pin keeps every later command on 12.26.0.
 
 ```bash
 pnpm install --frozen-lockfile  # install exactly the committed dependency graph

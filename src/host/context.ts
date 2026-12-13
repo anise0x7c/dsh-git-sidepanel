@@ -139,9 +139,23 @@ export interface SessionProjectionSnapshot {
   }
 }
 
-/** The subset of the Session projection service the bundle reads. */
+/**
+ * The subset of the Session projection service the bundle reads.
+ *
+ * 0.3.0 renamed the read face to `getProjections`: `snapshot` survives only as
+ * a deprecated forwarder, so a newer Host may drop it. Both faces return the
+ * same record, and a 0.2.2 Host has only `snapshot`.
+ */
 export interface SessionProjectionsService {
   /** Read one projection snapshot for a Session the registry returned. */
+  getProjections?: (
+    subject: SessionLike,
+    keys?: readonly string[],
+  ) => SessionProjectionSnapshot | undefined
+  /**
+   * Read one projection snapshot for a Session the registry returned.
+   * @deprecated 0.3.0 forwards this to `getProjections`; read that face first.
+   */
   snapshot?: (
     session: SessionLike,
     keys: readonly string[],

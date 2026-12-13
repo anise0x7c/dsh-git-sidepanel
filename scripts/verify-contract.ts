@@ -16,6 +16,9 @@ const PLUGIN_CLIENT = resolve(SCRIPT_DIR, '..', 'client.js')
  * namespace the Sidebar contract depends on; `git` and `git-diff` stay free for
  * another plugin's own Git panel (dsh-better-sidebar registers `git`). */
 const TAB_KINDS = ['dsh-git-sidepanel', 'dsh-git-sidepanel-diff']
+/** Loader row and Slot key of the settings page the bundle registers. */
+const CONFIG_ENTRY_ID = 'git-sidepanel'
+const ROW_CONFIG_KEY = `dsh-git-sidepanel#${CONFIG_ENTRY_ID}`
 
 interface Artifact {
   apply(context: unknown): void
@@ -45,6 +48,7 @@ interface ToastNotice {
 }
 interface PaneInjected {
   notify?: (text: string, success?: boolean) => void
+  settingsForm?: unknown
 }
 interface TabTypeDefinition {
   id: string
@@ -347,10 +351,32 @@ function createPluginContext(
 ) {
   const slotInjections = new Map<string, () => PaneInjected>()
   const tabTypes: TabTypeDefinition[] = []
+  // The bundle's settings page is the form of its own loader row. Without this
+  // service the plugin's optional `ctx.inject` never runs the registration, and
+  // a broken `plugins.row.config` contribution would pass unnoticed.
+  const settingsForm = {
+    getSnapshot: () => ({
+      status: 'unavailable' as const,
+      value: undefined,
+      base: undefined,
+      user: undefined,
+      revision: undefined,
+      writable: false,
+    }),
+    subscribe: () => inert,
+    mutate: async () => false,
+  }
+  const configForms = {
+    get: (entryId: string) => {
+      if (entryId !== CONFIG_ENTRY_ID) throw new Error(`unexpected settings row "${entryId}"`)
+      return settingsForm
+    },
+  }
   const base = {
     effect: (callback: () => unknown) => callback(),
     locale,
     contextMenus,
+    configForms,
     sidebarRight: {},
     sidebarRightTabs: {
       register: (definition: TabTypeDefinition) => {
@@ -369,6 +395,7 @@ function createPluginContext(
   }
   return {
     ...base,
+    settingsForm,
     slotInjections,
     tabTypes,
     inject: (required: string[], callback: (context: object) => unknown) =>
@@ -496,10 +523,22 @@ async function main(): Promise<void> {
   const contextMenus = createRegistry(root, dependencies, locale)
   const tabTypes = createTabRegistry(root, dependencies, locale)
   const pluginContext = createPluginContext(contextMenus, locale, tabTypes)
-  loadArtifact(PLUGIN_CLIENT, (specifier) => {
-    if (specifier === 'react') return react
-    throw new Error(`undeclared plugin external: ${specifier}`)
-  }).apply(pluginContext)
+  // The bundle reports a refused optional registration through `console.warn`
+  // instead of throwing, so a warning from its own namespace is a failure here:
+  // the artifact must register every contribution the installed Host admits.
+  const warnings: string[] = []
+  const warn = console.warn
+  console.warn = (...values: unknown[]) => {
+    warnings.push(values.map((value) => String(value)).join(' '))
+  }
+  try {
+    loadArtifact(PLUGIN_CLIENT, (specifier) => {
+      if (specifier === 'react') return react
+      throw new Error(`undeclared plugin external: ${specifier}`)
+    }).apply(pluginContext)
+  } finally {
+    console.warn = warn
+  }
   console.log(`verify-contract: ${REGISTRY_PACKAGE} — ${join(root, REGISTRY_CLIENT)}`)
   console.log(`  React: ${installed ? 'installed' : 'inert stand-in (Web shell seeds React)'}`)
   let total = 0
@@ -582,6 +621,25 @@ async function main(): Promise<void> {
   console.log(
     `right Sidebar: tab kinds ${registered.join(', ')}; guide cards ${guide.join(', ')}; a foreign "git" type is admitted and duplicate kinds are rejected`,
   )
+  const rowConfig = pluginContext.slotInjections.get(`plugins.row.config:${ROW_CONFIG_KEY}`)
+  const settingsInjection = rowConfig?.()
+  if (settingsInjection === undefined) {
+    failures.push(
+      `the AI commit settings page is not registered at plugins.row.config:${ROW_CONFIG_KEY}`,
+    )
+  } else if (settingsInjection.settingsForm !== pluginContext.settingsForm) {
+    failures.push("the settings page did not receive its loader row's configuration form")
+  }
+  for (const message of warnings) {
+    if (message.startsWith('[git-sidepanel]')) {
+      failures.push(`the bundle warned while registering: ${message}`)
+    }
+  }
+  console.log(
+    `settings page: plugins.row.config:${ROW_CONFIG_KEY} ${
+      settingsInjection === undefined ? 'missing' : 'registered with its row form'
+    }; ${warnings.length} warning(s)`,
+  )
   const face = pluginContext.slotInjections.get('sidebar.right.pane.tab:dsh-git-sidepanel/git')?.()
   if (typeof face?.notify !== 'function') {
     failures.push('Git pane has no injected host notification callback')
@@ -608,7 +666,7 @@ async function main(): Promise<void> {
   }
   if (failures.length) fail(failures.join('\n'))
   console.log(
-    `verify-contract: OK — 5 targets, ${total} commands, ${registered.length} right-Sidebar tab types and shared Toast feedback verified through the real registries`,
+    `verify-contract: OK — 5 targets, ${total} commands, ${registered.length} right-Sidebar tab types, the settings page and shared Toast feedback verified through the real registries`,
   )
 }
 

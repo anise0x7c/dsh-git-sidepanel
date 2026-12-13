@@ -5,6 +5,27 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+DSH 0.3.0-rc.1 compatibility is verified, and the gaps that check exposed are
+closed. "This session's model" now reaches the model the conversation actually
+uses: the AI commit message's route reads the Session projection through
+`getProjections`, the face 0.3.0 renamed, with the deprecated `snapshot` kept as
+the fallback a 0.2.2 Host exposes. The read is now a method call on the service
+— the previous code extracted `snapshot` and called it detached, which the
+Host's Cordis proxy refuses, so the route logged a failure and every generation
+used the profile default instead. That route is the change's one user-visible
+effect: a message generated with the default "this session's model" choice now
+answers from that model. The fake Host in the tests exposes class instances and
+one projection face per run, so a detached read or the wrong face fails instead
+of passing. The manifest declares `@deepseek-ai/dsh-client-ui-primitives` in
+`dsh.client.external`, which makes DSH's module graph arrive that package row
+before this plugin's factory; without it the guarded `require` could fall back
+to the plain file glyph and the shared toast service without a trace, so the
+build and the tooling gate now reject a client artifact whose host module the
+manifest does not name. `pnpm verify:contract` also drives the AI commit
+settings page: it supplies the settings domain's `configForms` service and
+counts a warning from the bundle's own namespace as a failure, so a refused
+`plugins.row.config` registration can no longer pass as a green run.
+
 The change groups' file view and display order now live in the active profile
 instead of the browser. The Workspace menu's **View & Sort** choices are
 written to the `changes` section of the plugin's configuration through the

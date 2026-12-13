@@ -570,10 +570,14 @@ plugin's exported `Config` through schemastery's own protocol, so the Host
 entry cannot declare the AI commit settings without it; the package manager
 installs it beside the plugin and neither artifact bundles its code. The
 architecture gate allows that one request from `src/host/config.ts` only, and
-the build rejects any other non-builtin import of the Host entry. The pinned
-range is `~3.19.0`, the line the oldest supported DSH uses; its volatile
-reference protocol is the registered `cosmokit.volatile.write` symbol, which
-the newer Host line reads unchanged.
+the build rejects any other non-builtin import of the Host entry. The range
+stays `~3.19.0`, the line the oldest supported DSH uses, rather than following
+a newer Host's own copy: 0.3.0-rc.1 bundles 3.20.0, both lines build the same
+`Config` because the volatile reference protocol is the registered
+`cosmokit.volatile.write` symbol rather than a private class identity, and the
+0.3 Host validates a schema this 3.19 instance built. Raising the floor would
+make the bundle's own installation disagree with the older Host and buy no
+validation the live check does not already prove.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -595,11 +599,18 @@ Biome manages authored TypeScript, CSS and JSON, not generated output or histori
 specifications. pnpm pins development resolution; no runtime dependencies or
 install scripts are added. The client bundle's two host modules, `react` and
 `@deepseek-ai/dsh-client-ui-primitives`, are declared in `peerDependencies` — the
-primitives entry optional, since it is not installed as a package of its own — so
-a profile keeps one runtime instead of a second copy. The `react` peer admits
+primitives entry optional — so a profile keeps one runtime instead of a second
+copy, and neither is bundled. A 0.2.2 Host seeds both from its page shell; a 0.3
+Host ships the primitives as a plugin package row of its own, so the manifest
+names that row in `dsh.client.external`. DSH orders client rows with
+`orderByModuleGraph` over that field, and a row it does not name may arrive after
+this plugin's factory, which turns the guarded `require` into a silent fallback
+to the plain glyph and the shared toast service. `react` stays out of that list:
+the page shell seeds it and it is no package row. The build rejects a client
+artifact whose host module is missing from the declaration. The `react` peer admits
 both lines a supported Host can supply, `^18.2.0 || ^19.3.1`: a 0.2.2 Host seeds
-React 18.3 and a 0.2.3 Host seeds React 19.3, and the bundle ships no React of
-its own. The source compiles against `@types/react` 19.3, the newer line, so a
+React 18.3 and a 0.2.3-or-newer Host seeds React 19.3, and the bundle ships no
+React of its own. The source compiles against `@types/react` 19.3, the newer line, so a
 React 19-only API cannot slip in unnoticed; JSX lowers to the classic
 `React.createElement`, the only element factory this bundle uses.
 `panel/inert.ts` is the
@@ -610,9 +621,22 @@ compatibility gate: DSH checks it before peer ranges and ignores the peers when 
 is present. Its range is `>=0.2.2-rc.5 <0.4.0-0`: 0.2.2-rc.5 is the current stable
 line and already provides every client service, Slot seat and module-table seed the
 bundle uses, so the route-admission difference alone does not justify rejecting
-it, and the open upper bound admits the 0.3 line, whose delta from
-`0.2.3-alpha.4` changes Agent creation, Session data and projections, the
-execution-host packages and Computer Use — none of which this bundle touches.
+it, and the open upper bound admits the 0.3 line. Two of that line's deltas do
+reach this bundle, and both are handled rather than assumed away. 0.3.0 renamed
+the Session projection read face to `getProjections` and keeps `snapshot` only as
+a deprecated forwarder, so `src/host/suggest.ts` reads `getProjections` first and
+falls back to `snapshot` for a Host that has only that. Both are method calls on
+the service: Cordis hands the Host half a traceable proxy whose methods use
+`this`, and a method extracted from it and called detached throws on a live Host,
+so the earlier detached `snapshot` read was refused there, logged a route
+failure and fell back to the profile default, while the Host-half tests — whose
+doubles used closures — passed. The doubles now expose class instances, and one
+face per run, so a detached read or the wrong face fails the test instead of
+passing on the other. 0.3.0 also ships `react` 19.3 and the UI packages as
+plugin rows, which the peer range and the `dsh.client.external` declaration
+above already cover. Its remaining changes — Agent creation, Session data, the
+execution-host packages and Computer Use — are outside what this bundle
+touches, and the React 18 branches stay for the 0.2.2 line.
 On a 0.2.3-or-newer Host both routes' `auth: 'required'` admits an owner Peer
 before `http/trust.ts` runs as the second fence. A 0.2.2 Host ignores that field
 and dispatches without a Peer, so after the trust fence the handler reads the
@@ -624,12 +648,16 @@ and Host header, and same-origin browser markers. CI runs the portable gate on
 Node 24 and 26: 24 is the line every supported Host runs (the 0.2.2 line ships
 24.21.0, the 0.2.3 and 0.3 lines 24.22.3) and 26 is the newer line they admit. The real
 installed-DSH contract check remains an explicit local integration
-gate: it drives the context-menu registry and the right-Sidebar tab registry of
-the installed Host, or of another extracted DSH root, so it proves the two tab
-kinds are admitted next to a foreign `git` type and that a duplicate kind is
-still refused. A tab kind is a registry-wide key that holds one type per priority
-band, and every sidebar plugin registers at the `extension` band, which is why the
-kinds carry the package id rather than a bare `git`.
+gate: it drives the context-menu registry, the right-Sidebar tab registry and the
+settings page's `plugins.row.config` seat of the installed Host, or of another
+extracted DSH root, so it proves the two tab kinds are admitted next to a foreign
+`git` type, that a duplicate kind is still refused, and that the page receives
+its loader row's configuration form. It supplies the settings domain's
+`configForms` service, because the bundle registers that page through an optional
+injection whose refusal only reaches the console, and it fails on any warning
+from the bundle's own namespace. A tab kind is a registry-wide key that holds one
+type per priority band, and every sidebar plugin registers at the `extension`
+band, which is why the kinds carry the package id rather than a bare `git`.
 
 Publication is the same gate plus the release page. Pushing a `vX.Y.Z` or
 `vX.Y.Z-dev.N` tag runs [release.yml](../.github/workflows/release.yml) on

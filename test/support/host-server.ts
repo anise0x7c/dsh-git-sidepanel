@@ -17,6 +17,7 @@ import type {
   LlmService,
   ModelRoute,
   SessionPersistenceService,
+  SessionProjectionSnapshot,
   SessionProjectionsService,
   SessionsService,
   WebServerRoute,
@@ -42,6 +43,12 @@ export interface FakeModelServices {
   readonly sessionSelection?: ModelRoute
   /** Failure a broken Session projection service throws instead of answering. */
   readonly sessionSelectionError?: Error
+  /**
+   * Projection face the fake service exposes: 0.3.0's `getProjections` (the
+   * default) or the 0.2.2 line's deprecated `snapshot`. The fake exposes one
+   * face only, so a route read that names the other one fails the test.
+   */
+  readonly sessionSelectionFace?: 'getProjections' | 'snapshot'
   /** Failure a broken default-model service throws instead of answering. */
   readonly defaultSelectionError?: Error
 }
@@ -67,6 +74,34 @@ type FakeService =
   | SessionProjectionsService
   | AgentDefaultModelService
   | LlmService
+
+/**
+ * The projection service as the Host exposes it: methods on a service
+ * instance, not standalone closures. Cordis hands out a traceable proxy whose
+ * methods use `this`, so a detached method call throws on a live Host; a
+ * closure here would hide that and let the read pass only in tests. The base
+ * class carries the read; each face below exposes one method.
+ */
+class FakeProjectionService implements SessionProjectionsService {
+  readonly #read: () => SessionProjectionSnapshot | undefined
+  constructor(read: () => SessionProjectionSnapshot | undefined) {
+    this.#read = read
+  }
+  getProjections(): SessionProjectionSnapshot | undefined {
+    return this.#read()
+  }
+}
+
+/** A 0.2.2 projection service: only the deprecated `snapshot` face exists. */
+class FakeLegacyProjectionService implements SessionProjectionsService {
+  readonly #read: () => SessionProjectionSnapshot | undefined
+  constructor(read: () => SessionProjectionSnapshot | undefined) {
+    this.#read = read
+  }
+  snapshot(): SessionProjectionSnapshot | undefined {
+    return this.#read()
+  }
+}
 
 /**
  * Build a fake Host context and register the bundle's routes with it.
@@ -110,18 +145,17 @@ export function createFakeContext(
     if (name === 'sessionPersistence')
       return { stat: async (id: string) => (id === 'session-1' ? { header: { cwd } } : undefined) }
     if (name === 'sessionProjections') {
-      const failure = models.sessionSelectionError
-      if (failure !== undefined) {
-        return {
-          snapshot: () => {
-            throw failure
-          },
-        }
+      const read = () => {
+        const failure = models.sessionSelectionError
+        if (failure !== undefined) throw failure
+        const selection = models.sessionSelection
+        return selection === undefined
+          ? undefined
+          : { values: { modelSelection: { next: selection } } }
       }
-      const selection = models.sessionSelection
-      return selection === undefined
-        ? undefined
-        : { snapshot: () => ({ values: { modelSelection: { next: selection } } }) }
+      return models.sessionSelectionFace === 'snapshot'
+        ? new FakeLegacyProjectionService(read)
+        : new FakeProjectionService(read)
     }
     if (name === 'agentDefaultModel')
       if (models.defaultSelectionError !== undefined) {

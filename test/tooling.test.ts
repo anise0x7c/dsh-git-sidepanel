@@ -20,6 +20,7 @@ import * as ts from 'typescript'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const manifest: {
+  dsh?: { client?: { external?: string[] } }
   packageManager: string
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
@@ -183,6 +184,21 @@ test('the published DSH range admits the 0.2.2 and 0.3 lines and matches the REA
   for (const name of ['README.md', 'README.zh.md']) {
     const text = await readFile(path.join(root, name), 'utf8')
     assert.ok(text.includes(manifest.engines.dsh), `${name} must state the engines.dsh range`)
+  }
+})
+
+test('the manifest names the client host module the bundle requires at runtime', () => {
+  // DSH orders client rows with `orderByModuleGraph` over `dsh.client.external`,
+  // and the module table throws when a require names a package that has not
+  // arrived. The guarded request in `host-file-icon.tsx` would then fall back
+  // without a trace, so the row this factory borrows must be declared. React
+  // stays out: the page shell seeds it, so it is no graph row.
+  assert.deepEqual(manifest.dsh?.client?.external, ['@deepseek-ai/dsh-client-ui-primitives'])
+  for (const name of manifest.dsh?.client?.external ?? []) {
+    assert.ok(
+      name in manifest.peerDependencies,
+      `${name} must also be a peer dependency, so a profile keeps one copy`,
+    )
   }
 })
 
