@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.5.0
 
 DSH 0.3.0-rc.1 compatibility is verified, and the gaps that check exposed are
 closed. "This session's model" now reaches the model the conversation actually
