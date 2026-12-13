@@ -12,7 +12,9 @@ import { runGit } from './exec.ts'
 
 const MAX_GRAPH_COMMITS = 60
 const MAX_COMMIT_FILES = 1000
-const FULL_OID = /^[0-9a-f]{40}$/
+// A full object id is lowercase hex: 40 characters under SHA-1 and 64 under
+// SHA-256 (`extensions.objectFormat = sha256`).
+const FULL_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const COMMIT_META_FORMAT = '%H%x00%h%x00%an%x00%at%x00%D%x00%P%x00%s%x00%b'
 // One record per line, tab-separated. The subject stays last so a tab inside
 // it cannot shift the fields before it.

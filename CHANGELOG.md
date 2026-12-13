@@ -3,6 +3,16 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+Repositories created with `extensions.objectFormat = sha256` now render their
+commit graph. The history, reference, diff, stash and context-menu paths
+accepted only 40-character SHA-1 object ids, so every row of such a repository
+was dropped and the graph stayed empty; they now also accept the 64-character
+SHA-256 ids Git writes. A Host test builds a SHA-256 repository and reads its
+history, references, commit details and diff, and a client test keeps a
+64-character commit id's mutating menu actions available.
+
 ## 1.5.0
 
 DSH 0.3.0-rc.1 compatibility is verified, and the gaps that check exposed are

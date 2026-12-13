@@ -14,7 +14,9 @@ import { readUntrackedPreview } from './files.ts'
 import { resolveRepositoryPath } from './paths.ts'
 
 const MAX_DIFF_BYTES = 2 * 1024 * 1024
-const FULL_OID = /^[0-9a-f]{40}$/
+// A full object id is lowercase hex: 40 characters under SHA-1 and 64 under
+// SHA-256 (`extensions.objectFormat = sha256`).
+const FULL_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
 /** Parsed diff fields plus the Host's truncation flag. */
 export interface ReadDiff extends ParsedDiff {

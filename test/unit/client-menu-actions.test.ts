@@ -451,6 +451,24 @@ describe('resolveMenuActions for commit and diff targets', () => {
     )
   })
 
+  test('a SHA-256 commit id keeps the mutating actions available', () => {
+    const actions = actionsFor({
+      sessionId: SESSION,
+      kind: 'commit',
+      oid: 'a'.repeat(64),
+      shortOid: 'aaaaaaa',
+      subject: 'Fix it',
+    })
+    assert.deepEqual(publishedIds(actions), [
+      'git-sidepanel.actions/view-details',
+      'git-sidepanel.actions/checkout-detached',
+      'git-sidepanel.actions/create-branch',
+      'git-sidepanel.actions/create-tag',
+      'git-sidepanel.actions/copy-id',
+      'git-sidepanel.actions/copy-message',
+    ])
+  })
+
   test('a branch-head commit offers native checkout and deletion submenus', () => {
     const actions = actionsFor({
       sessionId: SESSION,

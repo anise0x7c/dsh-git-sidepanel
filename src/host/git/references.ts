@@ -10,7 +10,9 @@ import { runGit } from './exec.ts'
 
 /** `for-each-ref` format: HEAD marker, ref name, target, upstream, symref target. */
 const REF_FORMAT = '%(HEAD)%00%(refname)%00%(objectname)%00%(upstream)%00%(symref)'
-const FULL_OID = /^[0-9a-f]{40}$/
+// A full object id is lowercase hex: 40 characters under SHA-1 and 64 under
+// SHA-256 (`extensions.objectFormat = sha256`).
+const FULL_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const HEADS = 'refs/heads/'
 const REMOTES = 'refs/remotes/'
 

@@ -35,7 +35,7 @@ export function parseStashLine(line: string): StashEntry | null {
     author === undefined ||
     authoredAt === undefined ||
     !/^stash@\{\d+\}$/.test(ref) ||
-    !/^[0-9a-f]{40,64}$/.test(oid) ||
+    !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid) ||
     !/^\d+$/.test(authoredAt)
   ) {
     return null

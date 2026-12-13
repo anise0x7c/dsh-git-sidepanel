@@ -476,6 +476,64 @@ test('stage, unstage, diff, commit, and history work end to end', async () => {
   assert.equal(badOp.body.error.code, 'unknown-operation')
 })
 
+test('a SHA-256 repository renders history, references, and commit details', async (t) => {
+  const shaRepo = await mkdtemp(join(tmpRoot, 'sha256-'))
+  try {
+    await git(shaRepo, 'init', '-q', '-b', 'main', '--object-format=sha256')
+  } catch {
+    await rm(shaRepo, { recursive: true, force: true })
+    t.skip('Git does not support SHA-256 repositories')
+    return
+  }
+  await git(shaRepo, 'config', 'user.name', 'SHA-256 Test')
+  await git(shaRepo, 'config', 'user.email', 'sha256@example.test')
+  await writeFile(join(shaRepo, 'README.md'), 'first\n')
+  await git(shaRepo, 'add', '-A')
+  await git(shaRepo, 'commit', '-qm', 'Initial commit')
+  await writeFile(join(shaRepo, 'README.md'), 'first\nsecond\n')
+  await git(shaRepo, 'add', '-A')
+  await git(shaRepo, 'commit', '-qm', 'docs: 中英文 README')
+  const head = (await git(shaRepo, 'rev-parse', 'HEAD')).trim()
+  assert.match(head, /^[0-9a-f]{64}$/)
+
+  await withSessionServer(shaRepo, async (baseUrl) => {
+    const history = await callAt(baseUrl, 'history')
+    assert.equal(history.status, 200)
+    assert.equal(history.body.ok, true)
+    const commits = history.body.value.commits
+    assert.equal(commits.length, 2)
+    for (const commit of commits) {
+      assert.match(commit.oid, /^[0-9a-f]{64}$/)
+    }
+    const newest = commits[0]
+    const root = commits[1]
+    assert.ok(newest, 'the history has no newest commit')
+    assert.ok(root, 'the history has no root commit')
+    assert.equal(newest.subject, 'docs: 中英文 README')
+    assert.equal(newest.refs, 'HEAD -> refs/heads/main')
+    assert.deepEqual(newest.parents, [root.oid])
+    assert.deepEqual(root.parents, [])
+    assert.deepEqual(history.body.value.references, {
+      current: { id: 'refs/heads/main', name: 'main', revision: newest.oid },
+      remote: null,
+      base: null,
+    })
+
+    const status = await callAt(baseUrl, 'status')
+    assert.equal(status.body.value.repo?.headOid, newest.oid)
+
+    const details = await callAt(baseUrl, 'commit-details', { oid: newest.oid })
+    assert.equal(details.body.ok, true)
+    assert.equal(details.body.value.commit.oid, newest.oid)
+    assert.match(details.body.value.commit.shortOid, /^[0-9a-f]{7,}$/)
+    assert.deepEqual(details.body.value.files, [{ path: 'README.md', letter: 'M' }])
+
+    const diff = await callAt(baseUrl, 'diff', { path: 'README.md', commit: newest.oid })
+    assert.equal(diff.body.ok, true)
+    assert.equal(diff.body.value.additions, 1)
+  })
+})
+
 test('commit amend replaces the tip commit and is refused without HEAD', async () => {
   const amendable = await mkdtemp(join(tmpRoot, 'amend-'))
   await git(amendable, 'init', '-q', '-b', 'main')

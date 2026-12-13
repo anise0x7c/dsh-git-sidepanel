@@ -6,6 +6,10 @@ every commit after all of its children, as a commit graph laid out with Code OSS
 set of incoming lines from the row above and outgoing lines toward the row
 below, each line heading for one commit:
 
+The panel SHALL read object ids in the repository's own format: both the
+40-character SHA-1 ids and the 64-character SHA-256 ids Git writes describe a
+commit.
+
 - A commit's node SHALL sit on the leftmost incoming line heading for it; a
   commit that no line expects SHALL place its node in a new position after
   every incoming line.
@@ -65,3 +69,9 @@ below, each line heading for one commit:
 
 - **WHEN** the oldest listed commit's parent is not listed
 - **THEN** its line continues to the bottom edge of the graph
+
+#### Scenario: SHA-256 object ids
+
+- **WHEN** the repository was created with `--object-format=sha256`
+- **THEN** the graph lists its commits, their parents, and reference badges
+  exactly as it does for a SHA-1 repository

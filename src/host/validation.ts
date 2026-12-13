@@ -12,7 +12,9 @@ import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
 import { isOutsideRoot } from './git/paths.ts'
 
-const FULL_OID = /^[0-9a-f]{40}$/
+// A full object id is lowercase hex: 40 characters under SHA-1 and 64 under
+// SHA-256 (`extensions.objectFormat = sha256`).
+const FULL_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const PANEL_ID = /^[A-Za-z0-9._:-]{1,80}$/
 const STASH_REF = /^stash@\{\d+\}$/
 

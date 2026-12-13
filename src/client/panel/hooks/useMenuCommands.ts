@@ -14,6 +14,9 @@ import type { ChangeEntry, RepositoryStatus } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { ConfirmState } from '../confirm.ts'
 
+/** Full Git object id: 40 hex characters under SHA-1, 64 under SHA-256. */
+const FULL_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
 /** Command options the panel refreshes at the end of every render. */
 export interface MenuCommandOptions {
   /** Session the panel is bound to. */
@@ -176,7 +179,7 @@ function dispatch(options: MenuCommandOptions, command: PanelCommand): void {
   if (
     command.type === 'checkoutDetached' &&
     typeof command.oid === 'string' &&
-    /^[0-9a-f]{40}$/.test(command.oid)
+    FULL_OID.test(command.oid)
   ) {
     checkoutDetached(command.oid)
     return
@@ -184,7 +187,7 @@ function dispatch(options: MenuCommandOptions, command: PanelCommand): void {
   if (
     (command.type === 'createBranch' || command.type === 'createTag') &&
     typeof command.oid === 'string' &&
-    /^[0-9a-f]{40}$/.test(command.oid)
+    FULL_OID.test(command.oid)
   ) {
     if (command.type === 'createBranch') createBranch(command.oid)
     else createTag(command.oid)

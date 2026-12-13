@@ -9,6 +9,9 @@ import { panelCommands } from './bus.ts'
 import { absolutePath, copyAndReport } from './clipboard.ts'
 import type { MenuTargetValue } from './trigger.ts'
 
+/** Full Git object id: 40 hex characters under SHA-1, 64 under SHA-256. */
+const FULL_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
 /**
  * Payload one action emits on the panel command bus: the command without the
  * addressing the resolver adds from the captured target.
@@ -223,7 +226,7 @@ export function resolveMenuActions(
       typeof oid === 'string' && oid !== ''
         ? menuAction('view-details', t('menu.viewDetails'), command({ type: 'viewCommit', oid }))
         : null
-    const canMutate = typeof oid === 'string' && /^[0-9a-f]{40}$/.test(oid)
+    const canMutate = typeof oid === 'string' && FULL_OID.test(oid)
     const branchHeads = Array.isArray(target.branchHeads)
       ? target.branchHeads.filter(
           (branch) =>
