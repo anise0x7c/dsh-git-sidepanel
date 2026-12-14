@@ -125,7 +125,8 @@ src/
       surfaces.ts            pure menu, operation prompt and covering-card transitions
       GitPanel.tsx            Host slot, command and view assembly
     diff/                     diff panel, pure diff rendering and its stylesheet
-    settings/                 the AI commit settings page: pure form rules, its state hook and the form view
+    settings/                 the AI commit settings page: pure form rules, its state hook, the
+                              shared field primitives and the form view
     titles.tsx, plugin.ts     tab titles and plugin registration assembly
 scripts/
   build.ts                    both build targets, watch, read-only freshness gate
@@ -174,7 +175,8 @@ host-file-icon -> { icons, react, one guarded host-module request }
 toast/ToastHost -> { toast/notify, icons, react, one guarded host-module request }
 toast/notify -> no React, no ctx
 client-entry -> plugin -> settings/AiCommitSettings (optional settings-domain registration)
-settings/AiCommitSettings -> { settings/useAiCommitSettings, styles/*, types }
+settings/AiCommitSettings -> { settings/useAiCommitSettings, settings/fields, styles/cx, types }
+settings/fields -> { styles/cx, react } and the page's own class map
 settings/useAiCommitSettings -> { data/caller, panel/async-guard, settings/ai-commit-settings, types }
 settings/ai-commit-settings -> types only
 host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
@@ -451,7 +453,10 @@ output module follows the overlays module in the assembly.
     `ai-commit-models` lists within one bounded deadline, so a provider that
     never answers cannot hold the list open. A save sends one `set` operation per changed
     field with the revision the page read; **Restore defaults** unsets the
-    section. Both optional services are injected, so a Host without them shows
+    section. The page compares each field of the draft with the saved settings
+    and with the defaults (`sameField`, `isDefaultField`), so a field can mark
+    an unsaved edit and put its own default back into the draft without a
+    write. Both optional services are injected, so a Host without them shows
     no page and the panel keeps its default behavior.
 
 ## Remote data flow

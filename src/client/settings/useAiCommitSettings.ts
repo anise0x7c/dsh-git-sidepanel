@@ -97,6 +97,8 @@ export interface AiCommitSettingsState {
   readonly armReset: () => void
   /** Whether a restore is waiting for its confirmation. */
   readonly resetArmed: boolean
+  /** Drop the pending restore confirmation without writing. */
+  readonly disarmReset: () => void
   /** Drop every saved override, so the section inherits its defaults again. */
   readonly reset: () => void
   /** Write the draft's changed fields. */
@@ -180,6 +182,9 @@ export function useAiCommitSettings(options: UseAiCommitSettingsOptions): AiComm
   const requestPreview = useCallback(
     (settings: AiCommitSettings): void => {
       const token = previewScope.begin()
+      // A new request is not a failed one: the page reports it as pending
+      // until it answers, so a retry does not sit on the failure it replaced.
+      setPreviewFailed(false)
       void withDeadline(call('ai-commit-prompt', { settings }), PREVIEW_TIMEOUT_MS).then(
         (value) => {
           if (!mounted.current || !previewScope.isCurrent(token)) return
@@ -304,6 +309,7 @@ export function useAiCommitSettings(options: UseAiCommitSettingsOptions): AiComm
     discard,
     armReset: () => setResetArmed(true),
     resetArmed,
+    disarmReset: () => setResetArmed(false),
     reset,
     save,
     retryPreview,

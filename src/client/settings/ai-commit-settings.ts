@@ -109,14 +109,39 @@ export function settingsOf(value: unknown): AiCommitSettings {
  * @returns true when every field matches.
  */
 export function sameSettings(left: AiCommitSettings, right: AiCommitSettings): boolean {
-  return (
-    left.language === right.language &&
-    left.route === right.route &&
-    left.provider.trim() === right.provider.trim() &&
-    left.model.trim() === right.model.trim() &&
-    left.scope === right.scope &&
-    left.instructions.trim() === right.instructions.trim()
-  )
+  return FIELDS.every((field) => sameField(left, right, field))
+}
+
+/**
+ * Compare one field of two settings objects the way a save compares them.
+ * @param left - one settings object.
+ * @param right - the other.
+ * @param field - the field to compare.
+ * @returns true when the field would not be written.
+ */
+export function sameField<Field extends keyof AiCommitSettings>(
+  left: AiCommitSettings,
+  right: AiCommitSettings,
+  field: Field,
+): boolean {
+  const value = left[field]
+  const other = right[field]
+  return typeof value === 'string' && typeof other === 'string'
+    ? value.trim() === other.trim()
+    : value === other
+}
+
+/**
+ * Check one field of a draft against the value it falls back to.
+ * @param draft - settings the user edited.
+ * @param field - the field to check.
+ * @returns true when the field still holds its default.
+ */
+export function isDefaultField<Field extends keyof AiCommitSettings>(
+  draft: AiCommitSettings,
+  field: Field,
+): boolean {
+  return sameField(draft, AI_COMMIT_DEFAULTS, field)
 }
 
 /**

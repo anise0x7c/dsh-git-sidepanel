@@ -3,6 +3,22 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The AI commit settings page is laid out and driven anew; what it stores and
+what it sends are unchanged. The fields are grouped into the Host's settings
+cards (what to write, the model), a field of a few members shows them all as a
+segmented choice instead of a menu, and the chosen route's provider and model
+sit side by side. The prompt preview now shows one block at a time through a
+tab list the arrow keys walk, and sits beside the fields — staying in view
+while they scroll — once the page is wide enough. Every field marks an unsaved
+edit and offers to put its own default back into the draft; that control names
+its field and leaves the focus on the field it changed. The save controls live
+in one action bar that stays in reach while the page scrolls and reports the
+form's state beside them, including why a save is unavailable; Ctrl/Cmd+S
+saves from anywhere in the form, and Escape, the cancel control or leaving the
+form drops a pending restore.
+
 ## 1.5.1
 
 Repositories created with `extensions.objectFormat = sha256` now render their

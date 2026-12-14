@@ -1,131 +1,601 @@
 /*
  * AI commit settings: the form the bundle row's page shows on DSH's Plugins
  * page. It sits outside the sidebar panel, so nothing here is scoped to the
- * panel root; the fields reuse the shared form vocabulary from
- * `forms.module.css` and the buttons the shared control classes.
+ * panel root, and it brings its own vocabulary instead of the panel's dialog
+ * fields: the Host's own settings pages group fields into cards of rows, and
+ * this page reads as one of them.
+ *
+ * The page is a column of three moves — the head, the body, the action bar —
+ * and the body is one column until the page is wide enough to keep the prompt
+ * preview beside the fields it follows. The form is its own inline-size
+ * container, so that decision follows the width the Plugins page gives it
+ * rather than the window's.
  */
 
 .aiSettings {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
   min-width: 0;
-  max-width: 640px;
+  color: var(--dsw-alias-label-primary);
 }
 
 /* The panel root owns the plugin's focus ring and this page renders outside
- * it, so the form brings its own: the shared inputs only tint their border on
- * focus, and the shared buttons draw no ring at all. */
+ * it, so the form brings its own: one ring for every control, drawn by the
+ * control the keyboard is on. */
 .aiSettings :focus-visible {
   outline: var(--dsw-focus-ring-width) solid
     var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -2px;
+  outline-offset: 2px;
+}
+
+/* ----------------------------------------------------------------- head --- */
+
+.aiHead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
 
 .aiTitle {
   margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
   color: var(--dsw-alias-label-primary);
-  font: var(--dsw-font-s-strong-14);
 }
 
 .aiDescription {
   margin: 0;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-xs-13);
+}
+
+/* A profile that stores nothing writable says so before the fields, not in
+ * the footer where its consequence only shows. */
+.aiBanner {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-radius: var(--dsw-radius-md);
+}
+
+/* ----------------------------------------------------------------- body --- */
+
+.aiBody {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.aiMain,
+.aiAside {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* Beside the fields, the preview stays in view while the fields scroll, so an
+ * edit and the prompt it produces are read together. */
+@container (min-width: 820px) {
+  .aiBody {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .aiAside {
+    position: sticky;
+    /* Clear of the Plugins page's own sticky bar, which publishes the height
+     * it covers as a scroll padding; a page without one reports zero. */
+    top: calc(var(--plugin-header-scroll-padding, 0px) + 16px);
+  }
+}
+
+.aiGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aiGroupTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The card is the Host's settings card: one hairline, one fill, and rows that
+ * are told apart by a hairline of their own. */
+.aiCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.aiRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.aiRow + .aiRow {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* The chosen route's two ids sit side by side while there is room for two
+ * readable columns, and stack when there is not. */
+.aiPair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 16px;
 }
 
 .aiField {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 
-.aiActions {
+/* ---------------------------------------------------------------- field --- */
+
+.aiFieldHead {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 20px;
 }
 
-/* The action buttons stay focusable while unavailable, so they report that
- * state instead of dropping the keyboard user's focus. */
-.aiActions button[aria-disabled="true"] {
-  opacity: 0.4;
+/* The label takes the free room, so a counter, the edited mark and the
+ * restore control line up at the trailing edge of every field. */
+.aiLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* A field whose draft differs from what the Host holds. */
+.aiChanged {
+  flex: none;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-radius: var(--dsw-radius-sm);
+}
+
+.aiChanged::before {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 4px;
+  vertical-align: 1px;
+  content: "";
+  background: var(--dsw-alias-state-warn-primary);
+  border-radius: 50%;
+}
+
+.aiLink {
+  flex: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-business-primary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .aiLink:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+}
+
+.aiLink:disabled {
+  color: var(--dsw-alias-label-tertiary);
   cursor: default;
 }
 
-.aiNote {
-  margin: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font: var(--dsw-font-xxs-12);
-}
-
-.aiInvalid {
-  margin: 0;
-  color: var(--dsw-alias-state-warn-label);
-  font: var(--dsw-font-xxs-12);
-}
-
-.aiFailure {
-  margin: 0;
-  color: var(--dsw-alias-state-error-primary);
-  font: var(--dsw-font-xxs-12);
-}
-
 .aiCount {
-  align-self: flex-end;
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
-  font: var(--dsw-font-xxs-12);
   font-variant-numeric: tabular-nums;
 }
 
-/* The instructions take prose, so the box is taller than the dialog-sized
- * shared message field. */
-.aiInstructions {
+.aiInput {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-3);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  outline: none;
+}
+
+.aiInput:focus-visible {
+  border-color: var(--dsw-alias-state-business-primary);
+  outline-offset: -1px;
+}
+
+.aiInput:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.aiInput[aria-invalid="true"] {
+  border-color: var(--dsw-alias-state-error-primary);
+}
+
+.aiSelect {
+  cursor: pointer;
+}
+
+.aiSelect:disabled {
+  cursor: default;
+}
+
+/* The instructions take prose, so the box is taller than a one-line field and
+ * the user may grow it. */
+.aiTextarea {
+  height: auto;
   min-height: 96px;
-  max-height: 240px;
+  max-height: 320px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.aiHint,
+.aiNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The route list's failure note spans both id columns of the chosen route. */
+.aiPair > .aiNote {
+  grid-column: 1 / -1;
+}
+
+/* Why the Host would refuse the value: the field already says it is invalid,
+ * so the note is drawn in the same state color. */
+.aiInvalid {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* ------------------------------------------------------------- segments --- */
+
+/* A field of a few members shows them all: one click chooses one, and the
+ * arrow keys walk the group. The track is the translucent fill the Host's own
+ * hover state uses, so it reads as a place rather than a second button. */
+.aiSegments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-radius: var(--dsw-radius-md);
+}
+
+.aiSegment {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.aiSegmentOff {
+  cursor: default;
+}
+
+/* The radio stays in the layout and in the tab order; only its box is hidden,
+ * and its focus ring is drawn by the member text it names. */
+.aiSegmentInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.aiSegmentText {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
+  border-radius: var(--dsw-radius-sm);
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.aiSegmentOn {
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.aiSegmentOff .aiSegmentText {
+  opacity: 0.5;
+}
+
+.aiSegmentInput:focus-visible {
+  outline: none;
+}
+
+.aiSegmentInput:focus-visible + .aiSegmentText {
+  outline: var(--dsw-focus-ring-width) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .aiSegment:hover .aiSegmentText {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aiSegmentText {
+    transition: none;
+  }
+}
+
+/* -------------------------------------------------------------- preview --- */
+
+.aiTabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px 0;
+}
+
+.aiTab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.aiTabOn {
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  border-bottom-color: var(--dsw-alias-state-business-primary);
+}
+
+@media (hover: hover) {
+  .aiTab:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.aiPreviewPanel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 12px 0;
 }
 
 /* The preview is prompt text: wrapped, scrollable and bounded, so a long
- * system prompt never pushes the save controls out of reach. Each block is a
- * read-only field, which makes it reachable, scrollable and selectable from
- * the keyboard without a focus stop the page has to fake. The fieldset only
- * groups the two blocks under one legend. */
-.aiPreview {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.aiLegend {
-  padding: 0;
-}
-
-.aiPreviewLabel {
-  color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-xxs-12);
-}
-
+ * system prompt never pushes the save controls out of reach. */
 .aiPreviewText {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  max-height: 240px;
+  min-height: 120px;
+  max-height: 360px;
   margin: 0;
-  padding: 8px;
+  padding: 10px 12px;
   overflow: auto;
-  color: var(--dsw-alias-label-primary);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   line-height: 18px;
+  color: var(--dsw-alias-label-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   resize: none;
   background: var(--dsw-alias-markdown-code-block);
   border: 0;
   border-radius: var(--dsw-radius-md);
+  outline: none;
+}
+
+.aiPreviewPanel + .aiHint {
+  padding: 8px 12px 14px;
+}
+
+/* --------------------------------------------------------------- footer --- */
+
+/* The action bar stays in reach while the page scrolls. It paints the page's
+ * own background, so the fields pass under it instead of through it. */
+.aiFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 0;
+  background: var(--dsw-alias-bg-base);
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.aiStatus {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.aiStatus .aiLink {
+  margin-left: 8px;
+}
+
+/* The line is the page's one report of what the form is doing, so its words
+ * stay in a text color and only the dot before them carries the state. */
+.aiStatusWarn {
+  color: var(--dsw-alias-label-primary);
+}
+
+.aiStatusOk {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.aiStatusError {
+  color: var(--dsw-alias-label-primary);
+}
+
+.aiStatus::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  content: "";
+  background: var(--dsw-alias-label-tertiary);
+  border-radius: 50%;
+}
+
+/* A line with nothing to report keeps its place but shows no dot. */
+.aiStatus:empty::before {
+  display: none;
+}
+
+.aiStatusWarn::before {
+  background: var(--dsw-alias-state-warn-primary);
+}
+
+.aiStatusOk::before {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+.aiStatusError::before {
+  background: var(--dsw-alias-state-error-primary);
+}
+
+.aiActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.aiBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  border: 0.5px solid transparent;
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+}
+
+.aiBtnPrimary {
+  color: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-alias-button-primary-fill);
+}
+
+.aiBtnGhost {
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  border-color: var(--dsw-alias-border-l3);
+}
+
+/* The armed restore is the one destructive step on the page, and it says so
+ * before it runs. */
+.aiBtnDanger {
+  color: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-alias-state-error-primary);
+}
+
+@media (hover: hover) {
+  .aiBtnPrimary:hover:not([aria-disabled="true"]) {
+    background: var(--dsw-alias-button-primary-hover);
+  }
+
+  .aiBtnGhost:hover:not([aria-disabled="true"]) {
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+  }
+
+  .aiBtnDanger:hover:not([aria-disabled="true"]) {
+    background: var(--dsw-alias-state-error-secondary);
+  }
+}
+
+/* The action buttons stay focusable while unavailable, so they report that
+ * state instead of dropping the keyboard user's focus. */
+.aiActions .aiBtn[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* A narrow page gives the whole bar to the actions, one row each. */
+@container (max-width: 480px) {
+  .aiActions {
+    width: 100%;
+  }
+
+  .aiActions .aiBtn {
+    flex: 1 1 auto;
+  }
 }

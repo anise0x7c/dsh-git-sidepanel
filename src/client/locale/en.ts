@@ -115,11 +115,14 @@ export const en = {
   'settings.title': 'AI commit messages',
   'settings.description':
     'How the commit box’s AI control writes a message. Edits are previewed here but are not used until you press Save; a saved change applies to the next generation and is stored in this profile.',
+  'settings.group.content': 'What to write',
+  'settings.group.model': 'Model',
   'settings.loading': 'Loading settings…',
   'settings.unavailable':
     'This profile does not expose the plugin’s settings; generation uses the built-in defaults.',
   'settings.readOnly': 'This profile does not accept configuration changes.',
-  'settings.default': '(default)',
+  'settings.changed': 'Edited',
+  'settings.fieldReset': 'Restore default',
   'settings.language': 'Language',
   'settings.language.auto': 'Follow recent commits',
   'settings.language.zh': 'Simplified Chinese',
@@ -130,8 +133,12 @@ export const en = {
   'settings.route.session': 'This session’s model',
   'settings.route.default': 'Profile default model',
   'settings.route.custom': 'A model I choose',
-  'settings.route.hint':
+  'settings.route.hint.session':
     'This session’s model falls back to the profile default when the session uses none.',
+  'settings.route.hint.default':
+    'Uses the profile default model, whatever model this session has selected.',
+  'settings.route.hint.custom':
+    'Pick from the models the Host advertises, or type the ids when it lists none.',
   'settings.provider': 'Provider',
   'settings.provider.choose': 'Choose a provider',
   'settings.provider.hint':
@@ -148,8 +155,8 @@ export const en = {
   'settings.scope.staged': 'Staged changes only',
   'settings.scope.hint': 'Credential-looking files are never sent.',
   'settings.instructions': 'Extra instructions',
-  'settings.instructions.count': '{n}/{max}',
-  'settings.instructions.countUnknown': '{n}',
+  'settings.instructions.count': '{n} / {max} characters',
+  'settings.instructions.countUnknown': '{n} characters',
   'settings.instructions.hint':
     'Appended to the instructions the plugin already gives the model; they cannot replace them.',
   'settings.preview': 'Prompt preview',
@@ -161,10 +168,13 @@ export const en = {
   'settings.preview.failed': 'The prompt preview could not be loaded.',
   'settings.preview.retry': 'Retry',
   'settings.save': 'Save',
+  'settings.saveTitle': 'Save (Ctrl/Cmd+S)',
   'settings.saving': 'Saving…',
   'settings.discard': 'Discard changes',
-  'settings.reset': 'Restore defaults',
+  'settings.reset': 'Restore all defaults',
   'settings.resetConfirm': 'Confirm restore',
+  'settings.resetCancel': 'Cancel',
+  'settings.cannotSave': 'Cannot save:',
   'settings.resetHint': 'Restoring drops the stored settings and your unsaved edits.',
   'settings.unsaved': 'Unsaved changes.',
   'settings.saved': 'Settings saved.',

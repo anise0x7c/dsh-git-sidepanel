@@ -8,8 +8,12 @@ model route (the Session's model, the profile default, or a chosen provider and
 model), the changes described (all uncommitted changes or staged changes only)
 and extra instructions appended to the model's instructions. The form SHALL
 preview the prompt its current values produce — the system instructions and the
-user message with placeholders — and that preview SHALL carry no repository
-content. For a chosen route the form SHALL offer the providers and models the
+user message with placeholders — one block at a time, chosen from the keyboard
+as well as the pointer — and that preview SHALL carry no repository content.
+Every field SHALL show all the members of a short choice at once, SHALL mark an
+edit that is not saved yet, and SHALL offer to put its own default back into the
+draft; that control SHALL name its field and leave the keyboard focus on the
+field it changed. For a chosen route the form SHALL offer the providers and models the
 Host advertises, and SHALL accept typed ids when the Host lists none. Only an
 explicit save SHALL write, to the plugin's configuration in the active profile;
 a saved change SHALL reach the next generation without restarting the plugin,
@@ -17,10 +21,13 @@ and SHALL NOT run Git or call a model. The form SHALL refuse to save an
 incomplete chosen route or a value over the Host's limit, SHALL keep the user's
 edits and report the refusal when the Host refuses a save, SHALL drop the user's
 edits on request, and SHALL restore the defaults only after a second request
-confirms it. A provider or model the Host no longer lists SHALL stay visible as
-the saved choice. With nothing saved, generation SHALL behave as if no setting
-existed. A Host that offers no plugin settings form SHALL leave the panel fully
-usable.
+confirms it; a pending restore SHALL also be dropped on request or by pressing
+Escape or by leaving the form. The save controls SHALL stay reachable while the
+page scrolls, Ctrl/Cmd+S SHALL save from anywhere in the form, and the action
+bar SHALL say why a save is unavailable. A provider or model the Host no
+longer lists SHALL stay visible as the saved choice. With nothing saved,
+generation SHALL behave as if no setting existed. A Host that offers no plugin
+settings form SHALL leave the panel fully usable.
 
 #### Scenario: Saving a setting
 
@@ -66,6 +73,13 @@ usable.
 - **WHEN** no provider or no model is selected
 - **THEN** the form offers the advertised providers and their models, and
   saving stays unavailable until both are chosen
+
+#### Scenario: Putting one field's default back
+
+- **GIVEN** a field holds a value other than its default
+- **WHEN** the user activates that field's restore control
+- **THEN** the field shows its default in the draft, the form reports unsaved
+  changes, and nothing is written until the user saves
 
 #### Scenario: A Host without a settings form
 

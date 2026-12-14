@@ -5,24 +5,54 @@
  *
  * The page owns the title and chrome; this surface draws the form, the prompt
  * preview and the save controls. All state comes from `useAiCommitSettings`,
- * so the view only renders values and forwards edits. The action buttons stay
- * focusable while they are unavailable: a keyboard user who presses Save keeps
- * the focus where the result is reported instead of losing it to the document.
+ * so the view only renders values and forwards edits.
+ *
+ * The layout reads in three moves: the fields the user edits on the left, the
+ * prompt they produce beside them, and one action bar under both that stays
+ * in reach while the page scrolls. Every field shows whether it was edited
+ * and offers to put its default back, a field of a few members is a segmented
+ * choice rather than a menu, and the preview shows one block at a time.
+ *
+ * The action buttons stay focusable while they are unavailable: a keyboard
+ * user who presses Save keeps the focus where the result is reported instead
+ * of losing it to the document. Ctrl/Cmd+S saves from anywhere in the form
+ * and Escape drops a pending restore.
  */
 
 import * as React from 'react'
-import { useId } from 'react'
-import controls from '../styles/controls.module.css'
+import { useId, useRef, useState } from 'react'
 import { cx } from '../styles/cx.ts'
-import forms from '../styles/forms.module.css'
-import type { AiCommitProviderInfo } from '../types/domain.ts'
+import type {
+  AiCommitPromptPreview,
+  AiCommitProviderInfo,
+  AiCommitSettings as AiCommitSettingsValue,
+} from '../types/domain.ts'
 import type { ConfigForm, LocaleBinder } from '../types/dsh.ts'
 import classes from './AiCommitSettings.module.css'
-import type { AiCommitInvalidField } from './ai-commit-settings.ts'
-import { useAiCommitSettings } from './useAiCommitSettings.ts'
+import {
+  AI_COMMIT_DEFAULTS,
+  type AiCommitInvalid,
+  type AiCommitInvalidField,
+  isDefaultField,
+  sameField,
+  storedLength,
+} from './ai-commit-settings.ts'
+import { FieldHead, SegmentedField } from './fields.tsx'
+import { type AiCommitNotice, useAiCommitSettings } from './useAiCommitSettings.ts'
 
-/** Fields that carry their own note under the control. */
+/** Fields that carry a note under the control. */
 type NotedField = AiCommitInvalidField | 'language' | 'preview' | 'route' | 'scope' | 'title'
+
+/** Members of the three fields that are chosen from a short list. */
+const LANGUAGES = ['auto', 'zh', 'en'] as const
+const ROUTES = ['session', 'default', 'custom'] as const
+const SCOPES = ['all', 'staged'] as const
+
+/** Blocks of the prompt preview, in display order. */
+const PREVIEW_TABS = ['system', 'template'] as const
+
+/** Block of the prompt preview the page shows. */
+type PreviewTab = (typeof PREVIEW_TABS)[number]
 
 /** Props the row's page and the Slot registration supply. */
 export interface AiCommitSettingsProps {
@@ -55,17 +85,190 @@ interface FormProps {
   readonly settingsForm: ConfigForm<unknown>
 }
 
+/** Props of the prompt preview. */
+interface PromptPreviewProps {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Base id of the tab list and the panel it controls. */
+  readonly id: string
+  /** Block the page shows. */
+  readonly tab: PreviewTab
+  /** Show another block. */
+  readonly onTab: (tab: PreviewTab) => void
+  /** Prompt the draft produces, or null while it is unknown. */
+  readonly preview: AiCommitPromptPreview | null
+  /** Whether the last preview request failed. */
+  readonly failed: boolean
+  /** Ask for the preview again. */
+  readonly onRetry: () => void
+}
+
+/** Props of the line that reports what the form is doing. */
+interface StatusLineProps {
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Id of the line, which the save control is described by. */
+  readonly id: string
+  /** Locale key of the last failed write, or null. */
+  readonly failure: string | null
+  /** Whether a restore is waiting for its confirmation. */
+  readonly resetArmed: boolean
+  /** Whether the draft differs from the saved settings. */
+  readonly dirty: boolean
+  /** The field the Host would refuse, or null. */
+  readonly invalid: AiCommitInvalid | null
+  /** What the last successful write did, or null. */
+  readonly notice: AiCommitNotice | null
+  /** Drop the pending restore confirmation. */
+  readonly onCancelReset: () => void
+}
+
 /**
- * Read one option label, marking the member a field falls back to.
- * @param t - locale binder.
- * @param group - option group, such as `language`.
- * @param value - selected member.
- * @param isDefault - whether the member is the field's default.
- * @returns the member's label.
+ * Render the prompt the draft produces: one block at a time, chosen through a
+ * tab list the arrow keys walk. The block is a read-only field, which makes it
+ * reachable, scrollable and selectable from the keyboard without a focus stop
+ * the page has to fake.
+ * @param props - the shown block, the preview and the retry action.
+ * @returns the preview's tab list, panel and note.
  */
-function optionLabel(t: LocaleBinder, group: string, value: string, isDefault: boolean): string {
-  const label = t(`settings.${group}.${value}`)
-  return isDefault ? `${label} ${t('settings.default')}` : label
+function PromptPreview(props: PromptPreviewProps): React.ReactElement {
+  const { t, id, tab } = props
+  const tabs = useRef<Record<PreviewTab, HTMLButtonElement | null>>({
+    system: null,
+    template: null,
+  })
+  const show = (next: PreviewTab): void => {
+    props.onTab(next)
+    // The walk keys keep the focus on the tab the user moved to.
+    tabs.current[next]?.focus()
+  }
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
+    const index = PREVIEW_TABS.indexOf(tab)
+    const count = PREVIEW_TABS.length
+    const step =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown'
+        ? 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+          ? -1
+          : 0
+    const target =
+      step !== 0
+        ? PREVIEW_TABS[(index + step + count) % count]
+        : event.key === 'Home'
+          ? PREVIEW_TABS[0]
+          : event.key === 'End'
+            ? PREVIEW_TABS[count - 1]
+            : undefined
+    if (target === undefined || target === tab) return
+    event.preventDefault()
+    show(target)
+  }
+  const label = t(`settings.preview.${tab}`)
+  return (
+    <>
+      <div className={classes.aiTabs} role='tablist' aria-label={t('settings.preview')}>
+        {PREVIEW_TABS.map((member) => (
+          <button
+            key={member}
+            ref={(node: HTMLButtonElement | null) => {
+              tabs.current[member] = node
+            }}
+            type='button'
+            role='tab'
+            id={`${id}-${member}`}
+            aria-selected={member === tab}
+            aria-controls={`${id}-panel`}
+            tabIndex={member === tab ? 0 : -1}
+            className={cx(classes.aiTab, member === tab && classes.aiTabOn)}
+            onClick={() => {
+              if (member !== tab) show(member)
+            }}
+            onKeyDown={onKeyDown}
+          >
+            {t(`settings.preview.${member}`)}
+          </button>
+        ))}
+      </div>
+      <div
+        id={`${id}-panel`}
+        className={classes.aiPreviewPanel}
+        role='tabpanel'
+        aria-labelledby={`${id}-${tab}`}
+      >
+        {props.preview === null ? (
+          <p className={classes.aiNote} role='status'>
+            {t(props.failed ? 'settings.preview.failed' : 'settings.preview.loading')}{' '}
+            {props.failed ? (
+              <button type='button' className={classes.aiLink} onClick={props.onRetry}>
+                {t('settings.preview.retry')}
+              </button>
+            ) : null}
+          </p>
+        ) : (
+          <textarea
+            className={classes.aiPreviewText}
+            value={props.preview[tab]}
+            readOnly
+            rows={10}
+            aria-label={label}
+          />
+        )}
+      </div>
+      <p id={`${id}-note`} className={classes.aiHint}>
+        {t('settings.preview.note')}
+      </p>
+    </>
+  )
+}
+
+/**
+ * Render the one line that reports what the form is doing. A failed write
+ * outranks a pending restore, which outranks a draft the Host would refuse,
+ * which outranks unsaved edits, which outranks the last successful write; the
+ * line keeps its place when it says nothing, so the action bar does not jump.
+ * It is also what the save control is described by, so a save that is
+ * unavailable says why where the keyboard already is.
+ * @param props - the reported state and the action that cancels a restore.
+ * @returns the status line.
+ */
+function StatusLine(props: StatusLineProps): React.ReactElement {
+  const { t, failure, resetArmed, dirty, invalid, notice } = props
+  const key =
+    failure ??
+    (resetArmed
+      ? 'settings.resetHint'
+      : invalid !== null
+        ? 'settings.cannotSave'
+        : dirty
+          ? 'settings.unsaved'
+          : notice === 'saved'
+            ? 'settings.saved'
+            : notice === 'reset'
+              ? 'settings.resetDone'
+              : null)
+  const tone =
+    failure !== null
+      ? classes.aiStatusError
+      : resetArmed || invalid !== null || dirty
+        ? classes.aiStatusWarn
+        : classes.aiStatusOk
+  return (
+    <p
+      id={props.id}
+      className={cx(classes.aiStatus, tone)}
+      role={failure !== null ? 'alert' : 'status'}
+    >
+      {key === null ? null : t(key)}
+      {key === 'settings.cannotSave' && invalid !== null
+        ? ` ${t(`settings.invalid.${invalid.field}.${invalid.reason}`)}`
+        : null}
+      {resetArmed ? (
+        <button type='button' className={classes.aiLink} onClick={props.onCancelReset}>
+          {t('settings.resetCancel')}
+        </button>
+      ) : null}
+    </p>
+  )
 }
 
 /**
@@ -77,8 +280,10 @@ function AiCommitSettingsForm(props: FormProps): React.ReactElement {
   const { t, settingsForm } = props
   const state = useAiCommitSettings({ form: settingsForm })
   const id = useId()
-  const { draft, invalid } = state
-  const fieldId = (name: NotedField): string => `${id}-${name}`
+  const [previewTab, setPreviewTab] = useState<PreviewTab>('system')
+  const controls = useRef<Partial<Record<keyof AiCommitSettingsValue, HTMLElement | null>>>({})
+  const { draft, saved, invalid } = state
+  const fieldId = (name: NotedField | 'group-content' | 'group-model'): string => `${id}-${name}`
   const hintId = (name: NotedField): string => `${id}-${name}-hint`
   const invalidId = (name: NotedField): string => `${id}-${name}-invalid`
   const describedBy = (name: NotedField, hint = true): string | undefined => {
@@ -120,7 +325,52 @@ function AiCommitSettingsForm(props: FormProps): React.ReactElement {
   const saveBlocked = disabled || !state.dirty || invalid !== null
   const discardBlocked = disabled || !state.dirty
   const resetBlocked = disabled || (!state.overridden && !state.dirty)
-  const selectClass = cx(forms.dialogInput, forms.dialogSelect)
+  const changed = (field: keyof AiCommitSettingsValue): boolean => !sameField(draft, saved, field)
+  const controlRef =
+    <Field extends keyof AiCommitSettingsValue>(field: Field) =>
+    (node: HTMLElement | null): void => {
+      controls.current[field] = node
+    }
+  const resetField = <Field extends keyof AiCommitSettingsValue>(
+    field: Field,
+  ): (() => void) | undefined =>
+    disabled || isDefaultField(draft, field)
+      ? undefined
+      : () => {
+          const value = AI_COMMIT_DEFAULTS[field]
+          state.setField(field, value)
+          // The control that put the default back leaves with it, so the
+          // keyboard moves to the field it just changed: the member that now
+          // holds the default, or the control itself.
+          const node = controls.current[field] ?? null
+          const member =
+            node === null
+              ? null
+              : node.querySelector<HTMLElement>(`input[value="${String(value)}"]`)
+          const target = member ?? node
+          if (target !== null) target.focus()
+        }
+  const onBlur = (event: React.FocusEvent<HTMLElement>): void => {
+    // A pending restore is a loaded control; leaving the form takes the
+    // finger off it.
+    if (state.resetArmed && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      state.disarmReset()
+    }
+  }
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
+    if (event.key === 'Escape') {
+      if (state.resetArmed) state.disarmReset()
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
+      event.preventDefault()
+      if (!saveBlocked) state.save()
+    }
+  }
+  const option = <Value extends string>(group: string, value: Value) => ({
+    value,
+    label: t(`settings.${group}.${value}`),
+  })
   const providerModels =
     state.providers.find((provider) => provider.id === draft.provider)?.models ?? []
   const unlisted = (
@@ -132,319 +382,320 @@ function AiCommitSettingsForm(props: FormProps): React.ReactElement {
     ) : null
   const tooLong = (name: AiCommitInvalidField): boolean =>
     invalid?.field === name && invalid.reason === 'long'
+  const counted = storedLength(draft.instructions)
 
   return (
-    <section className={classes.aiSettings} aria-labelledby={fieldId('title')}>
-      {title}
-      <p className={classes.aiDescription}>{t('settings.description')}</p>
+    <section
+      className={classes.aiSettings}
+      aria-labelledby={fieldId('title')}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+    >
+      <header className={classes.aiHead}>
+        {title}
+        <p className={classes.aiDescription}>{t('settings.description')}</p>
+      </header>
       {state.writable ? null : (
-        <p className={classes.aiNote} role='status'>
+        <p className={classes.aiBanner} role='status'>
           {t('settings.readOnly')}
         </p>
       )}
 
-      <div className={classes.aiField}>
-        <label className={forms.dialogLabel} htmlFor={fieldId('language')}>
-          {t('settings.language')}
-        </label>
-        <select
-          id={fieldId('language')}
-          className={selectClass}
-          value={draft.language}
-          disabled={disabled}
-          aria-describedby={describedBy('language')}
-          onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
-            state.setField('language', event.target.value as typeof draft.language)
-          }
-        >
-          {(['auto', 'zh', 'en'] as const).map((value) => (
-            <option key={value} value={value}>
-              {optionLabel(t, 'language', value, value === 'auto')}
-            </option>
-          ))}
-        </select>
-        <p id={hintId('language')} className={forms.dialogHint}>
-          {t('settings.language.hint')}
-        </p>
-      </div>
-
-      <div className={classes.aiField}>
-        <label className={forms.dialogLabel} htmlFor={fieldId('route')}>
-          {t('settings.route')}
-        </label>
-        <select
-          id={fieldId('route')}
-          className={selectClass}
-          value={draft.route}
-          disabled={disabled}
-          aria-describedby={describedBy('route')}
-          onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
-            state.setField('route', event.target.value as typeof draft.route)
-          }
-        >
-          {(['session', 'default', 'custom'] as const).map((value) => (
-            <option key={value} value={value}>
-              {optionLabel(t, 'route', value, value === 'session')}
-            </option>
-          ))}
-        </select>
-        <p id={hintId('route')} className={forms.dialogHint}>
-          {t('settings.route.hint')}
-        </p>
-      </div>
-
-      {draft.route !== 'custom' ? null : state.modelsStatus === 'loading' ? (
-        <p className={classes.aiNote} role='status'>
-          {t('settings.models.loading')}
-        </p>
-      ) : (
-        <>
-          {state.modelsStatus === 'failed' ? (
-            <p className={classes.aiNote} role='status'>
-              {t('settings.models.failed')}
-            </p>
-          ) : null}
-          <div className={classes.aiField}>
-            <label className={forms.dialogLabel} htmlFor={fieldId('provider')}>
-              {t('settings.provider')}
-            </label>
-            {state.providers.length === 0 ? (
-              <input
-                id={fieldId('provider')}
-                className={forms.dialogInput}
-                value={draft.provider}
-                spellCheck={false}
+      <div className={classes.aiBody}>
+        <div className={classes.aiMain}>
+          <section className={classes.aiGroup} aria-labelledby={fieldId('group-content')}>
+            <h5 id={fieldId('group-content')} className={classes.aiGroupTitle}>
+              {t('settings.group.content')}
+            </h5>
+            <div className={classes.aiCard}>
+              <SegmentedField
+                name={fieldId('language')}
+                labelId={fieldId('language')}
+                label={t('settings.language')}
+                hintId={hintId('language')}
+                hint={t('settings.language.hint')}
+                value={draft.language}
+                options={LANGUAGES.map((value) => option('language', value))}
                 disabled={disabled}
-                aria-describedby={describedBy('provider')}
-                aria-invalid={tooLong('provider') ? true : undefined}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  state.setField('provider', event.target.value)
-                }
+                changed={changed('language')}
+                changedLabel={t('settings.changed')}
+                resetLabel={t('settings.fieldReset')}
+                onReset={resetField('language')}
+                onChange={(value) => state.setField('language', value)}
+                controlRef={controlRef('language')}
               />
-            ) : (
-              <select
-                id={fieldId('provider')}
-                className={selectClass}
-                value={draft.provider}
+              <SegmentedField
+                name={fieldId('scope')}
+                labelId={fieldId('scope')}
+                label={t('settings.scope')}
+                hintId={hintId('scope')}
+                hint={t('settings.scope.hint')}
+                value={draft.scope}
+                options={SCOPES.map((value) => option('scope', value))}
                 disabled={disabled}
-                aria-describedby={describedBy('provider')}
-                onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
-                  // A model belongs to its provider: switching the route starts
-                  // the model choice over instead of carrying a foreign id.
-                  state.setField('provider', event.target.value)
-                  state.setField('model', '')
-                }}
-              >
-                <option value=''>{t('settings.provider.choose')}</option>
-                {unlisted('provider', state.providers)}
-                {state.providers.map((provider: AiCommitProviderInfo) => (
-                  <option key={provider.id} value={provider.id}>
-                    {provider.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {state.providers.length === 0 ? (
-              <p id={hintId('provider')} className={forms.dialogHint}>
-                {t('settings.provider.hint')}
-              </p>
-            ) : null}
-            {invalidNote('provider')}
-          </div>
-          <div className={classes.aiField}>
-            <label className={forms.dialogLabel} htmlFor={fieldId('model')}>
-              {t('settings.model')}
-            </label>
-            {providerModels.length === 0 ? (
-              <input
-                id={fieldId('model')}
-                className={forms.dialogInput}
-                value={draft.model}
-                spellCheck={false}
-                disabled={disabled}
-                aria-describedby={describedBy('model')}
-                aria-invalid={tooLong('model') ? true : undefined}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  state.setField('model', event.target.value)
-                }
+                changed={changed('scope')}
+                changedLabel={t('settings.changed')}
+                resetLabel={t('settings.fieldReset')}
+                onReset={resetField('scope')}
+                onChange={(value) => state.setField('scope', value)}
+                controlRef={controlRef('scope')}
               />
-            ) : (
-              <select
-                id={fieldId('model')}
-                className={selectClass}
-                value={draft.model}
-                disabled={disabled}
-                aria-describedby={describedBy('model')}
-                onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
-                  state.setField('model', event.target.value)
-                }
-              >
-                <option value=''>{t('settings.model.choose')}</option>
-                {unlisted('model', providerModels)}
-                {providerModels.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {providerModels.length === 0 ? (
-              <p id={hintId('model')} className={forms.dialogHint}>
-                {t('settings.model.hint')}
-              </p>
-            ) : null}
-            {invalidNote('model')}
-          </div>
-        </>
-      )}
+              <div className={classes.aiRow}>
+                <FieldHead
+                  htmlFor={fieldId('instructions')}
+                  label={t('settings.instructions')}
+                  changed={changed('instructions')}
+                  changedLabel={t('settings.changed')}
+                  resetLabel={t('settings.fieldReset')}
+                  onReset={resetField('instructions')}
+                  disabled={disabled}
+                >
+                  <span className={classes.aiCount}>
+                    {state.limits === null
+                      ? t('settings.instructions.countUnknown', { n: counted })
+                      : t('settings.instructions.count', {
+                          n: counted,
+                          max: state.limits.instructions,
+                        })}
+                  </span>
+                </FieldHead>
+                <textarea
+                  id={fieldId('instructions')}
+                  ref={controlRef('instructions')}
+                  className={cx(classes.aiInput, classes.aiTextarea)}
+                  value={draft.instructions}
+                  rows={5}
+                  disabled={disabled}
+                  aria-describedby={describedBy('instructions')}
+                  aria-invalid={tooLong('instructions') ? true : undefined}
+                  onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
+                    state.setField('instructions', event.target.value)
+                  }
+                />
+                <p id={hintId('instructions')} className={classes.aiHint}>
+                  {t('settings.instructions.hint')}
+                </p>
+                {invalidNote('instructions')}
+              </div>
+            </div>
+          </section>
 
-      <div className={classes.aiField}>
-        <label className={forms.dialogLabel} htmlFor={fieldId('scope')}>
-          {t('settings.scope')}
-        </label>
-        <select
-          id={fieldId('scope')}
-          className={selectClass}
-          value={draft.scope}
-          disabled={disabled}
-          aria-describedby={describedBy('scope')}
-          onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
-            state.setField('scope', event.target.value as typeof draft.scope)
-          }
-        >
-          {(['all', 'staged'] as const).map((value) => (
-            <option key={value} value={value}>
-              {optionLabel(t, 'scope', value, value === 'all')}
-            </option>
-          ))}
-        </select>
-        <p id={hintId('scope')} className={forms.dialogHint}>
-          {t('settings.scope.hint')}
-        </p>
+          <section className={classes.aiGroup} aria-labelledby={fieldId('group-model')}>
+            <h5 id={fieldId('group-model')} className={classes.aiGroupTitle}>
+              {t('settings.group.model')}
+            </h5>
+            <div className={classes.aiCard}>
+              <SegmentedField
+                name={fieldId('route')}
+                labelId={fieldId('route')}
+                label={t('settings.route')}
+                hintId={hintId('route')}
+                hint={t(`settings.route.hint.${draft.route}`)}
+                value={draft.route}
+                options={ROUTES.map((value) => option('route', value))}
+                disabled={disabled}
+                changed={changed('route')}
+                changedLabel={t('settings.changed')}
+                resetLabel={t('settings.fieldReset')}
+                onReset={resetField('route')}
+                onChange={(value) => state.setField('route', value)}
+                controlRef={controlRef('route')}
+              />
+              {draft.route !== 'custom' ? null : state.modelsStatus === 'loading' ? (
+                <p className={cx(classes.aiRow, classes.aiNote)} role='status'>
+                  {t('settings.models.loading')}
+                </p>
+              ) : (
+                <div className={cx(classes.aiRow, classes.aiPair)}>
+                  {state.modelsStatus === 'failed' ? (
+                    <p className={classes.aiNote} role='status'>
+                      {t('settings.models.failed')}
+                    </p>
+                  ) : null}
+                  <div className={classes.aiField}>
+                    <FieldHead
+                      htmlFor={fieldId('provider')}
+                      label={t('settings.provider')}
+                      changed={changed('provider')}
+                      changedLabel={t('settings.changed')}
+                      resetLabel={t('settings.fieldReset')}
+                      onReset={resetField('provider')}
+                      disabled={disabled}
+                    />
+                    {state.providers.length === 0 ? (
+                      <input
+                        id={fieldId('provider')}
+                        ref={controlRef('provider')}
+                        className={classes.aiInput}
+                        value={draft.provider}
+                        spellCheck={false}
+                        disabled={disabled}
+                        aria-describedby={describedBy('provider')}
+                        aria-invalid={tooLong('provider') ? true : undefined}
+                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                          state.setField('provider', event.target.value)
+                        }
+                      />
+                    ) : (
+                      <select
+                        id={fieldId('provider')}
+                        ref={controlRef('provider')}
+                        className={cx(classes.aiInput, classes.aiSelect)}
+                        value={draft.provider}
+                        disabled={disabled}
+                        aria-describedby={describedBy('provider', false)}
+                        onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+                          // A model belongs to its provider: switching the route starts
+                          // the model choice over instead of carrying a foreign id.
+                          state.setField('provider', event.target.value)
+                          state.setField('model', '')
+                        }}
+                      >
+                        <option value=''>{t('settings.provider.choose')}</option>
+                        {unlisted('provider', state.providers)}
+                        {state.providers.map((provider: AiCommitProviderInfo) => (
+                          <option key={provider.id} value={provider.id}>
+                            {provider.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {state.providers.length === 0 ? (
+                      <p id={hintId('provider')} className={classes.aiHint}>
+                        {t('settings.provider.hint')}
+                      </p>
+                    ) : null}
+                    {invalidNote('provider')}
+                  </div>
+                  <div className={classes.aiField}>
+                    <FieldHead
+                      htmlFor={fieldId('model')}
+                      label={t('settings.model')}
+                      changed={changed('model')}
+                      changedLabel={t('settings.changed')}
+                      resetLabel={t('settings.fieldReset')}
+                      onReset={resetField('model')}
+                      disabled={disabled}
+                    />
+                    {providerModels.length === 0 ? (
+                      <input
+                        id={fieldId('model')}
+                        ref={controlRef('model')}
+                        className={classes.aiInput}
+                        value={draft.model}
+                        spellCheck={false}
+                        disabled={disabled}
+                        aria-describedby={describedBy('model')}
+                        aria-invalid={tooLong('model') ? true : undefined}
+                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                          state.setField('model', event.target.value)
+                        }
+                      />
+                    ) : (
+                      <select
+                        id={fieldId('model')}
+                        ref={controlRef('model')}
+                        className={cx(classes.aiInput, classes.aiSelect)}
+                        value={draft.model}
+                        disabled={disabled}
+                        aria-describedby={describedBy('model', false)}
+                        onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
+                          state.setField('model', event.target.value)
+                        }
+                      >
+                        <option value=''>{t('settings.model.choose')}</option>
+                        {unlisted('model', providerModels)}
+                        {providerModels.map((model) => (
+                          <option key={model.id} value={model.id}>
+                            {model.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {providerModels.length === 0 ? (
+                      <p id={hintId('model')} className={classes.aiHint}>
+                        {t('settings.model.hint')}
+                      </p>
+                    ) : null}
+                    {invalidNote('model')}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        <aside className={classes.aiAside}>
+          <section className={classes.aiGroup} aria-labelledby={fieldId('preview')}>
+            <h5 id={fieldId('preview')} className={classes.aiGroupTitle}>
+              {t('settings.preview')}
+            </h5>
+            <div className={classes.aiCard}>
+              <PromptPreview
+                t={t}
+                id={fieldId('preview')}
+                tab={previewTab}
+                onTab={setPreviewTab}
+                preview={state.preview}
+                failed={state.previewFailed}
+                onRetry={state.retryPreview}
+              />
+            </div>
+          </section>
+        </aside>
       </div>
 
-      <div className={classes.aiField}>
-        <label className={forms.dialogLabel} htmlFor={fieldId('instructions')}>
-          {t('settings.instructions')}
-        </label>
-        <textarea
-          id={fieldId('instructions')}
-          className={cx(forms.dialogInput, forms.dialogMessage, classes.aiInstructions)}
-          value={draft.instructions}
-          rows={5}
-          disabled={disabled}
-          aria-describedby={describedBy('instructions')}
-          aria-invalid={tooLong('instructions') ? true : undefined}
-          onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
-            state.setField('instructions', event.target.value)
-          }
+      <footer className={classes.aiFooter}>
+        <StatusLine
+          t={t}
+          id={`${id}-status`}
+          failure={state.failure}
+          resetArmed={state.resetArmed}
+          dirty={state.dirty}
+          invalid={invalid}
+          notice={state.notice}
+          onCancelReset={state.disarmReset}
         />
-        <span className={classes.aiCount}>
-          {state.limits === null
-            ? t('settings.instructions.countUnknown', {
-                n: Array.from(draft.instructions.trim()).length,
-              })
-            : t('settings.instructions.count', {
-                n: Array.from(draft.instructions.trim()).length,
-                max: state.limits.instructions,
-              })}
-        </span>
-        <p id={hintId('instructions')} className={forms.dialogHint}>
-          {t('settings.instructions.hint')}
-        </p>
-        {invalidNote('instructions')}
-      </div>
-
-      <fieldset className={classes.aiPreview}>
-        <legend className={cx(forms.dialogLabel, classes.aiLegend)}>{t('settings.preview')}</legend>
-        {state.preview === null ? (
-          <p className={classes.aiNote} role='status'>
-            {t(state.previewFailed ? 'settings.preview.failed' : 'settings.preview.loading')}{' '}
-            {state.previewFailed ? (
-              <button type='button' className={controls.linkBtn} onClick={state.retryPreview}>
-                {t('settings.preview.retry')}
-              </button>
-            ) : null}
-          </p>
-        ) : (
-          <>
-            <span className={classes.aiPreviewLabel}>{t('settings.preview.system')}</span>
-            <textarea
-              className={classes.aiPreviewText}
-              value={state.preview.system}
-              readOnly
-              rows={6}
-              aria-label={t('settings.preview.system')}
-            />
-            <span className={classes.aiPreviewLabel}>{t('settings.preview.template')}</span>
-            <textarea
-              className={classes.aiPreviewText}
-              value={state.preview.template}
-              readOnly
-              rows={6}
-              aria-label={t('settings.preview.template')}
-            />
-          </>
-        )}
-        <p id={hintId('preview')} className={forms.dialogHint}>
-          {t('settings.preview.note')}
-        </p>
-      </fieldset>
-
-      <div className={classes.aiActions}>
-        <button
-          type='button'
-          className={cx(controls.btn, controls.btnPrimary)}
-          aria-disabled={saveBlocked ? 'true' : undefined}
-          onClick={() => {
-            if (!saveBlocked) state.save()
-          }}
-        >
-          {t(state.saving ? 'settings.saving' : 'settings.save')}
-        </button>
-        <button
-          type='button'
-          className={cx(controls.btn, controls.btnGhost)}
-          aria-disabled={discardBlocked ? 'true' : undefined}
-          onClick={() => {
-            if (!discardBlocked) state.discard()
-          }}
-        >
-          {t('settings.discard')}
-        </button>
-        <button
-          type='button'
-          className={cx(controls.btn, controls.btnGhost)}
-          aria-disabled={resetBlocked ? 'true' : undefined}
-          onClick={() => {
-            if (resetBlocked) return
-            if (state.resetArmed) state.reset()
-            else state.armReset()
-          }}
-        >
-          {t(state.resetArmed ? 'settings.resetConfirm' : 'settings.reset')}
-        </button>
-      </div>
-      {state.resetArmed ? (
-        <p className={classes.aiNote} role='status'>
-          {t('settings.resetHint')}
-        </p>
-      ) : null}
-      {state.dirty ? (
-        <p className={classes.aiNote} role='status'>
-          {t('settings.unsaved')}
-        </p>
-      ) : null}
-      {state.notice === null ? null : (
-        <p className={classes.aiNote} role='status'>
-          {t(state.notice === 'saved' ? 'settings.saved' : 'settings.resetDone')}
-        </p>
-      )}
-      {state.failure === null ? null : (
-        <p className={classes.aiFailure} role='alert'>
-          {t(state.failure)}
-        </p>
-      )}
+        <div className={classes.aiActions}>
+          <button
+            type='button'
+            className={cx(
+              classes.aiBtn,
+              state.resetArmed ? classes.aiBtnDanger : classes.aiBtnGhost,
+            )}
+            aria-disabled={resetBlocked ? 'true' : undefined}
+            onClick={() => {
+              if (resetBlocked) return
+              if (state.resetArmed) state.reset()
+              else state.armReset()
+            }}
+          >
+            {t(state.resetArmed ? 'settings.resetConfirm' : 'settings.reset')}
+          </button>
+          <button
+            type='button'
+            className={cx(classes.aiBtn, classes.aiBtnGhost)}
+            aria-disabled={discardBlocked ? 'true' : undefined}
+            onClick={() => {
+              if (!discardBlocked) state.discard()
+            }}
+          >
+            {t('settings.discard')}
+          </button>
+          <button
+            type='button'
+            className={cx(classes.aiBtn, classes.aiBtnPrimary)}
+            title={t('settings.saveTitle')}
+            aria-disabled={saveBlocked ? 'true' : undefined}
+            aria-describedby={`${id}-status`}
+            onClick={() => {
+              if (!saveBlocked) state.save()
+            }}
+          >
+            {t(state.saving ? 'settings.saving' : 'settings.save')}
+          </button>
+        </div>
+      </footer>
     </section>
   )
 }
