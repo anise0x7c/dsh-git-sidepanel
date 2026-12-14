@@ -37,9 +37,10 @@ use the linked docs for behavior and implementation details.
    not run as unverified, not as a pass.
 
 - Never hand-edit generated artifacts or rename package entry points such as
-  `./client`. The four distribution files (`index.js`, `index.js.map`,
-  `client.js`, `client.js.map`) are built by `pnpm build`, ignored by Git, and
-  shipped only in the npm package; regenerate them from source.
+  `./client`. `index.js` and `client.js` are built by `pnpm build`, ignored by
+  Git, and shipped only in the npm package; their source maps are built beside
+  them, stay in the checkout for debugging, and are not published. Regenerate
+  all four from source.
 - Keep runtime dependencies to `@deepseek-ai/schemastery` alone: DSH validates
   a plugin's exported `Config` with it, and only `src/host/config.ts` may import
   it (the architecture gate enforces both). Before adding a client external,

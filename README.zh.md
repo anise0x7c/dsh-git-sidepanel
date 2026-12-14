@@ -102,10 +102,10 @@ CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装位�
 原语放在 `src/client/styles/` 下。见[样式架构](<docs/STYLE.md>)；`pnpm check`
 会运行归属与作用域门禁。
 
-`index.js`、`index.js.map`、`client.js` 与 `client.js.map` 由 `pnpm build`
-生成，被 Git 忽略，并包含在发布包中；切勿手改。从源码目录安装或运行测试前
-必须先构建；安装已发布的包不需要构建、TypeScript loader 或开发依赖。开发依赖
-不会运行安装脚本；平台二进制包直接提供 esbuild 与 Biome。
+`index.js` 与 `client.js` 由 `pnpm build` 生成，被 Git 忽略，并包含在发布包中；
+随之生成的 source map 只留在本地，不随包发布。切勿手改这些产物。从源码目录
+安装或运行测试前必须先构建；安装已发布的包不需要构建、TypeScript loader 或
+开发依赖。开发依赖不会运行安装脚本；平台二进制包直接提供 esbuild 与 Biome。
 
 模块边界、loader 契约与构建及质量门禁见[架构说明](<docs/ARCHITECTURE.md>)
 （英文）；贡献流程与审查规则见[贡献指南](<CONTRIBUTING.zh.md>) /
