@@ -6,10 +6,12 @@
 
 **English** · [中文](README.zh.md)
 
-![The Source control panel in the right Sidebar, and the commit graph beside it](assets/cover.svg)
+![The Source control panel in the right Sidebar, and the commit graph beside it](assets/cover.png)
 
 A Git sidebar in the style of VS Code-family editors, with the workflow you
 already know 😉.
+
+
 
 ## Features
 
@@ -18,10 +20,11 @@ already know 😉.
   enter/leave animations.
 - **AI commit messages**: one click writes a commit message from the changes,
   and the page behind the component's name on DSH's Plugins page configures
-  the language, model, described changes and extra instructions, with a live
-  prompt preview.
+  the language, model, described changes and extra instructions.
 - **Restrained on purpose**: Git runs on the Host's RPC route: no shell, no
-  saved credentials. Lean by design — it does the necessary parts well.
+  saved credentials.
+
+
 
 ## Screenshots
 
@@ -30,14 +33,11 @@ already know 😉.
 *The Source control tab in the right sidebar: workspace changes, the commit box,
 and a commit graph with branch and tag badges.*
 
-![Panel detail](assets/panel-ui-preview.png)
 
-*The panel on its own — branch header, commit box, staged and changes groups,
-and a Code-style commit graph.*
 
 ## Install and open
 
-### From a source checkout
+### 1. From a source checkout
 
 Clone this repository, then install and build it with the pinned pnpm
 (`pnpm install --frozen-lockfile && pnpm build`) before adding that directory
@@ -54,103 +54,17 @@ after a Host restart; browser update behavior depends on the running DSH Web
 development/reload setup. If the open page does not update, refresh it and verify
 the served artifact rather than starting another server.
 
-### DSH Market
+### 2. DSH Market
 
 Search and install `dsh-git-sidepanel` in
 [dshmarket](https://github.com/dsh-market/dsh-market) plugin, need install
 the market plugin first.
 
-### DSH built-in manager
+### 3. DSH built-in manager
 Click Plugin button on right sidebar of DSH and choose `Add plugin` on
 top right of the page, type `dsh-git-sidepanel` in the input box and confirm.
 
-### Preview builds
 
-Previews are prereleases of the same package, published under the `dev`
-dist-tag (for example `1.2.0-dev.1`). Give the exact version in **Add plugin**,
-`dsh-git-sidepanel@1.2.0-dev.1`, or pick it from the Discover tab's version
-list. Once a registry copy is installed, its page's **Versions** section lists
-newer prereleases after **Show prereleases** is on.
-`npm view dsh-git-sidepanel dist-tags` shows which tag the newest preview sits
-under. A preview usually targets one DSH line; the manager refuses a version
-whose `engines.dsh` excludes your Host, and pnpm may hold back a release younger
-than its 24-hour window, so a build published minutes ago can fail to resolve —
-retry later or install from a checkout.
-
-## What's in the panel
-
-- **Branch header** — current branch, detached HEAD or no-commit state, upstream
-  tracking and ahead/behind counts. Click it to switch to another local or
-  remote-tracking branch.
-- **Source Control menu** — the Workspace section header's **More actions...**
-  menu is the complete VS Code/Code OSS SCM menu: view and sort, pull, push,
-  clone, checkout to a branch, remote, tag or commit, fetch variants, commit
-  variants (including staged, all, amend, signed-off and undo), changes, branch
-  merge/rebase/create/rename/delete, remotes, stashes and tags. The branch
-  toolbar keeps a **More actions...** menu with **Show Output**.
-- **Commit box** — a growing multi-line message field, `Ctrl+Enter` to commit,
-  a menu for **Commit**, **Commit (Amend)**, **Commit and Push** and **Commit
-  and Sync**, and a sparkle control that writes the message with the Session's
-  AI.
-- **Workspace** — merge, staged and unstaged groups as flat lists ordered by
-  path, name or status, or folder trees, each with its own counts, bulk actions
-  and context menus, in a pane that splits against the graph at an adjustable
-  ratio.
-- **Commit graph** — recent commits across local branches, tags and
-  remote-tracking branches, 60 at a time with **Load earlier commits**; commits
-  expand in place to list the files they changed.
-- **Commit details and diffs** — a glass details card with the message, author
-  and a folder tree of changed files, plus unified diff tabs in the regular dock
-  area.
-- **Output log** — **Show Output**, the only row of the branch toolbar's **More
-  actions...** menu, opens one card with **Git**, **AI Commit**
-  and **Plugin** tabs: this
-  Session's Git commands and discovery notes, each commit-message generation's
-  model route, prompt shape, stream timing, answer length and bounded failure
-  reason, plus the plugin's own refusals, dispatch crashes and watcher
-  failures. Each tab keeps its own rows and Clear control, and the card stays
-  live while it is open.
-- **Remotes, branches and tags** — fetch (plain, prune or every remote), pull,
-  pull from a remote branch, push, push to a remote, sync, publish, new and
-  renamed branches, merge and rebase, local and remote branch deletion, remote
-  add/remove, and creating, deleting or pushing tags.
-- **Context menus** — on change rows, commit rows, group headers and diff
-  headers, for viewing, staging, discarding, adding to `.gitignore` and copying
-  paths.
-- **AI commit settings** — the page of the plugin's component on DSH's Plugins
-  page (Plugins → the plugin → the component's name under Components) carries
-  the AI commit settings: language (follow recent commits, Simplified Chinese
-  or English), model route (this session's model, the profile default, or a
-  provider and model you pick from the routes the Host advertises), the changes
-  to describe (everything uncommitted or staged changes only) and extra
-  instructions. The page previews the prompt your values produce, without any
-  repository content, and only **Save** writes the profile; a saved change
-  applies to the next generation without restarting the plugin. **Restore
-  defaults** drops the stored section again.
-
-The menu deliberately stays within these workflows: no worktrees, force push,
-cherry-pick, merge abort, cherry-pick abort, or remote tag listing.
-
-## Under the hood
-
-- Host source: `src/host-entry.ts` + `src/host/**`, a guarded local Git RPC route.
-- Browser source: `src/client-entry.ts` + `src/client/**`, the React panel and
-  right-Sidebar registrations. React is supplied by DSH, never bundled.
-- Shared wire types: `src/shared/git.ts`, erased from runtime output.
-- Tests: checked TypeScript on Node's built-in test runner, with real Git and
-  loopback fixtures, pure unit tests, loader tests and a tiny React renderer.
-- One runtime dependency, `@deepseek-ai/schemastery`: DSH validates a plugin's
-  exported `Config` with it, and the AI commit settings are that configuration.
-  The package manager installs it beside the plugin and the bundle contains
-  none of its code. The two host modules the client bundle requires, `react`
-  and `@deepseek-ai/dsh-client-ui-primitives`, are declared as peers (the
-  primitives entry optional) because DSH supplies them; `react` admits both
-  the 18.3 and 19.3 lines a supported Host can put in its module table.
-  A 0.3 Host supplies the primitives as a plugin package row rather than from
-  its page shell, so the manifest also names that row in `dsh.client.external`;
-  that declaration is what makes the loader arrive the row before this plugin's
-  factory.
-  TypeScript, tsx, esbuild and Biome are development-only.
 
 ## Development
 

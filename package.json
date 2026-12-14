@@ -34,10 +34,9 @@
     "docs",
     "README.md",
     "README.zh.md",
-    "assets/cover.svg",
-    "assets/cover.zh.svg",
+    "assets/cover.png",
+    "assets/cover.zh.png",
     "assets/full-ui-preview.png",
-    "assets/panel-ui-preview.png",
     "icon.svg"
   ],
   "engines": {
