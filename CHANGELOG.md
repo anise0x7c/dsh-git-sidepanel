@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.5.2
 
 The AI commit settings page is laid out and driven anew; what it stores and
 what it sends are unchanged. The fields are grouped into the Host's settings
