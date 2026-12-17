@@ -31,6 +31,8 @@ interface InitialPanelStateProps {
   readonly sessionDirectory: string | undefined
   readonly onRetry: () => void
   readonly onRefresh: () => void
+  /** Open the New Repository form; only the missing-repository state offers it. */
+  readonly onInit?: () => void
   /** Open the Clone... form; only the missing-repository state offers it. */
   readonly onClone?: () => void
 }
@@ -42,6 +44,7 @@ export function InitialPanelState({
   sessionDirectory,
   onRetry,
   onRefresh,
+  onInit,
   onClone,
 }: InitialPanelStateProps): React.ReactElement {
   if (phase.kind === 'loading')
@@ -62,10 +65,19 @@ export function InitialPanelState({
       action={
         missingRepo ? (
           <>
-            {onClone === undefined ? null : (
+            {onInit === undefined ? null : (
               <button
                 type='button'
                 className={cx(controls.btn, controls.btnPrimary)}
+                onClick={onInit}
+              >
+                {t('scm.init')}
+              </button>
+            )}
+            {onClone === undefined ? null : (
+              <button
+                type='button'
+                className={cx(controls.btn, controls.btnGhost)}
                 onClick={onClone}
               >
                 {t('scm.clone')}

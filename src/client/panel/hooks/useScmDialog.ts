@@ -14,7 +14,7 @@ import type { CommandContext, CommandSurface } from '../commands/context.ts'
 import { runCommand } from '../commands/run.ts'
 import { SCM_SUBMISSIONS } from '../commands/scm.ts'
 import type { PanelRefs } from '../menu.ts'
-import { cloneFolderName, type ScmDialogState } from '../scm-dialog.ts'
+import { cloneFolderName, type InitDialogValues, type ScmDialogState } from '../scm-dialog.ts'
 import type { Perform } from './useChangeActions.ts'
 
 /** Inputs of {@link useScmDialog}. */
@@ -49,6 +49,8 @@ export interface ScmFormState {
   readonly setCloneUrl: (url: string) => void
   /** Edit the clone folder and stop following the URL. */
   readonly setClonePath: (path: string) => void
+  /** Edit one New Repository form field. */
+  readonly setInit: (patch: Partial<InitDialogValues>) => void
   /** Edit the create-branch-from or rename-branch name. */
   readonly setName: (name: string) => void
   /** Edit the tag of the Delete Remote Tag form. */
@@ -89,6 +91,21 @@ export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
         context,
         surface,
         { url: current.url.trim(), path: current.path.trim() },
+        { after },
+      )
+      return
+    }
+    if (current.kind === 'init') {
+      runCommand(
+        SCM_SUBMISSIONS.init,
+        context,
+        surface,
+        {
+          branch: current.branch.trim(),
+          gitignore: current.gitignore,
+          readme: current.readme,
+          initialCommit: current.initialCommit,
+        },
         { after },
       )
       return
@@ -146,6 +163,10 @@ export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
     updateDialog((current) => (current.kind === 'clone' ? { ...current, path } : current))
   }
 
+  const setInit = (patch: Partial<InitDialogValues>): void => {
+    updateDialog((current) => (current.kind === 'init' ? { ...current, ...patch } : current))
+  }
+
   const setName = (name: string): void => {
     updateDialog((current) => {
       if (current.kind !== 'createBranchFrom' && current.kind !== 'renameBranch') return current
@@ -167,6 +188,7 @@ export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
     submitDialog,
     setCloneUrl,
     setClonePath,
+    setInit,
     setName,
     setTag,
     setRef,

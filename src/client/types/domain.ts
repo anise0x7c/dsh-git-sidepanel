@@ -49,6 +49,8 @@ export type {
   GraphReference,
   GraphReferences,
   HistoryResult,
+  InitIgnoreTemplate,
+  InitResult,
   OkResult,
   OutputChannel,
   OutputEntry,

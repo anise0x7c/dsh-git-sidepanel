@@ -8,6 +8,7 @@
  * `useScmDialog` owns the forms.
  */
 
+import { useRef } from 'react'
 import type {
   ChangeSort,
   ChangeView,
@@ -33,6 +34,21 @@ import { type ScmListsState, useScmLists } from './useScmLists.ts'
 
 export type { ScmListState, ScmMenuData } from '../scm-lists.ts'
 export type { ScmFormState } from './useScmDialog.ts'
+
+/** Element that can take focus back when an idle SCM form is cancelled. */
+interface ScmFocusTarget {
+  focus(): void
+  readonly isConnected?: boolean
+}
+
+/** Read the currently focused document element when it can regain focus. */
+function activeFocusTarget(): ScmFocusTarget | null {
+  if (typeof document === 'undefined') return null
+  const active = document.activeElement as unknown as Partial<ScmFocusTarget> | null
+  return active !== null && active !== undefined && typeof active.focus === 'function'
+    ? (active as ScmFocusTarget)
+    : null
+}
 
 /** The prompt-layer subset of {@link ScmActionsState}. */
 export type ScmPromptModel = ScmFormState
@@ -113,6 +129,29 @@ export interface ScmActionsState {
 export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
   const { t, call, refs, repo, open, onOpenChange, perform, onReferencesChanged } = options
   const lists: ScmListsState = useScmLists({ call, refs, repo, open })
+  const formTrigger = useRef<ScmFocusTarget | null>(null)
+
+  // Every SCM form opens through one entry point, so it can remember the
+  // control that held focus before the menu retired or the prompt took over.
+  const openForm = (dialog: ScmDialogState): void => {
+    formTrigger.current = activeFocusTarget()
+    options.openDialog(dialog)
+  }
+
+  const closeFormAfterSubmit = (): void => {
+    formTrigger.current = null
+    options.closeDialog()
+  }
+
+  const cancelForm = (): void => {
+    const target = formTrigger.current
+    formTrigger.current = null
+    options.closeDialog()
+    if (target === null) return
+    queueMicrotask(() => {
+      if (target.isConnected !== false) target.focus()
+    })
+  }
 
   // Reference writes clear the branch picker's lazy cache as well; every menu
   // write uses this wrapper, so a fetch that changes nothing only costs one
@@ -136,7 +175,7 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
       onOpenChange(false)
     },
     setConfirm: options.setConfirm,
-    openDialog: options.openDialog,
+    openDialog: openForm,
     requestCommit: options.requestCommit,
     stageAll: options.stageAll,
     unstageAll: options.unstageAll,
@@ -157,9 +196,14 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
     repo,
     perform: run,
     dialog: options.dialog,
-    closeDialog: options.closeDialog,
+    closeDialog: closeFormAfterSubmit,
     updateDialog: options.updateDialog,
   })
 
-  return { lists: lists.lists, reload: lists.reload, form, commands }
+  return {
+    lists: lists.lists,
+    reload: lists.reload,
+    form: { ...form, closeDialog: cancelForm },
+    commands,
+  }
 }

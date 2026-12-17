@@ -7,7 +7,7 @@
  */
 
 import { isAbsolute, resolve } from 'node:path'
-import type { OutputChannel } from '../shared/git.ts'
+import type { InitIgnoreTemplate, OutputChannel } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
 import { isOutsideRoot } from './git/paths.ts'
@@ -200,6 +200,43 @@ export function cloneTargetOf(cwd: string, value: unknown): string {
     )
   }
   return target
+}
+
+/**
+ * Validate the starter `.gitignore` template of an `init` request.
+ * @param value - untrusted wire value.
+ * @returns the template id, defaulting to `none`.
+ */
+export function initIgnoreTemplateOf(value: unknown): InitIgnoreTemplate {
+  if (value === undefined) return 'none'
+  if (value === 'none' || value === 'node' || value === 'python' || value === 'go') return value
+  throw new GitGraphError(
+    'bad-request',
+    'The .gitignore template must be "none", "node", "python" or "go".',
+    400,
+  )
+}
+
+/**
+ * Validate the initial branch name of an `init` request.
+ * @param cwd - Session working directory, even before a repository exists.
+ * @param value - untrusted branch name.
+ * @returns the validated branch name.
+ */
+export async function initBranchNameOf(cwd: string, value: unknown): Promise<string> {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new GitGraphError('bad-request', 'An initial branch name is required.', 400)
+  }
+  if (value.length > 200 || value.startsWith('-')) {
+    throw new GitGraphError('bad-request', `"${value}" is not a valid branch name.`, 400)
+  }
+  const formatted = await runGit(cwd, ['check-ref-format', '--branch', value])
+  if (!formatted.ok) {
+    if (formatted.code === 'ENOENT')
+      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    throw new GitGraphError('bad-request', `"${value}" is not a valid branch name.`, 400)
+  }
+  return value
 }
 
 /**

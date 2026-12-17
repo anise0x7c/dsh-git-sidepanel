@@ -58,6 +58,8 @@ export type CommandGuard =
   | 'none'
   /** Nothing is running. */
   | 'idle'
+  /** No repository contains the Session working directory. */
+  | 'no-repository'
   /** A repository is open. */
   | 'repository'
   /** A repository whose current branch has a name. */

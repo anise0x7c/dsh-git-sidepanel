@@ -48,8 +48,9 @@ src/
     git/stash.ts              stash listing and push/apply/pop/drop commands
     git/tags.ts               local and remote tag listing, deletion and push
     git/clone.ts              clone into an unused folder inside the Session directory
+    git/init.ts               create a repository in the Session directory with optional starter files and an initial commit
     git/integrate.ts          checkout-ref, merge, rebase, rebase abort, undo and branch rename
-    validation.ts             untrusted RPC field validation, including refs, stash selectors and clone targets
+    validation.ts             untrusted RPC field validation, including refs, stash selectors, clone targets and init options
     git/status.ts             porcelain parser, repository status and in-progress operation state
     git/history.ts            history, commit metadata and changed-file parsing
     git/references.ts         graph references: checked-out, upstream, base
@@ -91,7 +92,7 @@ src/
       commit-mode.ts          commit variants shared by the actions, menus and tests
       commands/               pure menu command declarations, availability rules and the shared runner
       scm-menu.ts             pure Source Control menu availability rules
-      scm-dialog.ts           pure Source Control form vocabulary and clone-folder suggestion
+      scm-dialog.ts           pure Source Control form vocabulary, ignore templates and clone-folder suggestion
       scm-lists.ts            pure Source Control list state and its transitions
       remote-dialog.ts        pure remote form vocabulary
       Section.tsx             collapsible section header
@@ -184,6 +185,7 @@ host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors }
       git/stash -> { exec, shared types }; git/tags -> { errors, exec, remotes }
       git/clone -> { errors, paths, remotes }
+      git/init -> { errors, exec }
       git/integrate -> { errors, branches, exec, mutations }
       git/ignore -> { errors, output }; session -> { context (type-only), errors }
       readers -> { exec, paths, files and errors as needed }
@@ -195,7 +197,7 @@ host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       watch/classify -> nothing
       admission -> context (type-only)
       rpc -> { validation, session, errors, output, git/exec, readers, changes, mutations,
-               remotes, stash, tags, clone, integrate, watch (type-only), suggest,
+               remotes, stash, tags, clone, init, integrate, watch (type-only), suggest,
                ai-commit-models, ai-commit-settings, config (type-only) }
       host-entry -> { rpc, http/*, admission, watch, errors, config }
 either half -- import type --> shared/git

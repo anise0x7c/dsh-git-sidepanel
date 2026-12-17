@@ -362,10 +362,14 @@ export function createHarness(options: HarnessOptions): TestHarness {
     })
   }
 
-  function change(element: TestElement | undefined, value: string): unknown {
+  function change(element: TestElement | undefined, value: string | boolean): unknown {
     const handler = element?.props?.onChange
     if (typeof handler !== 'function') throw new Error('element has no onChange handler')
-    return handler({ target: { value }, preventDefault() {}, stopPropagation() {} })
+    return handler({
+      target: { value: typeof value === 'string' ? value : '', checked: value === true },
+      preventDefault() {},
+      stopPropagation() {},
+    })
   }
 
   function pointer(

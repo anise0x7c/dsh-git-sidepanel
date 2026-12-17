@@ -9,11 +9,21 @@
  */
 
 import * as React from 'react'
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
+import { cx } from '../../styles/cx.ts'
 import forms from '../../styles/forms.module.css'
+import type { InitIgnoreTemplate } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { FloatingPanel, isCompositionKey } from '../FloatingPanel.tsx'
-import type { ScmDialogState } from '../scm-dialog.ts'
+import { INIT_IGNORE_TEMPLATES, type InitDialogValues, type ScmDialogState } from '../scm-dialog.ts'
+
+/** Locale key of each `.gitignore` template choice. */
+const IGNORE_LABEL_KEYS: Readonly<Record<InitIgnoreTemplate, string>> = {
+  none: 'scm.initGitignoreNone',
+  node: 'scm.initGitignoreNode',
+  python: 'scm.initGitignorePython',
+  go: 'scm.initGitignoreGo',
+}
 
 /** Props of the Source Control forms. */
 export interface ScmDialogProps {
@@ -27,6 +37,8 @@ export interface ScmDialogProps {
   readonly onUrlChange: (url: string) => void
   /** Edit the clone folder. */
   readonly onPathChange: (path: string) => void
+  /** Edit one New Repository form field. */
+  readonly onInitChange: (patch: Partial<InitDialogValues>) => void
   /** Edit the create-branch-from or rename-branch name. */
   readonly onNameChange: (name: string) => void
   /** Edit the tag of the Delete Remote Tag form. */
@@ -44,6 +56,7 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
   const { t, dialog } = props
   const busy = props.busyName !== null
   const composing = useRef(false)
+  const commitHintId = useId()
   const compositionHandlers = {
     onCompositionStart: () => {
       composing.current = true
@@ -55,11 +68,13 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
   const canSubmit =
     dialog.kind === 'clone'
       ? dialog.url.trim() !== '' && dialog.path.trim() !== ''
-      : dialog.kind === 'checkoutRef'
-        ? dialog.ref.trim() !== ''
-        : dialog.kind === 'deleteRemoteTag'
-          ? dialog.tag.trim() !== ''
-          : dialog.name.trim() !== ''
+      : dialog.kind === 'init'
+        ? dialog.branch.trim() !== ''
+        : dialog.kind === 'checkoutRef'
+          ? dialog.ref.trim() !== ''
+          : dialog.kind === 'deleteRemoteTag'
+            ? dialog.tag.trim() !== ''
+            : dialog.name.trim() !== ''
   const submit = (): void => {
     if (!busy && canSubmit) props.onSubmit()
   }
@@ -72,45 +87,125 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
   const title =
     dialog.kind === 'clone'
       ? t('scm.cloneTitle')
-      : dialog.kind === 'checkoutRef'
-        ? t('scm.checkoutCommitTitle')
-        : dialog.kind === 'createBranchFrom'
-          ? t('scm.createBranchFromTitle', { source: dialog.source })
-          : dialog.kind === 'renameBranch'
-            ? t('scm.renameBranchTitle')
-            : t('scm.deleteRemoteTagTitle')
+      : dialog.kind === 'init'
+        ? t('scm.initTitle')
+        : dialog.kind === 'checkoutRef'
+          ? t('scm.checkoutCommitTitle')
+          : dialog.kind === 'createBranchFrom'
+            ? t('scm.createBranchFromTitle', { source: dialog.source })
+            : dialog.kind === 'renameBranch'
+              ? t('scm.renameBranchTitle')
+              : t('scm.deleteRemoteTagTitle')
   const description =
     dialog.kind === 'clone'
       ? t('scm.cloneDesc')
-      : dialog.kind === 'checkoutRef'
-        ? t('scm.checkoutCommitDesc')
-        : dialog.kind === 'createBranchFrom'
-          ? t('scm.createBranchFromDesc', { source: dialog.source })
-          : dialog.kind === 'renameBranch'
-            ? t('scm.renameBranchDesc', { branch: dialog.branch })
-            : t('scm.deleteRemoteTagDesc', { remote: dialog.remote })
+      : dialog.kind === 'init'
+        ? t('scm.initDesc')
+        : dialog.kind === 'checkoutRef'
+          ? t('scm.checkoutCommitDesc')
+          : dialog.kind === 'createBranchFrom'
+            ? t('scm.createBranchFromDesc', { source: dialog.source })
+            : dialog.kind === 'renameBranch'
+              ? t('scm.renameBranchDesc', { branch: dialog.branch })
+              : t('scm.deleteRemoteTagDesc', { remote: dialog.remote })
   const submitLabel =
     dialog.kind === 'clone'
       ? t('scm.cloneAction')
-      : dialog.kind === 'checkoutRef'
-        ? t('scm.checkoutCommitAction')
-        : dialog.kind === 'createBranchFrom'
-          ? t('menu.createBranch')
-          : dialog.kind === 'renameBranch'
-            ? t('scm.renameBranchTitle')
-            : t('scm.deleteRemoteTagAction')
+      : dialog.kind === 'init'
+        ? t('scm.initAction')
+        : dialog.kind === 'checkoutRef'
+          ? t('scm.checkoutCommitAction')
+          : dialog.kind === 'createBranchFrom'
+            ? t('menu.createBranch')
+            : dialog.kind === 'renameBranch'
+              ? t('scm.renameBranchTitle')
+              : t('scm.deleteRemoteTagAction')
   const progress =
     dialog.kind === 'clone'
       ? t('scm.cloning')
-      : dialog.kind === 'checkoutRef'
-        ? t('scm.checkingOut')
-        : dialog.kind === 'createBranchFrom'
-          ? t('menu.creatingBranch')
-          : dialog.kind === 'renameBranch'
-            ? t('scm.renamingBranch')
-            : t('scm.deletingRemoteTag')
+      : dialog.kind === 'init'
+        ? t('scm.initProgress')
+        : dialog.kind === 'checkoutRef'
+          ? t('scm.checkingOut')
+          : dialog.kind === 'createBranchFrom'
+            ? t('menu.creatingBranch')
+            : dialog.kind === 'renameBranch'
+              ? t('scm.renamingBranch')
+              : t('scm.deletingRemoteTag')
   const fields: React.ReactNode[] = []
-  if (dialog.kind === 'clone') {
+  if (dialog.kind === 'init') {
+    fields.push(
+      <label key='branch' className={forms.dialogField}>
+        <span className={forms.dialogLabel}>{t('scm.initBranch')}</span>
+        <input
+          type='text'
+          className={forms.dialogInput}
+          aria-label={t('scm.initBranch')}
+          placeholder={t('scm.initBranchPlaceholder')}
+          value={dialog.branch}
+          maxLength={200}
+          // biome-ignore lint/a11y/noAutofocus: the opened form focuses its own first field.
+          autoFocus
+          readOnly={busy}
+          {...compositionHandlers}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+            if (!busy) props.onInitChange({ branch: event.target.value })
+          }}
+          onKeyDown={enter}
+        />
+      </label>,
+      <label key='gitignore' className={forms.dialogField}>
+        <span className={forms.dialogLabel}>{t('scm.initGitignore')}</span>
+        <select
+          className={cx(forms.dialogInput, forms.dialogSelect)}
+          aria-label={t('scm.initGitignore')}
+          value={dialog.gitignore}
+          disabled={busy}
+          onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+            if (!busy) {
+              props.onInitChange({ gitignore: event.target.value as InitIgnoreTemplate })
+            }
+          }}
+        >
+          {INIT_IGNORE_TEMPLATES.map((template) => (
+            <option key={template} value={template}>
+              {t(IGNORE_LABEL_KEYS[template])}
+            </option>
+          ))}
+        </select>
+      </label>,
+      <label key='readme' className={forms.dialogCheck}>
+        <input
+          type='checkbox'
+          aria-label={t('scm.initReadme')}
+          checked={dialog.readme}
+          disabled={busy}
+          onKeyDown={enter}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+            if (!busy) props.onInitChange({ readme: event.target.checked })
+          }}
+        />
+        <span className={forms.dialogLabel}>{t('scm.initReadme')}</span>
+      </label>,
+      <label key='initial-commit' className={forms.dialogCheck}>
+        <input
+          type='checkbox'
+          aria-label={t('scm.initCommit')}
+          aria-describedby={commitHintId}
+          checked={dialog.initialCommit}
+          disabled={busy}
+          onKeyDown={enter}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+            if (!busy) props.onInitChange({ initialCommit: event.target.checked })
+          }}
+        />
+        <span className={forms.dialogLabel}>{t('scm.initCommit')}</span>
+      </label>,
+      <span key='initial-commit-hint' id={commitHintId} className={forms.dialogHint}>
+        {t('scm.initCommitHint')}
+      </span>,
+    )
+  } else if (dialog.kind === 'clone') {
     fields.push(
       <label key='url' className={forms.dialogField}>
         <span className={forms.dialogLabel}>{t('scm.cloneUrl')}</span>

@@ -296,6 +296,16 @@ export interface CloneResult {
   path: string
 }
 
+/** Starter `.gitignore` template offered when creating a repository. */
+export type InitIgnoreTemplate = 'none' | 'node' | 'python' | 'go'
+
+/** Value of the `init` operation. */
+export interface InitResult {
+  ok: true
+  /** Branch the new repository's HEAD points at. */
+  branch: string
+}
+
 /** Value of the `checkout-ref` operation. */
 export interface CheckoutRefResult {
   ok: true
@@ -537,6 +547,7 @@ export interface GitGraphRpcValues {
   publish: OkResult
   sync: OkResult
   clone: CloneResult
+  init: InitResult
   tags: TagsResult
   stashes: StashesResult
   merge: OkResult
@@ -614,6 +625,17 @@ export interface GitGraphPayloads {
   publish: { remote?: string }
   sync: Record<never, never>
   clone: { url: string; path: string }
+  /**
+   * Create a repository in the Session working directory. `gitignore` selects
+   * a starter ignore file; `readme` writes a starter README and `initialCommit`
+   * commits only the files this creation wrote.
+   */
+  init: {
+    branch: string
+    gitignore?: InitIgnoreTemplate
+    readme?: boolean
+    initialCommit?: boolean
+  }
   tags: Record<never, never>
   stashes: Record<never, never>
   merge: { ref: string }

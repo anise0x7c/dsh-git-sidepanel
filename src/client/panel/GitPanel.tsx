@@ -439,6 +439,9 @@ export function GitPanel({
                 void loadStatus()
               }}
               onRefresh={refreshAll}
+              onInit={() => {
+                scm.commands.run('init')
+              }}
               onClone={() => {
                 scm.commands.run('clone')
               }}

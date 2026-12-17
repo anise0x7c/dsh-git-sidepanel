@@ -20,6 +20,7 @@ import { cloneRepository } from './git/clone.ts'
 import { readCommitDiff, readDiff } from './git/diff.ts'
 import { findRepositoryRoot } from './git/exec.ts'
 import { readCommitDetails, readHistory } from './git/history.ts'
+import { initRepository } from './git/init.ts'
 import {
   abortRebase,
   checkoutRef,
@@ -79,6 +80,8 @@ import {
   commitOf,
   filePathOf,
   historyOffsetOf,
+  initBranchNameOf,
+  initIgnoreTemplateOf,
   optionalFilePathOf,
   optionalRemoteNameOf,
   outputChannelOf,
@@ -183,6 +186,19 @@ async function dispatchInSession(
     const url = remoteUrlOf(payload.url)
     const target = cloneTargetOf(cwd, payload.path)
     return { ok: true, path: await cloneRepository(cwd, url, target) }
+  }
+  if (op === 'init') {
+    // Creating a repository runs before repository discovery so a Session
+    // outside a repository can initialize the working directory itself.
+    const branch = await initBranchNameOf(cwd, payload.branch)
+    const gitignore = initIgnoreTemplateOf(payload.gitignore)
+    const initialized = await initRepository(cwd, {
+      branch,
+      gitignore,
+      readme: payload.readme === true,
+      initialCommit: payload.initialCommit === true,
+    })
+    return { ok: true, branch: initialized }
   }
   if (op === 'watch') return registry.watch(cwd, panelOf(payload))
   if (op === 'output')

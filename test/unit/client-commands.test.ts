@@ -18,6 +18,7 @@ import type {
 import { allows } from '../../src/client/panel/commands/predicates.ts'
 import { REMOTE_COMMANDS } from '../../src/client/panel/commands/remote.ts'
 import { delegate, runCommand } from '../../src/client/panel/commands/run.ts'
+import { SCM_COMMANDS, SCM_SUBMISSIONS } from '../../src/client/panel/commands/scm.ts'
 import type { Perform, PerformOptions } from '../../src/client/panel/hooks/useChangeActions.ts'
 import type { PanelRefs } from '../../src/client/panel/menu.ts'
 import type { RepositoryStatus, RpcCall } from '../../src/client/types/domain.ts'
@@ -110,6 +111,9 @@ describe('availability rules', () => {
   }[] = [
     { guard: 'idle', repo: null, allowed: true },
     { guard: 'idle', repo: null, busy: 'stage', allowed: false },
+    { guard: 'no-repository', repo: null, allowed: true },
+    { guard: 'no-repository', repo: null, busy: 'stage', allowed: false },
+    { guard: 'no-repository', repo: repository(), allowed: false },
     { guard: 'repository', repo: null, allowed: false },
     { guard: 'repository', repo: repository({ detached: true }), allowed: true },
     { guard: 'branch', repo: repository({ detached: true }), allowed: false },
@@ -296,5 +300,52 @@ describe('the checkout table', () => {
       { op: 'checkout-remote', payload: row },
       { op: 'checkout-remote', payload: { remote: 'origin', branch: 'main' } },
     ])
+  })
+})
+
+describe('the New Repository commands', () => {
+  test('the form opens only outside a repository with its option defaults', () => {
+    const panel = recordingPanel({ repo: null })
+    runCommand(SCM_COMMANDS.init, panel.context, panel.surface, undefined)
+    assert.deepEqual(panel.events, ['prepare', 'form'])
+    assert.deepEqual(panel.forms, [
+      { kind: 'init', branch: 'main', gitignore: 'none', readme: false, initialCommit: false },
+    ])
+    assert.deepEqual(panel.calls, [])
+
+    const inside = recordingPanel()
+    runCommand(SCM_COMMANDS.init, inside.context, inside.surface, undefined)
+    assert.deepEqual(inside.events, [])
+    assert.deepEqual(inside.forms, [])
+  })
+
+  test('the submit sends every option and refreshes on failure', async () => {
+    const panel = recordingPanel({ repo: null })
+    runCommand(SCM_SUBMISSIONS.init, panel.context, panel.surface, {
+      branch: 'trunk',
+      gitignore: 'python',
+      readme: true,
+      initialCommit: true,
+    })
+    await Promise.resolve()
+    assert.deepEqual(panel.calls, [
+      {
+        op: 'init',
+        payload: {
+          branch: 'trunk',
+          gitignore: 'python',
+          readme: true,
+          initialCommit: true,
+        },
+      },
+    ])
+    assert.deepEqual(panel.writes[0], {
+      name: 'init',
+      options: {
+        notice: 'scm.initDone:{"branch":"trunk"}',
+        graph: true,
+        refreshOnFailure: true,
+      },
+    })
   })
 })

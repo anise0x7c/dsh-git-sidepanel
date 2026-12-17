@@ -107,6 +107,7 @@ describe('locale dictionaries', () => {
       'diff.from': ['path'],
       'scm.checkoutDone': ['name'],
       'scm.cloneDone': ['path'],
+      'scm.initDone': ['branch'],
       'scm.createBranchFromTitle': ['source'],
       'scm.deleteRemoteBranchDesc': ['branch', 'remote'],
       'scm.deletedRemoteBranch': ['branch', 'remote'],

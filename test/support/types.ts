@@ -243,7 +243,7 @@ export interface TestHarness {
   click(element: TestElement | undefined, event?: Partial<TestEvent>): unknown
   contextmenu(element: TestElement | undefined, event?: Partial<TestEvent>): unknown
   keydown(element: TestElement | undefined, event?: Partial<TestEvent>): unknown
-  change(element: TestElement | undefined, value: string): unknown
+  change(element: TestElement | undefined, value: string | boolean): unknown
   pointer(
     element: TestElement | undefined,
     phase: TestPointerPhase,

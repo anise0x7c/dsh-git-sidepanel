@@ -3,6 +3,19 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+A folder outside any Git repository can now become one from the panel's
+no-repository state. **New Repository...** opens a form for the initial branch,
+a starter `.gitignore` template (None, Node.js, Python or Go), an optional
+`README.md` and an optional initial commit. Creation runs in the Session working
+directory and, on success, switches the panel to the new repository and reports
+the branch. Existing repositories, existing starter files, invalid branch
+names, unknown templates and a missing Git identity for an initial commit are
+refused before creating or overwriting anything; failures leave the form open
+with its values, and an initial commit contains only the starter files the
+creation wrote, or is an empty root commit when none were written.
+
 ## 1.5.2
 
 The AI commit settings page is laid out and driven anew; what it stores and

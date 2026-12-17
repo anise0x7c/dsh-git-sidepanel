@@ -7,7 +7,13 @@
  * the hook that owns the menu builds its handlers from these tables.
  */
 
-import type { ChangeSort, ChangeView, RemoteBranchInfo, StashEntry } from '../../types/domain.ts'
+import type {
+  ChangeSort,
+  ChangeView,
+  InitIgnoreTemplate,
+  RemoteBranchInfo,
+  StashEntry,
+} from '../../types/domain.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import type { CheckoutCommandArgs } from './checkout.ts'
 import type { NoArgs, PanelCommand } from './context.ts'
@@ -55,6 +61,8 @@ export interface ScmDeclaredCommandArgs {
   readonly deleteRemoteTag: string
   /** Open the clone form. */
   readonly clone: NoArgs
+  /** Open the New Repository form. */
+  readonly init: NoArgs
 }
 
 /** Arguments of the commands the menu borrows from the hooks that own them. */
@@ -232,12 +240,30 @@ export const SCM_COMMANDS: {
     guard: 'idle',
     form: () => ({ kind: 'clone', url: '', path: '' }),
   },
+  init: {
+    kind: 'form',
+    guard: 'no-repository',
+    form: () => ({
+      kind: 'init',
+      branch: 'main',
+      gitignore: 'none',
+      readme: false,
+      initialCommit: false,
+    }),
+  },
 }
 
 /** Arguments of each Source Control form's submit. */
 export interface ScmSubmissionArgs {
   /** Clone into an unused folder inside the Session directory. */
   readonly clone: { readonly url: string; readonly path: string }
+  /** Create a repository in the Session working directory. */
+  readonly init: {
+    readonly branch: string
+    readonly gitignore: InitIgnoreTemplate
+    readonly readme: boolean
+    readonly initialCommit: boolean
+  }
   /** Check out a typed branch, tag or commit. */
   readonly checkoutRef: { readonly ref: string }
   /** Create a branch from one source ref. */
@@ -259,6 +285,22 @@ export const SCM_SUBMISSIONS: {
     ready: (_context, values) => values.url !== '' && values.path !== '',
     send: (call, values) => call('clone', { url: values.url, path: values.path }),
     notice: (t, values) => t('scm.cloneDone', { path: values.path }),
+  },
+  init: {
+    kind: 'write',
+    guard: 'idle',
+    name: 'init',
+    ready: (_context, values) => values.branch !== '',
+    send: (call, values) =>
+      call('init', {
+        branch: values.branch,
+        gitignore: values.gitignore,
+        readme: values.readme,
+        initialCommit: values.initialCommit,
+      }),
+    graph: true,
+    refreshOnFailure: true,
+    notice: (t, values) => t('scm.initDone', { branch: values.branch }),
   },
   checkoutRef: {
     kind: 'write',

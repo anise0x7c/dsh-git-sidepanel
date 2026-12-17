@@ -18,6 +18,9 @@ already know 😉.
 - **Polished UI**: a Code OSS Git graph, the Host's file icons, near-native
   styling, native toasts, and floating panels with frosted-glass backdrops plus
   enter/leave animations.
+- **Repository setup**: create a repository from a folder that is not one yet,
+  choosing its initial branch, a `.gitignore` template, an optional `README.md`
+  and an optional initial commit; or clone a remote into a new folder.
 - **AI commit messages**: one click writes a commit message from the changes,
   and the page behind the component's name on DSH's Plugins page configures
   the language, model, described changes and extra instructions.

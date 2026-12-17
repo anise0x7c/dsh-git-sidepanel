@@ -19,6 +19,7 @@ export function allows(guard: CommandGuard, context: CommandContext): boolean {
   if (guard === 'none') return true
   if (refs.busy.current !== null) return false
   if (guard === 'idle') return true
+  if (guard === 'no-repository') return repo === null
   if (repo === null) return false
   if (guard === 'commit') return repo.headOid !== null
   if (guard === 'rebase') return repo.state === 'rebase'

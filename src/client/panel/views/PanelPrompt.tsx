@@ -96,6 +96,7 @@ export function PanelPrompt(props: PanelPromptProps): React.ReactElement | null 
           busyName={busy}
           onUrlChange={model.setCloneUrl}
           onPathChange={model.setClonePath}
+          onInitChange={model.setInit}
           onNameChange={model.setName}
           onTagChange={model.setTag}
           onRefChange={model.setRef}
