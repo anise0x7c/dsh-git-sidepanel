@@ -8,7 +8,7 @@
  */
 import { lstat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { InitIgnoreTemplate } from '../../shared/git.ts'
+import type { InitIgnoreTemplate, InitObjectFormat } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
 import { findRepositoryRoot, gitOrThrow, runGit } from './exec.ts'
 
@@ -45,6 +45,8 @@ export interface InitRepositoryOptions {
   readonly branch: string
   /** Starter `.gitignore` template, or `none`. */
   readonly gitignore: InitIgnoreTemplate
+  /** Object hash algorithm for the repository. */
+  readonly objectFormat: InitObjectFormat
   /** Whether to write a starter `README.md`. */
   readonly readme: boolean
   /** Whether to commit the files this creation wrote. */
@@ -132,7 +134,9 @@ export async function initRepository(cwd: string, options: InitRepositoryOptions
     }
   }
   if (options.initialCommit) await assertIdentity(cwd)
-  await gitOrThrow(cwd, ['init', '-b', options.branch])
+  // State the format even for SHA-1 so a configured `init.defaultObjectFormat`
+  // cannot override the choice made in the form.
+  await gitOrThrow(cwd, ['init', '-b', options.branch, `--object-format=${options.objectFormat}`])
   for (const file of files) {
     try {
       await writeFile(join(cwd, file.name), file.content, { flag: 'wx' })

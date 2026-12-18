@@ -7,7 +7,7 @@
  * surfaces share one vocabulary without importing React.
  */
 
-import type { InitIgnoreTemplate } from '../types/domain.ts'
+import type { InitIgnoreTemplate, InitObjectFormat } from '../types/domain.ts'
 
 /** Values of the New Repository form. */
 export interface InitDialogValues {
@@ -15,6 +15,8 @@ export interface InitDialogValues {
   readonly branch: string
   /** Starter `.gitignore` template. */
   readonly gitignore: InitIgnoreTemplate
+  /** Object hash algorithm of the new repository. */
+  readonly objectFormat: InitObjectFormat
   /** Whether to write a starter README. */
   readonly readme: boolean
   /** Whether to commit the starter files as the first commit. */
@@ -23,6 +25,9 @@ export interface InitDialogValues {
 
 /** `.gitignore` template choices in display order. */
 export const INIT_IGNORE_TEMPLATES: readonly InitIgnoreTemplate[] = ['none', 'node', 'python', 'go']
+
+/** Object hash algorithm choices in display order. */
+export const INIT_OBJECT_FORMATS: readonly InitObjectFormat[] = ['sha1', 'sha256']
 
 /** One form the SCM menu can open. */
 export type ScmDialogState =

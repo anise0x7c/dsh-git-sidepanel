@@ -103,6 +103,7 @@ export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
         {
           branch: current.branch.trim(),
           gitignore: current.gitignore,
+          objectFormat: current.objectFormat,
           readme: current.readme,
           initialCommit: current.initialCommit,
         },

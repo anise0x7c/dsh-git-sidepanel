@@ -299,6 +299,9 @@ export interface CloneResult {
 /** Starter `.gitignore` template offered when creating a repository. */
 export type InitIgnoreTemplate = 'none' | 'node' | 'python' | 'go'
 
+/** Object hash algorithm of a repository created by the panel. */
+export type InitObjectFormat = 'sha1' | 'sha256'
+
 /** Value of the `init` operation. */
 export interface InitResult {
   ok: true
@@ -627,12 +630,14 @@ export interface GitGraphPayloads {
   clone: { url: string; path: string }
   /**
    * Create a repository in the Session working directory. `gitignore` selects
-   * a starter ignore file; `readme` writes a starter README and `initialCommit`
+   * a starter ignore file; `objectFormat` selects the object hash algorithm
+   * (default `sha1`); `readme` writes a starter README and `initialCommit`
    * commits only the files this creation wrote.
    */
   init: {
     branch: string
     gitignore?: InitIgnoreTemplate
+    objectFormat?: InitObjectFormat
     readme?: boolean
     initialCommit?: boolean
   }

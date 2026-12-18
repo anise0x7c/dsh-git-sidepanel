@@ -11,6 +11,7 @@ import type {
   ChangeSort,
   ChangeView,
   InitIgnoreTemplate,
+  InitObjectFormat,
   RemoteBranchInfo,
   StashEntry,
 } from '../../types/domain.ts'
@@ -247,6 +248,7 @@ export const SCM_COMMANDS: {
       kind: 'init',
       branch: 'main',
       gitignore: 'none',
+      objectFormat: 'sha1',
       readme: false,
       initialCommit: false,
     }),
@@ -261,6 +263,7 @@ export interface ScmSubmissionArgs {
   readonly init: {
     readonly branch: string
     readonly gitignore: InitIgnoreTemplate
+    readonly objectFormat: InitObjectFormat
     readonly readme: boolean
     readonly initialCommit: boolean
   }
@@ -295,6 +298,7 @@ export const SCM_SUBMISSIONS: {
       call('init', {
         branch: values.branch,
         gitignore: values.gitignore,
+        objectFormat: values.objectFormat,
         readme: values.readme,
         initialCommit: values.initialCommit,
       }),

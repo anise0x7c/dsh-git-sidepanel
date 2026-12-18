@@ -50,6 +50,7 @@ export type {
   GraphReferences,
   HistoryResult,
   InitIgnoreTemplate,
+  InitObjectFormat,
   InitResult,
   OkResult,
   OutputChannel,

@@ -7,14 +7,17 @@ is the `engines.dsh` range in `package.json`.
 
 A folder outside any Git repository can now become one from the panel's
 no-repository state. **New Repository...** opens a form for the initial branch,
-a starter `.gitignore` template (None, Node.js, Python or Go), an optional
-`README.md` and an optional initial commit. Creation runs in the Session working
-directory and, on success, switches the panel to the new repository and reports
-the branch. Existing repositories, existing starter files, invalid branch
-names, unknown templates and a missing Git identity for an initial commit are
-refused before creating or overwriting anything; failures leave the form open
-with its values, and an initial commit contains only the starter files the
-creation wrote, or is an empty root commit when none were written.
+the object hash algorithm (SHA-1 by default, SHA-256 available), a starter
+`.gitignore` template (None, Node.js, Python or Go), an optional `README.md`
+and an optional initial commit. The chosen hash is passed explicitly, so a Git
+configuration that defaults new repositories to another format cannot override
+it. Creation runs in the Session working directory and, on success, switches
+the panel to the new repository and reports the branch. Existing repositories,
+existing starter files, invalid branch names, unknown templates, unknown
+object hashes and a missing Git identity for an initial commit are refused
+before creating or overwriting anything; failures leave the form open with its
+values, and an initial commit contains only the starter files the creation
+wrote, or is an empty root commit when none were written.
 
 ## 1.5.2
 

@@ -7,7 +7,7 @@
  */
 
 import { isAbsolute, resolve } from 'node:path'
-import type { InitIgnoreTemplate, OutputChannel } from '../shared/git.ts'
+import type { InitIgnoreTemplate, InitObjectFormat, OutputChannel } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
 import { isOutsideRoot } from './git/paths.ts'
@@ -215,6 +215,17 @@ export function initIgnoreTemplateOf(value: unknown): InitIgnoreTemplate {
     'The .gitignore template must be "none", "node", "python" or "go".',
     400,
   )
+}
+
+/**
+ * Validate the object hash algorithm of an `init` request.
+ * @param value - untrusted wire value.
+ * @returns the object format id, defaulting to `sha1`.
+ */
+export function initObjectFormatOf(value: unknown): InitObjectFormat {
+  if (value === undefined) return 'sha1'
+  if (value === 'sha1' || value === 'sha256') return value
+  throw new GitGraphError('bad-request', 'The object format must be "sha1" or "sha256".', 400)
 }
 
 /**

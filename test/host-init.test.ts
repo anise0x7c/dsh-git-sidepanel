@@ -27,6 +27,7 @@ const ENV_KEYS = [
 const savedEnv: Record<string, string | undefined> = {}
 let tmpRoot = ''
 let identityConfig = ''
+let sha256DefaultConfig = ''
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
   const { stdout } = await execFile('git', args, { cwd })
@@ -66,6 +67,11 @@ before(async () => {
   }
   identityConfig = join(tmpRoot, 'gitconfig')
   await writeFile(identityConfig, '[user]\n\tname = Init Test\n\temail = init@example.test\n')
+  sha256DefaultConfig = join(tmpRoot, 'gitconfig-sha256-default')
+  await writeFile(
+    sha256DefaultConfig,
+    '[user]\n\tname = Init Test\n\temail = init@example.test\n[init]\n\tdefaultObjectFormat = sha256\n',
+  )
   process.env.GIT_CONFIG_GLOBAL = identityConfig
   process.env.GIT_CONFIG_SYSTEM = '/dev/null'
 })
@@ -98,6 +104,39 @@ test('init creates a repository on the chosen branch and writes starter files', 
     .split('\n')
     .sort()
   assert.deepEqual(status, ['?? .gitignore', '?? README.md', '?? existing.txt'])
+})
+
+test('init creates a SHA-256 repository with an initial commit when selected', async () => {
+  const directory = await mkdtemp(join(tmpRoot, 'sha256-'))
+  const result = await withSessionServer(directory, (url) =>
+    callAt(url, 'init', {
+      branch: 'main',
+      objectFormat: 'sha256',
+      readme: true,
+      initialCommit: true,
+    }),
+  )
+  assert.equal(result.status, 200)
+  assert.equal(result.body.ok, true)
+  assert.equal((await git(directory, 'rev-parse', '--show-object-format')).trim(), 'sha256')
+  assert.equal((await git(directory, 'log', '-1', '--format=%H')).trim().length, 64)
+  assert.equal((await git(directory, 'ls-files')).trim(), 'README.md')
+})
+
+test('init honors explicit SHA-1 even when Git defaults new repositories to SHA-256', async () => {
+  const directory = await mkdtemp(join(tmpRoot, 'sha1-override-'))
+  const previous = process.env.GIT_CONFIG_GLOBAL
+  process.env.GIT_CONFIG_GLOBAL = sha256DefaultConfig
+  try {
+    const result = await withSessionServer(directory, (url) =>
+      callAt(url, 'init', { branch: 'main' }),
+    )
+    assert.equal(result.status, 200)
+    assert.equal(result.body.ok, true)
+  } finally {
+    process.env.GIT_CONFIG_GLOBAL = previous
+  }
+  assert.equal((await git(directory, 'rev-parse', '--show-object-format')).trim(), 'sha1')
 })
 
 test('an initial commit contains only the starter files', async () => {
@@ -190,6 +229,11 @@ test('init rejects invalid options before creating Git metadata', async () => {
     assert.equal(template.status, 400)
     assert.equal(template.body.ok, false)
     if (!template.body.ok) assert.equal(template.body.error.code, 'bad-request')
+
+    const objectFormat = await callAt(url, 'init', { branch: 'main', objectFormat: 'md5' })
+    assert.equal(objectFormat.status, 400)
+    assert.equal(objectFormat.body.ok, false)
+    if (!objectFormat.body.ok) assert.equal(objectFormat.body.error.code, 'bad-request')
   })
   assert.equal(await exists(join(directory, '.git')), false)
 })

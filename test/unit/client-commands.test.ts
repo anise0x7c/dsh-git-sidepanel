@@ -309,7 +309,14 @@ describe('the New Repository commands', () => {
     runCommand(SCM_COMMANDS.init, panel.context, panel.surface, undefined)
     assert.deepEqual(panel.events, ['prepare', 'form'])
     assert.deepEqual(panel.forms, [
-      { kind: 'init', branch: 'main', gitignore: 'none', readme: false, initialCommit: false },
+      {
+        kind: 'init',
+        branch: 'main',
+        gitignore: 'none',
+        objectFormat: 'sha1',
+        readme: false,
+        initialCommit: false,
+      },
     ])
     assert.deepEqual(panel.calls, [])
 
@@ -324,6 +331,7 @@ describe('the New Repository commands', () => {
     runCommand(SCM_SUBMISSIONS.init, panel.context, panel.surface, {
       branch: 'trunk',
       gitignore: 'python',
+      objectFormat: 'sha256',
       readme: true,
       initialCommit: true,
     })
@@ -334,6 +342,7 @@ describe('the New Repository commands', () => {
         payload: {
           branch: 'trunk',
           gitignore: 'python',
+          objectFormat: 'sha256',
           readme: true,
           initialCommit: true,
         },

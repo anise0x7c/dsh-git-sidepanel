@@ -12,10 +12,15 @@ import * as React from 'react'
 import { useId, useRef } from 'react'
 import { cx } from '../../styles/cx.ts'
 import forms from '../../styles/forms.module.css'
-import type { InitIgnoreTemplate } from '../../types/domain.ts'
+import type { InitIgnoreTemplate, InitObjectFormat } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { FloatingPanel, isCompositionKey } from '../FloatingPanel.tsx'
-import { INIT_IGNORE_TEMPLATES, type InitDialogValues, type ScmDialogState } from '../scm-dialog.ts'
+import {
+  INIT_IGNORE_TEMPLATES,
+  INIT_OBJECT_FORMATS,
+  type InitDialogValues,
+  type ScmDialogState,
+} from '../scm-dialog.ts'
 
 /** Locale key of each `.gitignore` template choice. */
 const IGNORE_LABEL_KEYS: Readonly<Record<InitIgnoreTemplate, string>> = {
@@ -23,6 +28,12 @@ const IGNORE_LABEL_KEYS: Readonly<Record<InitIgnoreTemplate, string>> = {
   node: 'scm.initGitignoreNode',
   python: 'scm.initGitignorePython',
   go: 'scm.initGitignoreGo',
+}
+
+/** Locale key of each object hash algorithm choice. */
+const OBJECT_FORMAT_LABEL_KEYS: Readonly<Record<InitObjectFormat, string>> = {
+  sha1: 'scm.initObjectFormatSha1',
+  sha256: 'scm.initObjectFormatSha256',
 }
 
 /** Props of the Source Control forms. */
@@ -153,6 +164,26 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
           }}
           onKeyDown={enter}
         />
+      </label>,
+      <label key='object-format' className={forms.dialogField}>
+        <span className={forms.dialogLabel}>{t('scm.initObjectFormat')}</span>
+        <select
+          className={cx(forms.dialogInput, forms.dialogSelect)}
+          aria-label={t('scm.initObjectFormat')}
+          value={dialog.objectFormat}
+          disabled={busy}
+          onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+            if (!busy) {
+              props.onInitChange({ objectFormat: event.target.value as InitObjectFormat })
+            }
+          }}
+        >
+          {INIT_OBJECT_FORMATS.map((format) => (
+            <option key={format} value={format}>
+              {t(OBJECT_FORMAT_LABEL_KEYS[format])}
+            </option>
+          ))}
+        </select>
       </label>,
       <label key='gitignore' className={forms.dialogField}>
         <span className={forms.dialogLabel}>{t('scm.initGitignore')}</span>
