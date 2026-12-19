@@ -10,7 +10,7 @@
 import type {
   ChangeSort,
   ChangeView,
-  InitIgnoreTemplate,
+  InitLicense,
   InitObjectFormat,
   RemoteBranchInfo,
   StashEntry,
@@ -247,8 +247,9 @@ export const SCM_COMMANDS: {
     form: () => ({
       kind: 'init',
       branch: 'main',
-      gitignore: 'none',
+      gitignore: false,
       objectFormat: 'sha1',
+      license: 'none',
       readme: false,
       initialCommit: false,
     }),
@@ -262,8 +263,9 @@ export interface ScmSubmissionArgs {
   /** Create a repository in the Session working directory. */
   readonly init: {
     readonly branch: string
-    readonly gitignore: InitIgnoreTemplate
+    readonly gitignore: boolean
     readonly objectFormat: InitObjectFormat
+    readonly license: InitLicense
     readonly readme: boolean
     readonly initialCommit: boolean
   }
@@ -299,6 +301,7 @@ export const SCM_SUBMISSIONS: {
         branch: values.branch,
         gitignore: values.gitignore,
         objectFormat: values.objectFormat,
+        license: values.license,
         readme: values.readme,
         initialCommit: values.initialCommit,
       }),

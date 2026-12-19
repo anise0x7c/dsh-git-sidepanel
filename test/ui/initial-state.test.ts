@@ -113,8 +113,18 @@ test('the New Repository form keeps its defaults, disables an empty branch and c
     assert.equal(branch?.props.autoFocus, true, 'the branch field owns initial focus')
     assert.equal(buttonByText(mounted.harness, 'action.cancel').props.autoFocus, false)
     assert.equal(selectByLabel(mounted, 'scm.initObjectFormat').props.value, 'sha1')
-    assert.equal(selectByLabel(mounted, 'scm.initGitignore').props.value, 'none')
+    assert.equal(dialogInput(mounted, 'scm.initGitignore')?.props.checked, false)
     assert.equal(dialogInput(mounted, 'scm.initReadme')?.props.checked, false)
+    const license = selectByLabel(mounted, 'scm.initLicense')
+    assert.equal(license.props.value, 'none')
+    const licenseHint = license.props['aria-describedby']
+    assert.ok(typeof licenseHint === 'string')
+    assert.equal(
+      mounted.harness.findAll((element) => element.props.id === licenseHint).length,
+      1,
+      'the SPDX hint describes the license field',
+    )
+    assert.match(elementText(dialog), /scm\.initLicenseHint/)
     const commit = dialogInput(mounted, 'scm.initCommit')
     assert.equal(commit?.props.checked, false)
     const describedBy = commit?.props['aria-describedby']
@@ -205,8 +215,9 @@ test('the missing-repository state creates a repository with the chosen options'
   assert.equal(branch?.props.value, 'main')
   mounted.harness.change(branch, 'trunk')
   mounted.harness.change(selectByLabel(mounted, 'scm.initObjectFormat'), 'sha256')
-  mounted.harness.change(selectByLabel(mounted, 'scm.initGitignore'), 'node')
+  mounted.harness.change(dialogInput(mounted, 'scm.initGitignore'), true)
   mounted.harness.change(dialogInput(mounted, 'scm.initReadme'), true)
+  mounted.harness.change(selectByLabel(mounted, 'scm.initLicense'), 'MIT')
   mounted.harness.change(dialogInput(mounted, 'scm.initCommit'), true)
   await mounted.harness.flush()
   mounted.harness.click(buttonContaining(mounted.harness, 'scm.initAction'))
@@ -214,9 +225,10 @@ test('the missing-repository state creates a repository with the chosen options'
   const initCall = mounted.calls.find((call) => call.op === 'init')
   assert.ok(initCall, 'submitting the form sends init')
   assert.equal(initCall.branch, 'trunk')
-  assert.equal(initCall.gitignore, 'node')
+  assert.equal(initCall.gitignore, true)
   assert.equal(initCall.objectFormat, 'sha256')
   assert.equal(initCall.readme, true)
+  assert.equal(initCall.license, 'MIT')
   assert.equal(initCall.initialCommit, true)
   assert.ok(
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-split')).length,
@@ -242,14 +254,16 @@ test('a failed repository creation keeps the form open with its values', async (
   await mounted.harness.flush()
   mounted.harness.change(dialogInput(mounted, 'scm.initBranch'), 'bad name')
   mounted.harness.change(selectByLabel(mounted, 'scm.initObjectFormat'), 'sha256')
-  mounted.harness.change(selectByLabel(mounted, 'scm.initGitignore'), 'go')
+  mounted.harness.change(dialogInput(mounted, 'scm.initGitignore'), true)
+  mounted.harness.change(selectByLabel(mounted, 'scm.initLicense'), 'Apache-2.0')
   await mounted.harness.flush()
   mounted.harness.click(buttonContaining(mounted.harness, 'scm.initAction'))
   await mounted.harness.flush()
   floatingPanel(mounted.harness)
   assert.equal(dialogInput(mounted, 'scm.initBranch')?.props.value, 'bad name')
   assert.equal(selectByLabel(mounted, 'scm.initObjectFormat').props.value, 'sha256')
-  assert.equal(selectByLabel(mounted, 'scm.initGitignore').props.value, 'go')
+  assert.equal(dialogInput(mounted, 'scm.initGitignore')?.props.checked, true)
+  assert.equal(selectByLabel(mounted, 'scm.initLicense').props.value, 'Apache-2.0')
   assert.equal(opCount(mounted, 'init'), 1)
   assert.ok(
     mounted.components.notifications.some(

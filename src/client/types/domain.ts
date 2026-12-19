@@ -49,7 +49,7 @@ export type {
   GraphReference,
   GraphReferences,
   HistoryResult,
-  InitIgnoreTemplate,
+  InitLicense,
   InitObjectFormat,
   InitResult,
   OkResult,

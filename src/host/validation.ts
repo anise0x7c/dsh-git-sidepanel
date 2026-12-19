@@ -7,7 +7,7 @@
  */
 
 import { isAbsolute, resolve } from 'node:path'
-import type { InitIgnoreTemplate, InitObjectFormat, OutputChannel } from '../shared/git.ts'
+import type { InitLicense, InitObjectFormat, OutputChannel } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
 import { isOutsideRoot } from './git/paths.ts'
@@ -203,21 +203,6 @@ export function cloneTargetOf(cwd: string, value: unknown): string {
 }
 
 /**
- * Validate the starter `.gitignore` template of an `init` request.
- * @param value - untrusted wire value.
- * @returns the template id, defaulting to `none`.
- */
-export function initIgnoreTemplateOf(value: unknown): InitIgnoreTemplate {
-  if (value === undefined) return 'none'
-  if (value === 'none' || value === 'node' || value === 'python' || value === 'go') return value
-  throw new GitGraphError(
-    'bad-request',
-    'The .gitignore template must be "none", "node", "python" or "go".',
-    400,
-  )
-}
-
-/**
  * Validate the object hash algorithm of an `init` request.
  * @param value - untrusted wire value.
  * @returns the object format id, defaulting to `sha1`.
@@ -226,6 +211,29 @@ export function initObjectFormatOf(value: unknown): InitObjectFormat {
   if (value === undefined) return 'sha1'
   if (value === 'sha1' || value === 'sha256') return value
   throw new GitGraphError('bad-request', 'The object format must be "sha1" or "sha256".', 400)
+}
+
+/**
+ * Validate the license of an `init` request.
+ * @param value - untrusted wire value.
+ * @returns the license id, defaulting to `none`.
+ */
+export function initLicenseOf(value: unknown): InitLicense {
+  if (value === undefined) return 'none'
+  if (
+    value === 'none' ||
+    value === 'MIT' ||
+    value === 'Apache-2.0' ||
+    value === 'GPL-3.0-only' ||
+    value === 'BSD-3-Clause'
+  ) {
+    return value
+  }
+  throw new GitGraphError(
+    'bad-request',
+    'The license must be "none", "MIT", "Apache-2.0", "GPL-3.0-only" or "BSD-3-Clause".',
+    400,
+  )
 }
 
 /**

@@ -8,45 +8,40 @@
  */
 import { lstat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { InitIgnoreTemplate, InitObjectFormat } from '../../shared/git.ts'
+import type { InitLicense, InitObjectFormat } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
 import { findRepositoryRoot, gitOrThrow, runGit } from './exec.ts'
+import { downloadLicenseText } from './license.ts'
 
-const IGNORE_TEMPLATES: Readonly<Record<Exclude<InitIgnoreTemplate, 'none'>, string>> = {
-  node: [
-    'node_modules/',
-    'dist/',
-    'coverage/',
-    '*.log',
-    '.env',
-    '.env.*',
-    '!.env.example',
-    '.DS_Store',
-    '',
-  ].join('\n'),
-  python: [
-    '__pycache__/',
-    '*.py[cod]',
-    '.venv/',
-    'venv/',
-    '*.egg-info/',
-    'dist/',
-    'build/',
-    '.pytest_cache/',
-    '.coverage',
-    '',
-  ].join('\n'),
-  go: ['/bin/', '*.exe', '*.test', '*.out', 'coverage.out', ''].join('\n'),
-}
+const GITIGNORE_TEMPLATE = [
+  '# OS and editor files',
+  '.DS_Store',
+  'Thumbs.db',
+  '*.swp',
+  '*.swo',
+  '*~',
+  '',
+  '# Logs and temporary files',
+  '*.log',
+  '*.tmp',
+  '',
+  '# Local environment files',
+  '.env',
+  '.env.*',
+  '!.env.example',
+  '',
+].join('\n')
 
 /** Options of one repository creation. */
 export interface InitRepositoryOptions {
   /** Validated initial branch name. */
   readonly branch: string
-  /** Starter `.gitignore` template, or `none`. */
-  readonly gitignore: InitIgnoreTemplate
+  /** Whether to write the shared starter `.gitignore`. */
+  readonly gitignore: boolean
   /** Object hash algorithm for the repository. */
   readonly objectFormat: InitObjectFormat
+  /** License to download for `LICENSE`, or `none`. */
+  readonly license: InitLicense
   /** Whether to write a starter `README.md`. */
   readonly readme: boolean
   /** Whether to commit the files this creation wrote. */
@@ -118,22 +113,28 @@ export async function initRepository(cwd: string, options: InitRepositoryOptions
     )
   }
   const files: StarterFile[] = []
-  if (options.gitignore !== 'none') {
-    files.push({ name: '.gitignore', content: IGNORE_TEMPLATES[options.gitignore] })
+  if (options.gitignore) {
+    files.push({ name: '.gitignore', content: GITIGNORE_TEMPLATE })
   }
   if (options.readme) {
     files.push({ name: 'README.md', content: `# ${basename(cwd)}\n` })
   }
-  for (const file of files) {
-    if (await entryExists(join(cwd, file.name))) {
+  const starterNames = files.map((file) => file.name)
+  if (options.license !== 'none') starterNames.push('LICENSE')
+  for (const name of starterNames) {
+    if (await entryExists(join(cwd, name))) {
       throw new GitGraphError(
         'init-file-exists',
-        `"${file.name}" already exists in the working directory.`,
+        `"${name}" already exists in the working directory.`,
         409,
       )
     }
   }
   if (options.initialCommit) await assertIdentity(cwd)
+  if (options.license !== 'none') {
+    const text = await downloadLicenseText(options.license)
+    files.push({ name: 'LICENSE', content: text.endsWith('\n') ? text : `${text}\n` })
+  }
   // State the format even for SHA-1 so a configured `init.defaultObjectFormat`
   // cannot override the choice made in the form.
   await gitOrThrow(cwd, ['init', '-b', options.branch, `--object-format=${options.objectFormat}`])

@@ -81,7 +81,7 @@ import {
   filePathOf,
   historyOffsetOf,
   initBranchNameOf,
-  initIgnoreTemplateOf,
+  initLicenseOf,
   initObjectFormatOf,
   optionalFilePathOf,
   optionalRemoteNameOf,
@@ -192,12 +192,13 @@ async function dispatchInSession(
     // Creating a repository runs before repository discovery so a Session
     // outside a repository can initialize the working directory itself.
     const branch = await initBranchNameOf(cwd, payload.branch)
-    const gitignore = initIgnoreTemplateOf(payload.gitignore)
     const objectFormat = initObjectFormatOf(payload.objectFormat)
+    const license = initLicenseOf(payload.license)
     const initialized = await initRepository(cwd, {
       branch,
-      gitignore,
+      gitignore: payload.gitignore === true,
       objectFormat,
+      license,
       readme: payload.readme === true,
       initialCommit: payload.initialCommit === true,
     })

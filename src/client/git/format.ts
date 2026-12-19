@@ -227,6 +227,7 @@ export function errorText(t: LocaleBinder, failure: Failure | null | undefined):
   if (failure === null || failure === undefined) return t('error.unknown')
   const code = failure.code
   if (code === 'git-unavailable') return t('gitUnavailable.desc')
+  if (code === 'license-download-failed') return t('error.licenseDownload')
   if (code === 'network') return t('error.network')
   if (code === 'forbidden') return t('error.forbidden')
   if (code === 'bad-request') return t('error.badRequest')

@@ -296,11 +296,11 @@ export interface CloneResult {
   path: string
 }
 
-/** Starter `.gitignore` template offered when creating a repository. */
-export type InitIgnoreTemplate = 'none' | 'node' | 'python' | 'go'
-
 /** Object hash algorithm of a repository created by the panel. */
 export type InitObjectFormat = 'sha1' | 'sha256'
+
+/** License the panel can add to a new repository. */
+export type InitLicense = 'none' | 'MIT' | 'Apache-2.0' | 'GPL-3.0-only' | 'BSD-3-Clause'
 
 /** Value of the `init` operation. */
 export interface InitResult {
@@ -629,15 +629,17 @@ export interface GitGraphPayloads {
   sync: Record<never, never>
   clone: { url: string; path: string }
   /**
-   * Create a repository in the Session working directory. `gitignore` selects
-   * a starter ignore file; `objectFormat` selects the object hash algorithm
-   * (default `sha1`); `readme` writes a starter README and `initialCommit`
-   * commits only the files this creation wrote.
+   * Create a repository in the Session working directory. `gitignore` writes
+   * the shared starter ignore file; `objectFormat` selects the object hash
+   * algorithm (default `sha1`); `license` downloads one license from SPDX;
+   * `readme` writes a starter README and `initialCommit` commits only the files
+   * this creation wrote.
    */
   init: {
     branch: string
-    gitignore?: InitIgnoreTemplate
+    gitignore?: boolean
     objectFormat?: InitObjectFormat
+    license?: InitLicense
     readme?: boolean
     initialCommit?: boolean
   }

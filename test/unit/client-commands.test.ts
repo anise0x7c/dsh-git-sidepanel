@@ -312,8 +312,9 @@ describe('the New Repository commands', () => {
       {
         kind: 'init',
         branch: 'main',
-        gitignore: 'none',
+        gitignore: false,
         objectFormat: 'sha1',
+        license: 'none',
         readme: false,
         initialCommit: false,
       },
@@ -330,8 +331,9 @@ describe('the New Repository commands', () => {
     const panel = recordingPanel({ repo: null })
     runCommand(SCM_SUBMISSIONS.init, panel.context, panel.surface, {
       branch: 'trunk',
-      gitignore: 'python',
+      gitignore: true,
       objectFormat: 'sha256',
+      license: 'BSD-3-Clause',
       readme: true,
       initialCommit: true,
     })
@@ -341,8 +343,9 @@ describe('the New Repository commands', () => {
         op: 'init',
         payload: {
           branch: 'trunk',
-          gitignore: 'python',
+          gitignore: true,
           objectFormat: 'sha256',
+          license: 'BSD-3-Clause',
           readme: true,
           initialCommit: true,
         },

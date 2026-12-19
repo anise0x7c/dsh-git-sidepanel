@@ -20,8 +20,9 @@ already know 😉.
   enter/leave animations.
 - **Repository setup**: create a repository from a folder that is not one yet,
   choosing its initial branch, object hash algorithm (SHA-1 or SHA-256), a
-  `.gitignore` template, an optional `README.md` and an optional initial
-  commit; or clone a remote into a new folder.
+  shared starter `.gitignore`, an optional `README.md`, a license (MIT,
+  Apache-2.0, GPL-3.0 or BSD-3-Clause, downloaded from the SPDX License List)
+  and an optional initial commit; or clone a remote into a new folder.
 - **AI commit messages**: one click writes a commit message from the changes,
   and the page behind the component's name on DSH's Plugins page configures
   the language, model, described changes and extra instructions.
