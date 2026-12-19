@@ -27,6 +27,8 @@ view and sort preferences SHALL NOT change when the selected repository changes.
 
 When **Repositories** is shown, a collapsible Repositories partition SHALL sit
 above the Workspace and Commit graph scroll panes, outside their split ratio.
+It SHALL stay mounted beneath the commit-details and output cards, which SHALL
+cover it together with the Workspace and Commit graph content.
 Its header SHALL show the repository count, and its list SHALL be bounded in
 height and scrollable. The selected repository SHALL have a visible marker and
 selected semantics for assistive technology; rows SHALL be keyboard-focusable
@@ -41,8 +43,9 @@ section SHALL leave a small gap above its header and a hairline divider below
 it that separates it from the Workspace area. Each repository row SHALL expose
 the Source Control actions menu for that repository from a trailing overflow
 control and from the context-menu gesture. The menu SHALL omit the Workspace-
-only View & Sort group, SHALL be unavailable while a write runs, and SHALL
-close on Escape, an outside press, choosing an action, hiding Repositories or
+only View & Sort group and the Show Output row, which stays in the toolbar's
+Source Control menu, SHALL be unavailable while a write runs, and SHALL close
+on Escape, an outside press, choosing an action, hiding Repositories or
 changing repository. Opening a row's menu while another repository is selected
 SHALL select that row's repository first and open the menu once its status is
 available.
@@ -167,8 +170,8 @@ repository list and the selected repository's data.
 - **GIVEN** two discovered repositories with the first selected
 - **WHEN** the user opens the second repository row's actions menu
 - **THEN** the panel switches to the second repository, the menu lists the
-  Source Control actions without View & Sort, and choosing Fetch sends it with
-  the second repository's identity and closes the menu
+  Source Control actions without View & Sort or Show Output, and choosing Fetch
+  sends it with the second repository's identity and closes the menu
 
 #### Scenario: Stale identity and foreign identity
 

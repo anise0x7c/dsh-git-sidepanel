@@ -81,6 +81,7 @@ test('opening the Workspace menu loads the five Source Control lists in parallel
     'scm.remotes',
     'scm.stash',
     'scm.tags',
+    'menu.showOutput',
   ]) {
     assert.ok(menuItem(mounted, label), `${label} is offered`)
   }

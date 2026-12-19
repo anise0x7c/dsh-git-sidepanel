@@ -1,10 +1,11 @@
 /*
- * Repository picker shown above the Workspace and Commit graph partitions.
- * It sits outside the split's scrolling panes, so this module repeats their
- * inset around the notes and list. The shared row primitive supplies the row
- * layout, and the shared file-row classes supply the icon slot and typography;
- * this module adds only the bounded scrolling list, the selected marker tone
- * and the disabled row treatment.
+ * Repository picker shown above the Workspace and Commit graph partitions
+ * inside the panel's content stage, so the details and output cards cover it
+ * with the rest of that content. It sits outside the split's scrolling panes,
+ * so this module repeats their inset around the notes and list. The shared row
+ * primitive supplies the row layout, and the shared file-row classes supply the
+ * icon slot and typography; this module adds only the bounded scrolling list,
+ * the selected marker tone and the disabled row treatment.
  */
 
 .repositoriesView {

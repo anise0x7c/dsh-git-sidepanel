@@ -73,6 +73,11 @@ export interface ScmMenuRowsProps {
    * row's menu leaves it out because view and order belong to Workspace.
    */
   readonly includeViewSort?: boolean
+  /**
+   * Whether the final Show Output row is included; a repository row's menu
+   * leaves it out because the log output belongs to the toolbar menu.
+   */
+  readonly includeShowOutput?: boolean
 }
 
 /** Props of the Source Control toolbar menu. */
@@ -904,9 +909,13 @@ export function ScmMenuRows(props: ScmMenuRowsProps): React.ReactElement {
     remotesGroup,
     stashGroup,
     tagsGroup,
-    <MenuSeparator key='output-sep' />,
-    item('show-output', t('menu.showOutput'), () => commands.run('showOutput'), false),
   )
+  if (props.includeShowOutput !== false) {
+    rows.push(
+      <MenuSeparator key='output-sep' />,
+      item('show-output', t('menu.showOutput'), () => commands.run('showOutput'), false),
+    )
+  }
 
   return <>{rows}</>
 }

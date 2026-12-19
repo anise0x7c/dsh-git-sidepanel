@@ -30,7 +30,9 @@ import {
   opCount,
   openCommitDetails,
   openDiscard,
+  openOutput,
   openToolbarMenu,
+  outputCard,
   repositoryRows,
   repositorySection,
   toolbarButton,
@@ -270,6 +272,45 @@ test('the layout keeps the fixed order and shows one partition full height witho
   await mounted.harness.dispose()
 })
 
+test('commit details and output cards overlay the Repositories partition', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({ preferenceForm: form })
+  const content = (): TestElement => {
+    const [element] = mounted.harness.findAll((candidate) => hasClass(candidate, 'dshgg-content'))
+    assert.ok(element, 'no panel content rendered')
+    return element
+  }
+  const sectionInsideContent = (): number =>
+    collectElements(content(), (element) => element === repositorySection(mounted)).length
+  const coveredWithContent = (): void => {
+    assert.equal(
+      sectionInsideContent(),
+      1,
+      'the Repositories partition stays in the underlay the card covers',
+    )
+    assert.equal(content().props.inert, true, 'the covered Repositories partition takes no input')
+    assert.equal(content().props['aria-hidden'], 'true')
+  }
+
+  assert.equal(
+    sectionInsideContent(),
+    1,
+    'the Repositories partition shares the panel content stage with the other sections',
+  )
+  assert.equal(content().props.inert, undefined)
+
+  await openCommitDetails(mounted)
+  coveredWithContent()
+  assert.match(elementText(commitCard(mounted.harness)), /commitDetails\.files/)
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commitDetails.back'))
+  await finishMotion(mounted.harness)
+
+  await openOutput(mounted)
+  coveredWithContent()
+  assert.match(elementText(outputCard(mounted.harness)), /output\.title/)
+  await mounted.harness.dispose()
+})
+
 test('collapsing and hiding are independent and hidden partitions keep collapsed state', async () => {
   const mounted = await mountGit()
   const workspaceToggle = (): TestElement => {
@@ -447,7 +488,7 @@ test('a repository row menu offers the Source Control actions without Workspace-
   const labels = items.map((item) => elementText(item))
   assert.ok(labels.includes('scm.fetch'), 'repository actions are available from the row')
   assert.ok(labels.includes('scm.commit'))
-  assert.ok(labels.includes('menu.showOutput'))
+  assert.equal(labels.includes('menu.showOutput'), false, 'Show Output stays in the toolbar menu')
   assert.equal(labels.includes('scm.viewSort'), false, 'Workspace view choices stay out')
 
   const fetch = items.find((item) => elementText(item) === 'scm.fetch')

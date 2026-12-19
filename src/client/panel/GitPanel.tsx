@@ -478,28 +478,30 @@ export function GitPanel({
         views={views}
         onToggleView={toggleView}
       />
-      <RepositoriesSection
-        t={t}
-        visible={views.repositories}
-        open={openSections.repositories === true}
-        onToggle={() => toggleSection('repositories')}
-        repositories={repositories.repositories}
-        selectedRepoId={repositories.selectedRepoId}
-        loading={repositories.loading}
-        failure={repositories.failure}
-        truncated={repositories.truncated}
-        busy={busy !== null}
-        menuOpen={menu === 'repository'}
-        menuContent={
-          menu === 'repository' ? <ScmMenuRows {...scmMenuProps} includeViewSort={false} /> : null
-        }
-        onSelect={selectRepository}
-        onToggleMenu={toggleRepositoryMenu}
-        onRetry={() => {
-          void repositories.reload()
-        }}
-      />
       <PanelStage card={cardNode} output={isOutput}>
+        <RepositoriesSection
+          t={t}
+          visible={views.repositories}
+          open={openSections.repositories === true}
+          onToggle={() => toggleSection('repositories')}
+          repositories={repositories.repositories}
+          selectedRepoId={repositories.selectedRepoId}
+          loading={repositories.loading}
+          failure={repositories.failure}
+          truncated={repositories.truncated}
+          busy={busy !== null}
+          menuOpen={menu === 'repository'}
+          menuContent={
+            menu === 'repository' ? (
+              <ScmMenuRows {...scmMenuProps} includeViewSort={false} includeShowOutput={false} />
+            ) : null
+          }
+          onSelect={selectRepository}
+          onToggleMenu={toggleRepositoryMenu}
+          onRetry={() => {
+            void repositories.reload()
+          }}
+        />
         {repo === null || views.workspace !== true ? null : (
           <CommitBox
             t={t}

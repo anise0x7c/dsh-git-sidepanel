@@ -27,6 +27,7 @@ already know 😉.
   branch, graph, diffs and every Git action — to any discovered repository.
   Each repository row also offers its Source Control actions menu from the
   trailing overflow control or a right-click.
+  The row menu omits Show Output, which remains in the toolbar menu.
   Repositories, Workspace and Commit graph can each be shown or hidden
   independently (Repositories is off by default); the choice is stored in the
   profile, and all repository operations are addressed by Host-assigned IDs.

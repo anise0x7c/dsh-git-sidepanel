@@ -335,7 +335,9 @@ output module follows the overlays module in the assembly.
 5. When the Repositories view is shown, a collapsible Repositories partition
    with the repository count, bounded scrolling list, selected marker and
    keyboard-switchable rows sits above the content panes, outside their split
-   ratio. The Workspace section, with its nested change groups, scrolls above
+   ratio, but inside the panel's content stage so the details and output cards
+   cover it with the rest of the content. The Workspace section, with its
+   nested change groups, scrolls above
    the graph in its own pane, and `panel/split.ts` owns the 20%–80% ratio mapped
    from pointer and keyboard gestures. The toolbar's **More actions...** menu
    switches the Repositories, Workspace and Commit graph partitions
@@ -466,8 +468,9 @@ output module follows the overlays module in the assembly.
    shared floating prompt, and Undo Last Commit, stash drops, tag deletion and
    remote-branch deletion reuse the shared confirmation. Repository rows reuse
    the same menu rows (`ScmMenuRows`) without the Workspace-only View & Sort
-   group: opening a row's menu selects that repository first and opens the menu
-   when its status arrives. `clone` is dispatched
+   group or the Show Output row, which stays in the toolbar menu: opening a
+   row's menu selects that repository first and opens the menu when its status
+   arrives. `clone` is dispatched
    with the Session caller, resolves its destination lexically inside the
    Session working directory, returns the new repository's identity and
    refreshes discovery without switching; `init` returns the created identity

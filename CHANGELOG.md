@@ -15,9 +15,12 @@ notice). When shown, a collapsible, height-bounded Repositories list sits above
 the Workspace and Commit graph panes with the repository count, keyboard-
 switchable rows, path disambiguation and the panel's shared compact-row
 typography, indentation and insets, with a small gap above its header and a
-divider below it. Each row also carries a trailing actions menu and the
+divider below it. The Repositories partition stays mounted beneath the commit
+details and output cards, which now cover it with the rest of the panel
+content. Each row also carries a trailing actions menu and the
 context-menu gesture with the Source Control operations for that repository
-(without the Workspace-only View & Sort group); opening it on another
+(without the Workspace-only View & Sort group or the Show Output row, which
+remains in the toolbar menu); opening it on another
 repository selects that repository first and opens the menu once its status is
 ready, and a running write disables it. A Session directory that is not a
 repository shows the count hint instead of the no-repository error when
