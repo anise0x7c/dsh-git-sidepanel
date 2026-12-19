@@ -13,7 +13,8 @@ import type { BranchInfo, Failure, RemoteBranchInfo, RepositoryStatus } from '..
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { BranchMenu } from '../BranchMenu.tsx'
 import { IconButton } from '../controls.tsx'
-import { MenuItem, MoreActionsMenu } from '../menu-popover.tsx'
+import { MenuItem, MenuSeparator, MoreActionsMenu } from '../menu-popover.tsx'
+import type { ViewName, ViewPreference } from '../view-preference.ts'
 
 /** Props of the panel toolbar. */
 export interface BranchHeaderProps {
@@ -61,6 +62,10 @@ export interface BranchHeaderProps {
   readonly onToggleToolbarMenu: () => void
   /** Dismiss the toolbar without affecting another menu. */
   readonly onCloseToolbarMenu: () => void
+  /** Visibility of the three fixed-order partitions. */
+  readonly views: ViewPreference
+  /** Toggle one partition's visibility. */
+  readonly onToggleView: (name: ViewName) => void
 }
 
 /**
@@ -145,6 +150,22 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
         }}
         wrapClassName={cx(menus.toolbarMenuWrap)}
       >
+        <MenuItem
+          label={t('sections.repositories')}
+          checked={props.views.repositories}
+          onSelect={() => props.onToggleView('repositories')}
+        />
+        <MenuItem
+          label={t('sections.workspace')}
+          checked={props.views.workspace}
+          onSelect={() => props.onToggleView('workspace')}
+        />
+        <MenuItem
+          label={t('sections.graph')}
+          checked={props.views.graph}
+          onSelect={() => props.onToggleView('graph')}
+        />
+        <MenuSeparator />
         <MenuItem label={t('menu.showOutput')} onSelect={props.onShowOutput} />
       </MoreActionsMenu>
       {props.progress ? (

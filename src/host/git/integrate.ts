@@ -52,7 +52,7 @@ async function commitIdOf(root: string, ref: string): Promise<string> {
   ])
   const oid = result.ok ? result.stdout.trim() : ''
   if (oid !== '') return oid
-  if (result.code === 'ENOENT') {
+  if (typeof result.code === 'string') {
     throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
   }
   throw new GitGraphError('unknown-ref', `"${ref}" does not name a commit.`, 404)
@@ -158,7 +158,7 @@ export async function abortRebase(root: string): Promise<void> {
 export async function undoCommit(root: string): Promise<void> {
   const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
   if (!head.ok) {
-    if (head.code === 'ENOENT') {
+    if (typeof head.code === 'string') {
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     }
     throw new GitGraphError('unborn-branch', 'The current branch has no commits yet.', 409)

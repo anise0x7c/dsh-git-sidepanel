@@ -33,7 +33,7 @@ export interface ReadDiff extends ParsedDiff {
 async function runDiff(root: string, args: string[]): Promise<ReadDiff> {
   const result = await runGit(root, args)
   if (!result.ok) {
-    if (result.code === 'ENOENT')
+    if (typeof result.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError('git-command-failed', result.stderr.trim() || 'git diff failed', 409)
   }
@@ -139,13 +139,13 @@ export async function readCommitDiff(
   if (origPath !== undefined) resolveRepositoryPath(root, origPath)
   const verified = await runGit(root, ['rev-parse', '--verify', '--quiet', `${oid}^{commit}`])
   if (!verified.ok) {
-    if (verified.code === 'ENOENT')
+    if (typeof verified.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError('unknown-commit', `No commit "${oid}" exists in this repository.`, 404)
   }
   const lineage = await runGit(root, ['rev-list', '--parents', '-n', '1', oid])
   if (!lineage.ok) {
-    if (lineage.code === 'ENOENT')
+    if (typeof lineage.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError(
       'git-command-failed',

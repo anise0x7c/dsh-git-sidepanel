@@ -3,14 +3,15 @@
  * loading/failure flags, and the checkouts its rows run.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type {
   BranchInfo,
   Failure,
   RemoteBranchInfo,
+  RepositoryCall,
   RepositoryStatus,
-  RpcCall,
+  SessionCall,
 } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { CHECKOUT_COMMANDS } from '../commands/checkout.ts'
@@ -24,13 +25,17 @@ import type { Perform } from './useChangeActions.ts'
 /** Inputs of {@link useBranches}. */
 export interface UseBranchesOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
+  /** Session-scoped RPC caller for command contexts. */
+  readonly sessionCall: SessionCall
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
+  /** Selected repository identity; the cached list resets on a switch. */
+  readonly repoId: string | null
   /** Busy-locked action wrapper. */
   readonly perform: Perform
   /** Whether the panel shows this dropdown open. */
@@ -68,27 +73,30 @@ export interface BranchesState {
  * @returns branch state and handlers.
  */
 export function useBranches(options: UseBranchesOptions): BranchesState {
-  const { call, t, refs, repo, perform, open, closeMenu } = options
+  const { call, sessionCall, t, refs, repo, repoId, perform, open, closeMenu } = options
   const [branches, setBranches] = useState<BranchInfo[] | null>(null)
   const [remoteBranches, setRemoteBranches] = useState<RemoteBranchInfo[] | null>(null)
   const [branchLoading, setBranchLoading] = useState(false)
   const [branchFailure, setBranchFailure] = useState<Failure | null>(null)
   const guard = useRequestGuard(refs)
+  const repoIdRef = useRef(repoId)
+  repoIdRef.current = repoId
 
   const loadBranches = useCallback(async (): Promise<void> => {
+    const originRepoId = repoIdRef.current
     const token = guard.begin()
     if (guard.mounted()) setBranchLoading(true)
     try {
       const value = await call('branches')
-      if (!guard.isCurrent(token)) return
+      if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
       setBranches(Array.isArray(value.branches) ? value.branches : [])
       setRemoteBranches(Array.isArray(value.remoteBranches) ? value.remoteBranches : [])
       setBranchFailure(null)
     } catch (error) {
-      if (!guard.isCurrent(token)) return
+      if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
       setBranchFailure(toFailure(error))
     } finally {
-      if (guard.isCurrent(token)) setBranchLoading(false)
+      if (guard.isCurrent(token) && repoIdRef.current === originRepoId) setBranchLoading(false)
     }
   }, [call, guard])
 
@@ -109,12 +117,18 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   }, [open])
 
   const resetBranches = useCallback((): void => {
+    guard.invalidate()
     setBranches(null)
     setRemoteBranches(null)
     setBranchFailure(null)
-  }, [])
+  }, [guard])
 
-  const context: CommandContext = { call, t, repo, refs }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a repository switch resets the cached branch list.
+  useEffect(() => {
+    resetBranches()
+  }, [repoId, resetBranches])
+
+  const context: CommandContext = { call, sessionCall, t, repo, refs }
   const surface: CommandSurface = { prepare: closeMenu, perform }
   // The picker never refuses a row itself: it closes and lets the shared busy
   // lock decide, exactly as its dropdown always did.

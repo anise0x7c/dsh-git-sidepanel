@@ -32,6 +32,8 @@ export interface ChangeViewState {
   readonly setSort: (sort: ChangeSort) => void
   /** Collapse or expand one folder of one group. */
   readonly toggleFolder: (mode: ChangeGroupMode, path: string) => void
+  /** Expand every folder again, as a repository switch starts a new list. */
+  readonly resetFolders: () => void
 }
 
 /**
@@ -102,6 +104,9 @@ export function useChangeView(preference: ChangePreferenceSource): ChangeViewSta
   const toggleFolder = useCallback((mode: ChangeGroupMode, path: string): void => {
     setCollapsedFolders((current) => toggleCollapsedFolder(current, mode, path))
   }, [])
+  const resetFolders = useCallback((): void => {
+    setCollapsedFolders(NO_COLLAPSED_FOLDERS)
+  }, [])
   return {
     view: choice.view,
     sort: choice.sort,
@@ -109,5 +114,6 @@ export function useChangeView(preference: ChangePreferenceSource): ChangeViewSta
     setView,
     setSort,
     toggleFolder,
+    resetFolders,
   }
 }

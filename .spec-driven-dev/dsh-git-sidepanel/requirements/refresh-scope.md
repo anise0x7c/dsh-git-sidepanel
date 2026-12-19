@@ -7,7 +7,11 @@ position, clearing loaded pages, or dropping the selected commit. A change to
 `HEAD` or to a branch, tag, or remote-tracking reference SHALL also refresh the
 checked-out, upstream and base references so the rows already loaded re-color
 and re-badge in place; when the checked-out commit is not among the loaded
-rows, the panel SHALL reload the newest graph page.
+rows, the panel SHALL reload the newest graph page. Manual refresh SHALL update
+both the repository list and the selected repository's data. Switching the
+selected repository or changing the discovery scope SHALL reload status,
+commit-graph pages and references for the new identity, dropping stale answers
+from the previous identity.
 
 #### Scenario: Working-tree edit keeps the graph state
 
@@ -29,3 +33,9 @@ rows, the panel SHALL reload the newest graph page.
   scrolled into earlier commits
 - **THEN** the newest graph page is reloaded and the new checked-out commit is
   marked at its top
+
+#### Scenario: Manual refresh
+
+- **WHEN** the user activates refresh
+- **THEN** the Host repository list is rediscovered and the selected
+  repository's status, history and references are reloaded

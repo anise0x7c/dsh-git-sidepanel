@@ -63,6 +63,8 @@ export interface FakeHostServices {
    * then read the channel with the same Session.
    */
   readonly sessionsError?: Error
+  /** Additional live Sessions and their working directories. */
+  readonly sessionDirectories?: Readonly<Record<string, string>>
 }
 
 /** Every service the fake context's `get` may return. */
@@ -119,6 +121,10 @@ export function createFakeContext(
   config?: PluginConfig,
 ): TestHostServer {
   const routes = new Map<string, WebServerRoute>()
+  const directories = new Map<string, string>([
+    ['session-1', cwd],
+    ...Object.entries(services.sessionDirectories ?? {}),
+  ])
   let sessionsFailure = services.sessionsError
   function get(name: 'connection'): ConnectionService | undefined
   function get(name: 'sessions'): SessionsService | undefined
@@ -138,12 +144,21 @@ export function createFakeContext(
             sessionsFailure = undefined
             throw failure
           }
-          return id === 'session-1' ? { header: { cwd } } : undefined
+          const directory = directories.get(id)
+          return directory === undefined ? undefined : { header: { cwd: directory } }
         },
       }
-    if (name === 'workingDirectory') return { get: () => cwd }
+    if (name === 'workingDirectory')
+      return {
+        get: (session: { header?: { cwd?: string } }) => session.header?.cwd,
+      }
     if (name === 'sessionPersistence')
-      return { stat: async (id: string) => (id === 'session-1' ? { header: { cwd } } : undefined) }
+      return {
+        stat: async (id: string) => {
+          const directory = directories.get(id)
+          return directory === undefined ? undefined : { header: { cwd: directory } }
+        },
+      }
     if (name === 'sessionProjections') {
       const read = () => {
         const failure = models.sessionSelectionError

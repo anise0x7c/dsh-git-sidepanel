@@ -22,7 +22,7 @@
 import { watch as fsWatch } from 'node:fs'
 import { join } from 'node:path'
 import type { WatchState } from '../../shared/git.ts'
-import { findRepositoryRoot, readGitDirectory } from '../git/exec.ts'
+import { readGitDirectory } from '../git/exec.ts'
 import { clipFailureText, logInfo, logPluginWarning, logWarning } from '../output.ts'
 import { classifyGitDirectoryEntry, classifyWorktreeEntry, type WatchChange } from './classify.ts'
 
@@ -71,8 +71,6 @@ function failureDetail(error: unknown): string {
  * observable; the defaults run the real Git lookup and `fs.watch`.
  */
 export interface WatchRegistryDeps {
-  /** Resolve the repository root containing a directory. */
-  readonly findRepositoryRoot?: (cwd: string) => Promise<string | null>
   /** Resolve a repository's Git metadata directory. */
   readonly readGitDirectory?: (root: string) => Promise<string | null>
   /** Start one filesystem watcher. */
@@ -90,9 +88,7 @@ function idleState(): WatchState {
 
 /** One panel's subscription to a repository. */
 interface PanelSubscription {
-  /** Session directory the panel polled from. */
-  cwd: string
-  /** Repository root that directory resolved to. */
+  /** Repository root the panel subscribed to. */
   readonly root: string
   /** Last time the panel polled. */
   seenAt: number
@@ -125,13 +121,13 @@ interface WatchedRepository {
 /** The watch registry the RPC dispatcher borrows. */
 export interface RepositoryWatchRegistry {
   /**
-   * Subscribe one panel to the repository containing a directory, or refresh
-   * an existing subscription and report the current counters.
-   * @param cwd - Session working directory.
+   * Subscribe one panel to a resolved repository root, or refresh an existing
+   * subscription and report the current counters.
+   * @param root - resolved repository root.
    * @param panel - panel identity used for the subscription.
    * @returns the repository's counters, or an idle state when it is not watched.
    */
-  watch(cwd: string, panel: string): Promise<WatchState>
+  watch(root: string, panel: string): Promise<WatchState>
   /**
    * Remove one panel's subscription, releasing the repository when it was the
    * last one.
@@ -155,7 +151,6 @@ export function createRepositoryWatchRegistry(
 ): RepositoryWatchRegistry {
   const debounceMs = timings.debounceMs ?? WATCH_DEBOUNCE_MS
   const idleMs = timings.idleMs ?? WATCH_IDLE_MS
-  const discover = deps.findRepositoryRoot ?? findRepositoryRoot
   const readGitDir = deps.readGitDirectory ?? readGitDirectory
   const startWatch: NonNullable<WatchRegistryDeps['watch']> =
     deps.watch ??
@@ -418,7 +413,7 @@ export function createRepositoryWatchRegistry(
   }
 
   return {
-    async watch(cwd: string, panel: string): Promise<WatchState> {
+    async watch(root: string, panel: string): Promise<WatchState> {
       if (disposed) return idleState()
       const token: object = {}
       panelTokens.set(panel, token)
@@ -427,7 +422,7 @@ export function createRepositoryWatchRegistry(
         // repository discovery or watcher life. It also supersedes any older
         // in-flight request for the same panel.
         const known = subscriptions.get(panel)
-        if (known !== undefined && known.cwd === cwd) {
+        if (known !== undefined && known.root === root) {
           const repo = repositories.get(known.root)
           if (repo !== undefined && !repo.closed) {
             known.seenAt = now()
@@ -437,15 +432,9 @@ export function createRepositoryWatchRegistry(
           }
         }
         logInfo('model', 'Initial repository scan started')
-        const root = await discover(cwd)
+        logInfo('model', `Opened repository (path): ${root}`)
         // Disposal and newer watch/unwatch calls win over every pending step.
         if (disposed || panelTokens.get(panel) !== token) return idleState()
-        if (root === null) {
-          logInfo('model', 'Initial repository scan completed - repositories (0)')
-          detach(panel)
-          return idleState()
-        }
-        logInfo('model', `Opened repository (path): ${root}`)
         const gitDirectory = await readGitDir(root)
         if (disposed || panelTokens.get(panel) !== token) return idleState()
         // Moving inside the same repository keeps its watchers alive.
@@ -453,7 +442,6 @@ export function createRepositoryWatchRegistry(
         if (existing !== undefined && existing.root === root) {
           const repo = repositories.get(root)
           if (repo !== undefined && !repo.closed) {
-            existing.cwd = cwd
             existing.seenAt = now()
             repo.panels.add(panel)
             scheduleExpiry(repo)
@@ -476,7 +464,7 @@ export function createRepositoryWatchRegistry(
         )
         if (repo === null) return idleState()
         repo.panels.add(panel)
-        subscriptions.set(panel, { cwd, root, seenAt: now() })
+        subscriptions.set(panel, { root, seenAt: now() })
         scheduleExpiry(repo)
         return stateOf(repo)
       } finally {

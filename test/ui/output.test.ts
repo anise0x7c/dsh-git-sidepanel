@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { formatLogTimestamp } from '../../src/client/git/format.ts'
-import { COMMIT_OUTPUT, createStatus, OUTPUT, PLUGIN_OUTPUT } from '../support/fixtures.ts'
+import { COMMIT_OUTPUT, OUTPUT, PLUGIN_OUTPUT } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import type { MountOptions } from '../support/ui-panel.ts'
 import {
@@ -397,7 +397,7 @@ test('a dropped-entry note stays above the scrolling list', async () => {
 
 test('the toolbar menu opens without a repository and offers the log', async () => {
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
   })
   assert.equal(toolbarButton(mounted, 'menu.more').props.disabled, false)
   await openToolbarMenu(mounted)

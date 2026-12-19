@@ -8,14 +8,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MAX_OUTPUT_LINES, OUTPUT_POLL_INTERVAL_MS } from '../../constants.ts'
 import { toFailure } from '../../data/caller.ts'
-import type { Failure, OutputChannel, OutputEntry, RpcCall } from '../../types/domain.ts'
+import type { Failure, OutputChannel, OutputEntry, SessionCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useRequestGuard } from './guards.ts'
 
 /** Inputs of {@link useOutputLog}. */
 export interface UseOutputLogOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: SessionCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Whether the tab is visible; polling stops while it is hidden. */

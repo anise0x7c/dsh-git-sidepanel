@@ -2,16 +2,17 @@
  * Plugin configuration: the schema DSH validates the loader row with and the
  * settings page edits live.
  *
- * `aiCommit` and `changes` are volatile objects, so a saved setting reaches the
+ * `aiCommit`, `changes` and `views` are volatile objects, so a saved setting reaches the
  * running plugin through its stable reference instead of restarting it: the Host
  * half keeps its routes, watchers and output channels while the values change.
  * The settings service only projects volatile fields into a form, which is why
  * the whole sections are declared live rather than field by field.
  *
- * The Host half reads `aiCommit` for every generation. `changes` is the browser
- * half's own record — the file view and display order the Workspace menu
- * selects — which the panel reads and writes through the Host's settings
- * mirror; it is declared here because that mirror projects this schema.
+ * The Host half reads `aiCommit` for every generation. `changes` and `views`
+ * are the browser half's own records — the file view and display order the
+ * Workspace menu selects, and which top-level sections the toolbar menu shows —
+ * which the panel reads and writes through the Host's settings mirror; they are
+ * declared here because that mirror projects this schema.
  */
 import z from '@deepseek-ai/schemastery'
 import { AI_COMMIT_LIMITS } from './ai-commit-settings.ts'
@@ -32,6 +33,13 @@ export const Config = z.object({
     .object({
       view: z.union(['list', 'tree']).default('list'),
       sort: z.union(['path', 'name', 'status']).default('path'),
+    })
+    .volatile(),
+  views: z
+    .object({
+      repositories: z.boolean().default(false),
+      workspace: z.boolean().default(true),
+      graph: z.boolean().default(true),
     })
     .volatile(),
 })

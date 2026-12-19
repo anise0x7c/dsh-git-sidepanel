@@ -27,6 +27,7 @@ import {
   reasonLine,
   resetOutput,
 } from './host/output.ts'
+import { createRepositoryDirectory } from './host/repository-directory.ts'
 import { dispatch, HEALTH_PATH, RPC_PATH } from './host/rpc.ts'
 import { createRepositoryWatchRegistry } from './host/watch/registry.ts'
 
@@ -111,6 +112,9 @@ export function apply(ctx: HostContext, config?: PluginConfig): () => void {
   // One registry per plugin instance: every panel of every Session shares the
   // watchers of a repository, and unloading the plugin closes all of them.
   const registry = createRepositoryWatchRegistry()
+  // One repository identity directory per plugin instance: identities stay
+  // stable across requests and are dropped when the plugin unloads.
+  const directory = createRepositoryDirectory()
   const disposeWatch = ctx.effect(() => () => registry.dispose(), 'git-sidepanel: repository watch')
 
   const disposeHealth = ctx.effect(
@@ -156,7 +160,7 @@ export function apply(ctx: HostContext, config?: PluginConfig): () => void {
             return
           }
           try {
-            const value = await dispatch(ctx, payload, registry, config)
+            const value = await dispatch(ctx, payload, registry, directory, config)
             sendJson(response, 200, { ok: true, value })
           } catch (error) {
             const failure = normalizeFailure(error)

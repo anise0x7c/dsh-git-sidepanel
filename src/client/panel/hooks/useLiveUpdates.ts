@@ -14,19 +14,21 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LIVE_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from '../../constants.ts'
-import type { RpcCall, WatchState } from '../../types/domain.ts'
+import type { RepositoryCall, SessionCall, WatchState } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 
 /** Inputs of {@link useLiveUpdates}. */
 export interface UseLiveUpdatesOptions {
-  /** Panel RPC caller. */
-  readonly call: RpcCall
+  /** Repository-scoped RPC caller for the watch counters. */
+  readonly call: RepositoryCall
+  /** Session-scoped caller for releasing the panel subscription. */
+  readonly sessionCall: SessionCall
   /** Per-panel identity the Host keys the subscription by. */
   readonly panelId: string
   /** Whether the tab is visible. */
   readonly visible: boolean
-  /** Repository root of the last status, used to resubscribe on a move. */
-  readonly repoRoot: string | null
+  /** Selected repository identity, or null when none is selected. */
+  readonly repoId: string | null
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Refresh after the working tree or index changed. */
@@ -53,7 +55,16 @@ interface SignalBaseline {
  * @returns whether the Host is watching the repository.
  */
 export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState {
-  const { call, panelId, visible, repoRoot, refs, onWorktreeChange, onReferencesChange } = options
+  const {
+    call,
+    sessionCall,
+    panelId,
+    visible,
+    repoId,
+    refs,
+    onWorktreeChange,
+    onReferencesChange,
+  } = options
   const [watching, setWatching] = useState(false)
   const baseline = useRef<SignalBaseline | null>(null)
   // One warning per fallback episode: the poll keeps retrying, so a Host that
@@ -69,6 +80,12 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
   refs.watching.current = watching
 
   const subscribe = useCallback(async (): Promise<void> => {
+    if (repoId === null) {
+      baseline.current = null
+      refs.watching.current = false
+      setWatching(false)
+      return
+    }
     try {
       const state = await call('watch', { panel: panelId })
       if (!refs.mounted.current) return
@@ -88,26 +105,26 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
         setWatching(false)
       }
     }
-  }, [call, panelId, refs])
+  }, [call, panelId, refs, repoId])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: repoRoot resubscribes when the repository changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: repoId resubscribes when the repository changes.
   useEffect(() => {
     void subscribe()
     return () => {
       // A dependency change resubscribes; only unmounting the panel stops the
       // status fallback too.
       if (!refs.mounted.current) refs.watching.current = false
-      void call('unwatch', { panel: panelId }).catch((error: unknown) => {
+      void sessionCall('unwatch', { panel: panelId }).catch((error: unknown) => {
         console.warn(
           '[git-sidepanel] the repository watcher subscription could not be released',
           error,
         )
       })
     }
-  }, [subscribe, call, panelId, repoRoot, refs])
+  }, [subscribe, sessionCall, panelId, repoId, refs])
 
   useEffect(() => {
-    if (!visible) return undefined
+    if (!visible || repoId === null) return undefined
     let active = true
 
     const poll = async (): Promise<void> => {
@@ -175,7 +192,7 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
       active = false
       clearInterval(timer)
     }
-  }, [visible, watching, call, panelId, refs])
+  }, [visible, watching, call, panelId, refs, repoId])
 
   return { watching }
 }

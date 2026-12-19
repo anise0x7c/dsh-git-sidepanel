@@ -6,7 +6,7 @@
  */
 
 import type { MutableRefObject } from 'react'
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { nextPanelId } from '../constants.ts'
 import { createCaller } from '../data/caller.ts'
 import { parseRefs } from '../git/format.ts'
@@ -17,14 +17,14 @@ import type {
   MenuTriggerFactory,
 } from '../menu/trigger.ts'
 import { bindMenuTrigger, menuTarget } from '../menu/trigger.ts'
-import type { CommitSummary, RpcCall } from '../types/domain.ts'
+import type { CommitSummary, SessionCall } from '../types/domain.ts'
 import type { UseContextMenu } from '../types/dsh.ts'
 import type { ConfirmState } from './confirm.ts'
 
 /** Wiring one panel derives from its Session and slot hook. */
 export interface PanelMenu {
-  /** RPC caller bound to the panel's Session. */
-  readonly call: RpcCall
+  /** Session-scoped RPC caller. */
+  readonly call: SessionCall
   /** Host context-menu trigger binding, or null when menus are unavailable. */
   readonly menuTrigger: MenuTriggerFactory | null
   /** Per-panel id used to keep menu commands scoped to this panel. */
@@ -33,8 +33,8 @@ export interface PanelMenu {
 
 /** RPC caller plus context-menu binding shared by the panel and diff tabs. */
 export interface PanelWiring {
-  /** RPC caller bound to the Session. */
-  readonly call: RpcCall
+  /** Session-scoped RPC caller. */
+  readonly call: SessionCall
   /** Host context-menu trigger binding, or null when menus are unavailable. */
   readonly menuTrigger: MenuTriggerFactory | null
 }
@@ -85,6 +85,10 @@ export interface PanelRefs {
   readonly mounted: MutableRefObject<boolean>
   /** Whether the Host is watching the repository for live updates. */
   readonly watching: MutableRefObject<boolean>
+  /** Publish the current busy operation name to subscribed hooks. */
+  readonly setBusy: (name: string | null) => void
+  /** Observe busy operation changes without re-rendering the panel entry. */
+  readonly subscribeBusy: (listener: (name: string | null) => void) => () => void
   /** Branch chip wrapper used for menu dismissal. */
   readonly wrap: MutableRefObject<HTMLDivElement | null>
 }
@@ -100,6 +104,23 @@ export function usePanelRefs(): PanelRefs {
   const confirm = useRef<ConfirmState | null>(null)
   const mounted = useRef(true)
   const watching = useRef(false)
+  const busyListeners = useRef(new Set<(name: string | null) => void>()).current
+  const setBusy = useCallback(
+    (name: string | null): void => {
+      busy.current = name
+      for (const listener of [...busyListeners]) listener(name)
+    },
+    [busyListeners],
+  )
+  const subscribeBusy = useCallback(
+    (listener: (name: string | null) => void): (() => void) => {
+      busyListeners.add(listener)
+      return () => {
+        busyListeners.delete(listener)
+      }
+    },
+    [busyListeners],
+  )
   const wrap = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     mounted.current = true
@@ -108,10 +129,9 @@ export function usePanelRefs(): PanelRefs {
     }
   }, [])
   return useMemo(
-    () => ({ inFlight, busy, confirm, mounted, watching, wrap }),
-    // Every field is a ref, so the identities never change; the object can be
-    // built once.
-    [],
+    () => ({ inFlight, busy, confirm, mounted, watching, setBusy, subscribeBusy, wrap }),
+    // Every field is a ref or a stable callback, so the identity stays stable.
+    [setBusy, subscribeBusy],
   )
 }
 

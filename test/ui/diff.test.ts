@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { translate } from '../support/fake-ctx.ts'
-import { createStatus, STATUS } from '../support/fixtures.ts'
+import { STATUS } from '../support/fixtures.ts'
 import type { FetchResponseLike, RpcRequestRecord } from '../support/types.ts'
 import {
   buttonByText,
@@ -36,13 +36,14 @@ test('a changed file opens a diff tab with its addressing parameters', async () 
   assert.ok(opened, 'no diff tab was opened')
   assert.equal(opened.kind, 'dsh-git-sidepanel-diff')
   assert.equal(opened.options.params.path, 'src/app.js')
+  assert.equal(opened.options.params.repoId, 'repo-1')
   assert.equal(opened.options.params.staged, false)
   await mounted.harness.dispose()
 })
 
 test('a missing repository renders the explanation instead of actions', async () => {
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
   })
   const text = mounted.harness.text()
   assert.match(text, /noRepo\.title/)
@@ -99,7 +100,13 @@ test('the diff tab renders unified diff hunks from the Host', async () => {
     props: {},
   })
   const components = loadComponents(harness)
-  const params = { path: 'src/app.js', staged: false, untracked: false, status: 'M' }
+  const params = {
+    path: 'src/app.js',
+    staged: false,
+    untracked: false,
+    status: 'M',
+    repoId: 'repo-1',
+  }
   const tab = {
     id: 'tab-2',
     title: 'Diff',
@@ -182,7 +189,14 @@ test('the diff tab is scoped to a commit and labels it', async () => {
       bindCommands: () => () => {},
     },
     navigation: {
-      params: { path: 'src/app.js', commit, shortOid: 'aaaaaaa', status: 'M', cwd: '/repo' },
+      params: {
+        path: 'src/app.js',
+        commit,
+        shortOid: 'aaaaaaa',
+        status: 'M',
+        repoId: 'repo-1',
+        cwd: '/repo',
+      },
       revision: 1,
     },
   }
@@ -249,6 +263,7 @@ test('a pure rename diff explains the rename instead of showing an empty diff', 
         shortOid: 'aaaaaaa',
         origPath: 'src/old.js',
         status: 'R',
+        repoId: 'repo-1',
       },
       revision: 1,
     },

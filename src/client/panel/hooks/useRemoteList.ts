@@ -13,8 +13,8 @@ import type {
   Failure,
   RemoteInfo,
   RemotesResult,
+  RepositoryCall,
   RepositoryStatus,
-  RpcCall,
 } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
@@ -41,13 +41,15 @@ interface RemoteCache {
 /** Inputs of {@link useRemoteList}. */
 export interface UseRemoteListOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
+  /** Selected repository identity. */
+  readonly repoId: string | null
   /** Whether the panel shows the overflow menu open. */
   readonly menuOpen: boolean
 }
@@ -74,10 +76,14 @@ export interface RemoteListState {
  * @returns the cached list, its flags and its loaders.
  */
 export function useRemoteList(options: UseRemoteListOptions): RemoteListState {
-  const { call, refs, t, repo, menuOpen } = options
+  const { call, refs, t, repo, repoId, menuOpen } = options
   const [cache, setCache] = useState<RemoteCache | null>(null)
   const [pendingToken, setPendingToken] = useState<number | null>(null)
-  const generation = useRepositoryGeneration({ root: repo === null ? null : repo.root, call })
+  const generation = useRepositoryGeneration({
+    root: repo === null ? null : repo.root,
+    call,
+    repoId,
+  })
   const guard = useRequestGuard(refs)
   // The newest in-flight read, kept per generation so a second caller joins it
   // instead of starting a competing read.

@@ -1,0 +1,846 @@
+/**
+ * Repositories partition, view visibility, repository switching and the
+ * guards that keep one repository's late answers and surfaces out of another.
+ */
+import assert from 'node:assert/strict'
+import { afterEach, test } from 'node:test'
+import type { RepositoriesResult, RepositoryEntry } from '../../src/shared/git.ts'
+import { createConfigForm, translate } from '../support/fake-ctx.ts'
+import { COMMIT_DETAILS, createRepo, createStatus, HISTORY, STATUS } from '../support/fixtures.ts'
+import type { TestElement } from '../support/types.ts'
+import {
+  buttonByLabel,
+  buttonByText,
+  buttonInside,
+  collectElements,
+  commitBox,
+  commitCard,
+  createHarness,
+  deferred,
+  disposeUiLifetimes,
+  elementText,
+  finishMotion,
+  floatingPanel,
+  graphRows,
+  hasClass,
+  loadComponents,
+  loadUiPanel,
+  type MountedGit,
+  mountGit,
+  opCount,
+  openCommitDetails,
+  openDiscard,
+  openToolbarMenu,
+  repositoryRows,
+  repositorySection,
+  toolbarButton,
+  workspaceSection,
+} from '../support/ui-panel.ts'
+
+afterEach(disposeUiLifetimes)
+
+await loadUiPanel()
+
+const REPO_A: RepositoryEntry = {
+  repoId: 'repo-a',
+  name: 'alpha',
+  root: '/repo',
+  relativePath: '',
+  containsSession: true,
+}
+const REPO_B: RepositoryEntry = {
+  repoId: 'repo-b',
+  name: 'beta',
+  root: '/repo/sub',
+  relativePath: 'sub',
+  containsSession: false,
+}
+
+function pages(...repositories: RepositoryEntry[][]): RepositoriesResult[] {
+  return repositories.map((list) => ({
+    sessionDirectory: '/repo',
+    repositories: list,
+    truncated: false,
+  }))
+}
+
+function viewForm(views: { repositories: boolean; workspace: boolean; graph: boolean }) {
+  const form = createConfigForm()
+  const snapshot = form.form.getSnapshot()
+  form.publish({
+    ...snapshot,
+    value: { ...(snapshot.value as Record<string, unknown>), views },
+    user: { ...(snapshot.user as Record<string, unknown>), views },
+    revision: (snapshot.revision ?? 0) + 1,
+  })
+  return form
+}
+
+function statusFor(
+  branch: string,
+  files: ReturnType<typeof createStatus>['files'],
+  root = '/repo',
+) {
+  return createStatus({
+    repo: createRepo({ root, cwd: root, branch }),
+    files,
+  })
+}
+
+function historyFor(subject: string): typeof HISTORY {
+  const oid = 'c'.repeat(40)
+  const base = HISTORY.commits[0]
+  assert.ok(base)
+  return {
+    ...HISTORY,
+    commits: [
+      {
+        ...base,
+        oid,
+        shortOid: 'ccccccc',
+        subject,
+        refs: '',
+      },
+    ],
+    references: {
+      current: { id: 'refs/heads/main', name: 'main', revision: oid },
+      remote: null,
+      base: null,
+    },
+  }
+}
+
+const STATUS_A = statusFor('feature-a', STATUS.files)
+const STATUS_B = statusFor(
+  'feature-b',
+  [
+    {
+      kind: 'ordinary',
+      x: '.',
+      y: 'M',
+      path: 'only-b.txt',
+      conflict: false,
+      untracked: false,
+    },
+  ],
+  '/repo/sub',
+)
+const HISTORY_A = historyFor('Alpha commit')
+const HISTORY_B = historyFor('Beta commit')
+
+function lastCall(mounted: MountedGit, op: string): Record<string, unknown> | undefined {
+  return mounted.calls.filter((call) => call.op === op).at(-1)
+}
+
+function menuItems(mounted: MountedGit): TestElement[] {
+  return mounted.harness.findAll(
+    (element) => element.type === 'button' && hasClass(element, 'dshgg-menuItem'),
+  )
+}
+
+function toolbarItem(mounted: MountedGit, label: string): TestElement {
+  const item = menuItems(mounted).find((candidate) => elementText(candidate) === label)
+  assert.ok(item, `no toolbar menu item "${label}"`)
+  return item
+}
+
+function repoRow(mounted: MountedGit, repoId: string): TestElement {
+  const row = repositoryRows(mounted).find((candidate) =>
+    elementText(candidate).includes(repoId === 'repo-a' ? 'alpha' : 'beta'),
+  )
+  assert.ok(row, `no repository row for ${repoId}`)
+  return row
+}
+
+function pane(mounted: MountedGit, which: 'dshgg-paneTop' | 'dshgg-paneBottom'): TestElement {
+  const [paneElement] = mounted.harness.findAll((element) => hasClass(element, which))
+  assert.ok(paneElement, `no ${which} pane rendered`)
+  return paneElement
+}
+
+async function toggleToolbarView(mounted: MountedGit, label: string): Promise<void> {
+  if (toolbarButton(mounted, 'menu.more').props['aria-expanded'] !== true) {
+    await openToolbarMenu(mounted)
+  }
+  mounted.harness.click(toolbarItem(mounted, label))
+  await mounted.harness.flush()
+}
+
+test('the toolbar menu offers the three view toggles in order and keeps them open while toggling', async () => {
+  const mounted = await mountGit()
+  await openToolbarMenu(mounted)
+  assert.deepEqual(
+    menuItems(mounted).map((item) => elementText(item)),
+    ['sections.repositories', 'sections.workspace', 'sections.graph', 'menu.showOutput'],
+  )
+  assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], false)
+  assert.equal(toolbarItem(mounted, 'sections.workspace').props['aria-checked'], true)
+  assert.equal(toolbarItem(mounted, 'sections.graph').props['aria-checked'], true)
+  assert.equal(toolbarItem(mounted, 'sections.repositories').props.role, 'menuitemradio')
+  for (const item of menuItems(mounted)) {
+    assert.equal(item.type, 'button')
+    assert.notEqual(item.props.disabled, true)
+  }
+  const hiddenWrapper = mounted.harness.findAll(
+    (element) => element.props['data-view-hidden'] === 'true',
+  )
+  assert.ok(
+    hiddenWrapper.some((element) => hasClass(element, 'dshgg-repositoriesHidden')),
+    'Repositories starts hidden',
+  )
+
+  mounted.harness.click(toolbarItem(mounted, 'sections.repositories'))
+  await mounted.harness.flush()
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
+  assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], true)
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-repositoriesView')).length,
+    1,
+  )
+
+  mounted.harness.click(toolbarItem(mounted, 'sections.workspace'))
+  await mounted.harness.flush()
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
+  assert.equal(toolbarItem(mounted, 'sections.workspace').props['aria-checked'], false)
+  assert.equal(pane(mounted, 'dshgg-paneTop').props['data-view-hidden'], 'true')
+
+  mounted.harness.click(toolbarItem(mounted, 'sections.graph'))
+  await mounted.harness.flush()
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
+  assert.equal(toolbarItem(mounted, 'sections.graph').props['aria-checked'], false)
+  assert.equal(pane(mounted, 'dshgg-paneBottom').props['data-view-hidden'], 'true')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-splitter')).length,
+    0,
+    'no divider remains when both content partitions are hidden',
+  )
+
+  mounted.harness.click(toolbarItem(mounted, 'menu.showOutput'))
+  await mounted.harness.flush()
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
+  assert.ok(mounted.harness.findAll((element) => hasClass(element, 'dshgg-outputView')).length)
+  await mounted.harness.dispose()
+})
+
+test('the layout keeps the fixed order and shows one partition full height without a divider', async () => {
+  const mounted = await mountGit()
+  const sections = (): string[] =>
+    mounted.harness
+      .findAll(
+        (element) =>
+          element.props['data-section'] !== undefined && element.props['data-depth'] === '0',
+      )
+      .map((section) => String(section.props['data-section']))
+  assert.deepEqual(sections(), ['repositories', 'workspace', 'graph'])
+  assert.equal(mounted.harness.findAll((element) => hasClass(element, 'dshgg-splitter')).length, 1)
+  assert.equal(pane(mounted, 'dshgg-paneTop').props['data-view-hidden'], undefined)
+  assert.equal(pane(mounted, 'dshgg-paneBottom').props['data-view-hidden'], undefined)
+
+  await toggleToolbarView(mounted, 'sections.workspace')
+  assert.equal(pane(mounted, 'dshgg-paneTop').props['data-view-hidden'], 'true')
+  assert.equal(pane(mounted, 'dshgg-paneBottom').props['data-view-hidden'], undefined)
+  assert.equal(pane(mounted, 'dshgg-paneBottom').props.style?.flex, '1 1 0px')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-splitter')).length,
+    0,
+    'the hidden Workspace partition leaves no divider',
+  )
+
+  await toggleToolbarView(mounted, 'sections.workspace')
+  assert.equal(pane(mounted, 'dshgg-paneTop').props['data-view-hidden'], undefined)
+  await toggleToolbarView(mounted, 'sections.graph')
+  assert.equal(pane(mounted, 'dshgg-paneBottom').props['data-view-hidden'], 'true')
+  assert.equal(pane(mounted, 'dshgg-paneTop').props['data-view-hidden'], undefined)
+  assert.equal(pane(mounted, 'dshgg-paneTop').props.style?.flex, '1 1 0px')
+  assert.equal(mounted.harness.findAll((element) => hasClass(element, 'dshgg-splitter')).length, 0)
+  await toggleToolbarView(mounted, 'sections.workspace')
+  assert.equal(
+    mounted.harness.findAll((element) => element.type === 'textarea').length,
+    0,
+    'hiding Workspace also hides the commit box',
+  )
+  assert.ok(
+    toolbarButton(mounted, 'menu.more'),
+    'the toolbar stays available with everything hidden',
+  )
+  await mounted.harness.dispose()
+})
+
+test('collapsing and hiding are independent and hidden partitions keep collapsed state', async () => {
+  const mounted = await mountGit()
+  const workspaceToggle = (): TestElement => {
+    const [toggle] = collectElements(
+      workspaceSection(mounted),
+      (element) => element.type === 'button' && hasClass(element, 'dshgg-sectionToggle'),
+    )
+    assert.ok(toggle)
+    return toggle
+  }
+  assert.equal(workspaceToggle().props['aria-expanded'], true)
+  mounted.harness.click(workspaceToggle())
+  await mounted.harness.flush()
+  assert.equal(workspaceToggle().props['aria-expanded'], false)
+
+  await toggleToolbarView(mounted, 'sections.workspace')
+  await toggleToolbarView(mounted, 'sections.workspace')
+  assert.equal(
+    workspaceToggle().props['aria-expanded'],
+    false,
+    'the collapse state survives hiding',
+  )
+  assert.ok(workspaceSection(mounted), 'the hidden Workspace section keeps its DOM')
+  await mounted.harness.dispose()
+})
+
+test('view choices persist in the profile and hot updates reach the mounted panel', async () => {
+  const form = createConfigForm()
+  const first = await mountGit({ preferenceForm: form })
+  await toggleToolbarView(first, 'sections.repositories')
+  const lastWrite = form.writes.at(-1)
+  assert.ok(lastWrite, 'toggling a view writes the profile')
+  assert.deepEqual(lastWrite.ops, [{ op: 'set', path: ['views', 'repositories'], value: true }])
+  await first.harness.dispose()
+
+  const second = await mountGit({ preferenceForm: form })
+  await openToolbarMenu(second)
+  assert.equal(toolbarItem(second, 'sections.repositories').props['aria-checked'], true)
+  const snapshot = form.form.getSnapshot()
+  form.publish({
+    ...snapshot,
+    value: {
+      ...(snapshot.value as Record<string, unknown>),
+      views: { repositories: true, workspace: false, graph: true },
+    },
+    revision: (snapshot.revision ?? 0) + 1,
+  })
+  await second.harness.flush()
+  assert.equal(toolbarItem(second, 'sections.workspace').props['aria-checked'], false)
+  assert.equal(pane(second, 'dshgg-paneTop').props['data-view-hidden'], 'true')
+  await second.harness.dispose()
+})
+
+test('a refused view write keeps the local choice and reports a notice; no settings domain still toggles', async () => {
+  const form = createConfigForm()
+  form.accept = false
+  const refused = await mountGit({ preferenceForm: form })
+  await toggleToolbarView(refused, 'sections.repositories')
+  assert.equal(toolbarItem(refused, 'sections.repositories').props['aria-checked'], true)
+  assert.equal(
+    refused.harness.findAll((element) => hasClass(element, 'dshgg-repositoriesView')).length,
+    1,
+  )
+  assert.deepEqual(refused.components.notifications.at(-1), {
+    text: 'views.notSaved',
+    success: false,
+  })
+  await refused.harness.dispose()
+
+  const noDomainForm = createConfigForm()
+  const noDomain = await mountGit({ preferenceForm: noDomainForm, configForms: false })
+  await toggleToolbarView(noDomain, 'sections.repositories')
+  assert.equal(toolbarItem(noDomain, 'sections.repositories').props['aria-checked'], true)
+  assert.equal(
+    noDomain.harness.findAll((element) => hasClass(element, 'dshgg-repositoriesView')).length,
+    1,
+  )
+  assert.equal(noDomain.components.notifications.length, 0)
+  assert.deepEqual(noDomainForm.writes, [])
+  await noDomain.harness.dispose()
+})
+
+test('descendant discovery shows the count hint, sorts entries and selects the first default', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/tmp/plain',
+      repositories: [
+        {
+          repoId: 'repo-z',
+          name: 'zeta',
+          root: '/tmp/plain/zeta',
+          relativePath: 'zeta',
+          containsSession: false,
+        },
+        {
+          repoId: 'repo-a',
+          name: 'alpha',
+          root: '/tmp/plain/alpha',
+          relativePath: 'alpha',
+          containsSession: false,
+        },
+      ],
+      truncated: true,
+    },
+    status: statusFor('alpha-branch', []),
+  })
+  const section = repositorySection(mounted)
+  assert.match(elementText(section), /repositories\.discovered:.*2|discovered/)
+  const [count] = collectElements(section, (element) => hasClass(element, 'dshgg-sectionCount'))
+  assert.equal(elementText(count), '2')
+  assert.match(elementText(section), /repositories\.truncated/)
+  const rows = repositoryRows(mounted)
+  assert.deepEqual(
+    rows.map((row) => elementText(row)),
+    ['alpha alpha', 'zeta zeta'],
+  )
+  assert.equal(rows[0]?.props['aria-selected'], true)
+  assert.equal(rows[1]?.props['aria-selected'], false)
+  for (const row of rows) {
+    assert.equal(row.type, 'button', 'repository rows are keyboard-focusable buttons')
+    assert.notEqual(row.props.disabled, true)
+  }
+  assert.ok(mounted.harness.findAll((element) => hasClass(element, 'dshgg-split')).length)
+  assert.equal(mounted.harness.text().includes('noRepo.title'), false)
+  const status = lastCall(mounted, 'status')
+  assert.equal(status?.repoId, 'repo-a')
+  await mounted.harness.dispose()
+})
+
+test('manual refresh reloads repositories and falls back once when the selection disappears', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositoryPages: pages([REPO_A, REPO_B], [REPO_A]),
+  })
+  assert.equal(repositoryRows(mounted).length, 2)
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-b')
+
+  mounted.harness.click(toolbarButton(mounted, 'refresh'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 1)
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(
+    mounted.components.notifications.filter(
+      (notification) => notification.text === 'repositories.missing',
+    ).length,
+    1,
+  )
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
+  await mounted.harness.dispose()
+})
+
+test('switching repositories reloads data, resets transient surfaces and restores per-repository drafts', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+    commitDetails: COMMIT_DETAILS,
+  })
+  assert.match(mounted.harness.text(), /feature-a/)
+  assert.match(mounted.harness.text(), /Alpha commit/)
+  mounted.harness.change(commitBox(mounted.harness), 'Draft A')
+  await mounted.harness.flush()
+  assert.equal(commitBox(mounted.harness)?.props.value, 'Draft A')
+
+  const firstRow = graphRows(mounted.harness)[0]
+  assert.ok(firstRow)
+  mounted.harness.click(firstRow)
+  await mounted.harness.flush()
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphChange')).length > 0,
+    true,
+    'the commit expansion is open before the switch',
+  )
+  await openToolbarMenu(mounted)
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
+
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], false)
+  assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
+  assert.match(mounted.harness.text(), /feature-b/)
+  assert.match(mounted.harness.text(), /Beta commit/)
+  assert.equal(commitBox(mounted.harness)?.props.value, '')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphChange')).length,
+    0,
+    'expanded commits reset on a repository switch',
+  )
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-b')
+  const historyCall = lastCall(mounted, 'history')
+  assert.equal(historyCall?.repoId, 'repo-b')
+
+  const rowB = mounted.harness
+    .findAll(
+      (element) => hasClass(element, 'dshgg-fileRow') && element.props.title === 'only-b.txt',
+    )
+    .at(-1)
+  assert.ok(rowB)
+  mounted.harness.click(buttonInside(rowB, 'actions.stage'))
+  await mounted.harness.flush()
+  const stage = lastCall(mounted, 'stage')
+  assert.equal(stage?.repoId, 'repo-b')
+  assert.deepEqual(stage?.paths, ['only-b.txt'])
+
+  mounted.harness.change(commitBox(mounted.harness), 'Draft B')
+  await mounted.harness.flush()
+  mounted.harness.click(repoRow(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(commitBox(mounted.harness)?.props.value, 'Draft A')
+  await mounted.harness.dispose()
+})
+
+test('a running write disables switching and defers hiding Repositories until it finishes', async () => {
+  const gate = deferred()
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    pending: { op: 'stage', until: gate.promise },
+  })
+  const row = mounted.harness
+    .findAll(
+      (element) => hasClass(element, 'dshgg-fileRow') && element.props.title === 'src/app.js',
+    )
+    .at(-1)
+  assert.ok(row)
+  mounted.harness.click(buttonInside(row, 'actions.stage'))
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props.disabled, true)
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+
+  await toggleToolbarView(mounted, 'sections.repositories')
+  const before = opCount(mounted, 'repositories')
+  assert.equal(before, 1, 'the scope change waits for the running write')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-repositoriesHidden')).length,
+    1,
+    'the hidden wrapper appears immediately',
+  )
+
+  gate.release()
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.ok(opCount(mounted, 'repositories') > before)
+  assert.equal(lastCall(mounted, 'repositories')?.scope, 'current')
+  await mounted.harness.dispose()
+})
+
+test('late status and history answers from a previous repository are dropped', async () => {
+  const statusGate = deferred()
+  const historyGate = deferred()
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+    statusGates: [statusGate.promise, undefined],
+    historyGates: [historyGate.promise, undefined],
+  })
+  assert.equal(mounted.calls.find((call) => call.op === 'status')?.repoId, 'repo-a')
+  assert.equal(mounted.calls.find((call) => call.op === 'history')?.repoId, 'repo-a')
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.match(mounted.harness.text(), /feature-b/)
+  assert.match(mounted.harness.text(), /Beta commit/)
+  statusGate.release()
+  historyGate.release()
+  await mounted.harness.flush()
+  assert.match(mounted.harness.text(), /feature-b/)
+  assert.doesNotMatch(mounted.harness.text(), /feature-a/)
+  assert.match(mounted.harness.text(), /Beta commit/)
+  assert.doesNotMatch(mounted.harness.text(), /Alpha commit/)
+  await mounted.harness.dispose()
+})
+
+test('a generation that answers after switching repositories does not fill the new draft', async () => {
+  const gate = deferred()
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+    pending: { op: 'generate-commit-message', until: gate.promise },
+    commitMessage: 'Late AI draft',
+  })
+  mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
+  await mounted.harness.flush()
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(commitBox(mounted.harness)?.props.value, '')
+  gate.release()
+  await mounted.harness.flush()
+  assert.equal(commitBox(mounted.harness)?.props.value, '')
+  assert.equal(
+    mounted.components.notifications.some(
+      (notification) => notification.text === 'commit.suggestDone',
+    ),
+    false,
+  )
+  await mounted.harness.dispose()
+})
+
+test('diff tabs keep their opening repository across a switch', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+  })
+  const openFile = async (path: string): Promise<void> => {
+    const row = mounted.harness
+      .findAll((element) => hasClass(element, 'dshgg-fileRow') && element.props.title === path)
+      .at(-1)
+    assert.ok(row, `no file row for ${path}`)
+    mounted.harness.click(row)
+    await mounted.harness.flush()
+  }
+  await openFile('src/app.js')
+  assert.equal(mounted.openedTabs.at(-1)?.options.params.repoId, 'repo-a')
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(mounted.openedTabs.at(-1)?.options.params.repoId, 'repo-a')
+  await openFile('only-b.txt')
+  assert.equal(mounted.openedTabs.at(-1)?.options.params.repoId, 'repo-b')
+  await mounted.harness.dispose()
+})
+
+test('a diff tab whose repository is unavailable shows a failure with retry and addresses the Host by repoId', async () => {
+  const diffPayload = {
+    path: 'src/app.js',
+    staged: false,
+    untracked: false,
+    binary: false,
+    truncated: false,
+    additions: 1,
+    deletions: 0,
+    hunks: [
+      {
+        header: '@@ -1,1 +1,2 @@',
+        oldStart: 1,
+        oldCount: 1,
+        newStart: 1,
+        newCount: 2,
+        lines: [
+          { t: ' ', text: 'one' },
+          { t: '+', text: 'TWO' },
+        ],
+      },
+    ],
+  }
+  let attempts = 0
+  const requests: Array<Record<string, unknown>> = []
+  const harness = createHarness({
+    fetch: async (_url: string, init: { body: string }) => {
+      const request = JSON.parse(init.body) as Record<string, unknown>
+      requests.push(request)
+      attempts += 1
+      if (attempts === 1) {
+        return {
+          ok: false,
+          status: 404,
+          json: async () => ({
+            ok: false,
+            error: { code: 'repository-not-found', message: 'gone' },
+          }),
+        }
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, value: diffPayload }) }
+    },
+    component: null,
+    props: {},
+  })
+  const components = loadComponents(harness)
+  const tab = {
+    id: 'tab-gone',
+    title: 'Diff',
+    visible: true,
+    signal: new AbortController().signal,
+    actions: {
+      openTab: () => {},
+      openResource: () => {},
+      close: () => {},
+      bindCommands: () => () => {},
+    },
+    navigation: {
+      params: { path: 'src/app.js', repoId: 'repo-gone', cwd: '/repo-other' },
+      revision: 1,
+    },
+  }
+  harness.setComponent(components.diff, {
+    sessionId: 'session-1',
+    t: translate,
+    notify: () => {},
+    useTabInfo: () => ({
+      sidebar: { expanded: true },
+      panel: { id: 'pane-1', isFloating: false },
+      tab,
+    }),
+  })
+  await harness.render()
+  assert.match(harness.text(), /diff\.error/)
+  assert.equal(requests[0]?.repoId, 'repo-gone')
+  assert.equal(requests[0]?.cwd, undefined)
+  harness.click(buttonByText(harness, 'retry'))
+  await harness.flush()
+  assert.match(harness.text(), /TWO/)
+  assert.equal(requests.length, 2)
+  assert.equal(requests[1]?.repoId, 'repo-gone')
+  await harness.dispose()
+})
+
+test('discovery failures show a retryable state and keep an existing list and selection', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const first = await mountGit({ preferenceForm: form, failRepositoryPages: [0] })
+  assert.match(first.harness.text(), /error\.title/)
+  assert.match(first.harness.text(), /git said no/)
+  assert.equal(repositoryRows(first).length, 0)
+  first.harness.click(buttonByText(first.harness, 'retry'))
+  await first.harness.flush()
+  assert.ok(opCount(first, 'repositories') >= 2)
+  assert.ok(first.harness.findAll((element) => hasClass(element, 'dshgg-split')).length)
+  await first.harness.dispose()
+
+  const second = await mountGit({
+    preferenceForm: viewForm({ repositories: true, workspace: true, graph: true }),
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    failRepositoryPages: [1],
+  })
+  assert.equal(repositoryRows(second).length, 2)
+  second.harness.click(toolbarButton(second, 'refresh'))
+  await second.harness.flush()
+  assert.equal(repositoryRows(second).length, 2, 'the existing list stays visible')
+  assert.equal(repoRow(second, 'repo-a').props['aria-selected'], true)
+  const section = repositorySection(second)
+  assert.match(elementText(section), /git said no/)
+  const retry = collectElements(
+    section,
+    (element) =>
+      element.type === 'button' &&
+      element.props.className !== undefined &&
+      hasClass(element, 'dshgg-linkBtn') &&
+      elementText(element) === 'retry',
+  )[0]
+  assert.ok(retry, 'the repository failure offers a retry')
+  second.harness.click(retry)
+  await second.harness.flush()
+  assert.doesNotMatch(elementText(repositorySection(second)), /git said no/)
+  await second.harness.dispose()
+})
+
+test('hiding Repositories returns the selection to the containing repository and stops descendants', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositoryPages: pages([REPO_A, REPO_B], [REPO_A], [REPO_A]),
+  })
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+
+  await toggleToolbarView(mounted, 'sections.repositories')
+  assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], false)
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(repositoryRows(mounted).length, 1)
+  assert.equal(lastCall(mounted, 'repositories')?.scope, 'current')
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
+
+  await toggleToolbarView(mounted, 'sections.repositories')
+  assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], true)
+  assert.equal(lastCall(mounted, 'repositories')?.scope, 'descendants')
+  await mounted.harness.dispose()
+})
+
+test('a repository-not-found answer rediscovers and does not keep addressing the stale identity', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B, STATUS_A],
+    failStatusPages: [1],
+    failCode: 'repository-not-found',
+    failMessage: 'gone',
+  })
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
+  assert.equal(
+    mounted.components.notifications.filter(
+      (notification) => notification.text === 'repositories.missing',
+    ).length,
+    1,
+  )
+  assert.ok(lastCall(mounted, 'repositories'))
+  await mounted.harness.dispose()
+})
+
+test('hiding Workspace or Commit graph closes the transient surfaces they own', async () => {
+  const form = createConfigForm()
+  const mounted = await mountGit({ preferenceForm: form })
+  await openDiscard(mounted)
+  floatingPanel(mounted.harness)
+  const first = form.form.getSnapshot()
+  form.publish({
+    ...first,
+    value: {
+      ...(first.value as Record<string, unknown>),
+      views: { repositories: false, workspace: false, graph: true },
+    },
+    revision: (first.revision ?? 0) + 1,
+  })
+  await mounted.harness.flush()
+  await finishMotion(mounted.harness)
+  assert.equal(mounted.harness.findAll((element) => element.props.role === 'alertdialog').length, 0)
+
+  await openCommitDetails(mounted)
+  commitCard(mounted.harness)
+  const second = form.form.getSnapshot()
+  form.publish({
+    ...second,
+    value: {
+      ...(second.value as Record<string, unknown>),
+      views: { repositories: false, workspace: false, graph: false },
+    },
+    revision: (second.revision ?? 0) + 1,
+  })
+  await mounted.harness.flush()
+  await finishMotion(mounted.harness)
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitCard')).length,
+    0,
+    'hiding Commit graph closes the commit details overlay',
+  )
+  await mounted.harness.dispose()
+})

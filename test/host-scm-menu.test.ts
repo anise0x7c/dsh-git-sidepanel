@@ -19,6 +19,7 @@ import type {
   RepositoryStatus,
   StatusResult,
 } from '../src/shared/git.ts'
+import { withRepositoryId } from './support/host-repo-call.ts'
 import { withSessionServer } from './support/host-server.ts'
 import type { RpcReply } from './support/types.ts'
 
@@ -90,10 +91,11 @@ async function callAt<Operation extends GitGraphOperation>(
   op: Operation,
   payload: Record<string, unknown> = {},
 ): Promise<CallResult<GitGraphRpcValues[Operation]>> {
+  const requestPayload = await withRepositoryId(baseUrl, 'session-1', op, payload)
   const response = await fetch(`${baseUrl}/api/dsh-git-sidepanel/rpc`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-    body: JSON.stringify({ sessionId: 'session-1', op, ...payload }),
+    body: JSON.stringify({ sessionId: 'session-1', op, ...requestPayload }),
   })
   return {
     status: response.status,
@@ -671,13 +673,24 @@ test('clone creates a repository inside the Session directory and refuses escape
   const sessionDirectory = await mkdtemp(join(tmpRoot, 'clone-session-'))
 
   await withSessionServer(sessionDirectory, async (baseUrl) => {
-    const before = (await callAt(baseUrl, 'status')).body.value
-    assert.equal(before.repo, null, 'the Session starts outside a repository')
+    const before = await callAt(baseUrl, 'repositories', { scope: 'current' })
+    assert.ok(before.body.ok)
+    assert.deepEqual(before.body.value.repositories, [], 'the Session starts outside a repository')
 
     const cloned = await callAt(baseUrl, 'clone', { url: bare, path: 'cloned' })
     assert.equal(cloned.status, 200)
     assert.equal(cloned.body.ok, true)
-    assert.deepEqual(cloned.body.value, { ok: true, path: 'cloned' })
+    assert.equal(cloned.body.value.ok, true)
+    assert.equal(cloned.body.value.path, 'cloned')
+    assert.equal(typeof cloned.body.value.repoId, 'string')
+    const after = await callAt(baseUrl, 'repositories', { scope: 'descendants' })
+    assert.ok(after.body.ok)
+    const discovered = after.body.value.repositories.find(
+      (entry) => entry.relativePath === 'cloned',
+    )
+    assert.ok(discovered, 'the cloned repository is discovered below the Session directory')
+    assert.equal(discovered.repoId, cloned.body.value.repoId)
+    assert.equal(discovered.containsSession, false)
     assert.equal(await readFile(join(sessionDirectory, 'cloned', 'file.txt'), 'utf8'), 'base\n')
     assert.equal(
       (await git(join(sessionDirectory, 'cloned'), 'rev-parse', '--show-toplevel')).trim(),

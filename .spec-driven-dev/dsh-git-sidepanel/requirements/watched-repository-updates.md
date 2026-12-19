@@ -1,12 +1,16 @@
 ### Requirement: Watched repository updates
 
-The Host SHALL watch the working tree and the Git metadata of every repository
-that a panel uses, covering tracked and untracked files, the index, `HEAD`, and
-local, remote-tracking and tag references including packed ones. It SHALL
-coalesce a burst of related changes into one update. It SHALL start watching
-when the first panel reads the repository and stop when the last panel using
-that repository closes, the Session moves to another repository, or the plugin
-unloads.
+The Host SHALL watch the working tree and the Git metadata of the repository a
+panel currently has selected, addressed by that repository's `repoId`, covering
+tracked and untracked files, the index, `HEAD`, and local, remote-tracking and
+tag references including packed ones. It SHALL coalesce a burst of related
+changes into one update. It SHALL start watching when the first panel subscribes
+to that repository, replace the panel's subscription when the panel switches
+repositories, and stop watching when the last panel using that repository
+closes, the Session moves away, the subscription lapses or the plugin unloads.
+Repositories that are only listed in the Repositories partition SHALL NOT be
+watched in the background. When watching cannot start, the panel SHALL keep
+using its periodic status check for the selected repository.
 
 #### Scenario: External file edit
 
@@ -30,6 +34,12 @@ unloads.
 - **WHEN** a checkout rewrites many working-tree files at once
 - **THEN** the panel performs one refresh after the burst settles and shows no
   error for the intermediate states
+
+#### Scenario: Switching repository replaces the subscription
+
+- **WHEN** a panel switches its selected repository
+- **THEN** it stops refreshing from the old repository's counters and watches
+  the newly selected identity instead
 
 #### Scenario: Last panel closes
 

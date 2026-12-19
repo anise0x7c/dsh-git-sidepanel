@@ -29,6 +29,7 @@ export type SurfaceEvent<Prompt extends { readonly kind: string }, Commit, Chann
   | { readonly type: 'select-output-channel'; readonly channel: Channel }
   | { readonly type: 'show-details'; readonly commit: Commit }
   | { readonly type: 'close-card'; readonly kind: 'details' | 'output' }
+  | { readonly type: 'reset'; readonly keepMenu?: PanelMenuKind }
 
 /** Change only the surfaces owned by an event; no DOM, React or requests. */
 export function transitionSurfaces<Prompt extends { readonly kind: string }, Commit, Channel>(
@@ -81,5 +82,16 @@ export function transitionSurfaces<Prompt extends { readonly kind: string }, Com
       return { ...current, card: { kind: 'details', commit: event.commit } }
     case 'close-card':
       return current.card?.kind === event.kind ? { ...current, card: null } : current
+    case 'reset': {
+      const card = current.card?.kind === 'output' ? current.card : null
+      const menu =
+        event.keepMenu !== undefined && current.menu === event.keepMenu ? current.menu : null
+      return current.menu === menu &&
+        current.prompt === null &&
+        current.card === card &&
+        current.remoteIntent === null
+        ? current
+        : { ...current, menu, prompt: null, card, remoteIntent: null }
+    }
   }
 }

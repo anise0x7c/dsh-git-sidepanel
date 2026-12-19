@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
 import type { GitGraphOperation, GitGraphRpcValues } from '../src/shared/git.ts'
+import { withRepositoryId } from './support/host-repo-call.ts'
 import { withSessionServer } from './support/host-server.ts'
 import type { RpcReply } from './support/types.ts'
 
@@ -48,10 +49,11 @@ async function callAt<Operation extends GitGraphOperation>(
   op: Operation,
   payload: Record<string, unknown> = {},
 ): Promise<{ status: number; body: RpcReply<GitGraphRpcValues[Operation]> }> {
+  const requestPayload = await withRepositoryId(baseUrl, 'session-1', op, payload)
   const response = await fetch(`${baseUrl}/api/dsh-git-sidepanel/rpc`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-    body: JSON.stringify({ sessionId: 'session-1', op, ...payload }),
+    body: JSON.stringify({ sessionId: 'session-1', op, ...requestPayload }),
   })
   return {
     status: response.status,
@@ -97,7 +99,9 @@ test('init creates a repository on the chosen branch without touching workspace 
   assert.equal(result.status, 200)
   assert.equal(result.body.ok, true)
   if (!result.body.ok) return
-  assert.deepEqual(result.body.value, { ok: true, branch: 'trunk' })
+  assert.equal(result.body.value.ok, true)
+  assert.equal(result.body.value.branch, 'trunk')
+  assert.equal(typeof result.body.value.repoId, 'string')
   assert.equal((await git(directory, 'symbolic-ref', '--short', 'HEAD')).trim(), 'trunk')
   assert.equal(await readFile(join(directory, '.gitignore'), 'utf8'), 'mine\n')
   assert.equal(await readFile(join(directory, 'README.md'), 'utf8'), 'my readme\n')

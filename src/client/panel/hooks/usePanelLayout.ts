@@ -9,9 +9,12 @@ import { useCallback, useRef, useState } from 'react'
 import type { ChangeGroupMode } from '../change-groups.ts'
 import { isNearEnd } from '../scroll.ts'
 import { allSectionsCollapsed, DEFAULT_SPLIT_RATIO } from '../split.ts'
+import type { PanelViewsState, UsePanelViewsOptions } from './usePanelViews.ts'
+import { usePanelViews } from './usePanelViews.ts'
 
 /** Sections open when the panel mounts; every change group and the graph start open. */
 const INITIAL_OPEN_SECTIONS: Readonly<Record<string, boolean>> = {
+  repositories: true,
   workspace: true,
   merge: true,
   staged: true,
@@ -45,6 +48,10 @@ export interface PanelLayoutState {
   readonly graphPane: RefObject<HTMLDivElement | null>
   /** Collapse or expand one section by id. */
   readonly toggleSection: (id: string) => void
+  /** Visibility of the three fixed-order partitions. */
+  readonly views: PanelViewsState['views']
+  /** Switch one partition's visibility and remember the choice. */
+  readonly toggleView: PanelViewsState['toggleView']
 }
 
 /**
@@ -90,17 +97,19 @@ export function pageGraphOnScroll(
 
 /**
  * Own the panel's section visibility, split ratio and graph pane ref.
+ * @param options - profile view preference source, toast delivery and locale.
  * @returns layout state and its handlers.
  */
-export function usePanelLayout(): PanelLayoutState {
+export function usePanelLayout(options: UsePanelViewsOptions): PanelLayoutState {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => ({
     ...INITIAL_OPEN_SECTIONS,
   }))
+  const { views, toggleView } = usePanelViews(options)
   // The split outlives the commit-details view so returning restores the ratio.
   const [splitRatio, setSplitRatio] = useState(DEFAULT_SPLIT_RATIO)
   const graphPane = useRef<HTMLDivElement | null>(null)
   const toggleSection = useCallback((id: string): void => {
     setOpenSections((current) => ({ ...current, [id]: current[id] !== true }))
   }, [])
-  return { openSections, splitRatio, setSplitRatio, graphPane, toggleSection }
+  return { openSections, splitRatio, setSplitRatio, graphPane, toggleSection, views, toggleView }
 }

@@ -7,10 +7,10 @@ import type {
   ChangeEntry,
   ChangeKind,
   RepositoryInfo,
-  RepositoryOperation,
+  RepositoryOperationState,
   StatusResult,
 } from '../../shared/git.ts'
-import { findRepositoryRoot, gitOrThrow, readGitDirectory } from './exec.ts'
+import { gitOrThrow, readGitDirectory } from './exec.ts'
 
 /**
  * Build one wire entry from a parsed porcelain-v2 record.
@@ -143,7 +143,7 @@ export function parseStatus(output: string): ParsedStatus {
  * @param gitDirectory - absolute Git metadata directory.
  * @returns the reported operation, `idle` when no marker exists.
  */
-export function repositoryStateAt(gitDirectory: string): RepositoryOperation {
+export function repositoryStateAt(gitDirectory: string): RepositoryOperationState {
   const has = (name: string): boolean => existsSync(join(gitDirectory, name))
   if (has('rebase-merge') || has('rebase-apply')) return 'rebase'
   if (has('MERGE_HEAD')) return 'merge'
@@ -153,13 +153,12 @@ export function repositoryStateAt(gitDirectory: string): RepositoryOperation {
 }
 
 /**
- * Read the full status of one working directory.
- * @param cwd - Session working directory.
+ * Read the full status of one already-resolved repository.
+ * @param root - absolute repository root.
+ * @param cwd - Session working directory recorded in the summary.
  * @returns status payload.
  */
-export async function readStatus(cwd: string): Promise<StatusResult> {
-  const root = await findRepositoryRoot(cwd)
-  if (root === null) return { repo: null, cwd, files: [] }
+export async function readStatus(root: string, cwd: string = root): Promise<StatusResult> {
   const [output, gitDirectory] = await Promise.all([
     gitOrThrow(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']),
     readGitDirectory(root),

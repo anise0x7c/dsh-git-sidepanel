@@ -11,8 +11,9 @@
 import type {
   ChangeSort,
   ChangeView,
+  RepositoryCall,
   RepositoryStatus,
-  RpcCall,
+  SessionCall,
   StashEntry,
 } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
@@ -58,7 +59,9 @@ export type ScmReferenceActions = {
 /** Inputs of {@link useScmCommands}. */
 export interface UseScmCommandsOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
+  /** Session-scoped RPC caller for command contexts. */
+  readonly sessionCall: SessionCall
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */
@@ -118,6 +121,7 @@ type DeclaredCommandId =
 export function useScmCommands(options: UseScmCommandsOptions): ScmCommandsState {
   const {
     call,
+    sessionCall,
     t,
     refs,
     repo,
@@ -137,7 +141,7 @@ export function useScmCommands(options: UseScmCommandsOptions): ScmCommandsState
     reference,
     stashCount,
   } = options
-  const context: CommandContext = { call, t, repo, refs }
+  const context: CommandContext = { call, sessionCall, t, repo, refs }
   const surface: CommandSurface = { prepare: close, perform, setConfirm, openForm: openDialog }
   const headOid = repo === null ? null : repo.headOid
 

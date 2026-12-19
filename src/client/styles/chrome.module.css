@@ -293,6 +293,18 @@
   overflow-y: hidden;
 }
 
+/* A partition hidden by a view toggle keeps its DOM and scroll state without
+ * taking any height in the split. */
+.viewHidden {
+  flex: 0 0 0;
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .splitter {
   display: flex;
   flex: none;

@@ -1,10 +1,11 @@
 ### Requirement: Workspace and commit graph sections
 
-The panel SHALL present its working-tree changes and its history as exactly two
-top-level collapsible sections, the Workspace section above the Commit Graph
-section. The Workspace section SHALL contain every change group the repository
-reports — merge conflicts, staged changes, and changes not yet staged — as its
-own nested collapsible group in Code OSS's order, and SHALL show the
+The panel SHALL present its top-level partitions in the fixed order
+Repositories → Workspace → Commit graph. The Repositories partition, when shown,
+is a collapsible section above the two content panes; Workspace is above Commit
+graph. The Workspace section SHALL contain every change group the selected
+repository reports — merge conflicts, staged changes, and changes not yet staged
+— as its own nested collapsible group in Code OSS's order, and SHALL show the
 clean-workspace text in place of the groups when the repository has no changes.
 Every nested group SHALL keep its own file count, its bulk action controls where
 it has them, its context menu and its file rows, and the Workspace header SHALL
@@ -14,14 +15,17 @@ children of Workspace. Collapsing the Workspace section SHALL hide all of its
 nested groups and their rows; collapsing one nested group SHALL hide only that
 group's rows and SHALL leave the other groups and the Workspace section
 expanded. Nested group open states SHALL survive collapsing and expanding the
-Workspace section while the panel remains mounted.
+Workspace section while the panel remains mounted. Hiding the Workspace view
+SHALL be independent of collapsing it, SHALL hide the commit box and SHALL keep
+the section and its state mounted; hiding the Commit graph view SHALL hide its
+pane and close its commit-details overlay while keeping its loaded data.
 
-#### Scenario: The panel shows two sections
+#### Scenario: The panel shows its partitions
 
-- **WHEN** the panel shows a repository with changes
-- **THEN** the Workspace section appears above the Commit Graph section, and the
-  merge-conflict, staged and unstaged groups are listed inside the Workspace
-  section
+- **WHEN** the panel shows a repository with changes and Repositories is shown
+- **THEN** the Repositories section appears above Workspace, Commit graph
+  appears below Workspace, and the merge-conflict, staged and unstaged groups
+  are listed inside the Workspace section
 
 #### Scenario: Groups open inside the workspace
 
@@ -68,3 +72,11 @@ Workspace section while the panel remains mounted.
 - **WHEN** the repository has no changes
 - **THEN** the Workspace section is shown with its clean-workspace text inside
   it, no nested group is rendered, and the Commit Graph section is still offered
+
+#### Scenario: Hiding a partition is not collapsing it
+
+- **GIVEN** the Workspace section is collapsed and the commit graph has loaded
+  rows
+- **WHEN** the user hides and then shows each view from the toolbar menu
+- **THEN** Workspace is still collapsed, the loaded graph rows remain, and the
+  hidden partitions took no height while hidden

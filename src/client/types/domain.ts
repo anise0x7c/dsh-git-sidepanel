@@ -10,9 +10,11 @@
 import type {
   ChangedFile,
   ChangeEntry,
-  GitGraphOperation,
-  GitGraphPayloads,
   GitGraphRpcValues,
+  RepositoryOperation,
+  RepositoryPayloads,
+  SessionOperation,
+  SessionPayloads,
 } from '../../shared/git.ts'
 
 export type {
@@ -60,12 +62,19 @@ export type {
   RemoteBranchInfo,
   RemoteInfo,
   RemotesResult,
+  RepositoriesResult,
+  RepositoryEntry,
   RepositoryInfo,
   RepositoryOperation,
+  RepositoryOperationState,
+  RepositoryPayloads,
+  RepositoryScope,
   RepositoryStatus,
   RpcErrorBody,
   RpcResponseBody,
   RpcSuccessBody,
+  SessionOperation,
+  SessionPayloads,
   StashEntry,
   StashesResult,
   StatusResult,
@@ -111,28 +120,32 @@ export interface CallerFailure extends Error {
 }
 
 /**
- * Required argument tuple of one RPC operation.
+ * Required argument tuple of one RPC payload.
  *
- * Operations whose payload has no required field accept an optional argument
- * (`{}` for none, `{ offset }` for a later history page); every operation with
- * a required field requires its payload, so `call('commit')` is a type error.
+ * Payloads with no required field accept an optional argument (`{}` for none,
+ * `{ offset }` for a later history page); a payload with a required field
+ * requires it, so `call('commit')` is a type error.
  */
-export type RpcArgs<Operation extends GitGraphOperation> =
-  Partial<GitGraphPayloads[Operation]> extends GitGraphPayloads[Operation]
-    ? [payload?: GitGraphPayloads[Operation]]
-    : [payload: GitGraphPayloads[Operation]]
+export type RpcArgs<Payload> =
+  Partial<Payload> extends Payload ? [payload?: Payload] : [payload: Payload]
 
 /**
- * Call one Host RPC operation for the panel's Session.
- *
- * The generic keeps each operation's value type, so hooks read the exact
- * response shape instead of a union. The argument tuple makes a payload
- * mandatory for every operation that has one.
- * @param operation - Host operation name.
- * @param args - the operation's payload, required unless it takes none.
- * @returns that operation's value.
+ * Call one Session-scoped Host operation: discovery, clone, creation, output
+ * and the Session-less AI commit helpers.
  */
-export type RpcCall = <Operation extends GitGraphOperation>(
+export type SessionCall = <Operation extends SessionOperation>(
   operation: Operation,
-  ...args: RpcArgs<Operation>
+  ...args: RpcArgs<SessionPayloads[Operation]>
 ) => Promise<GitGraphRpcValues[Operation]>
+
+/**
+ * Call one repository-scoped Host operation through a caller bound to one
+ * Host-assigned `repoId`, which adds the identity to every request.
+ */
+export type RepositoryCall = <Operation extends RepositoryOperation>(
+  operation: Operation,
+  ...args: RpcArgs<RepositoryPayloads[Operation]>
+) => Promise<GitGraphRpcValues[Operation]>
+
+/** Repository call alias kept for the request layer's documented name. */
+export type RpcCall = RepositoryCall

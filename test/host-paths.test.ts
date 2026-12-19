@@ -14,6 +14,7 @@ import { basename, dirname, join, relative } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
 import type { GitGraphOperation, GitGraphRpcValues } from '../src/shared/git.ts'
+import { withRepositoryId } from './support/host-repo-call.ts'
 import { withSessionServer } from './support/host-server.ts'
 import type { RpcReply } from './support/types.ts'
 
@@ -44,10 +45,11 @@ async function callAt<Operation extends GitGraphOperation>(
   op: Operation,
   payload: Record<string, unknown> = {},
 ): Promise<CallResult<GitGraphRpcValues[Operation]>> {
+  const requestPayload = await withRepositoryId(baseUrl, 'session-1', op, payload)
   const response = await fetch(`${baseUrl}/api/dsh-git-sidepanel/rpc`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-    body: JSON.stringify({ sessionId: 'session-1', op, ...payload }),
+    body: JSON.stringify({ sessionId: 'session-1', op, ...requestPayload }),
   })
   return { status: response.status, body: (await response.json()) as RpcReply<never> }
 }

@@ -4,10 +4,10 @@
  * each one, its loading/failure flags, and the toggle/retry transitions.
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import { sortChangeEntries } from '../../git/list.ts'
-import type { CommitFileRow, Failure, RpcCall } from '../../types/domain.ts'
+import type { CommitFileRow, Failure, RepositoryCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useKeyedRequestGuard } from './guards.ts'
 
@@ -26,9 +26,11 @@ export interface CommitExpansion {
 /** Inputs of {@link useCommitExpansion}. */
 export interface UseCommitExpansionOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
+  /** Selected repository identity; a late answer from another is dropped. */
+  readonly repoId: string | null
 }
 
 /** Expanded commits and their transitions. */
@@ -39,6 +41,8 @@ export interface CommitExpansionState {
   readonly toggleCommit: (commit: { readonly oid: string } | null | undefined) => void
   /** Read an expanded commit's file list again. */
   readonly retryCommit: (commit: { readonly oid: string } | null | undefined) => void
+  /** Drop every expanded commit and its in-flight read. */
+  readonly reset: () => void
 }
 
 /** State of a commit whose read has just started. */
@@ -52,7 +56,9 @@ const LOADING: CommitExpansion = { loading: true, failure: null, files: [], trun
  * @returns expanded commits and toggle/retry handlers.
  */
 export function useCommitExpansion(options: UseCommitExpansionOptions): CommitExpansionState {
-  const { call, refs } = options
+  const { call, refs, repoId } = options
+  const repoIdRef = useRef(repoId)
+  repoIdRef.current = repoId
   const [expanded, setExpanded] = useState<ReadonlyMap<string, CommitExpansion>>(() => new Map())
   const guard = useKeyedRequestGuard(refs)
 
@@ -72,8 +78,10 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
 
   const load = useCallback(
     async (oid: string): Promise<void> => {
+      const originRepoId = repoIdRef.current
       const token = guard.begin(oid)
-      const current = (): boolean => guard.isCurrent(oid, token)
+      const current = (): boolean =>
+        guard.isCurrent(oid, token) && repoIdRef.current === originRepoId
       put(oid, LOADING)
       try {
         const value = await call('commit-details', { oid })
@@ -112,5 +120,10 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
     [expanded, load],
   )
 
-  return { expanded, toggleCommit, retryCommit }
+  const reset = useCallback((): void => {
+    for (const oid of expanded.keys()) guard.invalidate(oid)
+    setExpanded(new Map())
+  }, [expanded, guard])
+
+  return { expanded, toggleCommit, retryCommit, reset }
 }

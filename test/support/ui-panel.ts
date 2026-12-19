@@ -21,6 +21,7 @@ import type {
   OutputChannel,
   OutputResult,
   RemotesResult,
+  RepositoriesResult,
   StashesResult,
   StatusResult,
   TagsResult,
@@ -43,6 +44,7 @@ import {
   OUTPUT,
   PLUGIN_OUTPUT,
   REMOTES,
+  REPOSITORIES,
   STASHES,
   STATUS,
   TAGS,
@@ -98,6 +100,8 @@ export interface MountOptions {
   historyPages?: HistoryResult[]
   /** Zero-based `history` request indexes that answer with a failure. */
   failHistoryPages?: number[]
+  /** Deferred fences awaited before the matching zero-based `history` call answers. */
+  historyGates?: (Promise<void> | undefined)[]
   branches?: BranchesResult
   commitDetails?: CommitDetails
   /** Message the fake Host returns for `generate-commit-message`. */
@@ -133,6 +137,14 @@ export interface MountOptions {
   pending?: { op: string; until: Promise<void> }
   /** `status` answers in call order; the last repeats once exhausted. */
   statusPages?: StatusResult[]
+  /** `repositories` responses in call order; the last repeats once exhausted. */
+  repositoryPages?: RepositoriesResult[]
+  /** Default `repositories` response; the fixture carries the Session directory's repository. */
+  repositories?: RepositoriesResult
+  /** Zero-based `repositories` request indexes that answer with a failure. */
+  failRepositoryPages?: number[]
+  /** Deferred fences awaited before the matching zero-based `repositories` call answers. */
+  repositoryGates?: (Promise<void> | undefined)[]
   /** Zero-based `status` request indexes that answer with a failure. */
   failStatusPages?: number[]
   /** Deferred fences awaited before the matching zero-based `status` call answers. */
@@ -153,6 +165,8 @@ export interface MountOptions {
   storage?: Storage
   /** Configuration form the settings-domain stand-in hands out; defaults to a fresh one per mount. */
   preferenceForm?: FakeConfigForm
+  /** Provide the optional settings-domain service; false removes it. */
+  configForms?: boolean
 }
 
 /** Components loaded from one bundle registration. */
@@ -319,6 +333,13 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     'commit-details': options.commitDetails ?? COMMIT_DETAILS,
     'generate-commit-message': { message: options.commitMessage ?? '修复: 由 AI 生成提交信息' },
   }
+  let liveRepositories: RepositoriesResult = {
+    ...(options.repositories ?? REPOSITORIES),
+    repositories: [...(options.repositories ?? REPOSITORIES).repositories],
+  }
+  const repositoryPages = options.repositoryPages ?? [liveRepositories]
+  const failedRepositoryPages = new Set(options.failRepositoryPages ?? [])
+  let repositoryPage = 0
   let statusPage = 0
   const historyPages = options.historyPages ?? [options.history ?? HISTORY]
   const failedHistoryPages = new Set(options.failHistoryPages ?? [])
@@ -348,6 +369,113 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
       const request = JSON.parse(init.body) as RpcRequestRecord
       calls.push(request)
       if (request.op === options.pending?.op) await options.pending.until
+      if (request.op === 'repositories') {
+        const index = repositoryPage
+        repositoryPage += 1
+        const gate = options.repositoryGates?.[index]
+        if (gate !== undefined) await gate
+        if (failedRepositoryPages.has(index) || options.failOp === 'repositories') {
+          return {
+            ok: false,
+            status: 409,
+            json: async () => ({
+              ok: false,
+              error: {
+                code: options.failCode ?? 'git-command-failed',
+                message: options.failMessage ?? 'git said no',
+              },
+            }),
+          }
+        }
+        const page =
+          options.repositoryPages === undefined
+            ? liveRepositories
+            : repositoryPages[Math.min(index, repositoryPages.length - 1)]
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, value: page }),
+        }
+      }
+      if (request.op === 'init') {
+        if (options.failOp === 'init') {
+          return {
+            ok: false,
+            status: 409,
+            json: async () => ({
+              ok: false,
+              error: {
+                code: options.failCode ?? 'git-command-failed',
+                message: options.failMessage ?? 'git said no',
+              },
+            }),
+          }
+        }
+        const repoId = 'repo-new'
+        const root = liveRepositories.sessionDirectory
+        const name =
+          root
+            .split('/')
+            .filter((part) => part !== '')
+            .at(-1) ?? 'repo'
+        const entry = { repoId, name, root, relativePath: '', containsSession: true }
+        liveRepositories = {
+          ...liveRepositories,
+          repositories: [
+            ...liveRepositories.repositories.filter((candidate) => !candidate.containsSession),
+            entry,
+          ],
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            value: { ok: true, branch: request.branch, repoId },
+          }),
+        }
+      }
+      if (request.op === 'clone') {
+        if (options.failOp === 'clone') {
+          return {
+            ok: false,
+            status: 409,
+            json: async () => ({
+              ok: false,
+              error: {
+                code: options.failCode ?? 'git-command-failed',
+                message: options.failMessage ?? 'git said no',
+              },
+            }),
+          }
+        }
+        const relativePath = typeof request.path === 'string' ? request.path : 'clone'
+        const repoId = 'repo-cloned'
+        const base = liveRepositories.sessionDirectory.replace(/\/$/, '')
+        const entry = {
+          repoId,
+          name:
+            relativePath
+              .split('/')
+              .filter((part) => part !== '')
+              .at(-1) ?? relativePath,
+          root: `${base}/${relativePath}`,
+          relativePath,
+          containsSession: false,
+        }
+        liveRepositories = {
+          ...liveRepositories,
+          repositories: [...liveRepositories.repositories, entry],
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            value: { ok: true, path: relativePath, repoId },
+          }),
+        }
+      }
       if (request.op === 'status') {
         const index = statusPage
         statusPage += 1
@@ -452,6 +580,8 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
       if (request.op === 'history') {
         const index = historyPage
         historyPage += 1
+        const gate = options.historyGates?.[index]
+        if (gate !== undefined) await gate
         if (failedHistoryPages.has(index)) {
           return {
             ok: false,
@@ -520,7 +650,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   const components = loadComponents(harness, {
     ...(options.menuService === undefined ? {} : { contextMenus: options.menuService }),
     ...(options.hostModules === undefined ? {} : { hostModules: options.hostModules }),
-    configForms: { get: () => form.form },
+    ...(options.configForms === false ? {} : { configForms: { get: () => form.form } }),
   })
   const component = options.diff === true ? components.diff : components.git
   const menu = createMenuMock()
@@ -883,6 +1013,20 @@ export function workspaceSection(mounted: MountedGit): TestElement {
   )
   assert.ok(section, 'no Workspace section rendered')
   return section
+}
+
+/** Find the Repositories section. */
+export function repositorySection(mounted: MountedGit): TestElement {
+  const [section] = mounted.harness.findAll(
+    (element) => element.type === 'section' && element.props['data-section'] === 'repositories',
+  )
+  assert.ok(section, 'no Repositories section rendered')
+  return section
+}
+
+/** Every rendered repository row, in display order. */
+export function repositoryRows(mounted: MountedGit): TestElement[] {
+  return mounted.harness.findAll((element) => hasClass(element, 'dshgg-repoRow'))
 }
 
 /** Find one button inside the Workspace section header. */

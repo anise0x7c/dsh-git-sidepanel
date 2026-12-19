@@ -7,7 +7,13 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import type { Failure, RemoteInfo, RepositoryStatus, RpcCall } from '../../types/domain.ts'
+import type {
+  Failure,
+  RemoteInfo,
+  RepositoryCall,
+  RepositoryStatus,
+  SessionCall,
+} from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommandContext, CommandSurface } from '../commands/context.ts'
 import { REMOTE_COMMANDS } from '../commands/remote.ts'
@@ -24,13 +30,17 @@ export type { RemoteDialogKind, RemoteDialogState } from '../remote-dialog.ts'
 /** Inputs of {@link useRemoteActions}. */
 export interface UseRemoteActionsOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
+  /** Session-scoped RPC caller for command contexts. */
+  readonly sessionCall: SessionCall
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
+  /** Selected repository identity. */
+  readonly repoId: string | null
   /** Busy-locked action wrapper. */
   readonly perform: Perform
   /** Record a failure the panel reports through the native Toast. */
@@ -114,6 +124,7 @@ export interface RemoteActionsState {
 export function useRemoteActions(options: UseRemoteActionsOptions): RemoteActionsState {
   const {
     call,
+    sessionCall,
     t,
     refs,
     repo,
@@ -130,7 +141,7 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
     isCurrentIntent,
     finishIntent,
   } = options
-  const list = useRemoteList({ call, refs, t, repo, menuOpen })
+  const list = useRemoteList({ call, refs, t, repo, repoId: options.repoId, menuOpen })
   const intents = useRemoteIntents({
     call,
     t,
@@ -162,7 +173,7 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
   const canUseBranch = repo !== null && repo.detached !== true && repo.unborn !== true
   const hasUpstream = repo?.upstream !== null && repo?.upstream !== undefined
 
-  const context: CommandContext = { call, t, repo, refs }
+  const context: CommandContext = { call, sessionCall, t, repo, refs }
   const surface: CommandSurface = {
     prepare: () => {
       closeMenu()

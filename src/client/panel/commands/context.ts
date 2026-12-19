@@ -7,7 +7,7 @@
  * they can be unit-tested directly.
  */
 
-import type { RepositoryStatus, RpcCall } from '../../types/domain.ts'
+import type { RepositoryCall, RepositoryStatus, SessionCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { ConfirmState } from '../confirm.ts'
 import type { Perform } from '../hooks/useChangeActions.ts'
@@ -17,7 +17,9 @@ import type { ScmDialogState } from '../scm-dialog.ts'
 /** What one panel render offers a command. */
 export interface CommandContext {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
+  /** Session-scoped RPC caller for clone, creation and discovery operations. */
+  readonly sessionCall: SessionCall
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Repository summary, or null outside a repository. */
@@ -84,7 +86,7 @@ export interface WriteCommand<Args = void> {
   /** Operation name shown while the write runs. */
   readonly name: string
   /** Send the command's Host request. */
-  readonly send: (call: RpcCall, args: Args) => Promise<unknown>
+  readonly send: (call: RepositoryCall, args: Args, context: CommandContext) => Promise<unknown>
   /** Also refresh the commit graph. */
   readonly graph?: boolean
   /** Refresh the status silently after a failure. */

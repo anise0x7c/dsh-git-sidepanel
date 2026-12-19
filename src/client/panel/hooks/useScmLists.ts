@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
-import type { RepositoryStatus, RpcCall } from '../../types/domain.ts'
+import type { RepositoryCall, RepositoryStatus } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 import {
   EMPTY_SCM_MENU_DATA,
@@ -23,11 +23,13 @@ import { useRepositoryGeneration, useRequestGuard } from './guards.ts'
 /** Inputs of {@link useScmLists}. */
 export interface UseScmListsOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
+  /** Selected repository identity. */
+  readonly repoId: string | null
   /** Whether the toolbar menu is open. Opening is the lazy-read trigger. */
   readonly open: boolean
 }
@@ -46,9 +48,13 @@ export interface ScmListsState {
  * @returns the lists and their re-read.
  */
 export function useScmLists(options: UseScmListsOptions): ScmListsState {
-  const { call, refs, repo, open } = options
+  const { call, refs, repo, repoId, open } = options
   const [lists, setLists] = useState<ScmMenuData>(EMPTY_SCM_MENU_DATA)
-  const generation = useRepositoryGeneration({ root: repo === null ? null : repo.root, call })
+  const generation = useRepositoryGeneration({
+    root: repo === null ? null : repo.root,
+    call,
+    repoId,
+  })
   const guard = useRequestGuard(refs)
 
   const dispatch = useCallback((event: ScmListsEvent): void => {

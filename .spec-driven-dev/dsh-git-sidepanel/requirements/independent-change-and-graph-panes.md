@@ -2,7 +2,11 @@
 
 The panel SHALL present the Workspace section above the Commit Graph section in
 two vertically stacked panes that scroll independently, separated by a divider
-while the split is shown. The user SHALL be able to move the divider by
+while both content partitions are shown. When one of the two views is hidden,
+the remaining content partition SHALL take all available height and no divider
+SHALL be rendered; a hidden partition SHALL keep its DOM, loaded data and
+scroll state without taking height. All the folding and divider rules below
+apply while both content partitions are shown. The user SHALL be able to move the divider by
 dragging it while both panes show expanded content, and both panes SHALL keep a
 usable minimum height. Scrolling one pane SHALL NOT move the other or change
 its scroll position. The divider SHALL be reachable by keyboard and SHALL
@@ -27,6 +31,14 @@ effect before the fold and SHALL make the divider operable again. A pane that
 renders no section at all SHALL be treated as expanded and keep its share of the
 split. With a reduced-motion preference the pane SHALL take its new height at
 once.
+
+#### Scenario: One content partition fills the height
+
+- **GIVEN** both Workspace and Commit graph are visible
+- **WHEN** the user hides either view
+- **THEN** the other partition fills the available height and no split divider
+  is rendered, while the hidden partition keeps its loaded content and scroll
+  position until it is shown again
 
 #### Scenario: Workspace list scrolls on its own
 

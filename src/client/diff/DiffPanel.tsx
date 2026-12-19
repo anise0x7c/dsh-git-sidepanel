@@ -3,8 +3,8 @@
  */
 
 import * as React from 'react'
-import { useEffect, useState } from 'react'
-import { toFailure } from '../data/caller.ts'
+import { useEffect, useMemo, useState } from 'react'
+import { bindRepository, toFailure } from '../data/caller.ts'
 import { baseName, errorText } from '../git/format.ts'
 import { FileIcon, RefreshIcon } from '../icons.tsx'
 import { menuTarget } from '../menu/trigger.ts'
@@ -58,7 +58,10 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
   const tab = tabInfo.tab
   const params = tab.navigation?.params ?? {}
   const revision = tab.navigation?.revision ?? 0
-  const { call, menuTrigger } = usePanelWiring({ sessionId, useContextMenu: props.useContextMenu })
+  const { call: sessionCall, menuTrigger } = usePanelWiring({
+    sessionId,
+    useContextMenu: props.useContextMenu,
+  })
   const [state, setState] = useState<DiffState>({ phase: 'loading', diff: null, failure: null })
   const [reload, setReload] = useState(0)
   // Bumped by an explicit retry so a retry that fails again reports a fresh
@@ -85,6 +88,11 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
   )
 
   const path = typeof params.path === 'string' && params.path !== '' ? params.path : null
+  const repoId = typeof params.repoId === 'string' && params.repoId !== '' ? params.repoId : null
+  const call = useMemo(
+    () => (repoId === null ? null : bindRepository(sessionCall, repoId)),
+    [sessionCall, repoId],
+  )
   const commit = typeof params.commit === 'string' && params.commit !== '' ? params.commit : null
   const origPath =
     typeof params.origPath === 'string' && params.origPath !== '' ? params.origPath : undefined
@@ -97,6 +105,10 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
   useEffect(() => {
     if (path === null) {
       setState({ phase: 'empty', diff: null, failure: null })
+      return undefined
+    }
+    if (call === null) {
+      setState({ phase: 'error', diff: null, failure: { code: 'repository-not-found' } })
       return undefined
     }
     let cancelled = false

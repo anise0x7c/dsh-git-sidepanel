@@ -40,6 +40,10 @@ export interface SplitViewProps {
   readonly workspaceCollapsed: boolean
   /** Whether the commit graph section is collapsed, so its pane keeps its header. */
   readonly graphCollapsed: boolean
+  /** Whether the Workspace partition is shown. */
+  readonly workspaceVisible?: boolean
+  /** Whether the Commit graph partition is shown. */
+  readonly graphVisible?: boolean
   /** Upper pane: the Workspace section. */
   readonly workspace: React.ReactNode
   /** Lower pane: the commit graph. */
@@ -67,6 +71,9 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
   const [dragging, setDragging] = useState(false)
   const dragStart = useRef<DragStart | null>(null)
   const ratio = clampSplitRatio(props.ratio)
+  const showWorkspace = props.workspaceVisible !== false
+  const showGraph = props.graphVisible !== false
+  const bothVisible = showWorkspace && showGraph
   // A folded pane keeps only its headers, so the other pane takes the room and
   // there is no split left to drag. The divider still renders so the panes keep
   // their frame.
@@ -116,46 +123,62 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
   return (
     <div className={chrome.split} data-resizing={dragging === true ? 'true' : undefined}>
       <div
-        className={cx(foundation.scroll, chrome.pane, chrome.paneTop)}
+        className={cx(
+          foundation.scroll,
+          chrome.pane,
+          chrome.paneTop,
+          showWorkspace ? undefined : chrome.viewHidden,
+        )}
         data-collapsed={sizing.workspaceFolded ? 'true' : undefined}
-        style={sizing.workspace}
+        style={bothVisible ? sizing.workspace : showWorkspace ? { flex: '1 1 0px' } : undefined}
+        {...(showWorkspace ? {} : { 'aria-hidden': 'true' })}
+        {...(showWorkspace ? {} : { 'data-view-hidden': 'true' })}
       >
         {props.workspace}
       </div>
-      {/* biome-ignore lint/a11y/useSemanticElements: retain the existing focusable divider and its ARIA values. */}
+      {bothVisible ? (
+        // biome-ignore lint/a11y/useSemanticElements: retain the existing focusable divider and its ARIA values.
+        <div
+          className={chrome.splitter}
+          role='separator'
+          aria-orientation='horizontal'
+          aria-label={props.label}
+          aria-valuemin={Math.round(MIN_SPLIT_RATIO * 100)}
+          aria-valuemax={Math.round(MAX_SPLIT_RATIO * 100)}
+          aria-valuenow={Math.round(ratio * 100)}
+          {...(dividerEnabled
+            ? {
+                'data-dragging': dragging === true ? 'true' : undefined,
+                tabIndex: 0,
+                title: props.hint,
+                onPointerDown: beginDrag,
+                onPointerMove: moveDrag,
+                onPointerUp: endDrag,
+                onPointerCancel: endDrag,
+                onKeyDown: handleKey,
+              }
+            : {
+                'aria-disabled': 'true',
+                'data-disabled': 'true',
+                tabIndex: -1,
+              })}
+        >
+          <span className={chrome.splitterLine} />
+        </div>
+      ) : null}
       <div
-        className={chrome.splitter}
-        role='separator'
-        aria-orientation='horizontal'
-        aria-label={props.label}
-        aria-valuemin={Math.round(MIN_SPLIT_RATIO * 100)}
-        aria-valuemax={Math.round(MAX_SPLIT_RATIO * 100)}
-        aria-valuenow={Math.round(ratio * 100)}
-        {...(dividerEnabled
-          ? {
-              'data-dragging': dragging === true ? 'true' : undefined,
-              tabIndex: 0,
-              title: props.hint,
-              onPointerDown: beginDrag,
-              onPointerMove: moveDrag,
-              onPointerUp: endDrag,
-              onPointerCancel: endDrag,
-              onKeyDown: handleKey,
-            }
-          : {
-              'aria-disabled': 'true',
-              'data-disabled': 'true',
-              tabIndex: -1,
-            })}
-      >
-        <span className={chrome.splitterLine} />
-      </div>
-      <div
-        className={cx(foundation.scroll, chrome.pane, chrome.paneBottom)}
+        className={cx(
+          foundation.scroll,
+          chrome.pane,
+          chrome.paneBottom,
+          showGraph ? undefined : chrome.viewHidden,
+        )}
         data-collapsed={props.graphCollapsed === true ? 'true' : undefined}
-        style={sizing.graph}
+        style={bothVisible ? sizing.graph : showGraph ? { flex: '1 1 0px' } : undefined}
         ref={props.graphRef}
         onScroll={props.onGraphScroll}
+        {...(showGraph ? {} : { 'aria-hidden': 'true' })}
+        {...(showGraph ? {} : { 'data-view-hidden': 'true' })}
       >
         {props.graph}
       </div>

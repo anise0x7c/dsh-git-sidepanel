@@ -1,0 +1,79 @@
+/*
+ * Repository picker shown above the Workspace and Commit graph partitions.
+ * The shared row primitive supplies the 22-pixel row; this module adds only
+ * the bounded scrolling list, the selected marker and the name/path split.
+ */
+
+.repositoriesView {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Hidden partitions keep their DOM and scroll state without taking height. */
+.repositoriesHidden {
+  flex: none;
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 176px;
+  padding: 0 6px 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.repoRow {
+  width: 100%;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
+  text-align: left;
+  background: transparent;
+  border: none;
+}
+
+.repoRow[aria-selected="true"] {
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+}
+
+.repoRow:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.repoMarker {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.repoName {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.repoPath {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

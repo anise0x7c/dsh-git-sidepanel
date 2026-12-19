@@ -233,7 +233,7 @@ test('the idle panel disables Abort Rebase', async () => {
 
 test('Clone stays available outside a repository and suggests the folder from the URL', async () => {
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
   })
   const clone = buttonByText(mounted.harness, 'scm.clone')
   assert.notEqual(clone.props.disabled, true, 'Clone works before repository discovery')

@@ -499,14 +499,14 @@ function errorCode(error: unknown): string {
 /**
  * Generate one commit message for a Session's uncommitted changes.
  * @param ctx - Host context.
- * @param cwd - Session working directory.
+ * @param root - resolved repository root.
  * @param sessionId - wire identity, also used as the call's Session.
  * @param settings - settings captured when the request started.
  * @returns the generated message.
  */
 export async function generateCommitMessage(
   ctx: HostContext,
-  cwd: string,
+  root: string,
   sessionId: unknown,
   settings: AiCommitSettings,
 ): Promise<{ message: string }> {
@@ -514,7 +514,7 @@ export async function generateCommitMessage(
   const elapsed = (): number => Date.now() - startedAt
   logCommitInfo('suggest', 'Commit message generation requested')
   try {
-    return await generateMessage(ctx, cwd, sessionId, elapsed, settings)
+    return await generateMessage(ctx, root, sessionId, elapsed, settings)
   } catch (error) {
     const code = error instanceof GitGraphError ? error.code : 'unexpected'
     logCommitError(
@@ -560,7 +560,7 @@ function hasStagedChange(entry: ChangeEntry): boolean {
 /**
  * Run one generation inside the wrapper that owns its failure log.
  * @param ctx - Host context.
- * @param cwd - Session working directory.
+ * @param root - resolved repository root.
  * @param sessionId - wire identity, also used as the call's Session.
  * @param elapsed - milliseconds since the request started.
  * @param settings - settings captured when the request started.
@@ -568,7 +568,7 @@ function hasStagedChange(entry: ChangeEntry): boolean {
  */
 async function generateMessage(
   ctx: HostContext,
-  cwd: string,
+  root: string,
   sessionId: unknown,
   elapsed: () => number,
   settings: AiCommitSettings,
@@ -588,9 +588,7 @@ async function generateMessage(
     }`,
   )
 
-  const status = await readStatus(cwd)
-  if (status.repo === null)
-    throw new GitGraphError('not-a-repository', `"${cwd}" is not inside a Git repository.`, 409)
+  const status = await readStatus(root)
   const stagedOnly = settings.scope === 'staged'
   const files = stagedOnly ? status.files.filter(hasStagedChange) : status.files
   if (files.length === 0)

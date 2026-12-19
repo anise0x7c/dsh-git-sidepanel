@@ -6,16 +6,26 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
-import type { CommitSummary, Failure, GraphReferences, RpcCall } from '../../types/domain.ts'
+import type {
+  CommitSummary,
+  Failure,
+  GraphReferences,
+  RepositoryCall,
+  RepositoryScope,
+} from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useRequestGuard } from './guards.ts'
 
 /** Inputs of {@link useHistory}. */
 export interface UseHistoryOptions {
-  /** Panel RPC caller. */
-  readonly call: RpcCall
+  /** Repository-scoped RPC caller. */
+  readonly call: RepositoryCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
+  /** Selected repository identity, or null when none is selected. */
+  readonly repoId: string | null
+  /** Applied discovery scope; a scope change reloads history. */
+  readonly scope: RepositoryScope
 }
 
 /** Commit-history state and its loaders. */
@@ -59,7 +69,7 @@ function isReferences(value: unknown): value is GraphReferences {
  * @returns history state and its loaders.
  */
 export function useHistory(options: UseHistoryOptions): HistoryState {
-  const { call, refs } = options
+  const { call, refs, repoId, scope } = options
   const [graph, setGraph] = useState<CommitSummary[] | null>(null)
   const [references, setReferences] = useState<GraphReferences | null>(null)
   const [graphLoading, setGraphLoading] = useState(false)
@@ -73,8 +83,25 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
   const offset = useRef(0)
   const moreInFlight = useRef(false)
   const guard = useRequestGuard(refs)
+  const identity = `${repoId ?? ''}\u0000${scope}`
+  const identityRef = useRef(identity)
+  identityRef.current = identity
+  const repoIdRef = useRef(repoId)
+  repoIdRef.current = repoId
 
   const loadGraph = useCallback(async (): Promise<void> => {
+    if (repoId === null) {
+      guard.invalidate()
+      offset.current = 0
+      setGraph(null)
+      setReferences(null)
+      setGraphFailure(null)
+      setHasMore(false)
+      setMoreFailure(null)
+      setGraphLoading(false)
+      return
+    }
+    const requestIdentity = identity
     const token = guard.begin()
     if (guard.mounted()) {
       setGraphLoading(true)
@@ -84,7 +111,7 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
     }
     try {
       const value = await call('history')
-      if (!guard.isCurrent(token)) return
+      if (!guard.isCurrent(token) || identityRef.current !== requestIdentity) return
       const commits = Array.isArray(value.commits) ? value.commits : []
       offset.current = commits.length
       setGraph(commits)
@@ -93,7 +120,7 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
       setReferences(isReferences(value.references) ? value.references : null)
       setGraphFailure(null)
     } catch (error) {
-      if (!guard.isCurrent(token)) return
+      if (!guard.isCurrent(token) || identityRef.current !== requestIdentity) return
       const failure = toFailure(error)
       if (failure.code === 'not-a-repository') {
         offset.current = 0
@@ -103,14 +130,21 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
         setMoreFailure(null)
       } else setGraphFailure(failure)
     } finally {
-      if (guard.isCurrent(token)) setGraphLoading(false)
+      if (guard.isCurrent(token) && identityRef.current === requestIdentity) {
+        setGraphLoading(false)
+      }
     }
-  }, [call, guard])
+  }, [call, guard, identity, repoId])
 
   const refreshReferences = useCallback(async (): Promise<GraphReferences | null> => {
+    if (repoId === null) return null
+    const requestIdentity = identity
+    const token = guard.current()
     try {
       const value = await call('references')
-      if (!guard.mounted()) return null
+      if (!guard.mounted() || !guard.isCurrent(token) || identityRef.current !== requestIdentity) {
+        return null
+      }
       setReferences(value)
       return value
     } catch (error) {
@@ -119,16 +153,18 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
       console.warn('[git-sidepanel] graph references could not be refreshed', error)
       return null
     }
-  }, [call, guard])
+  }, [call, guard, identity, repoId])
 
   const loadMore = useCallback(async (): Promise<void> => {
-    if (!guard.mounted() || moreInFlight.current || graphLoading || !hasMore) return
+    if (repoId === null || !guard.mounted() || moreInFlight.current || graphLoading || !hasMore)
+      return
+    const requestIdentity = identity
     const token = guard.current()
     moreInFlight.current = true
     setMoreLoading(true)
     try {
       const value = await call('history', { offset: offset.current })
-      if (!guard.isCurrent(token)) return
+      if (!guard.isCurrent(token) || identityRef.current !== requestIdentity) return
       const page = Array.isArray(value.commits) ? value.commits : []
       offset.current += page.length
       setGraph((previous) => {
@@ -140,13 +176,13 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
       setHasMore(value.hasMore === true)
       setMoreFailure(null)
     } catch (error) {
-      if (!guard.isCurrent(token)) return
+      if (!guard.isCurrent(token) || identityRef.current !== requestIdentity) return
       setMoreFailure(toFailure(error))
     } finally {
       moreInFlight.current = false
       if (guard.mounted()) setMoreLoading(false)
     }
-  }, [call, graphLoading, hasMore, guard])
+  }, [call, graphLoading, hasMore, guard, identity, repoId])
 
   useEffect(() => {
     void loadGraph()

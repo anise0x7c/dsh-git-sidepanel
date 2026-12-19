@@ -32,7 +32,7 @@ export async function commitChanges(
   if (amend) {
     const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
     if (!head.ok) {
-      if (head.code === 'ENOENT')
+      if (typeof head.code === 'string')
         throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
       throw new GitGraphError('nothing-to-amend', 'The current branch has no commit to amend.', 409)
     }
@@ -44,7 +44,7 @@ export async function commitChanges(
     if (staged.ok)
       throw new GitGraphError('nothing-staged', 'There are no staged changes to commit.', 409)
     if (staged.code !== 1) {
-      if (staged.code === 'ENOENT')
+      if (typeof staged.code === 'string')
         throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
       throw new GitGraphError(
         'git-command-failed',
@@ -59,7 +59,7 @@ export async function commitChanges(
     { timeout: COMMIT_TIMEOUT_MS },
   )
   if (!committed.ok) {
-    if (committed.code === 'ENOENT')
+    if (typeof committed.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     const detail = `${committed.stdout}\n${committed.stderr}`.trim()
     if (amend) {
@@ -86,7 +86,7 @@ export async function checkoutBranch(root: string, branch: string): Promise<void
   }
   const switched = await runGit(root, ['switch', branch])
   if (!switched.ok) {
-    if (switched.code === 'ENOENT')
+    if (typeof switched.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError(
       'git-command-failed',
@@ -120,7 +120,7 @@ export async function checkoutRemoteBranch(
     `refs/remotes/${remoteBranch}`,
   ])
   if (!exists.ok) {
-    if (exists.code === 'ENOENT')
+    if (typeof exists.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError(
       'unknown-remote-branch',
@@ -134,7 +134,7 @@ export async function checkoutRemoteBranch(
   }
   const switched = await runGit(root, ['switch', '-c', branch, '--track', remoteBranch])
   if (!switched.ok) {
-    if (switched.code === 'ENOENT')
+    if (typeof switched.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError(
       'git-command-failed',

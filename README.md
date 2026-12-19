@@ -21,6 +21,13 @@ already know 😉.
 - **Repository setup**: create a repository from a folder that is not one yet
   by confirming its initial branch and object hash algorithm (SHA-1 or SHA-256),
   with no starter files or initial commit; or clone a remote into a new folder.
+- **Multiple repositories and views**: the toolbar menu can show a
+  **Repositories** partition listing the Session directory's repository and
+  work trees up to four levels below it, and switch the whole panel — status,
+  branch, graph, diffs and every Git action — to any discovered repository.
+  Repositories, Workspace and Commit graph can each be shown or hidden
+  independently (Repositories is off by default); the choice is stored in the
+  profile, and all repository operations are addressed by Host-assigned IDs.
 - **AI commit messages**: one click writes a commit message from the changes,
   and the page behind the component's name on DSH's Plugins page configures
   the language, model, described changes and extra instructions.

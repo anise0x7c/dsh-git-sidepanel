@@ -29,6 +29,7 @@ import type {
   OutputChannel,
   OutputResult,
 } from '../src/shared/git.ts'
+import { withRepositoryId } from './support/host-repo-call.ts'
 import { withSessionServer } from './support/host-server.ts'
 
 const execFile = promisify(execFileCallback)
@@ -176,10 +177,11 @@ interface SuggestReply {
  * @returns the HTTP status and parsed envelope.
  */
 async function suggest(base: string): Promise<SuggestReply> {
+  const payload = await withRepositoryId(base, SESSION_ID, 'generate-commit-message', {})
   const response = await fetch(`${base}/api/dsh-git-sidepanel/rpc`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-    body: JSON.stringify({ sessionId: SESSION_ID, op: 'generate-commit-message' }),
+    body: JSON.stringify({ sessionId: SESSION_ID, op: 'generate-commit-message', ...payload }),
   })
   return { status: response.status, body: (await response.json()) as SuggestReply['body'] }
 }

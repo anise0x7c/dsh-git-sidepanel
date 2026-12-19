@@ -35,7 +35,7 @@ export function runCommand<Args>(
   if (command.ready !== undefined && !command.ready(context, args)) return
   surface.prepare()
   if (command.kind === 'write') {
-    void surface.perform(command.name, () => command.send(context.call, args), {
+    void surface.perform(command.name, () => command.send(context.call, args, context), {
       ...(options.silent === true ? {} : { notice: command.notice(context.t, args) }),
       ...(command.graph === true ? { graph: true } : {}),
       ...(command.refreshOnFailure === true ? { refreshOnFailure: true } : {}),

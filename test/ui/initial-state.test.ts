@@ -69,7 +69,7 @@ for (const [failCode, title, description] of [
 
 test('a session outside a repository offers the full refresh path', async () => {
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
   })
   const state = initialState(mounted)
   assert.match(elementText(state), /noRepo\.title/)
@@ -80,17 +80,19 @@ test('a session outside a repository offers the full refresh path', async () => 
     'creating a repository is the primary action',
   )
   assert.ok(buttonByText(mounted.harness, 'scm.clone'), 'cloning stays available')
-  const before = opCount(mounted, 'status')
+  const before = opCount(mounted, 'repositories')
+  const beforeStatus = opCount(mounted, 'status')
   const beforeHistory = opCount(mounted, 'history')
   mounted.harness.click(buttonByText(mounted.harness, 'refresh'))
   await mounted.harness.flush()
-  assert.equal(opCount(mounted, 'status'), before + 1)
-  assert.equal(opCount(mounted, 'history'), beforeHistory + 1)
+  assert.equal(opCount(mounted, 'repositories'), before + 1)
+  assert.equal(opCount(mounted, 'status'), beforeStatus)
+  assert.equal(opCount(mounted, 'history'), beforeHistory)
 })
 
 test('the New Repository form keeps its defaults, disables an empty branch and cancels without Git', async () => {
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
   })
   let focusRestores = 0
   const invoker = {
@@ -157,7 +159,7 @@ test('the New Repository form keeps its defaults, disables an empty branch and c
 
 test('Enter in the branch field submits only the branch and object hash', async () => {
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
   })
   mounted.harness.click(buttonByText(mounted.harness, 'scm.init'))
   await mounted.harness.flush()
@@ -200,7 +202,8 @@ test('the missing-repository state creates a repository with the chosen branch a
     files: [],
   })
   const mounted = await mountGit({
-    statusPages: [createStatus({ repo: null, cwd: '/tmp/plain', files: [] }), created],
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
+    statusPages: [created],
   })
   mounted.harness.click(buttonByText(mounted.harness, 'scm.init'))
   await mounted.harness.flush()
@@ -233,7 +236,7 @@ test('the missing-repository state creates a repository with the chosen branch a
 
 test('a failed repository creation keeps the form open with its values', async () => {
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
     failOp: 'init',
     failMessage: 'not a branch',
   })
@@ -261,7 +264,7 @@ test('a failed repository creation keeps the form open with its values', async (
 test('a pending repository creation rejects Escape and duplicate submission', async () => {
   const gate = deferred()
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
     pending: { op: 'init', until: gate.promise },
   })
   mounted.harness.click(buttonByText(mounted.harness, 'scm.init'))

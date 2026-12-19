@@ -279,7 +279,8 @@ export const SCM_SUBMISSIONS: {
     guard: 'idle',
     name: 'clone',
     ready: (_context, values) => values.url !== '' && values.path !== '',
-    send: (call, values) => call('clone', { url: values.url, path: values.path }),
+    send: (_call, values, context) =>
+      context.sessionCall('clone', { url: values.url, path: values.path }),
     notice: (t, values) => t('scm.cloneDone', { path: values.path }),
   },
   init: {
@@ -287,8 +288,8 @@ export const SCM_SUBMISSIONS: {
     guard: 'idle',
     name: 'init',
     ready: (_context, values) => values.branch !== '',
-    send: (call, values) =>
-      call('init', {
+    send: (_call, values, context) =>
+      context.sessionCall('init', {
         branch: values.branch,
         objectFormat: values.objectFormat,
       }),

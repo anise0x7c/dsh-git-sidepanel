@@ -117,12 +117,82 @@ async function request<T>(
   return { status: response.status, body: (await response.json()) as RpcReply<T> }
 }
 
+/** Operations that address a Session rather than one repository identity. */
+const SESSION_OPERATIONS = new Set([
+  'repositories',
+  'ai-commit-prompt',
+  'ai-commit-models',
+  'clone',
+  'init',
+  'unwatch',
+  'output',
+  'clear-output',
+])
+
+/** Resolved repository identity per server and Session, for helper calls. */
+const repositoryIds = new Map<string, string>()
+
+/**
+ * Resolve the containing repository identity for test helper calls that omit
+ * `repoId`, the way the browser's discovery step would.
+ * @param baseUrl - test server URL.
+ * @param sessionId - Session identity.
+ * @returns repository identity, or null when the Session directory is outside a repository.
+ */
+async function repositoryIdFor(baseUrl: string, sessionId: string): Promise<string | null> {
+  const key = `${baseUrl}\u0000${sessionId}`
+  const known = repositoryIds.get(key)
+  if (known !== undefined) return known
+  const result = await request<GitGraphRpcValues['repositories']>(
+    `${baseUrl}/api/dsh-git-sidepanel/rpc`,
+    { sessionId, op: 'repositories', scope: 'current' },
+  )
+  if (!result.body.ok) return null
+  const entry =
+    result.body.value.repositories.find((candidate) => candidate.containsSession) ??
+    result.body.value.repositories[0]
+  if (entry === undefined) return null
+  repositoryIds.set(key, entry.repoId)
+  return entry.repoId
+}
+
+/**
+ * Send one request, filling in the repository identity for repository-scoped
+ * operations that did not name one explicitly.
+ * @param baseUrl - test server URL.
+ * @param sessionId - Session identity.
+ * @param op - operation name.
+ * @param payload - operation payload.
+ * @param trusted - whether to send the bundle header.
+ * @returns HTTP status and parsed reply.
+ */
+async function requestWithRepository<T>(
+  baseUrl: string,
+  sessionId: string,
+  op: string,
+  payload: Record<string, unknown>,
+  trusted = true,
+): Promise<CallResult<T>> {
+  let next = payload
+  if (!SESSION_OPERATIONS.has(op) && payload.repoId === undefined) {
+    const repoId = await repositoryIdFor(baseUrl, sessionId)
+    if (repoId !== null) next = { ...payload, repoId }
+  }
+  return request<T>(`${baseUrl}/api/dsh-git-sidepanel/rpc`, { sessionId, op, ...next }, trusted)
+}
+
 async function callAt<Operation extends GitGraphOperation>(
   baseUrl: string,
   op: Operation,
   payload: Record<string, unknown> = {},
 ): Promise<CallResult<GitGraphRpcValues[Operation]>> {
-  return request(`${baseUrl}/api/dsh-git-sidepanel/rpc`, { sessionId: 'session-1', op, ...payload })
+  const result = await requestWithRepository<GitGraphRpcValues[Operation]>(
+    baseUrl,
+    'session-1',
+    op,
+    payload,
+  )
+  return result
 }
 
 async function call<Operation extends GitGraphOperation>(
@@ -130,9 +200,11 @@ async function call<Operation extends GitGraphOperation>(
   payload: Record<string, unknown> = {},
   options: CallOptions = {},
 ): Promise<CallResult<GitGraphRpcValues[Operation]>> {
-  return request(
-    `${base}/api/dsh-git-sidepanel/rpc`,
-    { sessionId: 'session-1', op, ...payload },
+  return requestWithRepository<GitGraphRpcValues[Operation]>(
+    base,
+    'session-1',
+    op,
+    payload,
     options.untrusted !== true,
   )
 }
@@ -313,16 +385,18 @@ test('the output channel opens outside a repository and rejects a bad cursor', a
   const outside = join(tmpRoot, 'output-plain')
   await mkdir(outside, { recursive: true })
   const result = await withSessionServer(outside, async (url) => {
-    await callAt(url, 'status')
+    const discovery = await callAt(url, 'repositories', { scope: 'current' })
+    assert.equal(discovery.status, 200)
+    assert.ok(discovery.body.ok)
+    assert.deepEqual(discovery.body.value.repositories, [])
     return callAt(url, 'output')
   })
   assert.equal(result.status, 200)
   assert.equal(result.body.ok, true)
-  assert.ok(
-    result.body.value.entries.some(
-      (entry) => entry.scope === 'git' && entry.message.includes('rev-parse'),
-    ),
-    'discovery failures are still logged without a repository',
+  assert.deepEqual(
+    result.body.value.entries,
+    [],
+    'filesystem discovery runs no Git outside a repository',
   )
 
   const invalid = await call('output', { since: 'later' })
@@ -367,7 +441,7 @@ test('an unexpected dispatch failure is recorded in the plugin channel', async (
   await new Promise<void>((resolve) => extra.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${serverPort(extra)}`
   try {
-    const failed = await callAt(url, 'status')
+    const failed = await callAt(url, 'repositories', { scope: 'current' })
     assert.equal(failed.status, 500)
     assert.equal(failed.body.ok, false)
     assert.equal(failed.body.error.code, 'internal')
@@ -1114,19 +1188,22 @@ test('a directory outside a repository reports no repository', async () => {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-      body: JSON.stringify({ sessionId: 'session-1', op: 'status' }),
+      body: JSON.stringify({ sessionId: 'session-1', op: 'repositories', scope: 'current' }),
     })
-    const body = (await response.json()) as RpcReply<StatusResult>
+    const body = (await response.json()) as RpcReply<GitGraphRpcValues['repositories']>
     assert.equal(body.ok, true)
-    assert.equal(body.value.repo, null)
+    assert.ok(body.ok)
+    assert.deepEqual(body.value.repositories, [])
+    assert.equal(body.value.sessionDirectory, outside)
     const refused = await fetch(endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-      body: JSON.stringify({ sessionId: 'session-1', op: 'history' }),
+      body: JSON.stringify({ sessionId: 'session-1', op: 'status', repoId: 'repo-missing' }),
     })
     const refusedBody = (await refused.json()) as RpcReply<unknown>
     assert.equal(refusedBody.ok, false)
-    assert.equal(refusedBody.error.code, 'not-a-repository')
+    assert.equal(refusedBody.error.code, 'repository-not-found')
+    assert.equal(refused.status, 404)
   } finally {
     await new Promise<void>((resolve) => {
       other.close(() => resolve())
@@ -1272,9 +1349,13 @@ test('watch reports that a directory outside a repository is not watched', async
   const outside = join(tmpRoot, 'plain-watch')
   await mkdir(outside, { recursive: true })
   await withSessionServer(outside, async (baseUrl) => {
-    const state = await callAt(baseUrl, 'watch', { panel: 'plain-panel' })
-    assert.equal(state.body.ok, true)
-    assert.deepEqual(state.body.value, { watching: false, worktree: 0, references: 0 })
+    const discovery = await callAt(baseUrl, 'repositories', { scope: 'current' })
+    assert.equal(discovery.body.ok, true)
+    assert.deepEqual(discovery.body.value.repositories, [])
+    const state = await callAt(baseUrl, 'watch', { panel: 'plain-panel', repoId: 'repo-missing' })
+    assert.equal(state.status, 404)
+    assert.equal(state.body.ok, false)
+    assert.equal(state.body.error.code, 'repository-not-found')
     const removed = await callAt(baseUrl, 'unwatch', { panel: 'plain-panel' })
     assert.deepEqual(removed.body.value, { ok: true })
   })

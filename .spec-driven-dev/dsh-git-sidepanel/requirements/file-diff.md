@@ -1,16 +1,21 @@
 ### Requirement: File diff
 
 The panel SHALL open a unified diff for any listed file in a right-Sidebar tab.
-A staged entry SHALL show the difference between the index and the committed
-version; an unstaged entry SHALL show the difference between the working tree
-and the index; an untracked entry SHALL show its content as added lines. A file
-listed for a commit SHALL show the difference that commit introduced relative
-to the commit's first parent, or relative to the empty tree when the commit has
-no parent, and the diff SHALL identify the commit it belongs to. The diff SHALL
-show line numbers, added and removed markers, and the file's path with rename
-information when present. Binary and over-large files SHALL be identified
-instead of rendering undecodable content. Opening a second file SHALL reuse the
-open diff tab and show the new file.
+Each diff tab SHALL carry the Host-assigned `repoId` of the repository it was
+opened from, bound at open and unaffected by later repository selections or view
+toggles; the Host SHALL resolve the repository from that identity, not from a
+display root or working directory. A staged entry SHALL show the difference
+between the index and the committed version; an unstaged entry SHALL show the
+difference between the working tree and the index; an untracked entry SHALL show
+its content as added lines. A file listed for a commit SHALL show the difference
+that commit introduced relative to the commit's first parent, or relative to the
+empty tree when the commit has no parent, and the diff SHALL identify the commit
+it belongs to. The diff SHALL show line numbers, added and removed markers, and
+the file's path with rename information when present. Binary and over-large
+files SHALL be identified instead of rendering undecodable content. Opening a
+second file SHALL reuse the open diff tab and show the new file. When the tab's
+repository is unavailable, the tab SHALL show an explicit failure and offer a
+retry.
 
 #### Scenario: Unstaged diff
 
@@ -47,3 +52,10 @@ open diff tab and show the new file.
 
 - **WHEN** the user opens a changed binary file
 - **THEN** the diff tab states that the content cannot be shown as text
+
+#### Scenario: Repository identity stays with the tab
+
+- **GIVEN** a diff tab was opened from one repository
+- **WHEN** the selected repository changes or the Repositories view is hidden
+- **THEN** the tab keeps reading its original `repoId`, and if that repository
+  is unavailable it shows a failure with a retry

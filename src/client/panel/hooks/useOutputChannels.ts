@@ -6,14 +6,14 @@
  * the one it displays, so swapping tabs never discards another channel's lines.
  */
 
-import type { OutputChannel, RpcCall } from '../../types/domain.ts'
+import type { OutputChannel, SessionCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 import { type OutputLogState, useOutputLog } from './useOutputLog.ts'
 
 /** Inputs of {@link useOutputChannels}. */
 export interface UseOutputChannelsOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: SessionCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Whether the tab is visible; polling stops while it is hidden. */

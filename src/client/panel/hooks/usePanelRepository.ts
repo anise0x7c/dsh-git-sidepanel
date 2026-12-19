@@ -1,22 +1,33 @@
 /**
- * Repository data for the panel: the status, commit-history and live-update
- * hooks composed into the derived rows the views render, plus the refresh that
- * returns the graph pane to the top. Watcher behavior and the status fallback
- * stay with the composited hooks.
+ * Repository data for the panel: discovery and selection, the status,
+ * commit-history and live-update hooks composed for the selected repository,
+ * the derived rows the views render, and the refresh that returns the graph
+ * pane to the top.
  */
 
 import type { RefObject } from 'react'
-import { useCallback, useMemo } from 'react'
-import type { ChangeEntry, ChangeSort, RepositoryStatus } from '../../types/domain.ts'
-import type { UseContextMenu } from '../../types/dsh.ts'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { bindRepository, makeFailure } from '../../data/caller.ts'
+import type { Notify } from '../../toast/notify.ts'
+import type {
+  ChangeEntry,
+  ChangeSort,
+  RepositoryCall,
+  RepositoryStatus,
+  SessionCall,
+} from '../../types/domain.ts'
+import type { LocaleBinder, UseContextMenu } from '../../types/dsh.ts'
 import type { ChangeGroupMode, ChangeGroups } from '../change-groups.ts'
 import { groupChangeEntries, visibleChangeGroups } from '../change-groups.ts'
 import type { PanelRefs } from '../menu.ts'
+import { usePanelMenu } from '../menu.ts'
 import type { HistoryState } from './useHistory.ts'
 import { useHistory } from './useHistory.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
 import type { RepoStatusState } from './useRepoStatus.ts'
 import { useRepoStatus } from './useRepoStatus.ts'
+import type { RepositoryDiscoveryState } from './useRepositoryDiscovery.ts'
+import { useRepositoryDiscovery } from './useRepositoryDiscovery.ts'
 
 /** Inputs of {@link usePanelRepository}. */
 export interface UsePanelRepositoryOptions {
@@ -32,9 +43,17 @@ export interface UsePanelRepositoryOptions {
   readonly graphPane: RefObject<HTMLDivElement | null>
   /** Display order of the change groups; defaults to the path order. */
   readonly sort?: ChangeSort
+  /** Whether the Repositories partition is shown. */
+  readonly repositoriesVisible: boolean
+  /** Native Toast delivery for repository fallback notices. */
+  readonly notify: Notify
+  /** Locale binder. */
+  readonly t: LocaleBinder
+  /** Reset repository-owned surfaces after a switch or scope change. */
+  readonly onRepositoryChanged: (reason: 'selection' | 'scope') => void
 }
 
-/** Repository status, history and the rows derived from them. */
+/** Repository status, history, discovery and the rows derived from them. */
 export interface PanelRepositoryState {
   /** Status state, its loader and the panel wiring. */
   readonly statusState: RepoStatusState
@@ -44,7 +63,7 @@ export interface PanelRepositoryState {
   readonly reloadHistory: () => Promise<void>
   /** Repository summary of the latest status, or null outside a repository. */
   readonly repo: RepositoryStatus | null
-  /** Absolute directory the Session runs in, from the latest status. */
+  /** Absolute directory the Session runs in, from the latest discovery. */
   readonly sessionDirectory: string | undefined
   /** Absolute repository root, or the Session directory outside a repository. */
   readonly repoRoot: string | undefined
@@ -56,48 +75,93 @@ export interface PanelRepositoryState {
   readonly changeGroups: readonly ChangeGroupMode[]
   /** Whether the repository exists and its workspace and index are clean. */
   readonly clean: boolean
+  /** Repository list, selection and discovery lifecycle. */
+  readonly repositories: RepositoryDiscoveryState
+  /** Session-scoped caller for output, clone and creation operations. */
+  readonly sessionCall: SessionCall
 }
 
+/** Caller used while no repository is selected; it never reaches the Host. */
+const noRepositoryCall = (async () => {
+  throw makeFailure('no-repository', 'No Git repository is selected.')
+}) as RepositoryCall
+
 /**
- * Compose the panel's status, history and live-update state.
- * @param options - Session identity, visibility, shared refs and the graph pane.
- * @returns the status/history states and the rows they derive.
+ * Compose repository discovery, status, history and live updates.
+ * @param options - Session identity, visibility, shared refs and view flag.
+ * @returns repository state, discovery state and derived rows.
  */
 export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRepositoryState {
-  const { sessionId, useContextMenu, visible, refs, graphPane } = options
+  const { sessionId, useContextMenu, visible, refs, graphPane, repositoriesVisible, notify, t } =
+    options
   const sort = options.sort ?? 'path'
-  const statusState = useRepoStatus({ sessionId, useContextMenu, visible, refs })
-  const { call, panelId, status, loadStatus } = statusState
-  const history = useHistory({ call, refs })
+  const menu = usePanelMenu({ sessionId, useContextMenu })
+  const { call: sessionCall, menuTrigger, panelId } = menu
+  const repositories = useRepositoryDiscovery({
+    call: sessionCall,
+    refs,
+    visible,
+    repositoriesVisible,
+    notify,
+    t,
+  })
+  const invalidateRef = useRef<() => void>(() => {})
+  invalidateRef.current = repositories.invalidate
+  const { selectedRepoId, scope } = repositories
+  const repositoryCall = useMemo<RepositoryCall>(
+    () =>
+      selectedRepoId === null
+        ? noRepositoryCall
+        : bindRepository(sessionCall, selectedRepoId, () => invalidateRef.current()),
+    [sessionCall, selectedRepoId],
+  )
+  const statusState = useRepoStatus({
+    call: repositoryCall,
+    repoId: selectedRepoId,
+    scope,
+    menuTrigger,
+    panelId,
+    visible,
+    refs,
+  })
+  const { status, loadStatus } = statusState
+  const history = useHistory({ call: repositoryCall, refs, repoId: selectedRepoId, scope })
   const { graph, refreshReferences, loadGraph } = history
 
-  // A history refresh starts a new first page and returns the pane to the top,
-  // so the shorter list cannot page further by clamping its scroll position.
   const reloadHistory = useCallback(async (): Promise<void> => {
     await loadGraph()
     if (graphPane.current !== null) graphPane.current.scrollTop = 0
   }, [loadGraph, graphPane])
 
+  // A repository switch or a discovery scope change closes the previous
+  // repository's surfaces; the first render has none to close.
+  const resetRef = useRef(options.onRepositoryChanged)
+  resetRef.current = options.onRepositoryChanged
+  const previousSelected = useRef(selectedRepoId)
+  const previousScope = useRef(scope)
+  useEffect(() => {
+    if (previousScope.current !== scope) {
+      previousScope.current = scope
+      previousSelected.current = selectedRepoId
+      resetRef.current('scope')
+      return
+    }
+    if (previousSelected.current !== selectedRepoId) {
+      previousSelected.current = selectedRepoId
+      resetRef.current('selection')
+    }
+  }, [selectedRepoId, scope])
+
   const repo = status?.repo ?? null
-  // The change list uses repository-relative paths, so the directory that
-  // makes them absolute is the repository root, not the Session directory.
-  // A no-repository status carries only the Session directory.
-  const sessionDirectory = status?.cwd ?? status?.repo?.cwd
+  const sessionDirectory = repositories.sessionDirectory ?? undefined
   const repoRoot = repo?.root ?? sessionDirectory
   const files = status?.files ?? []
   const groups = useMemo(() => groupChangeEntries(files, sort), [files, sort])
   const { mergeRows, stagedRows, changedRows } = groups
   const clean =
     repo !== null && mergeRows.length === 0 && stagedRows.length === 0 && changedRows.length === 0
-  // The workspace pane keeps only its headers once the Workspace section is
-  // closed or every group it renders is collapsed; a clean workspace renders no
-  // group, so its pane keeps its share.
   const changeGroups = useMemo(() => visibleChangeGroups(groups), [groups])
 
-  // Watched repository updates are scoped: a working-tree or index change only
-  // needs the status, while a reference move re-reads the fixed-color
-  // references and reloads the newest page only when the checked-out commit is
-  // not among the loaded rows.
   const handleWorktreeChange = useCallback((): void => {
     void loadStatus({ silent: true })
   }, [loadStatus])
@@ -110,10 +174,11 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
     await reloadHistory()
   }, [refreshReferences, loadStatus, graph, reloadHistory])
   useLiveUpdates({
-    call,
+    call: repositoryCall,
+    sessionCall,
     panelId,
     visible,
-    repoRoot: repo?.root ?? null,
+    repoId: selectedRepoId,
     refs,
     onWorktreeChange: handleWorktreeChange,
     onReferencesChange: handleReferencesChange,
@@ -130,5 +195,7 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
     groups,
     changeGroups,
     clean,
+    repositories,
+    sessionCall,
   }
 }

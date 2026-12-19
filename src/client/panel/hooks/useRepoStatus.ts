@@ -1,7 +1,7 @@
 /**
- * Repository status state: the panel's command caller and menu wiring, the
- * initial load, the silent refresh actions use, and the 5 s visibility-aware
- * poll that remains as the fallback while the Host cannot watch the repository.
+ * Repository status state for the selected repository: the initial load, the
+ * silent refresh actions use, and the 5 s visibility-aware poll that remains as
+ * the fallback while the Host cannot watch the repository.
  */
 
 import type { Dispatch, SetStateAction } from 'react'
@@ -9,17 +9,21 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { POLL_INTERVAL_MS } from '../../constants.ts'
 import { toFailure } from '../../data/caller.ts'
 import type { MenuTriggerFactory } from '../../menu/trigger.ts'
-import type { Failure, RpcCall, StatusResult } from '../../types/domain.ts'
-import type { UseContextMenu } from '../../types/dsh.ts'
+import type { Failure, RepositoryCall, RepositoryScope, StatusResult } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
-import { usePanelMenu } from '../menu.ts'
 
 /** Inputs of {@link useRepoStatus}. */
 export interface UseRepoStatusOptions {
-  /** Session the panel is bound to. */
-  readonly sessionId: string
-  /** Host context-menu trigger hook; undefined when menus are unavailable. */
-  readonly useContextMenu?: UseContextMenu | undefined
+  /** Repository-scoped caller bound to the selected identity. */
+  readonly call: RepositoryCall
+  /** Selected repository identity, or null when none is selected. */
+  readonly repoId: string | null
+  /** Applied discovery scope; a scope change reloads the status. */
+  readonly scope: RepositoryScope
+  /** Host context-menu trigger binding, or null. */
+  readonly menuTrigger: MenuTriggerFactory | null
+  /** Per-panel id. */
+  readonly panelId: string
   /** Whether the tab is visible. */
   readonly visible: boolean
   /** Shared panel refs. */
@@ -34,23 +38,33 @@ export interface LoadStatusOptions {
 
 /** One request queued behind the status read that is already in flight. */
 interface QueuedStatusRead {
+  /** Identity the follow-up read belongs to. */
+  readonly identity: string
   /** Whether the follow-up read also skips the visible loading state. */
   readonly silent: boolean
 }
 
+/** The status read currently in flight. */
+interface ActiveStatusRead {
+  /** Identity the read belongs to. */
+  readonly identity: string
+  /** Promise callers join. */
+  readonly promise: Promise<void>
+}
+
 /** Status state, its loader and the panel wiring. */
 export interface RepoStatusState {
-  /** RPC caller bound to the panel's Session. */
-  readonly call: RpcCall
+  /** RPC caller bound to the selected repository. */
+  readonly call: RepositoryCall
   /** Host context-menu trigger binding, or null. */
   readonly menuTrigger: MenuTriggerFactory | null
   /** Per-panel id. */
   readonly panelId: string
-  /** Latest status, or null before the first answer. */
+  /** Latest status for the selected identity, or null before the first answer. */
   readonly status: StatusResult | null
   /** Whether the first/visible load is running. */
   readonly loading: boolean
-  /** Failed status load. */
+  /** Failed status load for the selected identity. */
   readonly loadFailure: Failure | null
   /** Clear the failed status load so an explicit retry can report again. */
   readonly setLoadFailure: Dispatch<SetStateAction<Failure | null>>
@@ -59,55 +73,65 @@ export interface RepoStatusState {
 }
 
 /**
- * Load the repository status once, then keep it fresh. The periodic check
- * stands down while the tab is hidden or an action/confirmation owns the
- * panel; this loader itself never drops a request.
- *
- * Explicit requests that arrive while a status read is in flight are not
- * dropped: they fold into at most one follow-up read. Every caller receives a
- * Promise that settles after the read satisfying its request, so an action
- * stays busy until the post-write snapshot has actually arrived. Only one
- * status RPC is ever outstanding.
+ * Load the repository status for one selected repository identity, then keep
+ * it fresh. A switch of identity or scope immediately hides the previous
+ * answer and drops its in-flight read. Explicit requests that arrive while a
+ * read is in flight fold into at most one follow-up read, and every caller
+ * receives a promise that settles after the read satisfying its request.
  * @param options - hook inputs.
  * @returns status state, its loader and the panel wiring.
  */
 export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
-  const { sessionId, useContextMenu, visible, refs } = options
-  const { call, menuTrigger, panelId } = usePanelMenu({ sessionId, useContextMenu })
-  const [status, setStatus] = useState<StatusResult | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [loadFailure, setLoadFailure] = useState<Failure | null>(null)
-  const activeRead = useRef<Promise<void> | null>(null)
+  const { call, repoId, scope, menuTrigger, panelId, visible, refs } = options
+  const identity = `${repoId ?? ''}\u0000${scope}`
+  const identityRef = useRef(identity)
+  identityRef.current = identity
+  const [answer, setAnswer] = useState<{ identity: string; status: StatusResult } | null>(null)
+  const [failureAnswer, setFailureAnswer] = useState<{
+    identity: string
+    failure: Failure
+  } | null>(null)
+  const [loadingAnswer, setLoadingAnswer] = useState<{ identity: string; loading: boolean } | null>(
+    null,
+  )
+  const activeRead = useRef<ActiveStatusRead | null>(null)
   const queuedRead = useRef<QueuedStatusRead | null>(null)
 
   const drain = useCallback(
-    async (firstSilent: boolean): Promise<void> => {
+    async (firstSilent: boolean, requestIdentity: string): Promise<void> => {
       refs.inFlight.current = true
       let silent = firstSilent
       try {
         for (;;) {
-          if (!silent) setLoading(true)
+          if (identityRef.current !== requestIdentity) return
+          if (!silent) setLoadingAnswer({ identity: requestIdentity, loading: true })
           try {
             const value = await call('status')
-            if (!refs.mounted.current) return
-            setStatus(value)
-            setLoadFailure(null)
+            if (!refs.mounted.current || identityRef.current !== requestIdentity) return
+            setAnswer({ identity: requestIdentity, status: value })
+            setFailureAnswer((previous) =>
+              previous !== null && previous.identity === requestIdentity ? null : previous,
+            )
           } catch (error) {
-            if (!refs.mounted.current) return
-            setLoadFailure(toFailure(error))
+            if (!refs.mounted.current || identityRef.current !== requestIdentity) return
+            setFailureAnswer({ identity: requestIdentity, failure: toFailure(error) })
           }
           const queued = queuedRead.current
-          if (queued === null) return
+          if (queued === null || queued.identity !== requestIdentity) return
           queuedRead.current = null
           silent = queued.silent
         }
       } finally {
-        // No await separates the last read from releasing the flag, so a poll
-        // or watch signal can never start a competing read in between.
-        refs.inFlight.current = false
-        queuedRead.current = null
-        activeRead.current = null
-        if (refs.mounted.current) setLoading(false)
+        // Only the read that still owns this identity may release its flag;
+        // an abandoned read must not clear a newer identity's state.
+        if (activeRead.current?.identity === requestIdentity) {
+          activeRead.current = null
+          queuedRead.current = null
+          refs.inFlight.current = false
+          if (refs.mounted.current && identityRef.current === requestIdentity) {
+            setLoadingAnswer({ identity: requestIdentity, loading: false })
+          }
+        }
       }
     },
     [call, refs],
@@ -115,32 +139,47 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
 
   const loadStatus = useCallback(
     (loadOptions: LoadStatusOptions = {}): Promise<void> => {
+      if (repoId === null) return Promise.resolve()
+      const requestIdentity = identity
       const silent = loadOptions.silent === true
       const active = activeRead.current
-      if (active !== null) {
-        // Requests during one read coalesce: the follow-up is visible when any
-        // of the folded requests wanted the visible loading state.
+      if (active !== null && active.identity === requestIdentity) {
         const queued = queuedRead.current
-        queuedRead.current = { silent: (queued?.silent ?? true) && silent }
-        return active
+        queuedRead.current = {
+          identity: requestIdentity,
+          silent: (queued?.silent ?? true) && silent,
+        }
+        return active.promise
       }
-      const read = drain(silent)
-      activeRead.current = read
-      return read
+      const promise = drain(silent, requestIdentity)
+      activeRead.current = { identity: requestIdentity, promise }
+      return promise
     },
-    [drain],
+    [drain, identity, repoId],
   )
 
+  // Switching repository or scope hides the previous answer immediately, drops
+  // its queued work and reads the new identity once.
   useEffect(() => {
+    setAnswer(null)
+    setFailureAnswer(null)
+    setLoadingAnswer({ identity, loading: repoId !== null })
+    if (repoId === null) {
+      activeRead.current = null
+      queuedRead.current = null
+      refs.inFlight.current = false
+      return
+    }
+    activeRead.current = null
+    queuedRead.current = null
+    refs.inFlight.current = false
     void loadStatus()
-  }, [loadStatus])
+  }, [identity, repoId, loadStatus, refs])
 
   useEffect(() => {
     if (!visible) return undefined
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      // The Host watches the repository: its change signal is the primary
-      // path, and this periodic check is only the fallback.
       if (refs.watching.current) return
       if (refs.inFlight.current || refs.busy.current !== null || refs.confirm.current !== null)
         return
@@ -148,6 +187,25 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
     }, POLL_INTERVAL_MS)
     return () => clearInterval(timer)
   }, [visible, loadStatus, refs])
+
+  const status =
+    answer !== null && answer.identity === identity && repoId !== null ? answer.status : null
+  const loadFailure =
+    failureAnswer !== null && failureAnswer.identity === identity && repoId !== null
+      ? failureAnswer.failure
+      : null
+  const loading =
+    repoId !== null &&
+    (loadingAnswer === null || loadingAnswer.identity !== identity ? true : loadingAnswer.loading)
+  const setLoadFailure = useCallback<Dispatch<SetStateAction<Failure | null>>>((next) => {
+    const currentIdentity = identityRef.current
+    setFailureAnswer((previous) => {
+      const currentFailure =
+        previous !== null && previous.identity === currentIdentity ? previous.failure : null
+      const value = typeof next === 'function' ? next(currentFailure) : next
+      return value === null ? null : { identity: currentIdentity, failure: value }
+    })
+  }, [])
 
   return { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus }
 }

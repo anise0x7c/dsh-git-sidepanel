@@ -31,6 +31,7 @@ import { zh } from './locale/zh.ts'
 import { resolveMenuActions } from './menu/actions.ts'
 import { createChangePreferenceSource } from './panel/change-preference.ts'
 import { GitPanel } from './panel/GitPanel.tsx'
+import { createViewPreferenceSource } from './panel/view-preference.ts'
 import { AiCommitSettings } from './settings/AiCommitSettings.tsx'
 import { installStyles } from './styles.ts'
 import { DiffTabTitle, GitTabTitle } from './titles.tsx'
@@ -120,6 +121,8 @@ export function apply(ctx: ClientContext): void {
   // form for the bundle's row; without that domain it stays unavailable and the
   // panels keep the flat list in path order.
   const changePreference = createChangePreferenceSource()
+  // One profile-backed record of the three partition visibility flags.
+  const viewPreference = createViewPreferenceSource()
   // One single-notice store backs every success and failure notice. The
   // guarded native Toast host renders it; when the host provides no Toast
   // component the same callback falls back to the shared notification service.
@@ -194,7 +197,7 @@ export function apply(ctx: ClientContext): void {
     GIT_ID,
     GitPanel,
     'git-sidepanel: git tab body',
-    () => ({ notify, changePreference }),
+    () => ({ notify, changePreference, viewPreference }),
   )
   registerPaneSlot(
     ctx,
@@ -315,6 +318,10 @@ export function apply(ctx: ClientContext): void {
         changePreference.attach(settingsForm)
         return () => changePreference.attach(undefined)
       }, 'git-sidepanel: change view profile record')
+      settingsCtx.effect(() => {
+        viewPreference.attach(settingsForm)
+        return () => viewPreference.attach(undefined)
+      }, 'git-sidepanel: view visibility profile record')
       settingsCtx.effect(
         () =>
           settingsCtx.slots.inject('plugins.row.config', () =>

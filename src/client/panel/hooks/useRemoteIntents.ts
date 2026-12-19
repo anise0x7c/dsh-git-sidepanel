@@ -10,7 +10,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { useRef } from 'react'
 import { makeFailure } from '../../data/caller.ts'
-import type { Failure, RemoteInfo, RepositoryStatus, RpcCall } from '../../types/domain.ts'
+import type { Failure, RemoteInfo, RepositoryCall, RepositoryStatus } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
 import type { RemoteDialogState } from '../remote-dialog.ts'
@@ -31,7 +31,7 @@ interface PublishBranch {
 /** Inputs of {@link useRemoteIntents}. */
 export interface UseRemoteIntentsOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */

@@ -63,11 +63,11 @@ export interface RepositoryInfo {
    * revert from the repository's metadata, so the commit menu can offer
    * **Abort Rebase** only while one is actually running.
    */
-  state?: RepositoryOperation
+  state?: RepositoryOperationState
 }
 
 /** In-progress multi-step operations the commit menu can report. */
-export type RepositoryOperation = 'idle' | 'merge' | 'rebase' | 'cherry-pick' | 'revert'
+export type RepositoryOperationState = 'idle' | 'merge' | 'rebase' | 'cherry-pick' | 'revert'
 
 /** Repository summary joined with the Session working directory it was read in. */
 export interface RepositoryStatus extends RepositoryInfo {
@@ -78,27 +78,42 @@ export interface RepositoryStatus extends RepositoryInfo {
 /**
  * Value of the `status` operation.
  *
- * Outside a repository the read cannot fill `repo`, so the working directory
- * travels in the top-level `cwd` instead. Inside one, `repo.cwd` carries it and
- * the top-level field is omitted.
+ * The repository is already resolved from its `repoId`, so the answer always
+ * names one; whether any repository exists is decided by repository discovery.
  */
-export type StatusResult =
-  | {
-      /** Repository summary. */
-      repo: RepositoryStatus
-      /** Absolute Session working directory; omitted because `repo.cwd` carries it. */
-      cwd?: string
-      /** Changed files, path-unordered as Git reports them. */
-      files: ChangeEntry[]
-    }
-  | {
-      /** No repository contains the working directory. */
-      repo: null
-      /** Absolute Session working directory. */
-      cwd: string
-      /** Always empty outside a repository. */
-      files: ChangeEntry[]
-    }
+export interface StatusResult {
+  /** Repository summary. */
+  repo: RepositoryStatus
+  /** Changed files, path-unordered as Git reports them. */
+  files: ChangeEntry[]
+}
+
+/** Scope of one repository discovery request. */
+export type RepositoryScope = 'current' | 'descendants'
+
+/** One repository the Host discovered for a Session. */
+export interface RepositoryEntry {
+  /** Opaque Host-assigned identity bound to the Session and canonical root. */
+  repoId: string
+  /** Display name, the repository root's final path segment. */
+  name: string
+  /** Absolute canonical repository root, for display and copy only. */
+  root: string
+  /** Root relative to the Session directory with `/` separators, for display. */
+  relativePath: string
+  /** Whether the repository contains the Session directory. */
+  containsSession: boolean
+}
+
+/** Value of the `repositories` operation. */
+export interface RepositoriesResult {
+  /** Absolute Session working directory discovery started from. */
+  sessionDirectory: string
+  /** Discovered repositories sorted by their relative path. */
+  repositories: RepositoryEntry[]
+  /** Whether a discovery limit left the list incomplete. */
+  truncated: boolean
+}
 
 /** One commit row of the commit graph. */
 export interface CommitSummary {
@@ -294,6 +309,8 @@ export interface CloneResult {
   ok: true
   /** Repository-relative destination the clone wrote. */
   path: string
+  /** Host-assigned identity of the newly cloned repository. */
+  repoId: string
 }
 
 /** Object hash algorithm of a repository created by the panel. */
@@ -304,6 +321,8 @@ export interface InitResult {
   ok: true
   /** Branch the new repository's HEAD points at. */
   branch: string
+  /** Host-assigned identity of the newly created repository. */
+  repoId: string
 }
 
 /** Value of the `checkout-ref` operation. */
@@ -510,6 +529,7 @@ export interface AiCommitModelsResult {
 
 /** Result type of every RPC operation, keyed by operation name. */
 export interface GitGraphRpcValues {
+  repositories: RepositoriesResult
   status: StatusResult
   'generate-commit-message': { message: string }
   'ai-commit-prompt': AiCommitPromptPreview
@@ -575,18 +595,36 @@ export type GitGraphOperation = keyof GitGraphRpcValues
 /** Union of every operation value. */
 export type GitGraphRpcValue = GitGraphRpcValues[GitGraphOperation]
 
-/** Operation arguments, excluding the Session identity both halves add. */
-export interface GitGraphPayloads {
-  status: Record<never, never>
-  'generate-commit-message': Record<never, never>
+/** Operations that address a Session or one of its non-repository concerns. */
+export type SessionOperation =
+  | 'repositories'
+  | 'ai-commit-prompt'
+  | 'ai-commit-models'
+  | 'clone'
+  | 'init'
+  | 'unwatch'
+  | 'output'
+  | 'clear-output'
+
+/** Operations that address one repository through a Host-assigned identity. */
+export type RepositoryOperation = Exclude<GitGraphOperation, SessionOperation>
+
+/** Operation arguments of the Session-scoped operations. */
+export interface SessionPayloads {
+  /** `scope` selects only the containing repository or also descendants. */
+  repositories: { scope: RepositoryScope }
   /** `settings` previews unsaved values; omitted settings use the saved ones. */
   'ai-commit-prompt': { settings?: Partial<AiCommitSettings> }
   'ai-commit-models': Record<never, never>
-  /** `offset` skips that many of the newest commits; the first page omits it. */
-  history: { offset?: number }
-  references: Record<never, never>
-  /** `panel` identifies the subscribing panel for as long as it polls. */
-  watch: { panel: string }
+  clone: { url: string; path: string }
+  /**
+   * Create a repository in the Session working directory. `objectFormat`
+   * selects the object hash algorithm and defaults to `sha1`.
+   */
+  init: {
+    branch: string
+    objectFormat?: InitObjectFormat
+  }
   unwatch: { panel: string }
   /**
    * `since` skips entries at or before that cursor; the first read omits it.
@@ -594,6 +632,21 @@ export interface GitGraphPayloads {
    */
   output: { since?: number; channel?: OutputChannel }
   'clear-output': { channel?: OutputChannel }
+}
+
+/**
+ * Operation arguments of the repository-scoped operations, without the
+ * identity. The browser's repository caller adds `repoId`; the Host always
+ * resolves the repository from that identity.
+ */
+export interface RepositoryPayloads {
+  status: Record<never, never>
+  'generate-commit-message': Record<never, never>
+  /** `offset` skips that many of the newest commits; the first page omits it. */
+  history: { offset?: number }
+  references: Record<never, never>
+  /** `panel` identifies the subscribing panel for as long as it polls. */
+  watch: { panel: string }
   'commit-details': { oid: string }
   branches: Record<never, never>
   stage: { paths: string[] }
@@ -624,15 +677,6 @@ export interface GitGraphPayloads {
   'push-to': { remote: string }
   publish: { remote?: string }
   sync: Record<never, never>
-  clone: { url: string; path: string }
-  /**
-   * Create a repository in the Session working directory. `objectFormat`
-   * selects the object hash algorithm and defaults to `sha1`.
-   */
-  init: {
-    branch: string
-    objectFormat?: InitObjectFormat
-  }
   tags: Record<never, never>
   stashes: Record<never, never>
   merge: { ref: string }
@@ -652,6 +696,16 @@ export interface GitGraphPayloads {
   'stash-drop': { ref: string }
   'stash-drop-all': Record<never, never>
   diff: { path: string; staged?: boolean; untracked?: boolean; commit?: string; origPath?: string }
+}
+
+/**
+ * Operation arguments on the wire, including the identity both halves add for
+ * session and repository operations alike.
+ */
+export type GitGraphPayloads = {
+  [Operation in SessionOperation]: SessionPayloads[Operation]
+} & {
+  [Operation in RepositoryOperation]: RepositoryPayloads[Operation] & { repoId: string }
 }
 
 /** One complete RPC request body. */

@@ -9,12 +9,20 @@ import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'
 import { makeFailure, toFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
-import type { ChangeEntry, CommitResult, Failure, OkResult, RpcCall } from '../../types/domain.ts'
+import type {
+  ChangeEntry,
+  CommitResult,
+  Failure,
+  OkResult,
+  RepositoryCall,
+} from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
+import { runConfirmedAction } from '../change-confirm.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import { commitAmends, commitSignsOff, commitStagesAll } from '../commit-mode.ts'
 import type { ConfirmState } from '../confirm.ts'
 import type { PanelRefs } from '../menu.ts'
+import { useCommitDraft } from './useCommitDraft.ts'
 
 /** Upper bound of one generation request; the Host gives up after 60 s. */
 export const SUGGEST_TIMEOUT_MS = 75_000
@@ -68,7 +76,9 @@ export type Perform = <Result>(
 /** Inputs of {@link useChangeActions}. */
 export interface UseChangeActionsOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
+  /** Selected repository identity, keying the commit-message draft. */
+  readonly repoId: string | null
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */
@@ -125,29 +135,32 @@ export interface ChangeActionsState {
  * @returns action state and handlers.
  */
 export function useChangeActions(options: UseChangeActionsOptions): ChangeActionsState {
-  const { call, t, refs, files, stagedFiles, loadStatus, loadGraph, notify, setConfirm } = options
+  const { call, repoId, t, refs, files, stagedFiles, loadStatus, loadGraph, notify, setConfirm } =
+    options
   const [actionFailure, setActionFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [message, setMessageState] = useState('')
-  // Every message write goes through this ref first, so a generation that
-  // resolves between two renders still compares against the latest text.
-  const messageRef = useRef('')
-  const setMessage = useCallback<Dispatch<SetStateAction<string>>>((next) => {
-    const value = typeof next === 'function' ? next(messageRef.current) : next
-    messageRef.current = value
-    setMessageState(value)
-  }, [])
   const [suggesting, setSuggesting] = useState(false)
   const suggestingRef = useRef(false)
+  const repoIdRef = useRef(repoId)
+  repoIdRef.current = repoId
   // A successful commit bumps this counter, invalidating a generation that was
   // already in flight; its late answer must not refill the emptied box.
   const suggestEpochRef = useRef(0)
+  const { message, messageRef, setMessage } = useCommitDraft({
+    repoId,
+    onRepositoryChanged: () => {
+      suggestEpochRef.current += 1
+      suggestingRef.current = false
+      setSuggesting(false)
+    },
+  })
   refs.busy.current = busy
 
   const perform = useCallback<Perform>(
     async (name, operation, actionOptions = {}) => {
       if (refs.busy.current !== null) return undefined
       refs.busy.current = name
+      refs.setBusy(name)
       setBusy(name)
       setActionFailure(null)
       try {
@@ -168,6 +181,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
         return undefined
       } finally {
         refs.busy.current = null
+        refs.setBusy(null)
         if (refs.mounted.current) setBusy(null)
       }
     },
@@ -195,11 +209,17 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     setActionFailure(null)
     const typed = messageRef.current
     const epoch = suggestEpochRef.current
+    const originRepoId = repoIdRef.current
     void (async () => {
       try {
         const result = await withSuggestTimeout(call('generate-commit-message'))
         if (!refs.mounted.current) return
-        if (suggestEpochRef.current !== epoch || messageRef.current !== typed) return
+        if (
+          suggestEpochRef.current !== epoch ||
+          repoIdRef.current !== originRepoId ||
+          messageRef.current !== typed
+        )
+          return
         if (result.message === '') return
         setMessage(result.message)
         notify(t('commit.suggestDone'), true, {
@@ -211,8 +231,10 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
       } catch (error) {
         if (refs.mounted.current) setActionFailure(toFailure(error))
       } finally {
-        suggestingRef.current = false
-        if (refs.mounted.current) setSuggesting(false)
+        if (suggestEpochRef.current === epoch) {
+          suggestingRef.current = false
+          if (refs.mounted.current) setSuggesting(false)
+        }
       }
     })()
   }
@@ -276,63 +298,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     const current = refs.confirm.current
     if (current === null) return
     setConfirm(null)
-    if (current.kind === 'commitAll') {
-      runCommit(current.mode, true)
-      return
-    }
-    if (current.kind === 'discard') {
-      void perform('discard', () =>
-        call('discard', { path: current.entry.path, untracked: current.entry.untracked === true }),
-      )
-      return
-    }
-    if (current.kind === 'discardAll') {
-      const entries = current.entries
-      void perform('discard', async () => {
-        for (const entry of entries)
-          await call('discard', { path: entry.path, untracked: entry.untracked === true })
-      })
-      return
-    }
-    if (current.kind === 'undoCommit') {
-      void perform('undo-commit', () => call('undo-commit'), {
-        notice: t('commit.undoDone'),
-        graph: true,
-      })
-      return
-    }
-    if (current.kind === 'dropStash') {
-      void perform('stash-drop', () => call('stash-drop', { ref: current.ref }), {
-        notice: t('stash.dropped', { ref: current.ref }),
-      })
-      return
-    }
-    if (current.kind === 'dropAllStashes') {
-      void perform('stash-drop-all', () => call('stash-drop-all'), {
-        notice: t('stash.droppedAll'),
-      })
-      return
-    }
-    if (current.kind === 'deleteTag') {
-      void perform('delete-tag', () => call('delete-tag', { tag: current.tag }), {
-        notice: t('scm.deletedTag', { name: current.tag }),
-        graph: true,
-      })
-      return
-    }
-    if (current.kind === 'deleteRemoteBranch') {
-      void perform(
-        'delete-remote-branch',
-        () => call('delete-remote-branch', { remote: current.remote, branch: current.branch }),
-        {
-          notice: t('scm.deletedRemoteBranch', {
-            remote: current.remote,
-            branch: current.branch,
-          }),
-          graph: true,
-        },
-      )
-    }
+    runConfirmedAction({ confirm: current, call, perform, t, runCommit })
   }
 
   return {

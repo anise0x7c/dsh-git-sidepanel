@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef } from 'react'
-import type { RepositoryStatus, RpcCall } from '../../types/domain.ts'
+import type { RepositoryCall, RepositoryStatus, SessionCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommandContext, CommandSurface } from '../commands/context.ts'
 import { runCommand } from '../commands/run.ts'
@@ -20,7 +20,13 @@ import type { Perform } from './useChangeActions.ts'
 /** Inputs of {@link useScmDialog}. */
 export interface UseScmDialogOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
+  /** Session-scoped RPC caller for clone and creation. */
+  readonly sessionCall: SessionCall
+  /** Refresh the repository list after a successful clone. */
+  readonly onRepositoryCloned?: () => void
+  /** Refresh the list and select the repository created by `init`. */
+  readonly onRepositoryCreated?: (repoId: string) => void
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */
@@ -65,7 +71,7 @@ export interface ScmFormState {
  * @returns the open form and its bindings.
  */
 export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
-  const { call, t, refs, repo, perform, dialog, closeDialog, updateDialog } = options
+  const { call, sessionCall, t, refs, repo, perform, dialog, closeDialog, updateDialog } = options
   // The clone folder follows the URL until the user edits the folder itself.
   const pathEdited = useRef(false)
 
@@ -75,15 +81,27 @@ export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
     if (dialogKind !== 'clone') pathEdited.current = false
   }, [dialogKind])
 
-  const context: CommandContext = { call, t, repo, refs }
+  const context: CommandContext = { call, sessionCall, t, repo, refs }
   // A submit runs from the open form, which the menu already retired.
   const surface: CommandSurface = { prepare: () => {}, perform }
 
   const submitDialog = (): void => {
     const current = dialog
     if (current === null) return
-    const after = (): void => {
+    const after = (result: unknown): void => {
       closeDialog()
+      if (current.kind === 'clone') options.onRepositoryCloned?.()
+      if (current.kind === 'init') {
+        const repoId =
+          result !== null &&
+          typeof result === 'object' &&
+          'repoId' in result &&
+          typeof result.repoId === 'string'
+            ? result.repoId
+            : null
+        if (repoId === null) options.onRepositoryCloned?.()
+        else options.onRepositoryCreated?.(repoId)
+      }
     }
     if (current.kind === 'clone') {
       runCommand(

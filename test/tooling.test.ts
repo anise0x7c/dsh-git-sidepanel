@@ -359,6 +359,11 @@ test('the distributed Host entry loads and disposes without a compiler or develo
       const resolved = Config({ aiCommit: { language: 'zh' } })
       assert.equal(resolved.aiCommit.get().language, 'zh')
       assert.equal(resolved.aiCommit.get().scope, 'all')
+      assert.deepEqual(resolved.views.get(), {
+        repositories: false,
+        workspace: true,
+        graph: true,
+      })
       const routes = new Map()
       const cleanup = apply({
         effect: (setup) => setup(),

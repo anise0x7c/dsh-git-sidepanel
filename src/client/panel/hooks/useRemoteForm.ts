@@ -8,7 +8,7 @@
  */
 
 import { useRef } from 'react'
-import type { OkResult, RemoteInfo, RpcCall } from '../../types/domain.ts'
+import type { OkResult, RemoteInfo, RepositoryCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
 import type { RemoteDialogState } from '../remote-dialog.ts'
@@ -17,7 +17,7 @@ import type { Perform } from './useChangeActions.ts'
 /** Inputs of {@link useRemoteForm}. */
 export interface UseRemoteFormOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */

@@ -28,6 +28,7 @@ import { usePanelSurfaces } from './hooks/usePanelSurfaces.ts'
 import { useRemoteActions } from './hooks/useRemoteActions.ts'
 import { useScmActions } from './hooks/useScmActions.ts'
 import { createMenuTargets, usePanelRefs } from './menu.ts'
+import type { ViewPreferenceSource } from './view-preference.ts'
 import { BranchHeader } from './views/BranchHeader.tsx'
 import { CommitBox } from './views/CommitBox.tsx'
 import { CommitDetails } from './views/CommitDetails.tsx'
@@ -37,6 +38,7 @@ import { OutputPanel } from './views/OutputPanel.tsx'
 import { PanelStage, PromptLayer } from './views/PanelLayers.tsx'
 import { PanelPrompt } from './views/PanelPrompt.tsx'
 import { PanelRemoteControls } from './views/PanelRemoteControls.tsx'
+import { RepositoriesSection } from './views/RepositoriesSection.tsx'
 import { ScmToolbar } from './views/ScmToolbar.tsx'
 import { SplitView } from './views/SplitView.tsx'
 import { WorkspaceSection } from './views/WorkspaceSection.tsx'
@@ -50,6 +52,8 @@ export interface GitPanelProps {
   readonly notify: Notify
   /** Profile record of the change groups' file view and display order. */
   readonly changePreference: ChangePreferenceSource
+  /** Profile record of the three partition visibility flags. */
+  readonly viewPreference: ViewPreferenceSource
 }
 
 /** Render and wire the Session's toolbar, split, and transient surfaces. */
@@ -60,14 +64,15 @@ export function GitPanel({
   useContextMenu,
   notify,
   changePreference,
+  viewPreference,
 }: GitPanelProps) {
   const tab = useTabInfo().tab
   const visible = tab.visible !== false
   const root = React.useRef<HTMLDivElement | null>(null)
   const refs = usePanelRefs()
-  const layout = usePanelLayout()
-  const { graphPane, openSections, toggleSection } = layout
-  const surfaces = usePanelSurfaces(refs, visible)
+  const layout = usePanelLayout({ source: viewPreference, notify, t })
+  const { graphPane, openSections, toggleSection, views, toggleView } = layout
+  const surfaces = usePanelSurfaces(refs, visible, views)
   const { state, dispatch } = surfaces
   const { menu, prompt, card, channel } = state
   const changeView = useChangeView(changePreference)
@@ -82,6 +87,8 @@ export function GitPanel({
     groups,
     changeGroups,
     clean,
+    repositories,
+    sessionCall,
   } = usePanelRepository({
     sessionId,
     useContextMenu,
@@ -89,6 +96,16 @@ export function GitPanel({
     refs,
     graphPane,
     sort: changeView.sort,
+    repositoriesVisible: views.repositories,
+    notify,
+    t,
+    onRepositoryChanged: (reason) => {
+      dispatch({ type: 'reset', ...(reason === 'scope' ? { keepMenu: 'toolbar' } : {}) })
+      actions.setActionFailure(null)
+      expansion.reset()
+      branch.resetBranches()
+      changeView.resetFolders()
+    },
   })
   const { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus } =
     statusState
@@ -96,6 +113,7 @@ export function GitPanel({
   const { mergeRows, stagedRows, changedRows } = groups
   const actions = useChangeActions({
     call,
+    repoId: repositories.selectedRepoId,
     t,
     refs,
     files,
@@ -108,9 +126,11 @@ export function GitPanel({
   const { busy, message, perform, setActionFailure } = actions
   const branch = useBranches({
     call,
+    sessionCall,
     t,
     refs,
     repo,
+    repoId: repositories.selectedRepoId,
     perform,
     open: menu === 'branch',
     closeMenu: surfaces.closeBranchMenu,
@@ -129,6 +149,8 @@ export function GitPanel({
   })
   const remote = useRemoteActions({
     call,
+    sessionCall,
+    repoId: repositories.selectedRepoId,
     t,
     refs,
     repo,
@@ -161,16 +183,25 @@ export function GitPanel({
 
   const isOutput = card?.kind === 'output'
   const output = useOutputChannels({
-    call,
+    call: sessionCall,
     refs,
     visible,
     active: isOutput,
     channel,
   }).current
   const selected = card?.kind === 'details' ? card : null
-  const details = useCommitDetails({ call, refs, selection: selected })
-  const expansion = useCommitExpansion({ call, refs })
-  const { openDiff, openFileAtCommit } = usePanelDiffTabs(tab.actions, repoRoot)
+  const details = useCommitDetails({
+    call,
+    refs,
+    repoId: repositories.selectedRepoId,
+    selection: selected,
+  })
+  const expansion = useCommitExpansion({ call, refs, repoId: repositories.selectedRepoId })
+  const { openDiff, openFileAtCommit } = usePanelDiffTabs(
+    tab.actions,
+    repositories.selectedRepoId ?? '',
+    repoRoot,
+  )
 
   useCardEscape({
     visible,
@@ -199,7 +230,7 @@ export function GitPanel({
     retryDetails: details.retryCommit,
   })
   const progress = useMinimumVisible(
-    loading || graphLoading || history.moreLoading || busy !== null,
+    loading || graphLoading || history.moreLoading || busy !== null || repositories.loading,
     PROGRESS_MIN_VISIBLE_MS,
   )
 
@@ -221,6 +252,7 @@ export function GitPanel({
   }
   const refreshAll = (): void => {
     setActionFailure(null)
+    void repositories.reload()
     void loadStatus({ silent: true })
     void reloadHistory()
     if (selected !== null) details.retryCommit()
@@ -229,6 +261,8 @@ export function GitPanel({
   const scm = useScmActions({
     t,
     call,
+    sessionCall,
+    repoId: repositories.selectedRepoId,
     refs,
     repo,
     open: menu === 'workspace',
@@ -283,6 +317,12 @@ export function GitPanel({
     openDialog: surfaces.openScm,
     closeDialog: surfaces.closeScm,
     updateDialog: surfaces.updateScm,
+    onRepositoryCloned: () => {
+      void repositories.reload()
+    },
+    onRepositoryCreated: (repoId) => {
+      void repositories.reload({ prefer: repoId })
+    },
   })
   const targets = createMenuTargets({
     sessionId,
@@ -322,7 +362,7 @@ export function GitPanel({
 
   const branchLabel =
     repo === null
-      ? loading && status === null
+      ? (repositories.loading || loading) && status === null
         ? t('loading')
         : null
       : repo.detached === true
@@ -332,12 +372,23 @@ export function GitPanel({
           : repo.branch
   const ahead = repo?.ahead ?? 0
   const fold = panelFoldState(openSections, changeGroups)
-  const initialPhase = initialPanelPhase({
-    loading,
-    hasStatus: status !== null,
-    hasRepository: repo !== null,
-    failure: loadFailure,
-  })
+  const discoveryFailure =
+    repositories.failure !== null &&
+    repositories.repositories.length === 0 &&
+    repositories.selectedRepoId === null
+  const initialPhase =
+    repositories.selectedRepoId === null
+      ? discoveryFailure
+        ? ({ kind: 'failure', failure: repositories.failure } as const)
+        : repositories.sessionDirectory === null || repositories.loading
+          ? ({ kind: 'loading' } as const)
+          : ({ kind: 'no-repository' } as const)
+      : initialPanelPhase({
+          loading,
+          hasStatus: status !== null,
+          hasRepository: repo !== null,
+          failure: loadFailure,
+        })
   const commitRows = React.useMemo<CommitFileRow[]>(
     () =>
       sortChangeEntries(details.details?.files ?? []).map((file) => ({ ...file, kind: 'commit' })),
@@ -404,9 +455,27 @@ export function GitPanel({
           setActionFailure(null)
           dispatch({ type: 'show-output' })
         }}
+        views={views}
+        onToggleView={toggleView}
+      />
+      <RepositoriesSection
+        t={t}
+        visible={views.repositories}
+        open={openSections.repositories === true}
+        onToggle={() => toggleSection('repositories')}
+        repositories={repositories.repositories}
+        selectedRepoId={repositories.selectedRepoId}
+        loading={repositories.loading}
+        failure={repositories.failure}
+        truncated={repositories.truncated}
+        busy={busy !== null}
+        onSelect={repositories.select}
+        onRetry={() => {
+          void repositories.reload()
+        }}
       />
       <PanelStage card={cardNode} output={isOutput}>
-        {repo === null ? null : (
+        {repo === null || views.workspace !== true ? null : (
           <CommitBox
             t={t}
             message={message}
@@ -436,7 +505,8 @@ export function GitPanel({
               phase={initialPhase}
               sessionDirectory={sessionDirectory}
               onRetry={() => {
-                void loadStatus()
+                if (repositories.selectedRepoId === null) void repositories.reload()
+                else void loadStatus()
               }}
               onRefresh={refreshAll}
               onInit={() => {
@@ -457,6 +527,8 @@ export function GitPanel({
             groupsCollapsed={fold.groupsCollapsed}
             workspaceCollapsed={fold.workspaceCollapsed}
             graphCollapsed={fold.graphCollapsed}
+            workspaceVisible={views.workspace}
+            graphVisible={views.graph}
             onGraphScroll={(event) => pageGraphOnScroll(event, history.loadMore)}
             graphRef={graphPane}
             workspace={

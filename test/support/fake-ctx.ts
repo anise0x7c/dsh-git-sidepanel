@@ -482,11 +482,20 @@ export function createConfigForm(
       instructions: '',
     },
     changes: { view: 'list', sort: 'path' },
+    views: { repositories: false, workspace: true, graph: true },
   }
   let snapshot: ConfigFormSnapshot<unknown> = {
     status: 'ready',
-    value: { aiCommit: { ...defaults.aiCommit }, changes: { ...defaults.changes } },
-    base: { aiCommit: { ...defaults.aiCommit }, changes: { ...defaults.changes } },
+    value: {
+      aiCommit: { ...defaults.aiCommit },
+      changes: { ...defaults.changes },
+      views: { ...defaults.views },
+    },
+    base: {
+      aiCommit: { ...defaults.aiCommit },
+      changes: { ...defaults.changes },
+      views: { ...defaults.views },
+    },
     user: {},
     revision: 1,
     writable: true,

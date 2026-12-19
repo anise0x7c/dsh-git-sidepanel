@@ -232,6 +232,8 @@ export function errorText(t: LocaleBinder, failure: Failure | null | undefined):
   if (code === 'bad-request') return t('error.badRequest')
   if (code === 'workspace-not-found') return t('error.workspaceNotFound')
   if (code === 'session-not-found') return t('error.sessionNotFound')
+  if (code === 'repository-not-found') return t('error.repositoryNotFound')
+  if (code === 'no-repository') return t('error.noRepository')
   if (code === 'not-a-repository') return t('noRepo.title')
   if (code === 'discard-unborn') return t('error.discardUnborn')
   if (code === 'unknown-commit') return t('error.unknownCommit')

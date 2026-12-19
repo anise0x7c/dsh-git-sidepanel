@@ -21,7 +21,11 @@ import { delegate, runCommand } from '../../src/client/panel/commands/run.ts'
 import { SCM_COMMANDS, SCM_SUBMISSIONS } from '../../src/client/panel/commands/scm.ts'
 import type { Perform, PerformOptions } from '../../src/client/panel/hooks/useChangeActions.ts'
 import type { PanelRefs } from '../../src/client/panel/menu.ts'
-import type { RepositoryStatus, RpcCall } from '../../src/client/types/domain.ts'
+import type {
+  RepositoryCall,
+  RepositoryStatus,
+  SessionCall,
+} from '../../src/client/types/domain.ts'
 import type { LocaleBinder } from '../../src/client/types/dsh.ts'
 
 /** One recorded Host request. */
@@ -63,7 +67,8 @@ function recordingPanel(options: { repo?: RepositoryStatus | null; busy?: string
   const call = ((op: string, payload?: unknown) => {
     calls.push({ op, payload })
     return Promise.resolve({ ok: true })
-  }) as unknown as RpcCall
+  }) as unknown as RepositoryCall
+  const sessionCall = call as unknown as SessionCall
   const refs = {
     inFlight: { current: false },
     busy: { current: options.busy ?? null },
@@ -76,6 +81,7 @@ function recordingPanel(options: { repo?: RepositoryStatus | null; busy?: string
     params === undefined ? key : `${key}:${JSON.stringify(params)}`
   const context: CommandContext = {
     call,
+    sessionCall,
     t,
     repo: 'repo' in options ? (options.repo ?? null) : repository(),
     refs,

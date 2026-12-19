@@ -113,7 +113,7 @@ function notUntracked(path: string): GitGraphError {
 export async function isUntrackedPath(root: string, path: string): Promise<boolean> {
   const cached = await runGit(root, ['ls-files', '--error-unmatch', '--', path])
   if (cached.ok) return false
-  if (cached.code === 'ENOENT')
+  if (typeof cached.code === 'string')
     throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
   if (cached.code !== 1) {
     throw new GitGraphError(
@@ -131,7 +131,7 @@ export async function isUntrackedPath(root: string, path: string): Promise<boole
     path,
   ])
   if (!others.ok) {
-    if (others.code === 'ENOENT')
+    if (typeof others.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError(
       'git-command-failed',

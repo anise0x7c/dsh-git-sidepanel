@@ -3,6 +3,36 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+The panel can now work with several repositories below one Session directory
+and has independently switchable view partitions. The branch toolbar's **More
+actions...** menu starts with checked toggles for **Repositories**,
+**Workspace** and **Commit graph** in that fixed order; toggling one keeps the
+menu open, the defaults keep Repositories hidden, and the choices persist in the
+profile's `views` record (a refused write keeps the local choice and shows a
+notice). When shown, a collapsible, height-bounded Repositories list sits above
+the Workspace and Commit graph panes with the repository count, keyboard-
+switchable rows and path disambiguation; a Session directory that is not a
+repository shows the count hint instead of the no-repository error when
+descendants are found. The Host discovers repositories asynchronously by reading
+only the filesystem: the containing repository may be above the Session
+directory, work trees up to four levels below (including submodules and linked
+worktrees) are included, symbolic links are not followed, hidden directories,
+`.git` and `node_modules` are pruned, duplicate roots are removed and discovery
+stops at 50 repositories or 5000 directories with a truncated flag. Every
+repository-level operation, including status, history, references, diffs,
+branches, remotes, changes, stash, tags, watching and commit-message generation,
+now requires a Host-assigned `repoId` held in a bounded per-Session directory;
+unknown, foreign or stale identities answer `repository-not-found` without a
+path fallback, and browser-supplied root paths are ignored. The selected
+repository drives the whole panel: switching or changing the discovery scope
+closes transient surfaces, reloads status/history/references, keeps commit
+message drafts per repository and drops late answers from the previous one;
+writes in progress forbid switching. Diff tabs keep the repository they opened
+from, clone returns the new identity and refreshes the list without switching,
+and init selects the created repository.
+
 ## 1.6.0
 
 A folder outside any Git repository can now become one from the panel's

@@ -8,7 +8,7 @@
  * module stays directly testable without React, a DOM or a build.
  */
 
-import type { RpcCall } from '../types/domain.ts'
+import type { RepositoryCall } from '../types/domain.ts'
 
 /** Monotonic request tokens of one read scope. */
 export interface TokenScope {
@@ -37,7 +37,9 @@ export interface RepositoryIdentity {
   /** Repository root, or null outside a repository. */
   readonly root: string | null
   /** Session caller the read used. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
+  /** Host-assigned repository identity, or null outside a repository. */
+  readonly repoId?: string | null
 }
 
 /** One repository generation: the identity it was issued for and its number. */
@@ -110,7 +112,11 @@ export function advanceGeneration(
   generation: IdentityGeneration,
   identity: RepositoryIdentity,
 ): IdentityGeneration {
-  if (generation.identity.root === identity.root && generation.identity.call === identity.call) {
+  if (
+    generation.identity.root === identity.root &&
+    generation.identity.call === identity.call &&
+    (generation.identity.repoId ?? null) === (identity.repoId ?? null)
+  ) {
     return generation
   }
   return { identity, token: generation.token + 1 }

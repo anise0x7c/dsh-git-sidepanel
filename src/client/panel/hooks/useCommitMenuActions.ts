@@ -7,7 +7,7 @@
  */
 
 import { useRef } from 'react'
-import type { RpcCall } from '../../types/domain.ts'
+import type { RepositoryCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useRequestGuard } from './guards.ts'
@@ -45,7 +45,7 @@ export interface ReferencePrompt {
 /** Inputs of {@link useCommitMenuActions}. */
 export interface UseCommitMenuActionsOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */

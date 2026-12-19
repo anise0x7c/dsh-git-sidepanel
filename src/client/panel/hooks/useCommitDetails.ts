@@ -12,7 +12,7 @@ import type {
   CommitDetailsCommit,
   CommitSummary,
   Failure,
-  RpcCall,
+  RepositoryCall,
 } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useRequestGuard } from './guards.ts'
@@ -45,9 +45,11 @@ const NO_COLLAPSED_FOLDERS: ReadonlySet<string> = new Set()
 /** Inputs of {@link useCommitDetails}. */
 export interface UseCommitDetailsOptions {
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
+  /** Selected repository identity; a late answer from another is dropped. */
+  readonly repoId: string | null
   /**
    * The commit whose details the panel shows, or null while the change list
    * shows. The panel passes a new wrapper to open a commit again, even when the
@@ -97,12 +99,15 @@ interface ScopedCommitDetails {
  * @returns details, flags and handlers for the current selection.
  */
 export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetailsState {
-  const { call, refs, selection } = options
+  const { call, refs, repoId, selection } = options
+  const repoIdRef = useRef(repoId)
+  repoIdRef.current = repoId
   const [snapshot, setSnapshot] = useState<ScopedCommitDetails | null>(null)
   const guard = useRequestGuard(refs)
 
   const load = useCallback(
     async (target: CommitSelection, resetFolders: boolean): Promise<void> => {
+      const originRepoId = repoIdRef.current
       const token = guard.begin()
       // The new selection's answer replaces whatever the panel showed before;
       // a retry keeps the folder tree the user already collapsed.
@@ -118,7 +123,7 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
       }))
       try {
         const value = await call('commit-details', { oid: target.commit.oid })
-        if (!guard.isCurrent(token)) return
+        if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
         setSnapshot((current) =>
           current !== null && current.selection === target
             ? {
@@ -133,7 +138,7 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
             : current,
         )
       } catch (error) {
-        if (!guard.isCurrent(token)) return
+        if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
         setSnapshot((current) =>
           current !== null && current.selection === target
             ? { ...current, failure: toFailure(error), loading: false }

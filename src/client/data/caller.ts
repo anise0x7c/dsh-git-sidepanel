@@ -7,9 +7,8 @@ import type {
   CallerFailure,
   Failure,
   GitGraphOperation,
-  GitGraphPayloads,
-  GitGraphRpcValues,
-  RpcCall,
+  RepositoryCall,
+  SessionCall,
 } from '../types/domain.ts'
 
 /** Minimal shape of one Host response body before validation. */
@@ -55,17 +54,25 @@ export function toFailure(error: unknown): Failure {
   }
 }
 
+/** Send one already-typed operation without exposing the wire identity seam. */
+type SendOperation = <Result>(
+  op: GitGraphOperation,
+  payload?: Readonly<Record<string, unknown>>,
+) => Promise<Result>
+
+/** The raw sender behind each Session call, so a repository caller can bind an identity. */
+const senders = new WeakMap<SessionCall, SendOperation>()
+
 /**
- * Build the RPC caller bound to one Session.
+ * Build the raw operation sender for one Session.
  * @param sessionId - Session whose working directory the Host uses.
- * @returns operation caller bound to that Session.
+ * @returns sender for any wire operation.
  */
-export function createCaller(sessionId: string): RpcCall {
-  return async function call<Operation extends GitGraphOperation>(
-    op: Operation,
-    ...args: [payload?: GitGraphPayloads[Operation]]
-  ): Promise<GitGraphRpcValues[Operation]> {
-    const payload = args[0]
+function createSend(sessionId: string): SendOperation {
+  return async function send<Result>(
+    op: GitGraphOperation,
+    payload?: Readonly<Record<string, unknown>>,
+  ): Promise<Result> {
     let response: Response
     try {
       response = await fetch(RPC_PATH, {
@@ -110,6 +117,58 @@ export function createCaller(sessionId: string): RpcCall {
         response.status,
       )
     }
-    return body.value as GitGraphRpcValues[Operation]
+    return body.value as Result
   }
+}
+
+/**
+ * Build the Session-scoped RPC caller.
+ * @param sessionId - Session whose working directory the Host uses.
+ * @returns caller for discovery, clone, creation, output and AI commit helpers.
+ */
+export function createCaller(sessionId: string): SessionCall {
+  const send = createSend(sessionId)
+  const call = (async (
+    op: Parameters<SessionCall>[0],
+    ...args: [Record<string, unknown>?]
+  ): Promise<unknown> => send(op, args[0])) as SessionCall
+  senders.set(call, send)
+  return call
+}
+
+/**
+ * Bind one repository identity to the Session caller, adding `repoId` to every
+ * repository-scoped request.
+ * @param session - Session-scoped caller with its raw sender.
+ * @param repoId - Host-assigned repository identity.
+ * @param onInvalid - called once when the Host reports the identity is stale.
+ * @returns caller for the repository-scoped operations.
+ */
+export function bindRepository(
+  session: SessionCall,
+  repoId: string,
+  onInvalid?: (failure: CallerFailure) => void,
+): RepositoryCall {
+  const send = senders.get(session)
+  if (send === undefined) {
+    throw new Error('The repository caller must bind a caller created by createCaller.')
+  }
+  return (async (
+    op: Parameters<RepositoryCall>[0],
+    ...args: [Record<string, unknown>?]
+  ): Promise<unknown> => {
+    try {
+      return await send(op, { ...(args[0] ?? {}), repoId })
+    } catch (error) {
+      if (
+        onInvalid !== undefined &&
+        error !== null &&
+        typeof error === 'object' &&
+        (error as { readonly code?: unknown }).code === 'repository-not-found'
+      ) {
+        onInvalid(error as CallerFailure)
+      }
+      throw error
+    }
+  }) as RepositoryCall
 }

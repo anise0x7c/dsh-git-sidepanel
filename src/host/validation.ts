@@ -7,7 +7,7 @@
  */
 
 import { isAbsolute, resolve } from 'node:path'
-import type { InitObjectFormat, OutputChannel } from '../shared/git.ts'
+import type { InitObjectFormat, OutputChannel, RepositoryScope } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
 import { isOutsideRoot } from './git/paths.ts'
@@ -154,7 +154,7 @@ export async function refOf(root: string, value: unknown): Promise<string> {
     `${value}^{commit}`,
   ])
   if (resolved.ok) return value
-  if (resolved.code === 'ENOENT') {
+  if (typeof resolved.code === 'string') {
     throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
   }
   throw new GitGraphError('unknown-ref', `"${value}" does not name a commit.`, 404)
@@ -228,7 +228,7 @@ export async function initBranchNameOf(cwd: string, value: unknown): Promise<str
   }
   const formatted = await runGit(cwd, ['check-ref-format', '--branch', value])
   if (!formatted.ok) {
-    if (formatted.code === 'ENOENT')
+    if (typeof formatted.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError('bad-request', `"${value}" is not a valid branch name.`, 400)
   }
@@ -249,6 +249,32 @@ export function panelOf(payload: Record<string, unknown>): string {
 }
 
 /**
+ * Read the discovery scope of a `repositories` request.
+ * @param value - untrusted wire value.
+ * @returns the validated scope.
+ */
+export function repositoryScopeOf(value: unknown): RepositoryScope {
+  if (value === 'current' || value === 'descendants') return value
+  throw new GitGraphError(
+    'bad-request',
+    'The repository scope must be "current" or "descendants".',
+    400,
+  )
+}
+
+/**
+ * Read the required repository identity of a repository operation.
+ * @param value - untrusted wire value.
+ * @returns the non-empty identity string.
+ */
+export function repoIdOf(value: unknown): string {
+  if (typeof value !== 'string' || value === '' || value.length > 200 || value.includes('\0')) {
+    throw new GitGraphError('bad-request', 'A repository identity is required.', 400)
+  }
+  return value
+}
+
+/**
  * Validate a branch name for creation or deletion.
  * @param root - resolved repository root.
  * @param value - untrusted name.
@@ -263,8 +289,12 @@ export async function branchNameOf(root: string, value: unknown): Promise<string
   )
     throw new GitGraphError('bad-request', 'A local branch name is required.', 400)
   const formatted = await runGit(root, ['check-ref-format', '--branch', value])
-  if (!formatted.ok)
+  if (!formatted.ok) {
+    if (typeof formatted.code === 'string') {
+      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    }
     throw new GitGraphError('bad-request', `"${value}" is not a valid branch name.`, 400)
+  }
   return value
 }
 
@@ -281,6 +311,9 @@ export async function checkoutBranchNameOf(root: string, value: unknown): Promis
   }
   const formatted = await runGit(root, ['check-ref-format', '--branch', value])
   if (!formatted.ok) {
+    if (typeof formatted.code === 'string') {
+      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    }
     throw new GitGraphError('unknown-branch', `No local branch named "${value}" exists.`, 404)
   }
   return value
@@ -301,8 +334,12 @@ export async function tagNameOf(root: string, value: unknown): Promise<string> {
   )
     throw new GitGraphError('bad-request', 'A tag name is required.', 400)
   const formatted = await runGit(root, ['check-ref-format', `refs/tags/${value}`])
-  if (!formatted.ok)
+  if (!formatted.ok) {
+    if (typeof formatted.code === 'string') {
+      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    }
     throw new GitGraphError('bad-request', `"${value}" is not a valid tag name.`, 400)
+  }
   return value
 }
 
@@ -389,8 +426,12 @@ export async function remoteBranchNameOf(
     throw new GitGraphError('bad-request', 'A valid remote branch name is required.', 400)
   }
   const formatted = await runGit(root, ['check-ref-format', `refs/remotes/${remote}/${value}`])
-  if (!formatted.ok)
+  if (!formatted.ok) {
+    if (typeof formatted.code === 'string') {
+      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    }
     throw new GitGraphError('bad-request', `"${value}" is not a valid remote branch name.`, 400)
+  }
   return value
 }
 

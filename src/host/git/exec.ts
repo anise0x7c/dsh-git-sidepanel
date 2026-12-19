@@ -60,7 +60,7 @@ function recordGitRun(args: readonly string[], result: GitResult, durationMs: nu
     detail === '' ? '' : `: ${detail.length > 300 ? `${detail.slice(0, 297)}...` : detail}`
   }`
   if (result.ok) logInfo('git', message)
-  else if (result.code === 'ENOENT' || result.timedOut) logError('git', message)
+  else if (typeof result.code === 'string' || result.timedOut) logError('git', message)
   else logWarning('git', message)
 }
 
@@ -148,7 +148,7 @@ export async function gitOrThrow(
 ): Promise<string> {
   const result = await runGit(cwd, args, options)
   if (result.ok) return result.stdout
-  if (result.code === 'ENOENT')
+  if (typeof result.code === 'string')
     throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
   const detail = result.stderr.trim() || result.stdout.trim() || `git ${args[0] ?? ''} failed`
   throw new GitGraphError('git-command-failed', detail, 409)

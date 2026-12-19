@@ -1,11 +1,12 @@
 /**
  * The guarded RPC operations and their route paths.
  *
- * One operation per request: the payload names a Session and an operation, and
- * the repository is always resolved from the Session's working directory, so
- * the browser never sends a repository path of its own. This module only
- * validates non-path fields and dispatches; file paths and mutations live under
- * `git/`, and none of them run through a shell.
+ * One operation per request: the payload names a Session and an operation. A
+ * repository operation names the Host-assigned `repoId`, which this module
+ * resolves to a canonical root inside the Session's allowed scope, so the
+ * browser never sends a repository path of its own. This module only validates
+ * non-path fields and dispatches; file paths and mutations live under `git/`,
+ * and none of them run through a shell.
  */
 import { existsSync } from 'node:fs'
 import type { AiCommitSettings, GitGraphRpcValue } from '../shared/git.ts'
@@ -18,7 +19,6 @@ import { readBranches, readRemoteBranches } from './git/branches.ts'
 import { discardPath, ignorePath, stagePaths, unstagePaths } from './git/changes.ts'
 import { cloneRepository } from './git/clone.ts'
 import { readCommitDiff, readDiff } from './git/diff.ts'
-import { findRepositoryRoot } from './git/exec.ts'
 import { readCommitDetails, readHistory } from './git/history.ts'
 import { initRepository } from './git/init.ts'
 import {
@@ -70,6 +70,7 @@ import {
   reasonLine,
   runWithOutputSession,
 } from './output.ts'
+import type { RepositoryDirectory } from './repository-directory.ts'
 import { resolveSessionDirectory } from './session.ts'
 import { generateCommitMessage, previewPrompt } from './suggest.ts'
 import {
@@ -91,6 +92,8 @@ import {
   remoteBranchNameOf,
   remoteNameOf,
   remoteUrlOf,
+  repoIdOf,
+  repositoryScopeOf,
   stashRefOf,
   tagMessageOf,
   tagNameOf,
@@ -101,11 +104,66 @@ import type { RepositoryWatchRegistry } from './watch/registry.ts'
 export const RPC_PATH = '/api/dsh-git-sidepanel/rpc'
 export const HEALTH_PATH = '/api/dsh-git-sidepanel/health'
 
+/** Repository-scoped operation names the dispatcher accepts. */
+const REPOSITORY_OPERATIONS = new Set([
+  'status',
+  'generate-commit-message',
+  'history',
+  'references',
+  'watch',
+  'commit-details',
+  'branches',
+  'remotes',
+  'add-remote',
+  'remove-remote',
+  'fetch',
+  'fetch-prune',
+  'fetch-all',
+  'fetch-all-prune',
+  'pull',
+  'pull-from',
+  'push',
+  'push-to',
+  'publish',
+  'sync',
+  'stage',
+  'unstage',
+  'discard',
+  'ignore',
+  'commit',
+  'checkout',
+  'checkout-remote',
+  'checkout-detached',
+  'create-branch',
+  'create-tag',
+  'delete-branch',
+  'delete-remote-branch',
+  'tags',
+  'delete-tag',
+  'delete-remote-tag',
+  'push-tags',
+  'stashes',
+  'stash',
+  'stash-apply',
+  'stash-pop',
+  'stash-drop',
+  'stash-drop-all',
+  'merge',
+  'rebase',
+  'rebase-abort',
+  'undo-commit',
+  'checkout-ref',
+  'create-branch-from',
+  'rename-branch',
+  'diff',
+])
+
 /**
  * Dispatch one operation inside the repository containing a Session's directory.
  * @param ctx - Host context.
  * @param payload - validated request.
  * @param registry - repository watch registry owned by the route setup.
+ * @param directory - repository identity directory owned by the plugin instance.
  * @param config - configuration the plugin instance was applied with.
  * @returns operation value.
  */
@@ -113,6 +171,7 @@ export async function dispatch(
   ctx: HostContext,
   payload: Record<string, unknown>,
   registry: RepositoryWatchRegistry,
+  directory: RepositoryDirectory,
   config?: PluginConfig,
 ): Promise<GitGraphRpcValue> {
   const op = payload.op
@@ -154,7 +213,7 @@ export async function dispatch(
   // output channel can keep two panels' commands apart.
   const sessionId = payload.sessionId as string
   return runWithOutputSession(sessionId, () =>
-    dispatchInSession(ctx, payload, registry, cwd, sessionId, settings),
+    dispatchInSession(ctx, payload, registry, directory, cwd, sessionId, settings),
   )
 }
 
@@ -163,6 +222,7 @@ export async function dispatch(
  * @param ctx - Host context.
  * @param payload - validated request.
  * @param registry - repository watch registry.
+ * @param directory - repository identity directory.
  * @param cwd - resolved Session working directory.
  * @param sessionId - validated Session identity.
  * @param settings - AI commit settings captured for this request.
@@ -172,20 +232,23 @@ async function dispatchInSession(
   ctx: HostContext,
   payload: Record<string, unknown>,
   registry: RepositoryWatchRegistry,
+  directory: RepositoryDirectory,
   cwd: string,
   sessionId: string,
   settings: AiCommitSettings,
 ): Promise<GitGraphRpcValue> {
   const op = payload.op
-  if (op === 'status') return readStatus(cwd)
-  if (op === 'generate-commit-message')
-    return generateCommitMessage(ctx, cwd, payload.sessionId, settings)
+  if (op === 'repositories') {
+    return directory.discover(sessionId, cwd, repositoryScopeOf(payload.scope))
+  }
   if (op === 'clone') {
     // Cloning must run before repository discovery so a Session outside a
     // repository can create one inside its working directory.
     const url = remoteUrlOf(payload.url)
     const target = cloneTargetOf(cwd, payload.path)
-    return { ok: true, path: await cloneRepository(cwd, url, target) }
+    const path = await cloneRepository(cwd, url, target)
+    const repoId = await directory.ensure(sessionId, cwd, target)
+    return { ok: true, path, repoId }
   }
   if (op === 'init') {
     // Creating a repository runs before repository discovery so a Session
@@ -196,9 +259,9 @@ async function dispatchInSession(
       branch,
       objectFormat,
     })
-    return { ok: true, branch: initialized }
+    const repoId = await directory.ensure(sessionId, cwd, cwd)
+    return { ok: true, branch: initialized, repoId }
   }
-  if (op === 'watch') return registry.watch(cwd, panelOf(payload))
   if (op === 'output')
     return readOutput(sessionId, outputChannelOf(payload.channel), outputSinceOf(payload.since))
   if (op === 'clear-output') {
@@ -206,13 +269,15 @@ async function dispatchInSession(
     return { ok: true }
   }
 
-  const root = await findRepositoryRoot(cwd)
-  if (root === null)
-    throw new GitGraphError(
-      'not-a-repository',
-      `The working directory "${cwd}" is not inside a Git repository.`,
-      409,
-    )
+  if (typeof op !== 'string' || !REPOSITORY_OPERATIONS.has(op)) {
+    throw new GitGraphError('unknown-operation', `Unknown operation "${String(op)}".`, 400)
+  }
+  const repoId = repoIdOf(payload.repoId)
+  const { root } = await directory.resolve(sessionId, cwd, repoId)
+  if (op === 'status') return readStatus(root, cwd)
+  if (op === 'generate-commit-message')
+    return generateCommitMessage(ctx, root, payload.sessionId, settings)
+  if (op === 'watch') return registry.watch(root, panelOf(payload))
 
   switch (op) {
     case 'references':

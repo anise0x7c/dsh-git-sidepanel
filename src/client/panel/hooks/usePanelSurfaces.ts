@@ -5,6 +5,7 @@ import type { PanelRefs } from '../menu.ts'
 import type { ScmDialogState } from '../scm-dialog.ts'
 import type { PanelSurfaces, SurfaceEvent } from '../surfaces.ts'
 import { transitionSurfaces } from '../surfaces.ts'
+import type { ViewPreference } from '../view-preference.ts'
 import type { ReferencePrompt } from './useCommitMenuActions.ts'
 import type { RemoteDialogState } from './useRemoteActions.ts'
 
@@ -20,8 +21,11 @@ type Event = SurfaceEvent<Prompt, CommitSummary, OutputChannel>
 
 const INITIAL: State = { menu: null, prompt: null, card: null, channel: 'git', remoteIntent: null }
 
-/** Bind pure transitions to one panel; async guards see events before React renders. */
-export function usePanelSurfaces(refs: PanelRefs, visible: boolean) {
+/**
+ * Bind pure transitions to one panel; async guards see events before React
+ * renders. Hiding a partition closes the transient surfaces it owns.
+ */
+export function usePanelSurfaces(refs: PanelRefs, visible: boolean, views: ViewPreference) {
   const [state, setState] = useState(INITIAL)
   const latest = useRef(INITIAL)
   const dispatch = useCallback(
@@ -38,6 +42,20 @@ export function usePanelSurfaces(refs: PanelRefs, visible: boolean) {
   useLayoutEffect(() => {
     if (!visible) dispatch({ type: 'retire-remote' })
   }, [visible, dispatch])
+  useLayoutEffect(() => {
+    if (views.graph) return
+    dispatch({ type: 'close-card', kind: 'details' })
+    dispatch({ type: 'close-menu', menu: 'remote' })
+    dispatch({ type: 'close-prompt', kind: 'reference' })
+    dispatch({ type: 'close-prompt', kind: 'remote' })
+  }, [views.graph, dispatch])
+  useLayoutEffect(() => {
+    if (views.workspace) return
+    dispatch({ type: 'close-menu', menu: 'workspace' })
+    dispatch({ type: 'close-menu', menu: 'commit' })
+    dispatch({ type: 'close-prompt', kind: 'confirm' })
+    dispatch({ type: 'close-prompt', kind: 'scm' })
+  }, [views.workspace, dispatch])
 
   const closeBranchMenu = useCallback(
     () => dispatch({ type: 'close-menu', menu: 'branch' }),

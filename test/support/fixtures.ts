@@ -12,6 +12,8 @@ import type {
   HistoryResult,
   OutputResult,
   RemotesResult,
+  RepositoriesResult,
+  RepositoryEntry,
   RepositoryStatus,
   StashesResult,
   StatusResult,
@@ -32,6 +34,22 @@ export const REPO: RepositoryStatus = {
   ahead: 2,
   behind: 1,
   headOid: '0123456789abcdef',
+}
+
+/** Default discovered repository entry for the panel's Session directory. */
+export const REPOSITORY: RepositoryEntry = {
+  repoId: 'repo-1',
+  name: 'repo',
+  root: '/repo',
+  relativePath: '',
+  containsSession: true,
+}
+
+/** Default `repositories` response: the Session directory's own repository. */
+export const REPOSITORIES: RepositoriesResult = {
+  sessionDirectory: '/repo',
+  repositories: [REPOSITORY],
+  truncated: false,
 }
 
 /** Default `status` response: an ordinary change, an untracked file, and a conflict. */
@@ -246,23 +264,17 @@ export function createRepo(overrides: Partial<RepositoryStatus> = {}): Repositor
 /**
  * Build a `status` response.
  *
- * The wire omits top-level `cwd` when the repository resolved, so the two
- * variants stay distinct instead of always carrying both fields.
  * @param options - overrides.
- * @param options.repo - repository record; null means "not a repository".
+ * @param options.repo - repository record.
  * @param options.files - changed-file records.
- * @param options.cwd - top-level Session directory the Host reports.
  * @returns `status` RPC value.
  */
 export function createStatus({
   repo = REPO,
   files = [],
-  cwd,
 }: {
-  repo?: RepositoryStatus | null
+  repo?: RepositoryStatus
   files?: StatusResult['files']
-  cwd?: string
 } = {}): StatusResult {
-  if (repo === null) return { repo: null, cwd: cwd ?? '/tmp/plain', files }
-  return cwd === undefined ? { repo, files } : { repo, files, cwd }
+  return { repo, files }
 }

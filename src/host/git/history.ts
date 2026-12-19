@@ -67,7 +67,7 @@ export async function readHistory(root: string, offset = 0): Promise<HistoryPage
     if (/does not have any commits yet|bad default revision/i.test(result.stderr)) {
       return { commits: [], hasMore: false }
     }
-    if (result.code === 'ENOENT')
+    if (typeof result.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError('git-command-failed', result.stderr.trim() || 'git log failed', 409)
   }
@@ -192,7 +192,7 @@ export async function readCommitDetails(root: string, oid: string): Promise<Comm
   }
   const verified = await runGit(root, ['rev-parse', '--verify', '--quiet', `${oid}^{commit}`])
   if (!verified.ok) {
-    if (verified.code === 'ENOENT')
+    if (typeof verified.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError('unknown-commit', `No commit "${oid}" exists in this repository.`, 404)
   }
@@ -204,7 +204,7 @@ export async function readCommitDetails(root: string, oid: string): Promise<Comm
     oid,
   ])
   if (!meta.ok) {
-    if (meta.code === 'ENOENT')
+    if (typeof meta.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError('git-command-failed', meta.stderr.trim() || 'git log failed', 409)
   }
@@ -226,7 +226,7 @@ export async function readCommitDetails(root: string, oid: string): Promise<Comm
         ])
       : await runGit(root, ['diff-tree', '-r', '--name-status', '-M', '-z', parent, oid])
   if (!listed.ok) {
-    if (listed.code === 'ENOENT')
+    if (typeof listed.code === 'string')
       throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
     throw new GitGraphError(
       'git-command-failed',

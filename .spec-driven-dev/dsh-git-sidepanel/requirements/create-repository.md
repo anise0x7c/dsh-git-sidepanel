@@ -1,17 +1,18 @@
 ### Requirement: Create repository
 
-When the Session working directory is not inside a Git repository, the panel
-SHALL offer **New Repository...** and open a minimal confirmation form with only
-an initial branch and the repository's object hash algorithm. The default branch
-SHALL be `main`, and the default object hash SHALL be SHA-1 with SHA-256
-offered. Confirming SHALL initialize the repository in the Session working
-directory with the chosen branch and object hash, refresh the panel into the
-new repository, and report the branch. Creation SHALL write only Git metadata:
-it SHALL create no starter files and no commit, leaving every existing workspace
-file untouched and untracked. Cancelling, pressing Escape, or submitting an
-empty branch SHALL run no Git, and cancelling SHALL return focus to the control
-that opened the form while it remains available. A failure SHALL keep the form
-open with its branch and object hash and report the failure.
+When the Session working directory is not inside a Git repository and no
+repository is discovered, the panel SHALL offer **New Repository...** and open a
+minimal confirmation form with only an initial branch and the repository's
+object hash algorithm. The default branch SHALL be `main`, and the default object
+hash SHALL be SHA-1 with SHA-256 offered. Confirming SHALL initialize the
+repository in the Session working directory with the chosen branch and object
+hash, refresh and select the new repository using the identity returned by the
+Host, and report the branch. Creation SHALL write only Git metadata: it SHALL
+create no starter files and no commit, leaving every existing workspace file
+untouched and untracked. Cancelling, pressing Escape, or submitting an empty
+branch SHALL run no Git, and cancelling SHALL return focus to the control that
+opened the form while it remains available. A failure SHALL keep the form open
+with its branch and object hash and report the failure.
 
 The Host SHALL refuse an unknown object hash, an invalid branch name, and a
 directory already inside a repository or carrying `.git` metadata, without

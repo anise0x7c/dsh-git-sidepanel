@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { createBranches, createStatus } from '../support/fixtures.ts'
+import { createBranches } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import {
   buttonContaining,
@@ -174,7 +174,7 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
   await mounted.harness.dispose()
 })
 
-test('the toolbar menu offers only Show Output and closes on selection', async () => {
+test('the toolbar menu offers the view toggles and Show Output and closes on Show Output', async () => {
   const mounted = await mountGit()
   const trigger = toolbarButton(mounted, 'menu.more')
   assert.equal(trigger.props['aria-haspopup'], 'menu')
@@ -189,8 +189,8 @@ test('the toolbar menu offers only Show Output and closes on selection', async (
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
   assert.deepEqual(
     items.map((item) => elementText(item)),
-    ['menu.showOutput'],
-    'the toolbar menu keeps only Show Output',
+    ['sections.repositories', 'sections.workspace', 'sections.graph', 'menu.showOutput'],
+    'the toolbar menu keeps the three view toggles in partition order above Show Output',
   )
   const showOutput = items.find((item) => elementText(item) === 'menu.showOutput')
   assert.ok(showOutput)
@@ -286,7 +286,7 @@ test('the Workspace menu and the branch picker exclude each other', async () => 
 
 test('the toolbar menu stays reachable without a repository', async () => {
   const mounted = await mountGit({
-    status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
+    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
   })
   assert.equal(
     toolbarButton(mounted, 'menu.more').props.disabled,
@@ -297,8 +297,8 @@ test('the toolbar menu stays reachable without a repository', async () => {
   const items = mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem'))
   assert.deepEqual(
     items.map((item) => elementText(item)),
-    ['menu.showOutput'],
-    'the toolbar menu offers only the log without a repository',
+    ['sections.repositories', 'sections.workspace', 'sections.graph', 'menu.showOutput'],
+    'the toolbar menu keeps the view options and the log without a repository',
   )
   const showOutput = items.find((item) => elementText(item) === 'menu.showOutput')
   assert.ok(showOutput)

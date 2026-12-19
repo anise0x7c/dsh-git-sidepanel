@@ -52,6 +52,8 @@ src/
     git/integrate.ts          checkout-ref, merge, rebase, rebase abort, undo and branch rename
     validation.ts             untrusted RPC field validation, including refs, stash selectors, clone targets and init options
     git/status.ts             porcelain parser, repository status and in-progress operation state
+    repositories.ts           filesystem-only repository discovery: containing root, bounded descendants, pruning
+    repository-directory.ts   bounded per-Session repoId directory, scope rechecks and canonical roots
     git/history.ts            history, commit metadata and changed-file parsing
     git/references.ts         graph references: checked-out, upstream, base
     git/branches.ts           local and remote-tracking branch listing, plus branch existence
@@ -84,6 +86,8 @@ src/
     menu/                     captured targets and triggers, clipboard, actions, command bus,
                               and the pure popup anchor math
     panel/
+      view-preference.ts       profile record of the Repositories/Workspace/Commit graph view flags
+      change-confirm.ts        confirmation-to-write helper shared by the panel's actions
       controls.tsx, rows.tsx  controls and rows for the flat and tree change lists and the commit-details folder tree
       async-guard.ts           pure request-token and repository-generation scopes
       change-groups.ts        pure grouping, path ordering and display-letter rules
@@ -106,11 +110,15 @@ src/
       scroll.ts               pure near-end rule that pages the commit history
       autosize.ts             commit-message height rule and its one element pass
       inert.ts                the `inert` value each supported React line honours
-      hooks/                  state/request hooks: repository, history, branches, details,
-                              output, expansion, changes, change view, commit menu, remotes,
-                              SCM actions, live updates, failure notices, menu commands
-                              and transient UI
+      hooks/                  state/request hooks: repository discovery and selection,
+                              history, branches, details, output, expansion, changes, drafts,
+                              change view, commit menu, remotes, SCM actions, live updates,
+                              failure notices, menu commands, panel views and transient UI
       hooks/guards.ts         the shared mounted/request/repository guards every read goes through
+      hooks/useRepositoryDiscovery.ts  repository list, selection, scope and fallback state
+      hooks/usePanelViews.ts  profile-backed section visibility with refused-write override
+      hooks/useCommitDraft.ts per-repository commit-message drafts
+      views/RepositoriesSection.tsx   collapsible repository list partition and its stylesheet
       hooks/useScmActions.ts  Source Control composer: lists, command entry point and forms
       hooks/useScmLists.ts, useScmCommands.ts, useScmDialog.ts   the three Source Control slices
       hooks/useRemoteList.ts, useRemoteIntents.ts, useRemoteForm.ts   the three remote slices
@@ -196,9 +204,12 @@ host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       watch/registry -> { git/exec, output, watch/classify }
       watch/classify -> nothing
       admission -> context (type-only)
-      rpc -> { validation, session, errors, output, git/exec, readers, changes, mutations,
-               remotes, stash, tags, clone, init, integrate, watch (type-only), suggest,
-               ai-commit-models, ai-commit-settings, config (type-only) }
+      repositories -> { shared types (type-only), node fs/path }
+      repository-directory -> { repositories, errors }
+      rpc -> { validation, session, errors, output, repository-directory, readers, changes,
+               mutations, remotes, stash, tags, clone, init, integrate,
+               watch (type-only), suggest, ai-commit-models, ai-commit-settings,
+               config (type-only) }
       host-entry -> { rpc, http/*, admission, watch, errors, config }
 either half -- import type --> shared/git
 ```
@@ -280,11 +291,18 @@ output module follows the overlays module in the assembly.
 
 1. The keyed `sidebar.right.pane.tab` slot supplies Session identity, translation,
    tab-info and context-menu hooks.
-2. `useRepoStatus` creates a caller for `/api/dsh-git-sidepanel/rpc` and loads status.
-   `useLiveUpdates` subscribes the panel's repository to the Host watch registry
-   on mount and whenever the repository changes; while the tab is visible it
-   polls two in-memory counters (working tree/index and references) about every
-   700 ms. A working-tree/index move refreshes only the status; a reference move
+2. The panel gets a Session-scoped caller for `/api/dsh-git-sidepanel/rpc`
+   from `usePanelMenu`. `useRepositoryDiscovery` requests `repositories` with
+   `current` scope on open and `descendants` only while the Repositories view is
+   shown, keeps the Host-assigned `repoId` selection, and falls back to the
+   containing repository (or the first sorted one) when a selection disappears.
+   A repository-bound caller adds `repoId` to every repository operation;
+   `useRepoStatus` loads status for that identity and ignores answers belonging
+   to an earlier one. `useLiveUpdates` subscribes the selected repository to the
+   Host watch registry by `repoId` on mount and whenever the selection changes;
+   switching replaces the subscription, list-only repositories are never
+   watched, and while the tab is visible the panel polls two in-memory counters
+   (working tree/index and references) about every 700 ms. A working-tree/index move refreshes only the status; a reference move
    also re-reads the graph references and reloads the newest history page only
    when the checked-out commit is not among the loaded rows. The old 5-second
    status check stays as the fallback while the Host cannot watch and stands
@@ -300,7 +318,8 @@ output module follows the overlays module in the assembly.
    only move counters; the Git reads still happen when the browser asks.
    Per-panel setup identities invalidate cancelled or superseded asynchronous
    discovery, and registry disposal permanently fences off new watchers.
-4. History loads one page on mount and more on demand. `history` accepts an
+4. History loads one page for the selected repository identity on mount or when
+   that identity or the discovery scope changes, and loads more on demand. `history` accepts an
    `offset` for earlier pages and returns commits in `--topo-order` with full
    decorations, a `hasMore` flag, and the checked-out, upstream and base
    references; reaching the end of the graph pane (`panel/scroll.ts`) asks the
@@ -312,15 +331,26 @@ output module follows the overlays module in the assembly.
    that crosses a row boundary is rasterized as one stroke; each row's cell
    keeps only its node and its graph width, and the node gaps are circles in the
    layer's mask that the section closes for the hovered row.
-5. The body is a resizable split: the Workspace section, with its nested change
-   groups, scrolls above the graph in its own pane, and `panel/split.ts` owns the
-   20%–80% ratio mapped from pointer and keyboard gestures. The pane folds to the
+5. When the Repositories view is shown, a collapsible Repositories partition
+   with the repository count, bounded scrolling list, selected marker and
+   keyboard-switchable rows sits above the content panes, outside their split
+   ratio. The Workspace section, with its nested change groups, scrolls above
+   the graph in its own pane, and `panel/split.ts` owns the 20%–80% ratio mapped
+   from pointer and keyboard gestures. The toolbar's **More actions...** menu
+   switches the Repositories, Workspace and Commit graph partitions
+   independently; the flags live in the profile's `views` record through
+   `view-preference.ts`/`usePanelViews`, a hidden partition keeps its DOM and
+   scroll state without taking height, one visible content partition fills the
+   pane with no divider, and all hidden leaves only the toolbar and a blank
+   area. The pane folds to the
    Workspace header when that section closes, and to the Workspace header plus
    the nested group headers when every group closes; the other pane takes the
    room, the divider turns inert, and expanding any section restores the ratio.
     The layout hook keeps the ratio so commit details (opened from the commit row's
    View Details menu action) can overlay the still-mounted split as a card and
-   reveal it again, while commit metadata and files load lazily. The Workspace
+   reveal it again, while commit metadata and files load lazily. A hidden
+   Commit graph closes its details overlay; a hidden Workspace closes its
+   pending confirmation and commit box. The Workspace
     header's Source Control menu (`views/ScmToolbar.tsx`) offers the file views
     and display orders to `useChangeView`, which also owns each group's
     collapsed folders (`panel/change-view.ts` is the pure rule); both choices are
@@ -339,7 +369,12 @@ output module follows the overlays module in the assembly.
    graph-placeholder lanes through the inserted rows (the node lane in a
    separate three-pixel element).
 6. Change actions share a busy lock, failure handling, confirmation and refresh
-   path. Commit/checkout also refresh history. The commit box sizes itself to its
+   path. Switching repository or discovery scope closes menus, prompts, floating
+   forms, details, expanded commits and old failures, reloads status, history
+   and references, and keeps the commit message draft separately per `repoId`;
+   a running write forbids switching. Async reads and generation include the
+   repository identity in their guards so late answers from an earlier
+   repository are dropped. Commit/checkout also refresh history. The commit box sizes itself to its
    message (`panel/autosize.ts`): one line at rest, ten at most, re-measured from
    a layout effect per message and from a width watcher when the box rewraps.
    The commit action is a split button: the main control commits, or runs Sync
@@ -429,11 +464,13 @@ output module follows the overlays module in the assembly.
    Branch from..., Rename Branch... and Delete Remote Tag... are forms in the
    shared floating prompt, and Undo Last Commit, stash drops, tag deletion and
    remote-branch deletion reuse the shared confirmation. `clone` is dispatched
-   before repository discovery, resolves its destination lexically inside the
-   Session working directory, and deliberately leaves the panel on its current
-   repository. The branch toolbar's own **More actions...** menu is a one-row
-   menu for Show Output; while no repository resolves, the empty state offers
-    Clone... so the form remains reachable.
+   with the Session caller, resolves its destination lexically inside the
+   Session working directory, returns the new repository's identity and
+   refreshes discovery without switching; `init` returns the created identity
+   and selects it after rediscovery. The branch toolbar's own **More
+   actions...** menu toggles the Repositories, Workspace and Commit graph views
+   (without closing the menu) above Show Output; while no repository resolves,
+   the empty state offers Clone... so the form remains reachable.
 
 10. The AI commit settings are the bundle's own configuration. The Host half
     exports a schemastery `Config` whose one volatile section, `aiCommit`,
@@ -495,8 +532,17 @@ fetched refs appear.
   the request through `requestRejection`, falling back to `admit`, and its
   rejection is answered before the body is read.
   Git never runs through a shell and file arguments are literal pathspecs.
-  Browser requests contain Session ids and repository-relative paths, never a
-  repository root supplied by the browser. Direct filesystem operations reject
+  Browser requests contain Session ids, Host-assigned `repoId` values for
+  repository operations, and repository-relative paths, never a reliable
+  repository root. Each Session has a bounded `repoId` directory for the plugin
+  lifetime; every resolution rechecks that the canonical root is still a
+  repository inside the allowed scope (the repository containing the Session
+  directory or one below it), and unknown, foreign or stale identities answer
+  `repository-not-found` without a path fallback. Filesystem-only discovery
+  includes the containing repository and descendants up to four levels, skips
+  symbolic links, hidden directories, `.git` and `node_modules`, deduplicates by
+  canonical root, and stops at 50 repositories or 5000 directories with a
+  truncated flag. Direct filesystem operations reject
   linked parents; untracked previews use a bounded no-follow regular-file handle,
   and both previews and deletion recheck Git's current untracked classification.
   Merge, rebase and Create Branch from... resolve their reference through

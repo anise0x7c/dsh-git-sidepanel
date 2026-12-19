@@ -372,11 +372,11 @@ test('each section header belongs to its own section so only one can stick', asy
   const sections = mounted.harness.findAll((element) => element.props['data-section'] !== undefined)
   assert.deepEqual(
     sections.map((section) => section.props['data-section']),
-    ['workspace', 'merge', 'staged', 'changes', 'graph'],
+    ['repositories', 'workspace', 'merge', 'staged', 'changes', 'graph'],
   )
   assert.deepEqual(
     sections.map((section) => section.props['data-depth']),
-    ['0', '1', '1', '1', '0'],
+    ['0', '0', '1', '1', '1', '0'],
     'only the Workspace and Commit Graph headers are top-level',
   )
   for (const section of sections) {

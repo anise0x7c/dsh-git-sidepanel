@@ -12,8 +12,9 @@ import { useRef } from 'react'
 import type {
   ChangeSort,
   ChangeView,
+  RepositoryCall,
   RepositoryStatus,
-  RpcCall,
+  SessionCall,
   StashEntry,
 } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
@@ -58,11 +59,19 @@ export interface UseScmActionsOptions {
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Panel RPC caller. */
-  readonly call: RpcCall
+  readonly call: RepositoryCall
+  /** Session-scoped RPC caller for clone and creation. */
+  readonly sessionCall: SessionCall
+  /** Refresh the repository list after a successful clone. */
+  readonly onRepositoryCloned?: () => void
+  /** Refresh the list and select the repository created by `init`. */
+  readonly onRepositoryCreated?: (repoId: string) => void
   /** Shared panel refs; `busy` guards every write and `mounted` guards reads. */
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
+  /** Selected repository identity. */
+  readonly repoId: string | null
   /** Whether the toolbar menu is open. Opening is the lazy-read trigger. */
   readonly open: boolean
   /** Ask the panel to open or close the toolbar menu. */
@@ -127,8 +136,9 @@ export interface ScmActionsState {
  * @returns the menu's lists, form bindings and command entry point.
  */
 export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
-  const { t, call, refs, repo, open, onOpenChange, perform, onReferencesChanged } = options
-  const lists: ScmListsState = useScmLists({ call, refs, repo, open })
+  const { t, call, sessionCall, refs, repo, open, onOpenChange, perform, onReferencesChanged } =
+    options
+  const lists: ScmListsState = useScmLists({ call, refs, repo, repoId: options.repoId, open })
   const formTrigger = useRef<ScmFocusTarget | null>(null)
 
   // Every SCM form opens through one entry point, so it can remember the
@@ -167,6 +177,7 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
 
   const commands = useScmCommands({
     call,
+    sessionCall,
     t,
     refs,
     repo,
@@ -191,6 +202,7 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
 
   const form = useScmDialog({
     call,
+    sessionCall,
     t,
     refs,
     repo,
@@ -198,6 +210,12 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
     dialog: options.dialog,
     closeDialog: closeFormAfterSubmit,
     updateDialog: options.updateDialog,
+    ...(options.onRepositoryCloned === undefined
+      ? {}
+      : { onRepositoryCloned: options.onRepositoryCloned }),
+    ...(options.onRepositoryCreated === undefined
+      ? {}
+      : { onRepositoryCreated: options.onRepositoryCreated }),
   })
 
   return {

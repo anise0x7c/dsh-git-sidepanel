@@ -1,0 +1,172 @@
+### Requirement: Multi-repository workspaces and view partitions
+
+The panel SHALL present its content in three top-level partitions in the fixed
+order **Repositories → Workspace → Commit graph**, on the interface and in the
+toolbar menu. The branch toolbar's **More actions...** menu SHALL start with
+three checked view toggles for those partitions, in that order, above **Show
+Output**. Toggling a view SHALL NOT close the menu, SHALL update the checked
+state immediately, and SHALL expose it to assistive technology; Escape, an
+outside press and choosing **Show Output** SHALL keep their existing closing
+behavior, and the trigger SHALL remain available without a repository. The
+stored `views` defaults SHALL be `{ repositories: false, workspace: true, graph:
+true }`. A profile without a settings domain SHALL still allow toggling in the
+current panel; a refused profile write SHALL keep the local choice and show a
+notice rather than an operation failure. Profile changes SHALL reach mounted
+panels through the configuration mirror without a new settings page or restart.
+
+Showing or hiding a view SHALL be independent of collapsing a section. A hidden
+partition SHALL take no height; re-showing a section that was collapsed SHALL
+keep it collapsed. A partition's scroll position and loaded data SHALL survive
+until the panel unmounts. Hiding **Workspace** SHALL close pending
+confirmations and the commit box it owns; hiding **Commit graph** SHALL close
+its commit-details overlay. When only one content partition remains, it SHALL
+take all available height and no split divider SHALL appear. With every
+partition hidden, the toolbar SHALL remain and the remaining area SHALL be
+blank. Section visibility, section collapse state, split ratio and the global
+view and sort preferences SHALL NOT change when the selected repository changes.
+
+When **Repositories** is shown, a collapsible Repositories partition SHALL sit
+above the Workspace and Commit graph scroll panes, outside their split ratio.
+Its header SHALL show the repository count, and its list SHALL be bounded in
+height and scrollable. The selected repository SHALL have a visible marker and
+selected semantics for assistive technology; rows SHALL be keyboard-focusable
+and switch on Enter or Space. Long names and equally named repositories SHALL
+be disambiguated by a truncated path.
+
+Repository discovery SHALL run on the Host asynchronously by reading only the
+filesystem, never by running Git. It SHALL include the repository containing the
+Session directory, whose root may be above it, plus work trees up to four levels
+below the Session directory; a `.git` directory or file SHALL mark a work tree,
+so linked worktrees and submodules are included. It SHALL NOT follow symbolic
+links and SHALL prune hidden directories, `.git` directories and
+`node_modules`, deduplicating by canonical root and sorting by relative path.
+Discovery SHALL stop at 50 repositories and 5000 directories, retaining the
+entries already found and reporting the list as incomplete. A `repositories`
+request SHALL accept only the `current` or `descendants` scope; only the
+descendants scope SHALL be requested when the Repositories view is shown. The
+response SHALL carry the Session directory, canonical entries `{ repoId, name,
+root, relativePath, containsSession }` and whether the list was truncated; root
+and relative paths SHALL be for display and copy only.
+
+The default selection SHALL be the repository containing the Session directory,
+otherwise the first repository by relative path. When the Session directory is
+not a repository and N > 0 repositories are found, the Repositories header and a
+"found N repositories" note SHALL replace the no-repository error and select the
+default repository; only N = 0 SHALL show the existing New Repository, Clone and
+Refresh empty state. Hiding **Repositories** SHALL remove the list, return the
+selection to the containing repository (or the no-repository state) and stop
+descendant discovery; when a write is running, that scope change SHALL wait for
+the write to finish. Discovery SHALL run when the panel opens, when
+**Repositories** is shown, on manual refresh and after the panel itself clones or
+creates a repository. List members SHALL NOT be watched in the background. On a
+refresh, an existing selection SHALL remain when it is still present; a missing
+selection SHALL fall back to the default repository and report that once. A
+failed discovery SHALL keep the existing list and selection and offer a retry,
+never reporting it as zero repositories. An invalid identity answer SHALL
+trigger rediscovery and SHALL NOT keep writing to the old repository.
+
+Every repository-level RPC operation, including status, history, references,
+commit details, branches, remotes, all change and reference operations, stash,
+tags, diffs, commit-message generation and watching, SHALL require a Host-assigned
+`repoId`; `status` SHALL only read the already resolved repository and SHALL NOT
+carry a no-repository answer. Session-level operations (discovery, output, clone
+and creation) SHALL use a Session-scoped caller; a repository-bound caller SHALL
+add the identity automatically. Each Session SHALL keep a bounded directory of
+`repoId` values allocated by the Host for the plugin lifetime and bound to the
+Session and canonical repository root. Every resolution SHALL confirm the target
+is still a repository and still lies in the allowed scope—the repository
+containing the Session directory or a repository below it. Unknown, foreign or
+stale identities SHALL answer with a dedicated repository-not-found failure
+without falling back to a path lookup or revealing another directory. Root paths
+supplied by the browser SHALL be ignored; relative file paths SHALL keep their
+literal containment checks. A diff tab opened before **Repositories** was hidden
+SHALL keep reading its original `repoId` while that repository remains allowed.
+
+Switching repository or changing the discovery scope SHALL close menus,
+confirmations, floating forms, commit details, expanded commits and old failure
+notices, and SHALL reload status, commit-graph pages and references. Commit
+message drafts SHALL be kept per `repoId` in the panel lifetime and restored on
+returning to a repository; other temporary state SHALL NOT cross repositories.
+A running write SHALL forbid switching repositories. Asynchronous reads and
+commit-message generations SHALL include the repository identity in their guards
+so late status, history, reference, diff or model answers cannot fill another
+repository. An open diff tab SHALL stay bound to the `repoId` it was opened with
+across selection and view changes; when its repository is unavailable it SHALL
+show an explicit failure with retry. Manual refresh SHALL update both the
+repository list and the selected repository's data.
+
+#### Scenario: Default panel keeps the single-repository view
+
+- **WHEN** the panel opens with default views
+- **THEN** Repositories is hidden, Workspace and Commit graph are shown, and the
+  toolbar menu's three view toggles are unchecked, checked, checked in order
+
+#### Scenario: Toggling views without closing the menu
+
+- **WHEN** the user opens the toolbar menu and toggles Repositories, Workspace
+  and Commit graph in turn
+- **THEN** the menu stays open, each checked state updates immediately, and the
+  sections appear, disappear or keep their collapse state without changing the
+  order Repositories → Workspace → Commit graph
+
+#### Scenario: Single partition and all hidden
+
+- **WHEN** the user hides one of Workspace or Commit graph
+- **THEN** the remaining partition fills the height and no split divider is
+  shown; when all three views are hidden, the toolbar stays and the rest of the
+  panel is blank
+
+#### Scenario: Repository list and count hint
+
+- **GIVEN** a Session directory that is not a repository and two repositories
+  below it
+- **WHEN** the user shows Repositories
+- **THEN** the header shows two, a "found 2 repositories" note replaces the
+  no-repository error, both rows show their distinct paths, and the first sorted
+  repository is selected
+
+#### Scenario: Discovery limits
+
+- **GIVEN** more than 50 repositories or more than 5000 directories below the
+  Session directory
+- **WHEN** the Host discovers descendants
+- **THEN** it returns the entries found before the limit and marks the list
+  truncated
+
+#### Scenario: Switching repository
+
+- **GIVEN** two discovered repositories and an open menu, expanded commit and
+  draft text in the first repository
+- **WHEN** the user selects the second repository
+- **THEN** the menu and transient surfaces close, status, history and references
+  reload for the second identity, its operations carry its `repoId`, and its
+  draft is separate; switching back restores the first draft
+
+#### Scenario: Busy repository
+
+- **WHEN** a write is running and the user tries to select another repository
+- **THEN** the repository rows are unavailable and the selection does not change;
+  hiding Repositories waits to change the discovery scope until the write ends
+
+#### Scenario: Stale identity and foreign identity
+
+- **WHEN** a request names an unknown identity, an identity of another Session
+  or a repository that was removed since discovery
+- **THEN** the Host answers repository-not-found and no path fallback or write
+  to the old directory occurs
+
+#### Scenario: Late answers and diff binding
+
+- **WHEN** a status, history or AI generation answer for a previous repository
+  arrives after switching, or a diff tab opened earlier is revisited
+- **THEN** the late answer is dropped, and the diff tab still addresses the
+  repository it opened from, showing a retryable failure if that repository is
+  unavailable
+
+#### Scenario: View configuration and refused writes
+
+- **WHEN** the user toggles a view with a ready profile, a profile that refuses
+  the write, or no settings domain
+- **THEN** the profile stores the choice when possible; on refusal the current
+  panel keeps the choice and shows a notice instead of an operation failure;
+  without a settings domain the choice still works for the mounted panel
