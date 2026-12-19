@@ -7,35 +7,18 @@
  * surfaces share one vocabulary without importing React.
  */
 
-import type { InitLicense, InitObjectFormat } from '../types/domain.ts'
+import type { InitObjectFormat } from '../types/domain.ts'
 
 /** Values of the New Repository form. */
 export interface InitDialogValues {
   /** Initial branch name. */
   readonly branch: string
-  /** Whether to write the shared starter `.gitignore`. */
-  readonly gitignore: boolean
   /** Object hash algorithm of the new repository. */
   readonly objectFormat: InitObjectFormat
-  /** License to download for `LICENSE`, or `none`. */
-  readonly license: InitLicense
-  /** Whether to write a starter README. */
-  readonly readme: boolean
-  /** Whether to commit the starter files as the first commit. */
-  readonly initialCommit: boolean
 }
 
 /** Object hash algorithm choices in display order. */
 export const INIT_OBJECT_FORMATS: readonly InitObjectFormat[] = ['sha1', 'sha256']
-
-/** License choices in display order. */
-export const INIT_LICENSES: readonly InitLicense[] = [
-  'none',
-  'MIT',
-  'Apache-2.0',
-  'GPL-3.0-only',
-  'BSD-3-Clause',
-]
 
 /** One form the SCM menu can open. */
 export type ScmDialogState =

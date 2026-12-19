@@ -304,7 +304,7 @@ describe('the checkout table', () => {
 })
 
 describe('the New Repository commands', () => {
-  test('the form opens only outside a repository with its option defaults', () => {
+  test('the form opens only outside a repository with its two defaults', () => {
     const panel = recordingPanel({ repo: null })
     runCommand(SCM_COMMANDS.init, panel.context, panel.surface, undefined)
     assert.deepEqual(panel.events, ['prepare', 'form'])
@@ -312,11 +312,7 @@ describe('the New Repository commands', () => {
       {
         kind: 'init',
         branch: 'main',
-        gitignore: false,
         objectFormat: 'sha1',
-        license: 'none',
-        readme: false,
-        initialCommit: false,
       },
     ])
     assert.deepEqual(panel.calls, [])
@@ -327,15 +323,11 @@ describe('the New Repository commands', () => {
     assert.deepEqual(inside.forms, [])
   })
 
-  test('the submit sends every option and refreshes on failure', async () => {
+  test('the submit sends only the branch and object hash and refreshes on failure', async () => {
     const panel = recordingPanel({ repo: null })
     runCommand(SCM_SUBMISSIONS.init, panel.context, panel.surface, {
       branch: 'trunk',
-      gitignore: true,
       objectFormat: 'sha256',
-      license: 'BSD-3-Clause',
-      readme: true,
-      initialCommit: true,
     })
     await Promise.resolve()
     assert.deepEqual(panel.calls, [
@@ -343,11 +335,7 @@ describe('the New Repository commands', () => {
         op: 'init',
         payload: {
           branch: 'trunk',
-          gitignore: true,
           objectFormat: 'sha256',
-          license: 'BSD-3-Clause',
-          readme: true,
-          initialCommit: true,
         },
       },
     ])

@@ -6,22 +6,16 @@ is the `engines.dsh` range in `package.json`.
 ## Unreleased
 
 A folder outside any Git repository can now become one from the panel's
-no-repository state. **New Repository...** opens a form for the initial branch,
-the object hash algorithm (SHA-1 by default, SHA-256 available), a checkbox for
-one shared starter `.gitignore`, an optional `README.md`, an optional license
-(MIT, Apache-2.0, GPL-3.0 or BSD-3-Clause) and an optional initial commit. A
-selected license is downloaded from the SPDX License List when the repository
-is created; no license text is bundled, and an unavailable or unusable answer
-stops creation before repository metadata or starter files are written. The
-chosen hash is passed explicitly, so a Git configuration that defaults new
-repositories to another format cannot override it. Creation runs in the Session
-working directory and, on success, switches the panel to the new repository and
-reports the branch. Existing repositories, existing starter files, invalid
-branch names, unknown licenses, unknown object hashes and a missing Git identity
-for an initial commit are refused before creating or overwriting anything;
-failures leave the form open with its values, and an initial commit contains
-only the starter files the creation wrote, or is an empty root commit when none
-were written.
+no-repository state. **New Repository...** opens a minimal confirmation form for
+only the initial branch and the object hash algorithm (SHA-1 by default, SHA-256
+available). Confirming initializes only Git metadata in the Session working
+directory: no starter files and no initial commit are created, so every existing
+workspace file stays untouched and untracked. The chosen hash is passed
+explicitly, so a Git configuration that defaults new repositories to another
+format cannot override it. On success the panel switches to the new repository
+and reports the branch. Existing repositories, invalid branch names and unknown
+object hashes are refused without changing workspace files, and failures leave
+the form open with its values.
 
 ## 1.5.2
 

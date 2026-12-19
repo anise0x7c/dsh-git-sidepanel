@@ -102,11 +102,7 @@ export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
         surface,
         {
           branch: current.branch.trim(),
-          gitignore: current.gitignore,
           objectFormat: current.objectFormat,
-          license: current.license,
-          readme: current.readme,
-          initialCommit: current.initialCommit,
         },
         { after },
       )

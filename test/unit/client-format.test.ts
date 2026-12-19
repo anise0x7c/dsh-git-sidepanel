@@ -313,10 +313,6 @@ describe('errorText', () => {
     assert.equal(errorText(t, { code: 'git-unavailable' }), 'T(gitUnavailable.desc)')
     assert.equal(errorText(t, { code: 'network', message: 'ignored' }), 'T(error.network)')
     assert.equal(errorText(t, { code: 'forbidden' }), 'T(error.forbidden)')
-    assert.equal(
-      errorText(t, { code: 'license-download-failed', message: 'ignored' }),
-      'T(error.licenseDownload)',
-    )
     assert.equal(errorText(t, { code: 'not-a-repository' }), 'T(noRepo.title)')
     assert.equal(errorText(t, { code: 'discard-unborn' }), 'T(error.discardUnborn)')
     assert.equal(

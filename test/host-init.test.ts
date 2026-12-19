@@ -2,13 +2,13 @@
  * Host tests for creating a repository in a Session working directory.
  *
  * Every case runs through the real loopback route, so validation, repository
- * discovery and file writes exercise the same path the browser calls.
+ * discovery and Git initialization exercise the same path the browser calls.
  */
 import assert from 'node:assert/strict'
 import { execFile as execFileCallback } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
 import type { GitGraphOperation, GitGraphRpcValues } from '../src/shared/git.ts'
@@ -28,7 +28,6 @@ const savedEnv: Record<string, string | undefined> = {}
 let tmpRoot = ''
 let identityConfig = ''
 let sha256DefaultConfig = ''
-const MIT_LICENSE_TEXT = 'MIT License\n\nCopyright (c) <year> <copyright holders>\n'
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
   const { stdout } = await execFile('git', args, { cwd })
@@ -60,32 +59,6 @@ async function callAt<Operation extends GitGraphOperation>(
   }
 }
 
-/** Replace the Host fetch only for SPDX requests while one test runs. */
-async function withSpdxFetch<T>(
-  respond: (url: string) => Response | Promise<Response>,
-  run: () => Promise<T>,
-): Promise<T> {
-  const original = globalThis.fetch
-  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    if (url.startsWith('https://spdx.org/')) return Promise.resolve().then(() => respond(url))
-    return original(input, init)
-  }) as typeof fetch
-  try {
-    return await run()
-  } finally {
-    globalThis.fetch = original
-  }
-}
-
-/** One SPDX license JSON answer. */
-function spdxResponse(licenseId: string, licenseText: string): Response {
-  return new Response(JSON.stringify({ licenseId, licenseText, isDeprecatedLicenseId: false }), {
-    status: 200,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-  })
-}
-
 before(async () => {
   tmpRoot = await mkdtemp(join(tmpdir(), 'dsh-git-sidepanel-init-'))
   for (const key of ENV_KEYS) {
@@ -112,45 +85,41 @@ after(async () => {
   await rm(tmpRoot, { recursive: true, force: true })
 })
 
-test('init creates a repository on the chosen branch and writes starter files', async () => {
+test('init creates a repository on the chosen branch without touching workspace files', async () => {
   const directory = await mkdtemp(join(tmpRoot, 'files-'))
   await writeFile(join(directory, 'existing.txt'), 'already here\n')
+  await writeFile(join(directory, '.gitignore'), 'mine\n')
+  await writeFile(join(directory, 'README.md'), 'my readme\n')
+  await writeFile(join(directory, 'LICENSE'), 'my license\n')
   const result = await withSessionServer(directory, (url) =>
-    callAt(url, 'init', { branch: 'trunk', gitignore: true, readme: true }),
+    callAt(url, 'init', { branch: 'trunk' }),
   )
   assert.equal(result.status, 200)
   assert.equal(result.body.ok, true)
   if (!result.body.ok) return
   assert.deepEqual(result.body.value, { ok: true, branch: 'trunk' })
   assert.equal((await git(directory, 'symbolic-ref', '--short', 'HEAD')).trim(), 'trunk')
-  const ignore = await readFile(join(directory, '.gitignore'), 'utf8')
-  assert.match(ignore, /\.DS_Store/)
-  assert.match(ignore, /\*\.log/)
-  assert.match(ignore, /!\.env\.example/)
-  assert.doesNotMatch(ignore, /node_modules\//)
-  assert.equal(await readFile(join(directory, 'README.md'), 'utf8'), `# ${basename(directory)}\n`)
+  assert.equal(await readFile(join(directory, '.gitignore'), 'utf8'), 'mine\n')
+  assert.equal(await readFile(join(directory, 'README.md'), 'utf8'), 'my readme\n')
+  assert.equal(await readFile(join(directory, 'LICENSE'), 'utf8'), 'my license\n')
   const status = (await git(directory, 'status', '--porcelain=v1', '--untracked-files=all'))
     .trim()
     .split('\n')
     .sort()
-  assert.deepEqual(status, ['?? .gitignore', '?? README.md', '?? existing.txt'])
+  assert.deepEqual(status, ['?? .gitignore', '?? LICENSE', '?? README.md', '?? existing.txt'])
+  await assert.rejects(git(directory, 'rev-parse', '--verify', 'HEAD'))
 })
 
-test('init creates a SHA-256 repository with an initial commit when selected', async () => {
+test('init creates a SHA-256 repository without an initial commit', async () => {
   const directory = await mkdtemp(join(tmpRoot, 'sha256-'))
   const result = await withSessionServer(directory, (url) =>
-    callAt(url, 'init', {
-      branch: 'main',
-      objectFormat: 'sha256',
-      readme: true,
-      initialCommit: true,
-    }),
+    callAt(url, 'init', { branch: 'main', objectFormat: 'sha256' }),
   )
   assert.equal(result.status, 200)
   assert.equal(result.body.ok, true)
   assert.equal((await git(directory, 'rev-parse', '--show-object-format')).trim(), 'sha256')
-  assert.equal((await git(directory, 'log', '-1', '--format=%H')).trim().length, 64)
-  assert.equal((await git(directory, 'ls-files')).trim(), 'README.md')
+  assert.equal((await git(directory, 'symbolic-ref', '--short', 'HEAD')).trim(), 'main')
+  await assert.rejects(git(directory, 'rev-parse', '--verify', 'HEAD'))
 })
 
 test('init honors explicit SHA-1 even when Git defaults new repositories to SHA-256', async () => {
@@ -169,61 +138,19 @@ test('init honors explicit SHA-1 even when Git defaults new repositories to SHA-
   assert.equal((await git(directory, 'rev-parse', '--show-object-format')).trim(), 'sha1')
 })
 
-test('init downloads the selected license from SPDX into LICENSE', async () => {
-  const directory = await mkdtemp(join(tmpRoot, 'license-'))
-  let requested = ''
-  const result = await withSpdxFetch(
-    (url) => {
-      requested = url
-      return spdxResponse('MIT', MIT_LICENSE_TEXT)
-    },
-    () =>
-      withSessionServer(directory, (url) =>
-        callAt(url, 'init', { branch: 'main', license: 'MIT', readme: true }),
-      ),
-  )
-  assert.equal(requested, 'https://spdx.org/licenses/MIT.json')
+test('init succeeds without a configured Git identity because no commit is made', async () => {
+  const directory = await mkdtemp(join(tmpRoot, 'identity-'))
+  const result = await (async () => {
+    process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+    try {
+      return await withSessionServer(directory, (url) => callAt(url, 'init', { branch: 'main' }))
+    } finally {
+      process.env.GIT_CONFIG_GLOBAL = identityConfig
+    }
+  })()
   assert.equal(result.status, 200)
   assert.equal(result.body.ok, true)
-  assert.equal(await readFile(join(directory, 'LICENSE'), 'utf8'), MIT_LICENSE_TEXT)
-})
-
-test('an initial commit contains only the starter files', async () => {
-  const directory = await mkdtemp(join(tmpRoot, 'commit-'))
-  await writeFile(join(directory, 'existing.txt'), 'keep workspace files untracked\n')
-  const result = await withSpdxFetch(
-    () => spdxResponse('MIT', MIT_LICENSE_TEXT),
-    () =>
-      withSessionServer(directory, (url) =>
-        callAt(url, 'init', {
-          branch: 'main',
-          gitignore: true,
-          license: 'MIT',
-          readme: true,
-          initialCommit: true,
-        }),
-      ),
-  )
-  assert.equal(result.status, 200)
-  assert.equal(result.body.ok, true)
-  assert.equal((await git(directory, 'log', '-1', '--format=%s')).trim(), 'Initial commit')
-  assert.match(await readFile(join(directory, '.gitignore'), 'utf8'), /\.DS_Store/)
-  const tracked = (await git(directory, 'ls-files')).trim().split('\n').sort()
-  assert.deepEqual(tracked, ['.gitignore', 'LICENSE', 'README.md'])
-  const status = (await git(directory, 'status', '--porcelain=v1', '--untracked-files=all')).trim()
-  assert.equal(status, '?? existing.txt')
-})
-
-test('an initial commit without starter files creates an empty root commit', async () => {
-  const directory = await mkdtemp(join(tmpRoot, 'empty-commit-'))
-  const result = await withSessionServer(directory, (url) =>
-    callAt(url, 'init', { branch: 'main', initialCommit: true }),
-  )
-  assert.equal(result.status, 200)
-  assert.equal(result.body.ok, true)
-  assert.equal((await git(directory, 'rev-list', '--count', 'HEAD')).trim(), '1')
-  assert.equal((await git(directory, 'log', '-1', '--format=%s')).trim(), 'Initial commit')
-  assert.equal((await git(directory, 'ls-files')).trim(), '')
+  await assert.rejects(git(directory, 'rev-parse', '--verify', 'HEAD'))
 })
 
 test('init refuses a directory that is already inside a repository', async () => {
@@ -252,13 +179,12 @@ test('init refuses existing .git metadata that Git cannot resolve as a repositor
   const directory = await mkdtemp(join(tmpRoot, 'metadata-'))
   await mkdir(join(directory, '.git'))
   const result = await withSessionServer(directory, (url) =>
-    callAt(url, 'init', { branch: 'main', readme: true }),
+    callAt(url, 'init', { branch: 'main' }),
   )
   assert.equal(result.status, 409)
   assert.equal(result.body.ok, false)
   if (!result.body.ok) assert.equal(result.body.error.code, 'repository-exists')
   assert.equal(await exists(join(directory, '.git')), true)
-  assert.equal(await exists(join(directory, 'README.md')), false)
 })
 
 test('init rejects invalid options before creating Git metadata', async () => {
@@ -283,98 +209,6 @@ test('init rejects invalid options before creating Git metadata', async () => {
     assert.equal(objectFormat.status, 400)
     assert.equal(objectFormat.body.ok, false)
     if (!objectFormat.body.ok) assert.equal(objectFormat.body.error.code, 'bad-request')
-
-    const license = await callAt(url, 'init', { branch: 'main', license: 'Proprietary' })
-    assert.equal(license.status, 400)
-    assert.equal(license.body.ok, false)
-    if (!license.body.ok) assert.equal(license.body.error.code, 'bad-request')
   })
   assert.equal(await exists(join(directory, '.git')), false)
-})
-
-test('init refuses starter files that already exist without touching them', async () => {
-  const ignoreDirectory = await mkdtemp(join(tmpRoot, 'ignore-exists-'))
-  await writeFile(join(ignoreDirectory, '.gitignore'), 'mine\n')
-  const ignoreResult = await withSessionServer(ignoreDirectory, (url) =>
-    callAt(url, 'init', { branch: 'main', gitignore: true }),
-  )
-  assert.equal(ignoreResult.status, 409)
-  assert.equal(ignoreResult.body.ok, false)
-  if (!ignoreResult.body.ok) assert.equal(ignoreResult.body.error.code, 'init-file-exists')
-  assert.equal(await readFile(join(ignoreDirectory, '.gitignore'), 'utf8'), 'mine\n')
-  assert.equal(await exists(join(ignoreDirectory, '.git')), false)
-
-  const readmeDirectory = await mkdtemp(join(tmpRoot, 'readme-exists-'))
-  await writeFile(join(readmeDirectory, 'README.md'), 'my readme\n')
-  const readmeResult = await withSessionServer(readmeDirectory, (url) =>
-    callAt(url, 'init', { branch: 'main', readme: true }),
-  )
-  assert.equal(readmeResult.status, 409)
-  assert.equal(readmeResult.body.ok, false)
-  if (!readmeResult.body.ok) assert.equal(readmeResult.body.error.code, 'init-file-exists')
-  assert.equal(await readFile(join(readmeDirectory, 'README.md'), 'utf8'), 'my readme\n')
-  assert.equal(await exists(join(readmeDirectory, '.git')), false)
-
-  const licenseDirectory = await mkdtemp(join(tmpRoot, 'license-exists-'))
-  await writeFile(join(licenseDirectory, 'LICENSE'), 'my license\n')
-  let fetched = false
-  const licenseResult = await withSpdxFetch(
-    () => {
-      fetched = true
-      return spdxResponse('MIT', MIT_LICENSE_TEXT)
-    },
-    () =>
-      withSessionServer(licenseDirectory, (url) =>
-        callAt(url, 'init', { branch: 'main', license: 'MIT' }),
-      ),
-  )
-  assert.equal(licenseResult.status, 409)
-  assert.equal(licenseResult.body.ok, false)
-  if (!licenseResult.body.ok) assert.equal(licenseResult.body.error.code, 'init-file-exists')
-  assert.equal(fetched, false, 'an existing LICENSE is refused before downloading')
-  assert.equal(await readFile(join(licenseDirectory, 'LICENSE'), 'utf8'), 'my license\n')
-  assert.equal(await exists(join(licenseDirectory, '.git')), false)
-})
-
-test('init refuses a license download failure before creating the repository', async () => {
-  const directory = await mkdtemp(join(tmpRoot, 'license-failure-'))
-  const result = await withSpdxFetch(
-    () => new Response('unavailable', { status: 503 }),
-    () =>
-      withSessionServer(directory, (url) =>
-        callAt(url, 'init', {
-          branch: 'main',
-          gitignore: true,
-          license: 'MIT',
-          readme: true,
-          initialCommit: true,
-        }),
-      ),
-  )
-  assert.equal(result.status, 502)
-  assert.equal(result.body.ok, false)
-  if (!result.body.ok) assert.equal(result.body.error.code, 'license-download-failed')
-  assert.equal(await exists(join(directory, '.git')), false)
-  assert.equal(await exists(join(directory, '.gitignore')), false)
-  assert.equal(await exists(join(directory, 'README.md')), false)
-  assert.equal(await exists(join(directory, 'LICENSE')), false)
-})
-
-test('init refuses an initial commit without a Git identity before writing anything', async () => {
-  const directory = await mkdtemp(join(tmpRoot, 'identity-'))
-  const result = await (async () => {
-    process.env.GIT_CONFIG_GLOBAL = '/dev/null'
-    try {
-      return await withSessionServer(directory, (url) =>
-        callAt(url, 'init', { branch: 'main', readme: true, initialCommit: true }),
-      )
-    } finally {
-      process.env.GIT_CONFIG_GLOBAL = identityConfig
-    }
-  })()
-  assert.equal(result.status, 409)
-  assert.equal(result.body.ok, false)
-  if (!result.body.ok) assert.equal(result.body.error.code, 'git-identity-missing')
-  assert.equal(await exists(join(directory, '.git')), false)
-  assert.equal(await exists(join(directory, 'README.md')), false)
 })

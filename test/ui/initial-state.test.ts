@@ -113,28 +113,20 @@ test('the New Repository form keeps its defaults, disables an empty branch and c
     assert.equal(branch?.props.autoFocus, true, 'the branch field owns initial focus')
     assert.equal(buttonByText(mounted.harness, 'action.cancel').props.autoFocus, false)
     assert.equal(selectByLabel(mounted, 'scm.initObjectFormat').props.value, 'sha1')
-    assert.equal(dialogInput(mounted, 'scm.initGitignore')?.props.checked, false)
-    assert.equal(dialogInput(mounted, 'scm.initReadme')?.props.checked, false)
-    const license = selectByLabel(mounted, 'scm.initLicense')
-    assert.equal(license.props.value, 'none')
-    const licenseHint = license.props['aria-describedby']
-    assert.ok(typeof licenseHint === 'string')
-    assert.equal(
-      mounted.harness.findAll((element) => element.props.id === licenseHint).length,
-      1,
-      'the SPDX hint describes the license field',
+    const initFields = mounted.harness
+      .findAll(
+        (element) =>
+          (element.type === 'input' || element.type === 'select') &&
+          typeof element.props['aria-label'] === 'string' &&
+          element.props['aria-label'].startsWith('scm.init'),
+      )
+      .map((element) => element.props['aria-label'])
+      .sort()
+    assert.deepEqual(
+      initFields,
+      ['scm.initBranch', 'scm.initObjectFormat'],
+      'the confirmation form exposes only the branch and object hash fields',
     )
-    assert.match(elementText(dialog), /scm\.initLicenseHint/)
-    const commit = dialogInput(mounted, 'scm.initCommit')
-    assert.equal(commit?.props.checked, false)
-    const describedBy = commit?.props['aria-describedby']
-    assert.ok(typeof describedBy === 'string')
-    assert.equal(
-      mounted.harness.findAll((element) => element.props.id === describedBy).length,
-      1,
-      'the initial-commit hint describes the checkbox',
-    )
-    assert.match(elementText(dialog), /scm\.initCommitHint/)
 
     mounted.harness.change(branch, '   ')
     await mounted.harness.flush()
@@ -163,19 +155,21 @@ test('the New Repository form keeps its defaults, disables an empty branch and c
   }
 })
 
-test('Enter on an option checkbox submits the New Repository form', async () => {
+test('Enter in the branch field submits only the branch and object hash', async () => {
   const mounted = await mountGit({
     status: createStatus({ repo: null, cwd: '/tmp/plain', files: [] }),
   })
   mounted.harness.click(buttonByText(mounted.harness, 'scm.init'))
   await mounted.harness.flush()
-  mounted.harness.change(dialogInput(mounted, 'scm.initCommit'), true)
+  mounted.harness.change(dialogInput(mounted, 'scm.initBranch'), 'trunk')
   await mounted.harness.flush()
-  mounted.harness.keydown(dialogInput(mounted, 'scm.initCommit'), { key: 'Enter' })
+  mounted.harness.keydown(dialogInput(mounted, 'scm.initBranch'), { key: 'Enter' })
   await mounted.harness.flush()
   const initCall = mounted.calls.find((call) => call.op === 'init')
-  assert.ok(initCall, 'Enter submits from the checkbox')
-  assert.equal(initCall.initialCommit, true)
+  assert.ok(initCall, 'Enter submits from the branch field')
+  assert.equal(initCall.branch, 'trunk')
+  assert.equal(initCall.objectFormat, 'sha1')
+  assert.deepEqual(Object.keys(initCall).sort(), ['branch', 'objectFormat', 'op', 'sessionId'])
   assert.equal(opCount(mounted, 'init'), 1)
   await finishMotion(mounted.harness)
   await mounted.harness.dispose()
@@ -190,7 +184,7 @@ test('a later status failure keeps the last successful split', async () => {
   assert.equal(mounted.components.notifications.at(-1)?.text, 'git said no')
 })
 
-test('the missing-repository state creates a repository with the chosen options', async () => {
+test('the missing-repository state creates a repository with the chosen branch and hash', async () => {
   const created = createStatus({
     repo: {
       ...REPO,
@@ -215,21 +209,14 @@ test('the missing-repository state creates a repository with the chosen options'
   assert.equal(branch?.props.value, 'main')
   mounted.harness.change(branch, 'trunk')
   mounted.harness.change(selectByLabel(mounted, 'scm.initObjectFormat'), 'sha256')
-  mounted.harness.change(dialogInput(mounted, 'scm.initGitignore'), true)
-  mounted.harness.change(dialogInput(mounted, 'scm.initReadme'), true)
-  mounted.harness.change(selectByLabel(mounted, 'scm.initLicense'), 'MIT')
-  mounted.harness.change(dialogInput(mounted, 'scm.initCommit'), true)
   await mounted.harness.flush()
   mounted.harness.click(buttonContaining(mounted.harness, 'scm.initAction'))
   await mounted.harness.flush()
   const initCall = mounted.calls.find((call) => call.op === 'init')
   assert.ok(initCall, 'submitting the form sends init')
   assert.equal(initCall.branch, 'trunk')
-  assert.equal(initCall.gitignore, true)
   assert.equal(initCall.objectFormat, 'sha256')
-  assert.equal(initCall.readme, true)
-  assert.equal(initCall.license, 'MIT')
-  assert.equal(initCall.initialCommit, true)
+  assert.deepEqual(Object.keys(initCall).sort(), ['branch', 'objectFormat', 'op', 'sessionId'])
   assert.ok(
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-split')).length,
     'the panel switches to the new repository',
@@ -254,16 +241,12 @@ test('a failed repository creation keeps the form open with its values', async (
   await mounted.harness.flush()
   mounted.harness.change(dialogInput(mounted, 'scm.initBranch'), 'bad name')
   mounted.harness.change(selectByLabel(mounted, 'scm.initObjectFormat'), 'sha256')
-  mounted.harness.change(dialogInput(mounted, 'scm.initGitignore'), true)
-  mounted.harness.change(selectByLabel(mounted, 'scm.initLicense'), 'Apache-2.0')
   await mounted.harness.flush()
   mounted.harness.click(buttonContaining(mounted.harness, 'scm.initAction'))
   await mounted.harness.flush()
   floatingPanel(mounted.harness)
   assert.equal(dialogInput(mounted, 'scm.initBranch')?.props.value, 'bad name')
   assert.equal(selectByLabel(mounted, 'scm.initObjectFormat').props.value, 'sha256')
-  assert.equal(dialogInput(mounted, 'scm.initGitignore')?.props.checked, true)
-  assert.equal(selectByLabel(mounted, 'scm.initLicense').props.value, 'Apache-2.0')
   assert.equal(opCount(mounted, 'init'), 1)
   assert.ok(
     mounted.components.notifications.some(

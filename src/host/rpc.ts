@@ -81,7 +81,6 @@ import {
   filePathOf,
   historyOffsetOf,
   initBranchNameOf,
-  initLicenseOf,
   initObjectFormatOf,
   optionalFilePathOf,
   optionalRemoteNameOf,
@@ -193,14 +192,9 @@ async function dispatchInSession(
     // outside a repository can initialize the working directory itself.
     const branch = await initBranchNameOf(cwd, payload.branch)
     const objectFormat = initObjectFormatOf(payload.objectFormat)
-    const license = initLicenseOf(payload.license)
     const initialized = await initRepository(cwd, {
       branch,
-      gitignore: payload.gitignore === true,
       objectFormat,
-      license,
-      readme: payload.readme === true,
-      initialCommit: payload.initialCommit === true,
     })
     return { ok: true, branch: initialized }
   }

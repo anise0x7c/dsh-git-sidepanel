@@ -52,19 +52,6 @@
   cursor: default;
 }
 
-.dialogCheck {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  cursor: pointer;
-}
-
-.dialogCheck input {
-  margin: 0;
-  accent-color: var(--dsw-alias-state-business-primary);
-}
-
 .dialogMessage {
   min-height: 48px;
   max-height: 120px;

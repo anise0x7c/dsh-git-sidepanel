@@ -49,7 +49,6 @@ export type {
   GraphReference,
   GraphReferences,
   HistoryResult,
-  InitLicense,
   InitObjectFormat,
   InitResult,
   OkResult,

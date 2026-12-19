@@ -48,8 +48,7 @@ src/
     git/stash.ts              stash listing and push/apply/pop/drop commands
     git/tags.ts               local and remote tag listing, deletion and push
     git/clone.ts              clone into an unused folder inside the Session directory
-    git/init.ts               create a repository in the Session directory with a chosen object hash, starter files and an initial commit
-    git/license.ts            bounded SPDX license download for the starter LICENSE file
+    git/init.ts               create a repository in the Session directory on a chosen branch with a chosen object hash
     git/integrate.ts          checkout-ref, merge, rebase, rebase abort, undo and branch rename
     validation.ts             untrusted RPC field validation, including refs, stash selectors, clone targets and init options
     git/status.ts             porcelain parser, repository status and in-progress operation state
@@ -93,7 +92,7 @@ src/
       commit-mode.ts          commit variants shared by the actions, menus and tests
       commands/               pure menu command declarations, availability rules and the shared runner
       scm-menu.ts             pure Source Control menu availability rules
-      scm-dialog.ts           pure Source Control form vocabulary, object formats, licenses and clone-folder suggestion
+      scm-dialog.ts           pure Source Control form vocabulary, object formats and clone-folder suggestion
       scm-lists.ts            pure Source Control list state and its transitions
       remote-dialog.ts        pure remote form vocabulary
       Section.tsx             collapsible section header
@@ -186,8 +185,7 @@ host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors }
       git/stash -> { exec, shared types }; git/tags -> { errors, exec, remotes }
       git/clone -> { errors, paths, remotes }
-      git/init -> { errors, exec, license }
-      git/license -> { errors }
+      git/init -> { errors, exec }
       git/integrate -> { errors, branches, exec, mutations }
       git/ignore -> { errors, output }; session -> { context (type-only), errors }
       readers -> { exec, paths, files and errors as needed }

@@ -9,32 +9,18 @@
  */
 
 import * as React from 'react'
-import { useId, useRef } from 'react'
+import { useRef } from 'react'
 import { cx } from '../../styles/cx.ts'
 import forms from '../../styles/forms.module.css'
-import type { InitLicense, InitObjectFormat } from '../../types/domain.ts'
+import type { InitObjectFormat } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { FloatingPanel, isCompositionKey } from '../FloatingPanel.tsx'
-import {
-  INIT_LICENSES,
-  INIT_OBJECT_FORMATS,
-  type InitDialogValues,
-  type ScmDialogState,
-} from '../scm-dialog.ts'
+import { INIT_OBJECT_FORMATS, type InitDialogValues, type ScmDialogState } from '../scm-dialog.ts'
 
 /** Locale key of each object hash algorithm choice. */
 const OBJECT_FORMAT_LABEL_KEYS: Readonly<Record<InitObjectFormat, string>> = {
   sha1: 'scm.initObjectFormatSha1',
   sha256: 'scm.initObjectFormatSha256',
-}
-
-/** Locale key of each license choice. */
-const LICENSE_LABEL_KEYS: Readonly<Record<InitLicense, string>> = {
-  none: 'scm.initLicenseNone',
-  MIT: 'scm.initLicenseMit',
-  'Apache-2.0': 'scm.initLicenseApache',
-  'GPL-3.0-only': 'scm.initLicenseGpl',
-  'BSD-3-Clause': 'scm.initLicenseBsd',
 }
 
 /** Props of the Source Control forms. */
@@ -68,8 +54,6 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
   const { t, dialog } = props
   const busy = props.busyName !== null
   const composing = useRef(false)
-  const commitHintId = useId()
-  const licenseHintId = useId()
   const compositionHandlers = {
     onCompositionStart: () => {
       composing.current = true
@@ -187,71 +171,6 @@ export function ScmDialog(props: ScmDialogProps): React.ReactElement {
           ))}
         </select>
       </label>,
-      <label key='gitignore' className={forms.dialogCheck}>
-        <input
-          type='checkbox'
-          aria-label={t('scm.initGitignore')}
-          checked={dialog.gitignore}
-          disabled={busy}
-          onKeyDown={enter}
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-            if (!busy) props.onInitChange({ gitignore: event.target.checked })
-          }}
-        />
-        <span className={forms.dialogLabel}>{t('scm.initGitignore')}</span>
-      </label>,
-      <label key='readme' className={forms.dialogCheck}>
-        <input
-          type='checkbox'
-          aria-label={t('scm.initReadme')}
-          checked={dialog.readme}
-          disabled={busy}
-          onKeyDown={enter}
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-            if (!busy) props.onInitChange({ readme: event.target.checked })
-          }}
-        />
-        <span className={forms.dialogLabel}>{t('scm.initReadme')}</span>
-      </label>,
-      <label key='license' className={forms.dialogField}>
-        <span className={forms.dialogLabel}>{t('scm.initLicense')}</span>
-        <select
-          className={cx(forms.dialogInput, forms.dialogSelect)}
-          aria-label={t('scm.initLicense')}
-          aria-describedby={licenseHintId}
-          value={dialog.license}
-          disabled={busy}
-          onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
-            if (!busy) props.onInitChange({ license: event.target.value as InitLicense })
-          }}
-        >
-          {INIT_LICENSES.map((license) => (
-            <option key={license} value={license}>
-              {t(LICENSE_LABEL_KEYS[license])}
-            </option>
-          ))}
-        </select>
-      </label>,
-      <span key='license-hint' id={licenseHintId} className={forms.dialogHint}>
-        {t('scm.initLicenseHint')}
-      </span>,
-      <label key='initial-commit' className={forms.dialogCheck}>
-        <input
-          type='checkbox'
-          aria-label={t('scm.initCommit')}
-          aria-describedby={commitHintId}
-          checked={dialog.initialCommit}
-          disabled={busy}
-          onKeyDown={enter}
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-            if (!busy) props.onInitChange({ initialCommit: event.target.checked })
-          }}
-        />
-        <span className={forms.dialogLabel}>{t('scm.initCommit')}</span>
-      </label>,
-      <span key='initial-commit-hint' id={commitHintId} className={forms.dialogHint}>
-        {t('scm.initCommitHint')}
-      </span>,
     )
   } else if (dialog.kind === 'clone') {
     fields.push(
