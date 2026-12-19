@@ -46,14 +46,10 @@ import {
   undoCommitEnabled,
 } from '../scm-menu.ts'
 
-/** Props of the Source Control toolbar menu. */
-export interface ScmToolbarProps {
+/** Props of the Source Control menu rows. */
+export interface ScmMenuRowsProps {
   /** Locale binder. */
   readonly t: LocaleBinder
-  /** Whether the toolbar menu is open; the panel owns the surface. */
-  readonly open: boolean
-  /** Open or close the toolbar menu. */
-  readonly onOpenChange: (open: boolean) => void
   /** Current busy operation name, or null. */
   readonly busy: string | null
   /** Repository summary, or null outside a repository. */
@@ -72,6 +68,19 @@ export interface ScmToolbarProps {
   readonly reload: () => void
   /** The menu's command entry point. */
   readonly commands: ScmCommandsState
+  /**
+   * Whether the Workspace-only View & Sort group is included; a repository
+   * row's menu leaves it out because view and order belong to Workspace.
+   */
+  readonly includeViewSort?: boolean
+}
+
+/** Props of the Source Control toolbar menu. */
+export interface ScmToolbarProps extends ScmMenuRowsProps {
+  /** Whether the toolbar menu is open; the panel owns the surface. */
+  readonly open: boolean
+  /** Open or close the toolbar menu. */
+  readonly onOpenChange: (open: boolean) => void
 }
 
 /** Props of one in-place disclosure and its group. */
@@ -476,11 +485,11 @@ function localBranchRows(options: ScmLocalBranchOptions): React.ReactNode {
 }
 
 /**
- * Render the Source Control toolbar menu.
+ * Render the rows of the Source Control menu for its current repository.
  * @param props - panel props and the action state GitPanel owns.
- * @returns the More actions trigger and, while open, the menu rows.
+ * @returns the menu rows, without the popup surface around them.
  */
-export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
+export function ScmMenuRows(props: ScmMenuRowsProps): React.ReactElement {
   const { t, commands } = props
   const data = props.lists
   const availability = scmAvailability({
@@ -872,11 +881,16 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
     </ScmGroup>
   )
 
-  const rows: React.ReactNode[] = [
-    <ScmGroup key='view-sort' label={t('scm.viewSort')}>
-      {...sortRows}
-    </ScmGroup>,
-    <MenuSeparator key='actions-sep' />,
+  const rows: React.ReactNode[] = []
+  if (props.includeViewSort !== false) {
+    rows.push(
+      <ScmGroup key='view-sort' label={t('scm.viewSort')}>
+        {...sortRows}
+      </ScmGroup>,
+      <MenuSeparator key='actions-sep' />,
+    )
+  }
+  rows.push(
     item('pull', t('scm.pull'), () => commands.run('pull'), remoteBlocked),
     item('push', t('scm.push'), () => commands.run('push'), remoteBlocked),
     item('clone', t('scm.clone'), () => commands.run('clone'), blocked),
@@ -892,18 +906,28 @@ export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
     tagsGroup,
     <MenuSeparator key='output-sep' />,
     item('show-output', t('menu.showOutput'), () => commands.run('showOutput'), false),
-  ]
+  )
 
+  return <>{rows}</>
+}
+
+/**
+ * Render the Source Control toolbar menu.
+ * @param props - panel props and the action state GitPanel owns.
+ * @returns the More actions trigger and, while open, the menu rows.
+ */
+export function ScmToolbar(props: ScmToolbarProps): React.ReactElement {
+  const { open, onOpenChange, ...rows } = props
   return (
     <MoreActionsMenu
-      t={t}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
+      t={props.t}
+      open={open}
+      onOpenChange={onOpenChange}
       wrapClassName={cx(menus.viewWrap)}
       menuClassName={cx(menus.panelMenu, menus.scmMenu)}
       floating
     >
-      {rows}
+      <ScmMenuRows {...rows} />
     </MoreActionsMenu>
   )
 }

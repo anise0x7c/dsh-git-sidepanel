@@ -13,7 +13,13 @@ menu open, the defaults keep Repositories hidden, and the choices persist in the
 profile's `views` record (a refused write keeps the local choice and shows a
 notice). When shown, a collapsible, height-bounded Repositories list sits above
 the Workspace and Commit graph panes with the repository count, keyboard-
-switchable rows and path disambiguation; a Session directory that is not a
+switchable rows, path disambiguation and the panel's shared compact-row
+typography, indentation and insets, with a small gap above its header and a
+divider below it. Each row also carries a trailing actions menu and the
+context-menu gesture with the Source Control operations for that repository
+(without the Workspace-only View & Sort group); opening it on another
+repository selects that repository first and opens the menu once its status is
+ready, and a running write disables it. A Session directory that is not a
 repository shows the count hint instead of the no-repository error when
 descendants are found. The Host discovers repositories asynchronously by reading
 only the filesystem: the containing repository may be above the Session

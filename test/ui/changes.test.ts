@@ -33,6 +33,7 @@ import {
   loadUiPanel,
   mountGit,
   openCommitDetails,
+  workspaceSection,
 } from '../support/ui-panel.ts'
 
 afterEach(disposeUiLifetimes)
@@ -250,7 +251,11 @@ test('the change lists and commit details keep the plain icon without a usable h
       ),
     ).length
   }
-  assert.equal(plainIcons(), 4, 'every change-list row falls back to the document icon')
+  assert.equal(
+    plainIcons(workspaceSection(mounted)),
+    4,
+    'every change-list row falls back to the document icon',
+  )
   await openCommitDetails(mounted)
   assert.equal(
     plainIcons(commitCard(mounted.harness)),

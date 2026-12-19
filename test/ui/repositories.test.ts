@@ -152,6 +152,10 @@ function repoRow(mounted: MountedGit, repoId: string): TestElement {
   return row
 }
 
+function repoMenuButton(mounted: MountedGit, repoId: string): TestElement {
+  return buttonInside(repoRow(mounted, repoId), 'repositories.menu')
+}
+
 function pane(mounted: MountedGit, which: 'dshgg-paneTop' | 'dshgg-paneBottom'): TestElement {
   const [paneElement] = mounted.harness.findAll((element) => hasClass(element, which))
   assert.ok(paneElement, `no ${which} pane rendered`)
@@ -387,13 +391,149 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
   assert.equal(rows[0]?.props['aria-selected'], true)
   assert.equal(rows[1]?.props['aria-selected'], false)
   for (const row of rows) {
-    assert.equal(row.type, 'button', 'repository rows are keyboard-focusable buttons')
-    assert.notEqual(row.props.disabled, true)
+    assert.equal(row.type, 'div', 'repository rows keep the shared row element')
+    assert.equal(row.props.role, 'option')
+    assert.equal(row.props.tabIndex, 0, 'repository rows stay keyboard-focusable')
+    assert.notEqual(row.props['aria-disabled'], 'true')
+    assert.ok(hasClass(row, 'dshgg-row'), 'repository rows keep the shared compact row')
+    assert.equal(
+      row.props.style?.paddingLeft,
+      '20px',
+      'repository rows take the same nesting step as the file rows below',
+    )
+    for (const shared of ['dshgg-rowIcon', 'dshgg-fileName', 'dshgg-fileDir']) {
+      assert.equal(
+        collectElements(row, (element) => hasClass(element, shared)).length,
+        1,
+        `repository row reuses the shared ${shared.replace('dshgg-', '')} slot`,
+      )
+    }
   }
+  const [repoBody] = collectElements(section, (element) => hasClass(element, 'dshgg-repoBody'))
+  assert.ok(repoBody, 'repository notes and rows share one inset body')
+  assert.ok(
+    collectElements(repoBody, (element) => hasClass(element, 'dshgg-note')).length > 0,
+    'repository notes render inside the shared-inset body',
+  )
   assert.ok(mounted.harness.findAll((element) => hasClass(element, 'dshgg-split')).length)
   assert.equal(mounted.harness.text().includes('noRepo.title'), false)
   const status = lastCall(mounted, 'status')
   assert.equal(status?.repoId, 'repo-a')
+  await mounted.harness.dispose()
+})
+
+test('a repository row menu offers the Source Control actions without Workspace-only view choices', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    status: STATUS_A,
+  })
+  const trigger = repoMenuButton(mounted, 'repo-a')
+  assert.equal(trigger.props['aria-expanded'], false)
+  mounted.harness.click(trigger)
+  await mounted.harness.flush()
+  assert.equal(repoMenuButton(mounted, 'repo-a').props['aria-expanded'], true)
+  assert.equal(repoMenuButton(mounted, 'repo-b').props['aria-expanded'], false)
+  const section = repositorySection(mounted)
+  const items = collectElements(
+    section,
+    (element) => element.type === 'button' && hasClass(element, 'dshgg-menuItem'),
+  )
+  const labels = items.map((item) => elementText(item))
+  assert.ok(labels.includes('scm.fetch'), 'repository actions are available from the row')
+  assert.ok(labels.includes('scm.commit'))
+  assert.ok(labels.includes('menu.showOutput'))
+  assert.equal(labels.includes('scm.viewSort'), false, 'Workspace view choices stay out')
+
+  const fetch = items.find((item) => elementText(item) === 'scm.fetch')
+  assert.ok(fetch)
+  mounted.harness.click(fetch)
+  await mounted.harness.flush()
+  assert.equal(lastCall(mounted, 'fetch')?.repoId, 'repo-a')
+  assert.equal(repoMenuButton(mounted, 'repo-a').props['aria-expanded'], false)
+  await mounted.harness.dispose()
+})
+
+test('opening a non-selected repository row menu switches to it and addresses its commands by identity', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+  })
+  mounted.harness.click(repoMenuButton(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-b')
+  assert.equal(repoMenuButton(mounted, 'repo-b').props['aria-expanded'], true)
+  const [fetch] = collectElements(
+    repositorySection(mounted),
+    (element) =>
+      element.type === 'button' &&
+      hasClass(element, 'dshgg-menuItem') &&
+      elementText(element) === 'scm.fetch',
+  )
+  assert.ok(fetch)
+  mounted.harness.click(fetch)
+  await mounted.harness.flush()
+  assert.equal(lastCall(mounted, 'fetch')?.repoId, 'repo-b')
+  assert.equal(repoMenuButton(mounted, 'repo-b').props['aria-expanded'], false)
+  await mounted.harness.dispose()
+})
+
+test('the context-menu gesture on a repository row opens the same actions menu', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    status: STATUS_A,
+  })
+  mounted.harness.contextmenu(repoRow(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repoMenuButton(mounted, 'repo-a').props['aria-expanded'], true)
+  assert.ok(
+    collectElements(
+      repositorySection(mounted),
+      (element) => hasClass(element, 'dshgg-menuItem') && elementText(element) === 'scm.fetch',
+    ).length > 0,
+    'the context gesture opens the row actions',
+  )
+  await mounted.harness.dispose()
+})
+
+test('repository rows switch repositories on Enter and Space', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B, STATUS_A],
+    historyPages: [HISTORY_A, HISTORY_B, HISTORY_A],
+  })
+  mounted.harness.keydown(repoRow(mounted, 'repo-b'), { key: 'Enter' })
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  mounted.harness.keydown(repoRow(mounted, 'repo-a'), { key: ' ' })
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
   await mounted.harness.dispose()
 })
 
@@ -512,7 +652,9 @@ test('a running write disables switching and defers hiding Repositories until it
   assert.ok(row)
   mounted.harness.click(buttonInside(row, 'actions.stage'))
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props.disabled, true)
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-disabled'], 'true')
+  assert.equal(repoRow(mounted, 'repo-b').props.tabIndex, -1)
+  assert.equal(repoMenuButton(mounted, 'repo-b').props.disabled, true)
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
   assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)

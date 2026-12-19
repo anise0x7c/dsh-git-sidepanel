@@ -1,7 +1,10 @@
 /*
  * Repository picker shown above the Workspace and Commit graph partitions.
- * The shared row primitive supplies the 22-pixel row; this module adds only
- * the bounded scrolling list, the selected marker and the name/path split.
+ * It sits outside the split's scrolling panes, so this module repeats their
+ * inset around the notes and list. The shared row primitive supplies the row
+ * layout, and the shared file-row classes supply the icon slot and typography;
+ * this module adds only the bounded scrolling list, the selected marker tone
+ * and the disabled row treatment.
  */
 
 .repositoriesView {
@@ -9,6 +12,8 @@
   flex: none;
   flex-direction: column;
   min-height: 0;
+  padding: 6px 6px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
 }
 
 /* Hidden partitions keep their DOM and scroll state without taking height. */
@@ -19,61 +24,47 @@
   overflow: hidden;
   visibility: hidden;
   pointer-events: none;
+  padding: 0 6px;
+}
+
+/* The wrapper above supplies the scrolling panes' outer inset to the header
+ * and row boxes, the gap above the header and the divider below the section;
+ * the body keeps the panes' 2-pixel rhythm and lets the notes add the same
+ * 6-pixel inset they have inside a pane. */
+.repoBody {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
 }
 
 .list {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 2px;
   max-height: 176px;
-  padding: 0 6px 8px;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .repoRow {
-  width: 100%;
-  color: var(--dsw-alias-label-primary);
-  font: var(--dsw-font-xs-13);
+  color: inherit;
+  font: inherit;
   text-align: left;
   background: transparent;
   border: none;
 }
 
-.repoRow[aria-selected="true"] {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-}
-
-.repoRow:disabled {
+.repoRow[aria-disabled="true"] {
   opacity: 0.4;
   cursor: default;
 }
 
+/* The check sits in the same 16-pixel leading icon slot as a changed file's
+ * glyph, with the menu selection's business-primary tone. */
 .repoMarker {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
   color: var(--dsw-alias-state-business-primary);
-}
-
-.repoName {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.repoPath {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
-  font: var(--dsw-font-xxs-12);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }

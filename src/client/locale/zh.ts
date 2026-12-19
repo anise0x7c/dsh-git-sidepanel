@@ -192,6 +192,7 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'repositories.loading': '正在加载存储库…',
   'repositories.truncated': '存储库发现达到上限，列表可能不完整。',
   'repositories.backToSession': '该存储库不包含会话目录。',
+  'repositories.menu': '“{name}”的更多操作',
   'split.label': '调整工作区与提交图的比例',
   'split.hint': '拖动调整比例，聚焦后可用方向键',
   'actions.stage': '暂存更改',

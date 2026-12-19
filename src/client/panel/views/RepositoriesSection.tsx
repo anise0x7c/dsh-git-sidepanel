@@ -8,9 +8,12 @@ import { errorText } from '../../git/format.ts'
 import { CheckIcon } from '../../icons.tsx'
 import controls from '../../styles/controls.module.css'
 import { cx } from '../../styles/cx.ts'
+import menus from '../../styles/menus.module.css'
 import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
+import { MoreActionsMenu } from '../menu-popover.tsx'
+import { ROW_INDENT } from '../rows.tsx'
 import { Section } from '../Section.tsx'
 import classes from './RepositoriesSection.module.css'
 
@@ -36,8 +39,14 @@ export interface RepositoriesSectionProps {
   readonly truncated: boolean
   /** Whether a write is running and switching is unavailable. */
   readonly busy: boolean
+  /** Whether the selected repository's actions menu is open. */
+  readonly menuOpen: boolean
+  /** Menu rows for the selected repository, shown while its menu is open. */
+  readonly menuContent?: React.ReactNode
   /** Switch to one repository. */
   readonly onSelect: (repoId: string) => void
+  /** Open or close one repository's actions menu. */
+  readonly onToggleMenu: (repoId: string, open: boolean) => void
   /** Retry discovery. */
   readonly onRetry: () => void
 }
@@ -63,49 +72,78 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
         count={props.repositories.length}
         onToggle={props.onToggle}
       >
-        {props.failure === null ? null : (
-          <div className={states.note}>
-            {errorText(t, props.failure)}{' '}
-            <button type='button' className={controls.linkBtn} onClick={props.onRetry}>
-              {t('retry')}
-            </button>
-          </div>
-        )}
-        {props.loading && props.repositories.length === 0 && props.failure === null ? (
-          <div className={states.note}>{t('repositories.loading')}</div>
-        ) : null}
-        {props.repositories.length > 0 && !containsSession ? (
-          <div className={states.note}>
-            {t('repositories.discovered', { n: props.repositories.length })}
-          </div>
-        ) : null}
-        {props.truncated ? <div className={states.note}>{t('repositories.truncated')}</div> : null}
-        {props.repositories.length === 0 ? null : (
-          <div className={classes.list} role='listbox' aria-label={t('sections.repositories')}>
-            {props.repositories.map((entry) => {
-              const selected = entry.repoId === props.selectedRepoId
-              const path = entry.relativePath === '' ? entry.root : entry.relativePath
-              return (
-                <button
-                  key={entry.repoId}
-                  type='button'
-                  role='option'
-                  aria-selected={selected}
-                  disabled={props.busy}
-                  title={entry.root}
-                  className={cx(controls.row, classes.repoRow)}
-                  onClick={() => props.onSelect(entry.repoId)}
-                >
-                  <span className={classes.repoMarker} aria-hidden='true'>
-                    {selected ? <CheckIcon size={12} /> : null}
-                  </span>
-                  <span className={classes.repoName}>{entry.name}</span>
-                  <span className={classes.repoPath}>{path}</span>
-                </button>
-              )
-            })}
-          </div>
-        )}
+        <div className={classes.repoBody}>
+          {props.failure === null ? null : (
+            <div className={states.note}>
+              {errorText(t, props.failure)}{' '}
+              <button type='button' className={controls.linkBtn} onClick={props.onRetry}>
+                {t('retry')}
+              </button>
+            </div>
+          )}
+          {props.loading && props.repositories.length === 0 && props.failure === null ? (
+            <div className={states.note}>{t('repositories.loading')}</div>
+          ) : null}
+          {props.repositories.length > 0 && !containsSession ? (
+            <div className={states.note}>
+              {t('repositories.discovered', { n: props.repositories.length })}
+            </div>
+          ) : null}
+          {props.truncated ? (
+            <div className={states.note}>{t('repositories.truncated')}</div>
+          ) : null}
+          {props.repositories.length === 0 ? null : (
+            <div className={classes.list} role='listbox' aria-label={t('sections.repositories')}>
+              {props.repositories.map((entry) => {
+                const selected = entry.repoId === props.selectedRepoId
+                const path = entry.relativePath === '' ? entry.root : entry.relativePath
+                return (
+                  <div
+                    key={entry.repoId}
+                    role='option'
+                    aria-selected={selected}
+                    aria-disabled={props.busy ? 'true' : undefined}
+                    tabIndex={props.busy ? -1 : 0}
+                    title={entry.root}
+                    className={cx(controls.row, classes.repoRow)}
+                    style={{ paddingLeft: `${6 + ROW_INDENT}px` }}
+                    onClick={() => {
+                      if (!props.busy) props.onSelect(entry.repoId)
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      if (!props.busy) props.onToggleMenu(entry.repoId, true)
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return
+                      event.preventDefault()
+                      if (!props.busy) props.onSelect(entry.repoId)
+                    }}
+                  >
+                    <span className={cx(controls.rowIcon, classes.repoMarker)} aria-hidden='true'>
+                      {selected ? <CheckIcon size={12} /> : null}
+                    </span>
+                    <span className={controls.fileName}>{entry.name}</span>
+                    <span className={controls.fileDir}>{path}</span>
+                    <MoreActionsMenu
+                      t={props.t}
+                      open={selected && props.menuOpen}
+                      onOpenChange={(open) => props.onToggleMenu(entry.repoId, open)}
+                      wrapClassName={cx(menus.viewWrap)}
+                      menuClassName={cx(menus.panelMenu, menus.scmMenu)}
+                      triggerClassName={cx(controls.rowAction)}
+                      triggerLabel={props.t('repositories.menu', { name: entry.name })}
+                      disabled={props.busy}
+                      floating
+                    >
+                      {selected && props.menuOpen ? props.menuContent : null}
+                    </MoreActionsMenu>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </Section>
     </div>
   )

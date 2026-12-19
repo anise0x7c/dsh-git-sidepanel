@@ -25,6 +25,8 @@ already know 😉.
   **Repositories** partition listing the Session directory's repository and
   work trees up to four levels below it, and switch the whole panel — status,
   branch, graph, diffs and every Git action — to any discovered repository.
+  Each repository row also offers its Source Control actions menu from the
+  trailing overflow control or a right-click.
   Repositories, Workspace and Commit graph can each be shown or hidden
   independently (Repositories is off by default); the choice is stored in the
   profile, and all repository operations are addressed by Host-assigned IDs.

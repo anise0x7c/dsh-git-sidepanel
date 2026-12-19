@@ -56,6 +56,10 @@ export function usePanelSurfaces(refs: PanelRefs, visible: boolean, views: ViewP
     dispatch({ type: 'close-prompt', kind: 'confirm' })
     dispatch({ type: 'close-prompt', kind: 'scm' })
   }, [views.workspace, dispatch])
+  useLayoutEffect(() => {
+    if (views.repositories) return
+    dispatch({ type: 'close-menu', menu: 'repository' })
+  }, [views.repositories, dispatch])
 
   const closeBranchMenu = useCallback(
     () => dispatch({ type: 'close-menu', menu: 'branch' }),

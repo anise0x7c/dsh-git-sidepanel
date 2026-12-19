@@ -251,6 +251,10 @@ export interface MoreActionsMenuProps {
   readonly wrapClassName: string
   /** Extra resolved popup classes, such as the panel and SCM width modifiers. */
   readonly menuClassName?: string
+  /** Extra resolved classes for the trigger, such as the compact row action. */
+  readonly triggerClassName?: string
+  /** Trigger and popup name; defaults to the shared More actions label. */
+  readonly triggerLabel?: string
   /** Disable the trigger and close the popup while it is disabled. */
   readonly disabled?: boolean
   /** Receives the trigger element, for callers that restore focus themselves. */
@@ -268,6 +272,7 @@ export interface MoreActionsMenuProps {
  */
 export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement {
   const t = props.t
+  const label = props.triggerLabel ?? t('menu.more')
   const wrap = useRef<HTMLDivElement | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const disabled = props.disabled === true
@@ -307,12 +312,21 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
   }, [floating, props.open, props.onOpenChange])
   const floatingStyle = floating && props.open ? fixedMenuStyle(trigger.current) : undefined
   return (
-    <div className={props.wrapClassName} ref={wrap}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the wrapper only stops its menu's Enter and Space from activating an enclosing row.
+    <div
+      className={props.wrapClassName}
+      ref={wrap}
+      onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
+        // A menu placed inside a clickable row owns its own Enter and Space
+        // activation; only the row itself may switch on those keys.
+        if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+      }}
+    >
       <button
         type='button'
-        className={controls.iconBtn}
-        aria-label={t('menu.more')}
-        title={t('menu.more')}
+        className={cx(controls.iconBtn, props.triggerClassName)}
+        aria-label={label}
+        title={label}
         aria-haspopup='menu'
         aria-expanded={props.open}
         disabled={disabled}
@@ -320,13 +334,18 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
           trigger.current = node
           if (props.triggerRef !== undefined) props.triggerRef.current = node
         }}
-        onClick={() => props.onOpenChange(!props.open)}
+        onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+          // The trigger can sit inside a clickable row; opening its menu must
+          // not also activate the row behind it.
+          event.stopPropagation()
+          props.onOpenChange(!props.open)
+        }}
       >
         <MoreIcon size={14} />
       </button>
       {props.open ? (
         <MenuSurface
-          label={t('menu.more')}
+          label={label}
           alignEnd
           {...(props.menuClassName === undefined ? {} : { className: props.menuClassName })}
           {...(floatingStyle === undefined ? {} : { style: floatingStyle })}

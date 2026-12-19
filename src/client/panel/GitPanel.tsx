@@ -26,7 +26,7 @@ import { pageGraphOnScroll, panelFoldState, usePanelLayout } from './hooks/usePa
 import { usePanelRepository } from './hooks/usePanelRepository.ts'
 import { usePanelSurfaces } from './hooks/usePanelSurfaces.ts'
 import { useRemoteActions } from './hooks/useRemoteActions.ts'
-import { useScmActions } from './hooks/useScmActions.ts'
+import { useRepositoryMenu } from './hooks/useRepositoryMenu.ts'
 import { createMenuTargets, usePanelRefs } from './menu.ts'
 import type { ViewPreferenceSource } from './view-preference.ts'
 import { BranchHeader } from './views/BranchHeader.tsx'
@@ -39,7 +39,7 @@ import { PanelStage, PromptLayer } from './views/PanelLayers.tsx'
 import { PanelPrompt } from './views/PanelPrompt.tsx'
 import { PanelRemoteControls } from './views/PanelRemoteControls.tsx'
 import { RepositoriesSection } from './views/RepositoriesSection.tsx'
-import { ScmToolbar } from './views/ScmToolbar.tsx'
+import { ScmMenuRows, ScmToolbar } from './views/ScmToolbar.tsx'
 import { SplitView } from './views/SplitView.tsx'
 import { WorkspaceSection } from './views/WorkspaceSection.tsx'
 
@@ -258,20 +258,28 @@ export function GitPanel({
     if (selected !== null) details.retryCommit()
     if (isOutput) output.refresh()
   }
-  const scm = useScmActions({
+  const scmMenuKind = menu === 'workspace' || menu === 'repository' ? menu : null
+  const { scm, selectRepository, toggleRepositoryMenu } = useRepositoryMenu({
     t,
     call,
     sessionCall,
     repoId: repositories.selectedRepoId,
+    repositoriesVisible: views.repositories,
     refs,
     repo,
-    open: menu === 'workspace',
+    open: scmMenuKind !== null,
+    menu,
+    busy: busy !== null,
+    promptOpen: prompt !== null,
+    loadFailed: loadFailure !== null,
+    selectRepository: repositories.select,
+    dispatch,
     onOpenChange: (open) => {
-      if (open) {
-        if (menu !== 'workspace') dispatch({ type: 'toggle-menu', menu: 'workspace' })
-      } else {
-        dispatch({ type: 'close-menu', menu: 'workspace' })
+      if (!open) {
+        if (scmMenuKind !== null) dispatch({ type: 'close-menu', menu: scmMenuKind })
+        return
       }
+      if (scmMenuKind !== 'workspace') dispatch({ type: 'toggle-menu', menu: 'workspace' })
     },
     perform,
     requestCommit,
@@ -324,6 +332,18 @@ export function GitPanel({
       void repositories.reload({ prefer: repoId })
     },
   })
+  const scmMenuProps = {
+    t,
+    busy,
+    repo,
+    view: changeView.view,
+    sort: changeView.sort,
+    counts: { staged: stagedRows.length, changed: changedRows.length },
+    message,
+    lists: scm.lists,
+    reload: scm.reload,
+    commands: scm.commands,
+  }
   const targets = createMenuTargets({
     sessionId,
     panelId,
@@ -469,7 +489,12 @@ export function GitPanel({
         failure={repositories.failure}
         truncated={repositories.truncated}
         busy={busy !== null}
-        onSelect={repositories.select}
+        menuOpen={menu === 'repository'}
+        menuContent={
+          menu === 'repository' ? <ScmMenuRows {...scmMenuProps} includeViewSort={false} /> : null
+        }
+        onSelect={selectRepository}
+        onToggleMenu={toggleRepositoryMenu}
         onRetry={() => {
           void repositories.reload()
         }}
@@ -547,7 +572,7 @@ export function GitPanel({
                 onToggleFolder={changeView.toggleFolder}
                 scmMenu={
                   <ScmToolbar
-                    t={t}
+                    {...scmMenuProps}
                     open={menu === 'workspace'}
                     onOpenChange={(open) => {
                       if (open) {
@@ -557,15 +582,6 @@ export function GitPanel({
                         dispatch({ type: 'close-menu', menu: 'workspace' })
                       }
                     }}
-                    busy={busy}
-                    repo={repo}
-                    view={changeView.view}
-                    sort={changeView.sort}
-                    counts={{ staged: stagedRows.length, changed: changedRows.length }}
-                    message={message}
-                    lists={scm.lists}
-                    reload={scm.reload}
-                    commands={scm.commands}
                   />
                 }
                 openSections={openSections}

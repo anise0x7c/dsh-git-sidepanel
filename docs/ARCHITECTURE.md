@@ -120,6 +120,7 @@ src/
       hooks/useCommitDraft.ts per-repository commit-message drafts
       views/RepositoriesSection.tsx   collapsible repository list partition and its stylesheet
       hooks/useScmActions.ts  Source Control composer: lists, command entry point and forms
+      hooks/useRepositoryMenu.ts  repository-row menu selection and readiness over SCM actions
       hooks/useScmLists.ts, useScmCommands.ts, useScmDialog.ts   the three Source Control slices
       hooks/useRemoteList.ts, useRemoteIntents.ts, useRemoteForm.ts   the three remote slices
       hooks/useOutputChannels.ts   the three output channels behind one hook call
@@ -463,7 +464,10 @@ output module follows the overlays module in the assembly.
    amend and sign-off flags reach the Host. Clone, Checkout Commit..., Create
    Branch from..., Rename Branch... and Delete Remote Tag... are forms in the
    shared floating prompt, and Undo Last Commit, stash drops, tag deletion and
-   remote-branch deletion reuse the shared confirmation. `clone` is dispatched
+   remote-branch deletion reuse the shared confirmation. Repository rows reuse
+   the same menu rows (`ScmMenuRows`) without the Workspace-only View & Sort
+   group: opening a row's menu selects that repository first and opens the menu
+   when its status arrives. `clone` is dispatched
    with the Session caller, resolves its destination lexically inside the
    Session working directory, returns the new repository's identity and
    refreshes discovery without switching; `init` returns the created identity

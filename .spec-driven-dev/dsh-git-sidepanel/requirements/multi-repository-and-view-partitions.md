@@ -31,7 +31,21 @@ Its header SHALL show the repository count, and its list SHALL be bounded in
 height and scrollable. The selected repository SHALL have a visible marker and
 selected semantics for assistive technology; rows SHALL be keyboard-focusable
 and switch on Enter or Space. Long names and equally named repositories SHALL
-be disambiguated by a truncated path.
+be disambiguated by a truncated path. Repository rows SHALL reuse the panel's
+shared compact-row metrics, leading icon slot and name/directory typography
+rather than introducing a separate row style. The header SHALL keep the panels'
+outer horizontal inset, the list and its notes SHALL align with the Workspace
+and Commit graph content, and repository rows SHALL take the same nesting
+indentation as the change-group file rows and stack without extra gaps. The
+section SHALL leave a small gap above its header and a hairline divider below
+it that separates it from the Workspace area. Each repository row SHALL expose
+the Source Control actions menu for that repository from a trailing overflow
+control and from the context-menu gesture. The menu SHALL omit the Workspace-
+only View & Sort group, SHALL be unavailable while a write runs, and SHALL
+close on Escape, an outside press, choosing an action, hiding Repositories or
+changing repository. Opening a row's menu while another repository is selected
+SHALL select that row's repository first and open the menu once its status is
+available.
 
 Repository discovery SHALL run on the Host asynchronously by reading only the
 filesystem, never by running Git. It SHALL include the repository containing the
@@ -147,6 +161,14 @@ repository list and the selected repository's data.
 - **WHEN** a write is running and the user tries to select another repository
 - **THEN** the repository rows are unavailable and the selection does not change;
   hiding Repositories waits to change the discovery scope until the write ends
+
+#### Scenario: Repository row actions
+
+- **GIVEN** two discovered repositories with the first selected
+- **WHEN** the user opens the second repository row's actions menu
+- **THEN** the panel switches to the second repository, the menu lists the
+  Source Control actions without View & Sort, and choosing Fetch sends it with
+  the second repository's identity and closes the menu
 
 #### Scenario: Stale identity and foreign identity
 
