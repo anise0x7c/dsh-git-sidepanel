@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.6.0
 
 A folder outside any Git repository can now become one from the panel's
 no-repository state. **New Repository...** opens a minimal confirmation form for
