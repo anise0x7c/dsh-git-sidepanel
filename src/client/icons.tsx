@@ -209,6 +209,15 @@ export function FileIcon(props: IconProps): React.ReactElement {
   return svgIcon(size, [<path key='a' d='M4 1.8h5l3 3v9.4H4z' />, <path key='b' d='M9 1.8v3h3' />])
 }
 
+export function FolderIcon(props: IconProps): React.ReactElement {
+  const size = props?.size ?? 14
+  return svgIcon(
+    size,
+    <path d='M2 4.2a1.2 1.2 0 0 1 1.2-1.2h3l1.4 1.4h5.2A1.2 1.2 0 0 1 14 5.6v6.2a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8z' />,
+    { className: props?.className },
+  )
+}
+
 export function AlertIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 16
   return svgIcon(size, [

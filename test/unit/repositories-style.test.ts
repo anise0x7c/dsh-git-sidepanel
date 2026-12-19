@@ -39,3 +39,14 @@ test('repository rows stretch inside the list without clipping their trailing me
     'a content-box width on the row div overflows the list and hides the menu trigger',
   )
 })
+
+test('nested repository rows draw their indent guides outside the row flex layout', () => {
+  const row = declarationsOf('.repoRow')
+  const guides = declarationsOf('.guides')
+  assert.match(row, /position:\s*relative\s*;/)
+  assert.match(guides, /position:\s*absolute\s*;/)
+  assert.match(guides, /pointer-events:\s*none\s*;/)
+  assert.match(guides, /repeating-linear-gradient\(/)
+  assert.match(guides, /var\(--dsw-alias-border-l3\)/)
+  assert.match(guides, /14px/)
+})

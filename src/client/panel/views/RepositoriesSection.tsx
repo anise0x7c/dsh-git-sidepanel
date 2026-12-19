@@ -5,7 +5,8 @@
 
 import * as React from 'react'
 import { errorText } from '../../git/format.ts'
-import { CheckIcon } from '../../icons.tsx'
+import { buildRepositoryTree } from '../../git/repository-tree.ts'
+import { CheckIcon, FolderIcon } from '../../icons.tsx'
 import controls from '../../styles/controls.module.css'
 import { cx } from '../../styles/cx.ts'
 import menus from '../../styles/menus.module.css'
@@ -59,6 +60,7 @@ export interface RepositoriesSectionProps {
 export function RepositoriesSection(props: RepositoriesSectionProps): React.ReactElement {
   const t = props.t
   const containsSession = props.repositories.some((entry) => entry.containsSession)
+  const rows = buildRepositoryTree(props.repositories)
   return (
     <div
       className={props.visible ? classes.repositoriesView : classes.repositoriesHidden}
@@ -94,7 +96,7 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
           ) : null}
           {props.repositories.length === 0 ? null : (
             <div className={classes.list} role='listbox' aria-label={t('sections.repositories')}>
-              {props.repositories.map((entry) => {
+              {rows.map(({ entry, depth }) => {
                 const selected = entry.repoId === props.selectedRepoId
                 const path = entry.relativePath === '' ? entry.root : entry.relativePath
                 return (
@@ -106,7 +108,8 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                     tabIndex={props.busy ? -1 : 0}
                     title={entry.root}
                     className={cx(controls.row, classes.repoRow)}
-                    style={{ paddingLeft: `${6 + ROW_INDENT}px` }}
+                    data-depth={String(depth)}
+                    style={{ paddingLeft: `${6 + ROW_INDENT * (depth + 1)}px` }}
                     onClick={() => {
                       if (!props.busy) props.onSelect(entry.repoId)
                     }}
@@ -120,8 +123,21 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                       if (!props.busy) props.onSelect(entry.repoId)
                     }}
                   >
-                    <span className={cx(controls.rowIcon, classes.repoMarker)} aria-hidden='true'>
-                      {selected ? <CheckIcon size={12} /> : null}
+                    {depth === 0 ? null : (
+                      <span
+                        className={classes.guides}
+                        style={{
+                          left: `${6 + ROW_INDENT}px`,
+                          width: `${depth * ROW_INDENT}px`,
+                        }}
+                        aria-hidden='true'
+                      />
+                    )}
+                    <span
+                      className={cx(controls.rowIcon, selected && classes.repoMarker)}
+                      aria-hidden='true'
+                    >
+                      {selected ? <CheckIcon size={12} /> : <FolderIcon size={16} />}
                     </span>
                     <span className={controls.fileName}>{entry.name}</span>
                     <span className={controls.fileDir}>{path}</span>

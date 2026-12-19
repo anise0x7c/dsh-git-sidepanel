@@ -82,7 +82,7 @@ src/
     host-file-icon.tsx        the host's file-type glyph, resolved softly with the plugin icon as fallback
     toast/                    the single-notice store and the native Toast host with a shared-service fallback
     data/caller.ts            the only fetch layer
-    git/{format,list,tree,graph}.ts pure formatting, selected list ordering, commit-file tree, Code OSS graph port
+    git/{format,list,tree,repository-tree,graph}.ts pure formatting, selected list ordering, commit-file and repository-containment trees, Code OSS graph port
     menu/                     captured targets and triggers, clipboard, actions, command bus,
                               and the pure popup anchor math
     panel/
@@ -336,8 +336,10 @@ output module follows the overlays module in the assembly.
    with the repository count, bounded scrolling list, selected marker and
    keyboard-switchable rows sits above the content panes, outside their split
    ratio, but inside the panel's content stage so the details and output cards
-   cover it with the rest of the content. The Workspace section, with its
-   nested change groups, scrolls above
+   cover it with the rest of the content. `git/repository-tree.ts` nests
+   discovered repositories by Session-relative containment for that list, with
+   indentation and guides owned by the section's stylesheet. The Workspace
+   section, with its nested change groups, scrolls above
    the graph in its own pane, and `panel/split.ts` owns the 20%–80% ratio mapped
    from pointer and keyboard gestures. The toolbar's **More actions...** menu
    switches the Repositories, Workspace and Commit graph partitions

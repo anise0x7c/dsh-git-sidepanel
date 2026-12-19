@@ -5,7 +5,8 @@
  * so this module repeats their inset around the notes and list. The shared row
  * primitive supplies the row layout, and the shared file-row classes supply the
  * icon slot and typography; this module adds only the bounded scrolling list,
- * the selected marker tone and the disabled row treatment.
+ * the tree indentation guides, the selected marker tone and the disabled row
+ * treatment.
  */
 
 .repositoriesView {
@@ -52,6 +53,7 @@
 }
 
 .repoRow {
+  position: relative;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -59,13 +61,30 @@
   border: none;
 }
 
+/* One hairline per ancestor repository, aligned under that ancestor's leading
+ * icon slot. The overlay is out of the row's flex layout, so the row's own
+ * padding and the shared row metrics keep their single owner. */
+.guides {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  /* ROW_INDENT in rows.tsx: one hairline per 14-pixel nesting step. */
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--dsw-alias-border-l3) 0 0.5px,
+    transparent 0.5px 14px
+  );
+}
+
 .repoRow[aria-disabled="true"] {
   opacity: 0.4;
   cursor: default;
 }
 
-/* The check sits in the same 16-pixel leading icon slot as a changed file's
- * glyph, with the menu selection's business-primary tone. */
+/* The selected check sits in the same 16-pixel leading icon slot as an
+ * unselected repository's folder glyph, with the menu selection's
+ * business-primary tone. */
 .repoMarker {
   color: var(--dsw-alias-state-business-primary);
 }

@@ -23,7 +23,9 @@ already know 😉.
   with no starter files or initial commit; or clone a remote into a new folder.
 - **Multiple repositories and views**: the toolbar menu can show a
   **Repositories** partition listing the Session directory's repository and
-  work trees up to four levels below it, and switch the whole panel — status,
+  work trees up to four levels below it, nested under their nearest enclosing
+  repository with indentation and tree guides (unselected rows show a folder
+  glyph, the selected row a check), and switch the whole panel — status,
   branch, graph, diffs and every Git action — to any discovered repository.
   Each repository row also offers its Source Control actions menu from the
   trailing overflow control or a right-click.

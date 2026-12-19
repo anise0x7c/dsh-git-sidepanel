@@ -463,6 +463,72 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
   await mounted.harness.dispose()
 })
 
+test('nested repositories render as an indented tree with guides and a folder glyph', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const deep: RepositoryEntry = {
+    repoId: 'repo-deep',
+    name: 'deep',
+    root: '/repo/sub/deep',
+    relativePath: 'sub/deep',
+    containsSession: false,
+  }
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B, deep],
+      truncated: false,
+    },
+    status: STATUS_A,
+  })
+  const rows = repositoryRows(mounted)
+  const names = rows.map((row) => {
+    const [name] = collectElements(row, (element) => hasClass(element, 'dshgg-fileName'))
+    assert.ok(name, 'every repository row keeps its shared name slot')
+    return elementText(name)
+  })
+  assert.deepEqual(names, ['alpha', 'beta', 'deep'])
+  assert.deepEqual(
+    rows.map((row) => row.props['data-depth']),
+    ['0', '1', '2'],
+  )
+  assert.deepEqual(
+    rows.map((row) => row.props.style?.paddingLeft),
+    ['20px', '34px', '48px'],
+    'each repository level adds the shared nesting step',
+  )
+  const guideLayers = rows.map((row) =>
+    collectElements(row, (element) => hasClass(element, 'dshgg-guides')),
+  )
+  assert.deepEqual(
+    guideLayers.map((layers) => layers.length),
+    [0, 1, 1],
+    'only nested rows carry an indent-guide layer',
+  )
+  assert.deepEqual(
+    guideLayers.map((layers) => layers[0]?.props.style?.width),
+    [undefined, '14px', '28px'],
+    'the guide layer spans one hairline step per enclosing repository',
+  )
+  assert.deepEqual(
+    rows.map(
+      (row) => collectElements(row, (element) => hasClass(element, 'dshgg-repoMarker')).length,
+    ),
+    [1, 0, 0],
+    'only the selected row takes the primary marker tone',
+  )
+  for (const row of rows) {
+    const [icon] = collectElements(row, (element) => hasClass(element, 'dshgg-rowIcon'))
+    assert.ok(icon, 'every repository row keeps its leading icon slot')
+    assert.equal(
+      collectElements(icon, (element) => element.type === 'svg').length,
+      1,
+      'unselected repositories show a folder glyph and the selected one a check',
+    )
+  }
+  await mounted.harness.dispose()
+})
+
 test('a repository row menu offers the Source Control actions without Workspace-only view choices', async () => {
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const mounted = await mountGit({

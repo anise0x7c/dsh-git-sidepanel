@@ -35,10 +35,16 @@ selected semantics for assistive technology; rows SHALL be keyboard-focusable
 and switch on Enter or Space. Long names and equally named repositories SHALL
 be disambiguated by a truncated path. Repository rows SHALL reuse the panel's
 shared compact-row metrics, leading icon slot and name/directory typography
-rather than introducing a separate row style. The header SHALL keep the panels'
-outer horizontal inset, the list and its notes SHALL align with the Workspace
-and Commit graph content, and repository rows SHALL take the same nesting
-indentation as the change-group file rows and stack without extra gaps. The
+rather than introducing a separate row style. The list SHALL render as a tree:
+a repository nested below another discovered repository SHALL follow its
+nearest enclosing repository, indented one nesting step per repository level
+with a visible guide for each enclosing level, while top-level repositories
+keep the change-group file rows' indentation; top-level and sibling
+repositories SHALL keep the discovery order. Unselected rows SHALL show a
+folder glyph in the leading icon slot, and the selected repository SHALL
+replace it with a check marker. The header SHALL keep the panels' outer
+horizontal inset, the list and its notes SHALL align with the Workspace and
+Commit graph content, and repository rows SHALL stack without extra gaps. The
 section SHALL leave a small gap above its header and a hairline divider below
 it that separates it from the Workspace area. Each repository row SHALL expose
 the Source Control actions menu for that repository from a trailing overflow
@@ -141,6 +147,16 @@ repository list and the selected repository's data.
 - **THEN** the header shows two, a "found 2 repositories" note replaces the
   no-repository error, both rows show their distinct paths, and the first sorted
   repository is selected
+
+#### Scenario: Nested repositories
+
+- **GIVEN** a repository containing the Session directory and a work tree below
+  that repository
+- **WHEN** the user shows Repositories
+- **THEN** the work tree appears under its nearest enclosing repository at the
+  next indentation level, with a guide for each enclosing repository, a folder
+  glyph unless it is selected, and the same path disambiguation as a top-level
+  repository row
 
 #### Scenario: Discovery limits
 
