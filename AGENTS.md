@@ -12,7 +12,7 @@ use the linked docs for behavior and implementation details.
   to find the owner, then check [dependency direction](docs/ARCHITECTURE.md#dependency-direction)
   before introducing an import or moving logic between modules.
 - **Host RPC and file operations:** read
-  [Host execution and presentation](.spec-driven-dev/dsh-git-sidepanel/requirements/host-execution-and-presentation.md)
+  [Host trust and execution](.spec-driven-dev/dsh-git-sidepanel/requirements/host-trust-and-execution.md)
   alongside the [runtime contracts](docs/ARCHITECTURE.md#runtime-contracts).
   For remote operations, also check [Remote data flow](docs/ARCHITECTURE.md#remote-data-flow).
 - **Browser integration:** use the [runtime contracts](docs/ARCHITECTURE.md#runtime-contracts)
@@ -127,10 +127,11 @@ use the linked docs for behavior and implementation details.
 - Keep [README.md](README.md) and [README.zh.md](README.zh.md) in step: the
   overview, screenshots and install steps exist in both, using the same
   screenshots under `assets/`.
-- Record notable changes in [CHANGELOG.md](CHANGELOG.md). Do not commit, push,
-  or bump versions unless explicitly asked. When requested, use Conventional
-  Commits with an imperative subject, and use SemVer for version bumps. Update
-  the changelog in the same change as the version bump.
+- Record notable changes in [CHANGELOG.md](CHANGELOG.md) as short,
+  user-facing entries rather than implementation narratives. Do not commit,
+  push, or bump versions unless explicitly asked. When requested, use
+  Conventional Commits with an imperative subject, and use SemVer for version
+  bumps. Update the changelog in the same change as the version bump.
 - Releases follow [CONTRIBUTING.md](CONTRIBUTING.md#releases): one package name,
   stable `X.Y.Z` under `latest`, previews as `X.Y.Z-dev.N` under the `dev`
   dist-tag, and no second package, index entry or long-lived `dev/*` branch.
@@ -141,18 +142,23 @@ use the linked docs for behavior and implementation details.
   current. A file derived from another project keeps that project's copyright
   line and is named there with its license and holder; a newly distributed
   dependency or asset updates the notice in the same change.
+- Internal guides (`docs/`, `.spec-driven-dev/`) belong to the repository, not
+  the npm package; `package.json` `files` ships only user-facing docs and
+  runtime artifacts.
 
 ## Spec-driven development
 
 This project records its working agreements and current behavior under
 `.spec-driven-dev/`:
 
-- `.spec-driven-dev/spec-workflow/spec.md` — how we work; read it before
-  changing behavior.
+- `.spec-driven-dev/spec-workflow/spec.md` — how we work, including the rules
+  for user-visible requirements, documentation, changelog entries and package
+  contents; read it before changing behavior.
 - `.spec-driven-dev/dsh-git-sidepanel/spec.md` — the project's current
   observable behavior, indexed into `requirements/` with an approximately
   two-sentence summary per requirement. Larger projects can make it long, so
-  search and filter it.
+  search and filter it. Requirements describe user-visible behavior and
+  boundaries, not pixel values or internal algorithms.
 
 - **MUST** read both specs before changing observable behavior and maintain the
   project spec directly in the same change, so it stays true.

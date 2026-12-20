@@ -1,0 +1,58 @@
+### Requirement: Menus and context menus
+
+The panel SHALL open context menus from a pointer right-click and from the
+keyboard context-menu gesture on a focused row, listing only the commands that
+apply to the invoked object and at least one command for every menu-bearing
+object. Menus SHALL follow the host's shared presentation, theme and language,
+and SHALL close without side effects on Escape, selection or an outside
+interaction. When the host offers no context-menu facility, the panel SHALL
+remain fully usable through its inline controls.
+
+Changed-file and change-group menus SHALL offer only their valid operations:
+opening a diff, staging or unstaging their files, discarding them with the
+same confirmation as the inline control, and adding a working-change file to
+the repository-root `.gitignore` without offering that command for past-commit
+files. Choosing any command SHALL produce the same effect, busy state,
+failure report and refresh as the equivalent inline control.
+
+Context menus SHALL copy a changed file's repository-relative and absolute
+paths, a commit's full identifier, and a commit's subject under **Copy commit
+message** without adding its body. Copies SHALL be confirmed; an unavailable
+clipboard SHALL be reported as a failure rather than ignored.
+
+Commands in plugin-drawn menus SHALL look unavailable when they cannot run,
+using the host's disabled-row presentation without hover feedback, without
+changing which commands are available. The branch toolbar's **More actions...**
+menu SHALL be available without a resolved repository and while another
+operation runs; it starts with the Repositories, Workspace and Commit graph
+view toggles in order and ends with **Show Output**. Toggling a view SHALL
+keep that menu open; Escape, an outside press and Show Output SHALL close it;
+opening one panel menu SHALL close the others; and Escape SHALL leave an open
+details or output card alone. A menu that handles Escape SHALL not also close
+another panel surface, and the key SHALL remain unconsumed for the host.
+
+Why: menus are dense command surfaces, and users must be able to predict which
+object they act on, what is available, and which surface Escape will dismiss.
+
+Boundary: context actions reuse the inline operation's confirmation, busy
+lock, failure path and refresh; unavailable commands keep their availability
+rules unchanged. The host owns native menu rendering when it provides one.
+
+#### Scenario: Invoke a context menu
+
+- **WHEN** the user right-clicks a changed file or presses the context-menu
+  key on a focused commit row
+- **THEN** a menu opens for that object only, and dismissing it runs no Git
+  or changes the repository
+
+#### Scenario: Copy values
+
+- **WHEN** the user copies a changed file's path or a commit's hash or message
+- **THEN** the clipboard receives exactly that value and the copy is
+  confirmed; a refused clipboard is reported as a failure
+
+#### Scenario: Escape closes one surface
+
+- **GIVEN** a panel menu and a commit-details or output card are open
+- **WHEN** the user presses Escape
+- **THEN** only the menu closes, and the key is not consumed from the host

@@ -1,0 +1,70 @@
+### Requirement: View partitions and panel layout
+
+The panel SHALL present its content in the fixed order **Repositories →
+Workspace → Commit graph**, and the branch toolbar's **More actions...** menu
+SHALL start with checked toggles for those three views in that order, followed
+by **Show Output**. Repositories SHALL start hidden and Workspace and Commit
+graph shown. Toggling a view SHALL keep the menu open, expose its checked state
+and take effect immediately; choices SHALL persist in the active profile,
+survive profile reloads, and still work for the mounted panel when the profile
+refuses the write or has no settings domain. A refused write SHALL show a
+notice without presenting the toggle as a Git failure.
+
+Hiding a partition and collapsing it SHALL be independent. A hidden partition
+SHALL take no height while keeping its loaded data, scroll position and
+collapse state; re-showing a collapsed section SHALL keep it collapsed.
+Hiding Workspace SHALL close prompts and the commit box it owns, and hiding
+Commit graph SHALL close its commit-details overlay. When one content
+partition remains it SHALL fill the available height without a divider; when
+all views are hidden the toolbar remains and the rest of the panel is blank.
+The Repositories partition sits above the two content panes and outside their
+split.
+
+Workspace and Commit graph SHALL stack in two independently scrolling panes
+with a draggable and keyboard-adjustable divider and usable minimum pane
+heights. Collapsing a pane SHALL fold it to its header or headers while
+freeing its space for the other pane; the divider stays visible but inert
+until the pane expands, and the previous split and scroll positions return.
+Opening commit details SHALL overlay the split without resizing or unmounting
+either pane. Section headers SHALL stay pinned while their section scrolls,
+with at most one nested group header pinned beneath the Workspace header,
+painted opaquely over rows while keeping their controls usable. Hovering a
+row or section header SHALL highlight the whole surface, and controls inside
+it SHALL add a nested highlight; disabled controls and non-interactive status
+rows stay flat.
+
+The commit message input SHALL grow with its wrapped content up to a bounded
+height and then scroll, follow width changes, and offer no manual resize
+handle. While loading, refreshing, paging or running Git, the toolbar SHALL
+show an indeterminate progress indicator without changing its layout height or
+taking pointer input; brief work SHALL be held long enough not to flash and
+recent work SHALL bridge continuously. Reduced-motion preferences SHALL be
+honored by motion and progress indicators.
+
+Why: the sidebar is narrow and users compare changes with history side by
+side; layouts must preserve context instead of rebuilding it on every action.
+
+Boundary: the split is a user preference held for the mounted panel, while
+view visibility and change-list preferences survive in the active profile.
+Exact sizes, radii, timings and motion curves are style implementation, not
+behavior commitments.
+
+#### Scenario: Hide, show and collapse independently
+
+- **GIVEN** Workspace is collapsed and the graph has loaded rows
+- **WHEN** the user hides and then shows each view
+- **THEN** Workspace is still collapsed, the graph still has its rows and
+  scroll position, and while hidden each view took no height
+
+#### Scenario: Commit details keep the split
+
+- **WHEN** the user opens a commit's details and then returns
+- **THEN** the card covers the split without moving either pane, and returning
+  restores the same ratio and scroll positions
+
+#### Scenario: Pinned headers and folded panes
+
+- **WHEN** the user scrolls a long change group and collapses or expands the
+  Workspace section
+- **THEN** the headers pin and mask rows as they scroll, and a collapsed pane
+  folds to its headers while the divider becomes inert until expansion

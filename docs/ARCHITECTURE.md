@@ -19,8 +19,9 @@ source checkout must build before DSH can load it; installing the published
 package needs neither a compiler nor development dependencies. The package
 carries the runtime entries, `cordis.patch.yml`, `icon.svg` and
 `locale/*.json` — read by the Host's plugin metadata and detail page — plus the
-READMEs with their `assets/` images and the `docs/` guide, but not the source
-tree or its maps: the published JavaScript carries neither the sources nor a
+READMEs with their `assets/` images, the license and third-party notices, but
+not the source tree, tests, internal guides (`docs/`, `.spec-driven-dev/`) or
+source maps: the published JavaScript carries neither the sources nor a
 source-map link, and both stay in this repository. The Git Sidebar behavior
 specification remains the source of truth.
 

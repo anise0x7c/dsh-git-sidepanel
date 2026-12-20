@@ -1,0 +1,64 @@
+### Requirement: Prompts, confirmations and notifications
+
+Discard, stage-all-and-commit, naming and deletion prompts SHALL appear in one
+bottom-anchored floating surface within the Git panel, overlaying the content
+without resizing or scrolling the panes. The surface SHALL follow host theme,
+motion and reduced-motion preferences, keep a readable solid fallback when
+backdrop filtering is unavailable, accept no input while leaving, and show
+only one prompt at a time; a newer idle prompt SHALL replace an older one
+without running its command and a leaving prompt SHALL run no Git.
+
+The floating surface SHALL separate its copy and fields from its action
+footer. Long text and labels SHALL wrap, excess content SHALL scroll while the
+actions stay reachable, and a failed reference operation SHALL keep its
+entered values and failure visible. It SHALL expose a named dialog with a
+description for assistive technology. Plain confirmations SHALL focus Cancel,
+while creation and reference forms focus their first field. Escape SHALL
+cancel an idle prompt without running Git, a busy prompt SHALL reject
+cancellation and duplicate submission, and closing SHALL restore focus to the
+originating control or row. A tag annotation SHALL accept ordinary Enter as a
+newline and submit only through its button or Ctrl/Cmd+Enter.
+
+Every success and failure SHALL use DSH's native Toast when available, in the
+user's language and with the host's placement, replacement and dismissal
+behavior. Successes SHALL use the success presentation; failures and refusals
+SHALL use the warning presentation. A retryable read failure SHALL offer one
+retry action on the Toast and keep a compact retry state in the pane after the
+Toast fades. Notifications SHALL not insert layout into the panel or move its
+lists or split; missing or failing host notifications SHALL not block
+operations or masquerade as Git failures.
+
+A newer remote prompt request, another operation prompt, opening the output
+card, hiding the panel or changing its repository SHALL supersede a pending
+Remove Remote or Publish Branch request. A superseded request SHALL not show a
+prompt, report its late failure or start publishing, while a Git operation
+already started continues.
+
+Why: prompts guard destructive work, and notifications must be visible without
+making the repository state or the panel geometry jump around.
+
+Boundary: confirmations before discard, branch deletion, stash/tag drop and
+remote removal are product safety rules; only one prompt or operation may own
+the panel at a time. Host notification absence is a presentation fallback,
+not a Git failure.
+
+#### Scenario: Cancel and focus
+
+- **WHEN** the user opens a discard confirmation or a branch/tag naming form
+  and presses Escape while idle
+- **THEN** the prompt closes without running Git, focus returns to where it
+  came from, and a busy operation refuses duplicate submission
+
+#### Scenario: Notification without layout shift
+
+- **WHEN** an operation succeeds or fails
+- **THEN** one native Toast reports it without adding a notice row to the
+  panel, and a retryable read failure can be retried from the Toast
+
+#### Scenario: Superseded remote prompt
+
+- **GIVEN** Remove Remote or Publish Branch is waiting for a remote list
+- **WHEN** the user opens another prompt, the output card, or switches
+  repository
+- **THEN** the old request does not later open a prompt, report its failure or
+  start publishing

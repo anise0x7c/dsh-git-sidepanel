@@ -312,6 +312,26 @@ test('generated entries ship in the package while local maps stay out of it', as
   assert.equal(manifest.scripts['release:notes'], 'node --import tsx scripts/release-notes.ts')
 })
 
+test('the published package excludes internal guides, source and tests', () => {
+  for (const internal of ['docs', '.spec-driven-dev', 'src', 'test', 'scripts']) {
+    assert.ok(
+      !manifest.files.some((entry) => entry === internal || entry.startsWith(`${internal}/`)),
+      `package.json files must not publish ${internal}`,
+    )
+  }
+  for (const shipped of [
+    'README.md',
+    'README.zh.md',
+    'LICENSE',
+    'THIRD-PARTY-NOTICES.md',
+    'assets/cover.png',
+    'assets/cover.zh.png',
+    'assets/full-ui-preview.png',
+  ]) {
+    assert.ok(manifest.files.includes(shipped), `package.json files must publish ${shipped}`)
+  }
+})
+
 test('the release workflow creates the GitHub Release for the tagged version', async () => {
   const workflow = await readFile(path.join(root, '.github/workflows/release.yml'), 'utf8')
   assert.match(workflow, /- 'v\*\.\*\.\*'/, 'a version tag is the release trigger')

@@ -1,0 +1,82 @@
+### Requirement: Committing and AI commit messages
+
+The commit box SHALL accept a multi-line message and commit only staged
+changes. A blank message SHALL disable every commit action. When nothing is
+staged, Commit, Commit and Push and Commit and Sync SHALL first ask whether to
+stage every change and commit them together; Amend SHALL not stage anything
+by itself. Success SHALL clear the message and refresh changes and history; a
+failure SHALL keep the message and staged files and report Git's error. When
+the workspace is clean, the branch tracks an upstream and is ahead, the primary
+action SHALL become a Sync action naming the ahead count; it SHALL run Sync
+without a message, offer no commit modes, and return to Commit as soon as a
+change appears.
+
+The primary commit control SHALL offer a menu with Commit, Commit (Amend),
+Commit and Push and Commit and Sync; both halves share one disabled state,
+combined actions need an upstream and explain why they are unavailable, and
+the menu closes on selection, outside press or Escape.
+
+The Workspace **Commit** submenu SHALL offer Commit, Commit Staged, Commit
+All, Undo Last Commit, Abort Rebase, the staged-only, all and signed-off
+amend variants, and the signed-off variants. All SHALL use the current
+message and respect an empty message or running operation; amend replaces
+HEAD, Commit All stages everything without another confirmation, Undo Last
+Commit confirms and leaves changes staged, signed-off adds Git's
+`Signed-off-by` trailer, and Abort Rebase is available only during a rebase.
+Only the chosen variant SHALL run; success refreshes and clears where
+appropriate, and failure keeps the message and staged files.
+
+The commit box SHALL offer AI message generation using the configured model
+route, language, described scope and extra instructions. With no saved
+settings it SHALL use the Session's model route, the recent commit language or
+English when there is no history, and all uncommitted changes. Generation
+SHALL not mutate the repository, the box SHALL stay editable, and the answer
+SHALL fill the box only if it still holds the text present when generation
+started. A successful answer SHALL offer an undo Toast while it remains
+unchanged; late answers after typing or committing SHALL be discarded.
+Credential-looking paths SHALL be left out of the request with a count of
+skipped files. A clean workspace, nothing to describe, busy panel, missing
+model route, empty or over-limit answer, timeout or failure SHALL be reported
+without changing existing text. The waiting control SHALL keep its sparkle
+icon and report generation to assistive technology, and reduced motion SHALL
+hold it still.
+
+The plugin's settings page on the Plugins page SHALL configure language, model
+route, described scope and extra instructions. It SHALL preview the prompt for
+the current values one block at a time without repository content, show every
+member of short choices, mark unsaved edits and offer each field's default
+without moving focus. Only an explicit save SHALL write the profile; a saved
+change SHALL apply to the next generation without restarting the plugin or
+running Git or a model. Incomplete routes and over-limit values SHALL be
+refused while keeping edits, defaults SHALL restore only after confirmation,
+and a pending restore SHALL be cancellable with Escape or leaving the form.
+Save controls SHALL remain reachable while scrolling, Ctrl/Cmd+S SHALL save,
+and the action bar SHALL explain why saving is unavailable. A saved model the
+Host no longer lists SHALL stay visible and usable, and a Host without a
+settings form SHALL leave the panel usable.
+
+Why: committing is the panel's main write path, and AI assistance must be a
+reversible draft helper rather than an unreviewed repository mutation.
+
+Boundary: commit variants map to explicit Git operations; AI generation never
+stages, commits, discards or locks Git, and only the configured model provider
+receives the selected change excerpt.
+
+#### Scenario: Commit staged changes
+
+- **WHEN** the user commits a non-empty message with staged changes
+- **THEN** exactly those changes become one commit, the message clears, and
+  changes and history refresh
+
+#### Scenario: Failure preserves work
+
+- **WHEN** a commit or amend is rejected by Git
+- **THEN** the error is reported, the message remains and staged files stay
+  staged, with no success notice
+
+#### Scenario: AI fill is guarded
+
+- **GIVEN** a generation is running with the box empty
+- **WHEN** the user types before the answer arrives
+- **THEN** the typed message stays, and an answer arriving after a commit is
+  discarded instead of refilling the box
