@@ -478,8 +478,8 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
     assert.ok(hasClass(row, 'dshgg-row'), 'repository rows keep the shared compact row')
     assert.equal(
       row.props.style?.paddingLeft,
-      '20px',
-      'repository rows take the same nesting step as the file rows below',
+      '42px',
+      'repository rows sit one nesting step inside the section header title',
     )
     for (const shared of ['dshgg-rowIcon', 'dshgg-fileName']) {
       assert.equal(
@@ -540,7 +540,7 @@ test('nested repositories render as an indented tree with Code OSS repository ic
   )
   assert.deepEqual(
     rows.map((row) => row.props.style?.paddingLeft),
-    ['20px', '34px', '48px'],
+    ['42px', '56px', '70px'],
     'each repository level adds the shared nesting step',
   )
   assert.deepEqual(
@@ -566,6 +566,11 @@ test('nested repositories render as an indented tree with Code OSS repository ic
     disclosures.map((buttons) => buttons.length),
     [1, 1, 0],
     'only repositories with descendants offer an expand or collapse control',
+  )
+  assert.deepEqual(
+    disclosures.slice(0, 2).map((buttons) => buttons[0]?.props.style?.left),
+    ['18px', '32px'],
+    'parent disclosures stay one nesting step left of their rows',
   )
   for (const buttons of disclosures) {
     const button = buttons[0]

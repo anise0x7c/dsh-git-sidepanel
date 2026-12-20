@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.7.0-dev.0
 
 - Add multi-repository workspaces: a toggleable **Repositories** partition
   discovers repositories and work trees around the Session and switches the
@@ -13,6 +13,9 @@ is the `engines.dsh` range in `package.json`.
 - Give each repository row a Source Control menu and an adaptive Sync or
   Publish Branch action, and address all repository operations by Host-assigned
   identity.
+- Indent repository rows one nesting step inside the Repositories section
+  header, like the Workspace's nested groups, and give disclosure controls a
+  square hit area.
 - Show ahead and behind counts with up and down arrows in the toolbar branch
   selector and each tracked repository row's Sync action, unify Sync actions on
   a double-arrow icon and keep Refresh a single arrow.

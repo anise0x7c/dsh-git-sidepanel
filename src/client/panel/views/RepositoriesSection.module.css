@@ -79,8 +79,9 @@
 }
 
 /* The twisty sits in the previous nesting step, so every repository keeps the
- * shared row padding and icon alignment. Its hover layer is inset two pixels
- * like the other controls that live inside a row. */
+ * shared row padding and icon alignment. Its square hit area matches the row
+ * height while the glyph stays centered in the 14-pixel twisty column; the
+ * hover layer is inset two pixels like the other controls inside a row. */
 .disclosure {
   position: absolute;
   top: 0;
@@ -88,7 +89,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
+  width: 22px;
   height: 22px;
   padding: 0;
   color: var(--dsw-alias-label-secondary);

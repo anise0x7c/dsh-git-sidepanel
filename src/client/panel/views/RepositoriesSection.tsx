@@ -30,6 +30,18 @@ import { Section } from '../Section.tsx'
 import classes from './RepositoriesSection.module.css'
 import { SyncStatus } from './SyncStatus.tsx'
 
+/** Inset of the shared section header's chevron: its 2px header inset plus the toggle's 6px padding. */
+const REPO_HEADER_CHEVRON_INSET = 8
+/** Inset of the shared section header's title: the chevron inset plus its 14px glyph and 6px gap. */
+const REPO_HEADER_TITLE_INSET = REPO_HEADER_CHEVRON_INSET + 14 + 6
+/** Square side of the disclosure control, matching the shared row height. */
+const REPO_DISCLOSURE_SIZE = 22
+/** Top-level disclosure inset: the chevron's nesting column one step in, minus its glyph slot padding. */
+const REPO_DISCLOSURE_INSET =
+  REPO_HEADER_CHEVRON_INSET + ROW_INDENT - (REPO_DISCLOSURE_SIZE - 14) / 2
+/** Top-level row inset: one nesting step inside the header title, like the Workspace's nested groups. */
+const REPO_ROW_INSET = REPO_HEADER_TITLE_INSET + ROW_INDENT
+
 /** Props of the Repositories partition. */
 export interface RepositoriesSectionProps {
   /** Locale binder. */
@@ -164,7 +176,9 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                     title={entry.root}
                     className={cx(controls.row, classes.repoRow)}
                     data-depth={String(depth)}
-                    style={{ paddingLeft: `${6 + ROW_INDENT * (depth + 1)}px` }}
+                    style={{
+                      paddingLeft: `${REPO_ROW_INSET + ROW_INDENT * depth}px`,
+                    }}
                     onClick={() => {
                       if (!props.busy) props.onSelect(entry.repoId)
                     }}
@@ -182,7 +196,7 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                       <button
                         type='button'
                         className={classes.disclosure}
-                        style={{ left: `${6 + ROW_INDENT * depth}px` }}
+                        style={{ left: `${REPO_DISCLOSURE_INSET + ROW_INDENT * depth}px` }}
                         aria-label={disclosureLabel}
                         aria-expanded={!collapsed}
                         title={disclosureLabel}
