@@ -125,7 +125,6 @@ const SESSION_OPERATIONS = new Set([
   'ai-commit-models',
   'clone',
   'init',
-  'unwatch',
   'output',
   'clear-output',
 ])
@@ -382,7 +381,7 @@ test('the output channel reports this Session Git work and pages by cursor', asy
   assert.deepEqual(empty.body.value.entries, [], 'clearing removes only the Session entries')
 })
 
-test('two Sessions read and clear their own output independently', async () => {
+test('output reads and clears select entries by the Session label they name', async () => {
   const host = createFakeContext(repo, {}, { sessionDirectories: { 'session-2': repo } })
   const extra = routeServer(host.routes)
   await new Promise<void>((resolve) => extra.listen(0, '127.0.0.1', resolve))
@@ -533,7 +532,7 @@ test('an unexpected dispatch failure is recorded in the plugin channel', async (
       assert.deepEqual(
         other.body.value.entries,
         [],
-        'another Session cannot read the failed request plugin row',
+        'a read naming session-2 does not return the row recorded for session-1',
       )
     }
   } finally {
@@ -556,7 +555,7 @@ test('a named dispatch failure is not duplicated into the plugin channel', async
 })
 
 test('stage, unstage, diff, commit, and history work end to end', async () => {
-  const staged = await call('stage', { paths: ['alpha.txt'] })
+  const staged = await call('stage', { entries: [{ path: 'alpha.txt' }] })
   assert.equal(staged.body.ok, true)
   let status = (await call('status')).body.value
   assert.equal(fileByPath(status.files, 'alpha.txt').x, 'M')
@@ -580,7 +579,7 @@ test('stage, unstage, diff, commit, and history work end to end', async () => {
   assert.ok(untrackedLine, 'the untracked diff has no rendered line')
   assert.equal(untrackedLine.t, '+')
 
-  await call('unstage', { paths: ['alpha.txt'] })
+  await call('unstage', { entries: [{ path: 'alpha.txt' }] })
   status = (await call('status')).body.value
   assert.equal(fileByPath(status.files, 'alpha.txt').x, '.')
 
@@ -1017,18 +1016,27 @@ test('discard restores tracked files and deletes untracked files', async () => {
   let status = (await call('status')).body.value
   assert.equal(status.files.length, 2)
 
-  const discarded = await call('discard', { path: 'alpha.txt', untracked: false })
+  const discarded = await call('discard', {
+    side: 'worktree',
+    entries: [{ path: 'alpha.txt' }],
+  })
   assert.equal(discarded.body.ok, true)
   assert.equal(await readFile(join(repo, 'alpha.txt'), 'utf8'), 'one\nTWO\n')
 
-  const removed = await call('discard', { path: 'gamma.txt', untracked: true })
+  const removed = await call('discard', {
+    side: 'worktree',
+    entries: [{ path: 'gamma.txt', untracked: true }],
+  })
   assert.equal(removed.body.ok, true)
   await assert.rejects(readFile(join(repo, 'gamma.txt'), 'utf8'))
 
   status = (await call('status')).body.value
   assert.deepEqual(status.files, [])
 
-  const escapeAttempt = await call('discard', { path: '../outside.txt', untracked: true })
+  const escapeAttempt = await call('discard', {
+    side: 'worktree',
+    entries: [{ path: '../outside.txt', untracked: true }],
+  })
   assert.equal(escapeAttempt.body.ok, false)
   assert.equal(escapeAttempt.body.error.code, 'path-outside-repository')
 })
@@ -1222,13 +1230,13 @@ test('an unborn repository stages, unstages, and takes its first commit', async 
     const history = await callAt(baseUrl, 'history')
     assert.deepEqual(history.body.value.commits, [])
 
-    await callAt(baseUrl, 'stage', { paths: ['first.txt'] })
+    await callAt(baseUrl, 'stage', { entries: [{ path: 'first.txt' }] })
     status = await callAt(baseUrl, 'status')
     const stagedFirst = status.body.value.files[0]
     assert.ok(stagedFirst, 'staging the first file reports no change')
     assert.equal(stagedFirst.x, 'A')
 
-    await callAt(baseUrl, 'unstage', { paths: ['first.txt'] })
+    await callAt(baseUrl, 'unstage', { entries: [{ path: 'first.txt' }] })
     status = await callAt(baseUrl, 'status')
     const unstagedFirst = status.body.value.files[0]
     assert.ok(unstagedFirst, 'unstaging the first file reports no change')
@@ -1339,7 +1347,7 @@ test('watching reports external edits, staging, commits, fetches, switches and d
   await git(peer, 'push', '-q', 'origin', 'main')
 
   await withSessionServer(watched, async (baseUrl) => {
-    const panel = 'watch-panel'
+    const panel = 'git-panel-watch'
     const initial = await callAt(baseUrl, 'watch', { panel })
     assert.equal(initial.body.ok, true)
     assert.deepEqual(initial.body.value, { watching: true, worktree: 0, references: 0 })
@@ -1396,21 +1404,21 @@ test('unwatch releases the repository and a stale subscription expires', async (
   await git(released, 'commit', '-m', 'initial commit')
 
   await withSessionServer(released, async (baseUrl) => {
-    const initial = await callAt(baseUrl, 'watch', { panel: 'release-panel' })
+    const initial = await callAt(baseUrl, 'watch', { panel: 'git-panel-release' })
     assert.equal(initial.body.value.watching, true)
-    const removed = await callAt(baseUrl, 'unwatch', { panel: 'release-panel' })
+    const removed = await callAt(baseUrl, 'unwatch', { panel: 'git-panel-release' })
     assert.deepEqual(removed.body.value, { ok: true })
     await writeFile(join(released, 'file.txt'), 'changed\n')
     await sleep(900)
-    const fresh = await callAt(baseUrl, 'watch', { panel: 'release-panel-2' })
+    const fresh = await callAt(baseUrl, 'watch', { panel: 'git-panel-release-2' })
     assert.deepEqual(fresh.body.value, { watching: true, worktree: 0, references: 0 })
-    await callAt(baseUrl, 'unwatch', { panel: 'release-panel-2' })
+    await callAt(baseUrl, 'unwatch', { panel: 'git-panel-release-2' })
   })
 
   // A panel that stops polling (a closed tab) must not keep the Host watching.
   const registry = createRepositoryWatchRegistry({ debounceMs: 40, idleMs: 300 })
   try {
-    const started = await registry.watch(released, 'idle-panel', 'session-1')
+    const started = await registry.watch(released, 'idle-panel', 'session-1', 'repo-idle')
     assert.equal(started.watching, true)
     await writeFile(join(released, 'other.txt'), 'x')
     await sleep(150)
@@ -1418,7 +1426,7 @@ test('unwatch releases the repository and a stale subscription expires', async (
     await sleep(400)
     await writeFile(join(released, 'late.txt'), 'y')
     await sleep(200)
-    const reconnected = await registry.watch(released, 'idle-panel', 'session-1')
+    const reconnected = await registry.watch(released, 'idle-panel', 'session-1', 'repo-idle')
     assert.deepEqual(reconnected, { watching: true, worktree: 0, references: 0 })
   } finally {
     registry.dispose()
@@ -1432,11 +1440,14 @@ test('watch reports that a directory outside a repository is not watched', async
     const discovery = await callAt(baseUrl, 'repositories')
     assert.equal(discovery.body.ok, true)
     assert.deepEqual(discovery.body.value.repositories, [])
-    const state = await callAt(baseUrl, 'watch', { panel: 'plain-panel', repoId: 'repo-missing' })
+    const state = await callAt(baseUrl, 'watch', {
+      panel: 'git-panel-plain',
+      repoId: 'repo-missing',
+    })
     assert.equal(state.status, 404)
     assert.equal(state.body.ok, false)
     assert.equal(state.body.error.code, 'repository-not-found')
-    const removed = await callAt(baseUrl, 'unwatch', { panel: 'plain-panel' })
+    const removed = await callAt(baseUrl, 'unwatch', { panel: 'git-panel-plain' })
     assert.deepEqual(removed.body.value, { ok: true })
   })
 })
@@ -1452,13 +1463,13 @@ test('a burst of working-tree changes becomes one watch update', async () => {
 
   const registry = createRepositoryWatchRegistry({ debounceMs: 80, idleMs: 5000 })
   try {
-    const initial = await registry.watch(burst, 'burst-panel', 'session-1')
+    const initial = await registry.watch(burst, 'burst-panel', 'session-1', 'repo-burst')
     assert.equal(initial.watching, true)
     for (let index = 0; index < 8; index += 1) {
       await writeFile(join(burst, `burst-${index}.txt`), `${index}\n`)
     }
     await sleep(300)
-    const settled = await registry.watch(burst, 'burst-panel', 'session-1')
+    const settled = await registry.watch(burst, 'burst-panel', 'session-1', 'repo-burst')
     assert.equal(settled.worktree, 1, 'the burst coalesces into one update')
     assert.equal(settled.references, 0, 'a working-tree burst does not move references')
   } finally {
@@ -1479,8 +1490,8 @@ test('remotes lists configured remotes in order with their push URLs', async () 
     assert.equal(listed.status, 200)
     assert.equal(listed.body.ok, true)
     assert.deepEqual(listed.body.value.remotes, [
-      { name: 'origin', fetchUrl: fetchRemote, pushUrl: pushRemote },
-      { name: 'upstream', fetchUrl: fetchRemote, pushUrl: fetchRemote },
+      { name: 'origin', fetchUrl: '<path>', pushUrl: '<path>' },
+      { name: 'upstream', fetchUrl: '<path>', pushUrl: '<path>' },
     ])
   })
 })

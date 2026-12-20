@@ -4,6 +4,7 @@
  * Every route answers with a JSON envelope; errors that a caller may act on
  * carry a stable code and an HTTP status instead of a raw exception.
  */
+import { sanitizeFailureText } from './failure-text.ts'
 
 /** A failure that crosses the wire with a stable code and a human message. */
 export class GitGraphError extends Error {
@@ -18,7 +19,7 @@ export class GitGraphError extends Error {
    * @param status - HTTP status to answer with.
    */
   constructor(code: string, message: string, status = 500) {
-    super(message)
+    super(sanitizeFailureText(message))
     this.name = 'GitGraphError'
     this.code = code
     this.status = status
@@ -33,5 +34,7 @@ export class GitGraphError extends Error {
 export function normalizeFailure(error: unknown): GitGraphError {
   if (error instanceof GitGraphError) return error
   const message = error instanceof Error ? error.message : String(error)
-  return new GitGraphError('internal', message, 500)
+  // Unexpected exceptions often quote absolute paths or include oversized
+  // diagnostics; neither may reach the browser response or plugin log.
+  return new GitGraphError('internal', sanitizeFailureText(message), 500)
 }

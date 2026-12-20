@@ -1,12 +1,15 @@
 /**
  * The guarded RPC operations and their route paths.
  *
- * One operation per request: the payload names a Session and an operation. A
- * repository operation names the Host-assigned `repoId`, which this module
- * resolves to a canonical root inside the Session's allowed scope, so the
- * browser never sends a repository path of its own. This module only validates
- * non-path fields and dispatches; file paths and mutations live under `git/`,
- * and none of them run through a shell.
+ * One operation per request: the payload names a Session and an operation. The
+ * Session id is an addressing and directory namespace behind the owner-Peer or
+ * local trust fence, not per-Session caller authentication: a trusted local
+ * caller that knows another Session id can address it. A repository operation
+ * names the Host-assigned `repoId`, which this module resolves to a canonical
+ * root inside the named Session's allowed scope, so the browser never sends a
+ * repository path of its own. This module only validates non-path fields and
+ * dispatches; file paths and mutations live under `git/`, and none of them run
+ * through a shell.
  */
 import { existsSync } from 'node:fs'
 import type {
@@ -20,7 +23,7 @@ import type { PluginConfig } from './config.ts'
 import type { HostContext } from './context.ts'
 import { GitGraphError } from './errors.ts'
 import { readBranches, readRemoteBranches } from './git/branches.ts'
-import { discardPath, ignorePath, stagePaths, unstagePaths } from './git/changes.ts'
+import { discardPaths, ignorePath, stagePaths, unstagePaths } from './git/changes.ts'
 import { cloneRepository } from './git/clone.ts'
 import { readCommitDiff, readDiff } from './git/diff.ts'
 import { readCommitDetails, readHistory } from './git/history.ts'
@@ -54,7 +57,6 @@ import {
   pushBranch,
   pushTo,
   readRemotes,
-  readSyncState,
   removeRemote,
   syncBranch,
 } from './git/remotes.ts'
@@ -67,6 +69,7 @@ import {
   stashPush,
 } from './git/stash.ts'
 import { readStatus } from './git/status.ts'
+import { invalidateSyncState, readSyncState } from './git/sync-state.ts'
 import { deleteRemoteTag, deleteTag, pushTags, readTags } from './git/tags.ts'
 import {
   clearOutput,
@@ -84,6 +87,7 @@ import {
   cloneTargetOf,
   commitMessageOf,
   commitOf,
+  discardSideOf,
   filePathOf,
   historyOffsetOf,
   initBranchNameOf,
@@ -99,6 +103,7 @@ import {
   remoteUrlOf,
   repoIdOf,
   repositoryIdsOf,
+  sessionIdOf,
   stashRefOf,
   tagMessageOf,
   tagNameOf,
@@ -163,8 +168,43 @@ const REPOSITORY_OPERATIONS = new Set([
   'diff',
 ])
 
+/** Concurrent lightweight probes one `repository-sync-states` batch runs. */
+const SYNC_STATE_CONCURRENCY = 4
+
+/** Writes whose result can change a row's branch, upstream or remote state. */
+const SYNC_STATE_WRITE_OPERATIONS = new Set([
+  'add-remote',
+  'remove-remote',
+  'fetch',
+  'fetch-prune',
+  'fetch-all',
+  'fetch-all-prune',
+  'pull',
+  'pull-from',
+  'push',
+  'push-to',
+  'publish',
+  'sync',
+  'commit',
+  'checkout',
+  'checkout-remote',
+  'checkout-detached',
+  'create-branch',
+  'create-branch-from',
+  'delete-branch',
+  'delete-remote-branch',
+  'merge',
+  'rebase',
+  'rebase-abort',
+  'undo-commit',
+  'checkout-ref',
+  'rename-branch',
+])
+
 /**
- * Dispatch one operation inside the repository containing a Session's directory.
+ * Dispatch one operation for the Session named by the payload. The Session id
+ * is an addressing label behind the route's admission and trust fence, not
+ * proof that the caller may use that Session.
  * @param ctx - Host context.
  * @param payload - validated request.
  * @param registry - repository watch registry owned by the route setup.
@@ -180,10 +220,14 @@ export async function dispatch(
   config?: PluginConfig,
 ): Promise<GitGraphRpcValue> {
   const op = payload.op
-  // Unsubscribing must work even when the Session or its directory is gone:
-  // the watcher is keyed by the panel, not by the Session.
+  // Unsubscribing must work even when the Session or its directory is gone.
+  // It still validates the Session spelling and the subscription target, and
+  // the registry ignores an unknown target or a mismatched Session label.
   if (op === 'unwatch') {
-    registry.unwatch(panelOf(payload))
+    const sessionId = sessionIdOf(payload.sessionId)
+    const panel = panelOf(payload)
+    const target = payload.repoId === undefined ? undefined : repoIdOf(payload.repoId)
+    registry.unwatch(sessionId, panel, target)
     return { ok: true }
   }
   // The settings page belongs to no Session and reads no repository: it asks
@@ -199,14 +243,14 @@ export async function dispatch(
   // One request reads the live settings once, so every step below describes
   // the same configuration even when a save lands while it runs.
   const settings = readAiCommitSettings(config)
-  const cwd = await resolveSessionDirectory(ctx, payload.sessionId, (reason, detail) => {
+  // Validate the wire spelling for every Session-addressed operation before
+  // resolving a directory or touching Git. This is input validation, not
+  // caller authentication.
+  const sessionId = sessionIdOf(payload.sessionId)
+  const cwd = await resolveSessionDirectory(ctx, sessionId, (reason, detail) => {
     // Resolution runs before the output scope exists, so the entry is tagged
     // with the wire identity instead of the active Session.
-    logPluginWarning(
-      'session',
-      reasonLine(reason, detail),
-      typeof payload.sessionId === 'string' ? payload.sessionId : undefined,
-    )
+    logPluginWarning('session', reasonLine(reason, detail), sessionId)
   })
   if (!existsSync(cwd))
     throw new GitGraphError(
@@ -214,9 +258,8 @@ export async function dispatch(
       `The working directory "${cwd}" does not exist.`,
       404,
     )
-  // Tag every Git call below with the Session that asked for it, so the
-  // output channel can keep two panels' commands apart.
-  const sessionId = payload.sessionId as string
+  // Tag every Git call below with the Session label the request named, so the
+  // output channel selects entries by that label.
   return runWithOutputSession(sessionId, () =>
     dispatchInSession(ctx, payload, registry, directory, cwd, sessionId, settings),
   )
@@ -248,24 +291,26 @@ async function dispatchInSession(
   }
   if (op === 'repository-sync-states') {
     const repoIds = repositoryIdsOf(payload.repoIds)
-    const actions: RepositorySyncActionEntry[] = []
-    for (let start = 0; start < repoIds.length; start += 6) {
-      const chunk = repoIds.slice(start, start + 6)
-      const answers = await Promise.all(
-        chunk.map(async (repoId): Promise<RepositorySyncActionEntry | null> => {
-          try {
-            const { root } = await directory.resolve(sessionId, cwd, repoId)
-            return { repoId, ...(await readSyncState(root)) }
-          } catch {
-            // Stale identities are omitted; discovery refresh removes their rows.
-            return null
-          }
-        }),
-      )
-      for (const answer of answers) {
-        if (answer !== null) actions.push(answer)
+    const answers: Array<RepositorySyncActionEntry | null> = repoIds.map(() => null)
+    let nextIndex = 0
+    const readOne = async (): Promise<void> => {
+      for (;;) {
+        const index = nextIndex
+        nextIndex += 1
+        const repoId = repoIds[index]
+        if (repoId === undefined) return
+        try {
+          const { root } = await directory.resolve(sessionId, cwd, repoId)
+          answers[index] = { repoId, ...(await readSyncState(root)) }
+        } catch {
+          // Stale identities are omitted; discovery refresh removes their rows.
+          answers[index] = null
+        }
       }
     }
+    const workers = Math.min(SYNC_STATE_CONCURRENCY, repoIds.length)
+    await Promise.all(Array.from({ length: workers }, () => readOne()))
+    const actions = answers.filter((answer): answer is RepositorySyncActionEntry => answer !== null)
     return { actions }
   }
   if (op === 'clone') {
@@ -301,10 +346,11 @@ async function dispatchInSession(
   }
   const repoId = repoIdOf(payload.repoId)
   const { root } = await directory.resolve(sessionId, cwd, repoId)
+  if (SYNC_STATE_WRITE_OPERATIONS.has(op)) invalidateSyncState(root)
   if (op === 'status') return readStatus(root, cwd)
   if (op === 'generate-commit-message')
     return generateCommitMessage(ctx, root, payload.sessionId, settings)
-  if (op === 'watch') return registry.watch(root, panelOf(payload), sessionId)
+  if (op === 'watch') return registry.watch(root, panelOf(payload), sessionId, repoId)
 
   switch (op) {
     case 'references':
@@ -315,7 +361,13 @@ async function dispatchInSession(
         readHistory(root, offset),
         readGraphReferences(root),
       ])
-      return { commits: page.commits, hasMore: page.hasMore, references }
+      return {
+        commits: page.commits,
+        hasMore: page.hasMore,
+        references,
+        truncated: page.truncated,
+        limit: page.limit,
+      }
     }
     case 'commit-details':
       return readCommitDetails(root, commitOf(payload.oid))
@@ -369,13 +421,13 @@ async function dispatchInSession(
       await syncBranch(root)
       return { ok: true }
     case 'stage':
-      await stagePaths(root, payload.paths)
+      await stagePaths(root, payload.entries)
       return { ok: true }
     case 'unstage':
-      await unstagePaths(root, payload.paths)
+      await unstagePaths(root, payload.entries)
       return { ok: true }
     case 'discard':
-      await discardPath(root, payload.path, payload.untracked === true)
+      await discardPaths(root, discardSideOf(payload.side), payload.entries)
       return { ok: true }
     case 'ignore':
       await ignorePath(root, payload.path)

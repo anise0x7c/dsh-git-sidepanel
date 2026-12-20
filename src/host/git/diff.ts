@@ -9,7 +9,7 @@ import type {
   WorkingTreeDiff,
 } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
-import { runGit } from './exec.ts'
+import { gitExitCode, gitFailure, runGit } from './exec.ts'
 import { readUntrackedPreview } from './files.ts'
 import { resolveRepositoryPath } from './paths.ts'
 
@@ -25,6 +25,23 @@ export interface ReadDiff extends ParsedDiff {
 }
 
 /**
+ * Keep complete diff lines within the Host's diff size cap.
+ * @param output - complete Git diff output.
+ * @returns the parseable text and whether anything was dropped.
+ */
+export function clipDiffOutput(output: string): { text: string; truncated: boolean } {
+  const bytes = Buffer.from(output, 'utf8')
+  if (bytes.length <= MAX_DIFF_BYTES) return { text: output, truncated: false }
+  // Cut on the ASCII newline byte before decoding so no line or UTF-8
+  // character is split at the cap.
+  const lastNewline = bytes.subarray(0, MAX_DIFF_BYTES).lastIndexOf(0x0a)
+  return {
+    text: lastNewline === -1 ? '' : bytes.subarray(0, lastNewline + 1).toString('utf8'),
+    truncated: true,
+  }
+}
+
+/**
  * Run one Git diff command and parse its output.
  * @param root - repository root.
  * @param args - Git arguments after the subcommand.
@@ -32,13 +49,8 @@ export interface ReadDiff extends ParsedDiff {
  */
 async function runDiff(root: string, args: string[]): Promise<ReadDiff> {
   const result = await runGit(root, args)
-  if (!result.ok) {
-    if (typeof result.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    throw new GitGraphError('git-command-failed', result.stderr.trim() || 'git diff failed', 409)
-  }
-  const truncated = result.stdout.length > MAX_DIFF_BYTES
-  const text = truncated ? result.stdout.slice(0, MAX_DIFF_BYTES) : result.stdout
+  if (!result.ok) throw gitFailure(result, args[0] ?? 'diff')
+  const { text, truncated } = clipDiffOutput(result.stdout)
   return { truncated, ...parseUnifiedDiff(text) }
 }
 
@@ -139,19 +151,12 @@ export async function readCommitDiff(
   if (origPath !== undefined) resolveRepositoryPath(root, origPath)
   const verified = await runGit(root, ['rev-parse', '--verify', '--quiet', `${oid}^{commit}`])
   if (!verified.ok) {
-    if (typeof verified.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    if (gitExitCode(verified) === undefined) throw gitFailure(verified, 'rev-parse')
     throw new GitGraphError('unknown-commit', `No commit "${oid}" exists in this repository.`, 404)
   }
   const lineage = await runGit(root, ['rev-list', '--parents', '-n', '1', oid])
   if (!lineage.ok) {
-    if (typeof lineage.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    throw new GitGraphError(
-      'git-command-failed',
-      lineage.stderr.trim() || 'git rev-list failed',
-      409,
-    )
+    throw gitFailure(lineage, 'rev-list')
   }
   const parent = lineage.stdout.trim().split(' ')[1]
   const paths = origPath === undefined || origPath === path ? [path] : [origPath, path]
@@ -175,9 +180,11 @@ export async function readCommitDiff(
 /**
  * Parse unified diff text into hunks.
  *
- * Only hunk lines are interpreted: `---`/`+++` name the compared files, a
- * `\ No newline at end of file` marker is not a change line, and content
- * outside a hunk (such as `index` or `diff --git` lines) is skipped.
+ * A hunk consumes lines by its old/new counts: inside it, a line starting
+ * with `---` or `+++` is deleted or added content, not a file header. File
+ * headers are read only outside a hunk, a `\ No newline at end of file` marker
+ * consumes no count, and content outside a hunk (such as `index` or
+ * `diff --git` lines) is skipped.
  *
  * @param text - `git diff` output.
  * @returns parsed diff.
@@ -186,6 +193,8 @@ export function parseUnifiedDiff(text: string): ParsedDiff {
   const lines = text.split('\n')
   const hunks: DiffHunk[] = []
   let current: DiffHunk | null = null
+  let oldRemaining = 0
+  let newRemaining = 0
   let additions = 0
   let deletions = 0
   let oldPath: string | undefined
@@ -195,6 +204,50 @@ export function parseUnifiedDiff(text: string): ParsedDiff {
   for (const line of lines) {
     if (line.startsWith('diff --git ')) {
       current = null
+      oldRemaining = 0
+      newRemaining = 0
+      continue
+    }
+    if (line.startsWith('@@ ')) {
+      const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/.exec(line)
+      if (match === null) continue
+      current = {
+        header: line,
+        oldStart: Number(match[1]),
+        oldCount: match[2] === undefined ? 1 : Number(match[2]),
+        newStart: Number(match[3]),
+        newCount: match[4] === undefined ? 1 : Number(match[4]),
+        lines: [],
+      }
+      hunks.push(current)
+      oldRemaining = current.oldCount
+      newRemaining = current.newCount
+      if (oldRemaining === 0 && newRemaining === 0) current = null
+      continue
+    }
+    if (current !== null) {
+      const marker = line.charAt(0)
+      if (marker === '\\') continue
+      if (marker === ' ') {
+        if (oldRemaining > 0 && newRemaining > 0) {
+          current.lines.push({ t: ' ', text: line.slice(1) })
+          oldRemaining -= 1
+          newRemaining -= 1
+        }
+      } else if (marker === '-') {
+        if (oldRemaining > 0) {
+          current.lines.push({ t: '-', text: line.slice(1) })
+          oldRemaining -= 1
+          deletions += 1
+        }
+      } else if (marker === '+') {
+        if (newRemaining > 0) {
+          current.lines.push({ t: '+', text: line.slice(1) })
+          newRemaining -= 1
+          additions += 1
+        }
+      }
+      if (oldRemaining === 0 && newRemaining === 0) current = null
       continue
     }
     if (line.startsWith('rename from ')) {
@@ -211,32 +264,6 @@ export function parseUnifiedDiff(text: string): ParsedDiff {
     }
     if (line.startsWith('+++ ')) {
       newPath = line.slice(4).replace(/^b\//, '')
-      continue
-    }
-    if (line.startsWith('@@ ')) {
-      const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/.exec(line)
-      if (match === null) continue
-      current = {
-        header: line,
-        oldStart: Number(match[1]),
-        oldCount: match[2] === undefined ? 1 : Number(match[2]),
-        newStart: Number(match[3]),
-        newCount: match[4] === undefined ? 1 : Number(match[4]),
-        lines: [],
-      }
-      hunks.push(current)
-      continue
-    }
-    if (current === null) continue
-    const marker = line.charAt(0)
-    if (marker === ' ') {
-      current.lines.push({ t: ' ', text: line.slice(1) })
-    } else if (marker === '-') {
-      current.lines.push({ t: '-', text: line.slice(1) })
-      deletions += 1
-    } else if (marker === '+') {
-      current.lines.push({ t: '+', text: line.slice(1) })
-      additions += 1
     }
   }
   return {

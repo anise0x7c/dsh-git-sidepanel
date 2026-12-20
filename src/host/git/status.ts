@@ -10,7 +10,7 @@ import type {
   RepositoryOperationState,
   StatusResult,
 } from '../../shared/git.ts'
-import { gitOrThrow, readGitDirectory } from './exec.ts'
+import { gitFailure, readGitDirectory, runGit } from './exec.ts'
 
 /**
  * Build one wire entry from a parsed porcelain-v2 record.
@@ -128,7 +128,14 @@ export function parseStatus(output: string): ParsedStatus {
       continue
     }
     if (token.startsWith('? ')) {
-      files.push(changeEntry('untracked', '?', '?', token.slice(2)))
+      const rawPath = token.slice(2)
+      const directory = rawPath.endsWith('/')
+      const path = directory ? rawPath.slice(0, -1) : rawPath
+      if (path !== '')
+        files.push({
+          ...changeEntry('untracked', '?', '?', path),
+          ...(directory ? { untrackedDirectory: true } : {}),
+        })
     }
   }
   return { repo, files }
@@ -152,18 +159,57 @@ export function repositoryStateAt(gitDirectory: string): RepositoryOperationStat
   return 'idle'
 }
 
+/** Options of one bounded status read. */
+export interface ReadStatusOptions {
+  /** Bound one Git output stream; tests inject a small value to force the fallback. */
+  maxOutputBytes?: number
+}
+
 /**
  * Read the full status of one already-resolved repository.
+ *
+ * The full untracked listing is requested first. A repository whose working
+ * tree has so many untracked files that Git's answer exceeds the Host output
+ * bound falls back to Git's collapsed directory listing instead of failing the
+ * whole status read; the returned payload says the list is collapsed and the
+ * directory rows remain safe for staging and discarding. If the collapsed read
+ * is still too large, the read fails with the shared bounded output-limit
+ * failure rather than a crash or partial list.
  * @param root - absolute repository root.
  * @param cwd - Session working directory recorded in the summary.
+ * @param options - output bound overrides.
  * @returns status payload.
  */
-export async function readStatus(root: string, cwd: string = root): Promise<StatusResult> {
-  const [output, gitDirectory] = await Promise.all([
-    gitOrThrow(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']),
-    readGitDirectory(root),
-  ])
-  const { repo, files } = parseStatus(output)
+export async function readStatus(
+  root: string,
+  cwd: string = root,
+  options: ReadStatusOptions = {},
+): Promise<StatusResult> {
+  const gitDirectoryPromise = readGitDirectory(root)
+  const runOptions =
+    options.maxOutputBytes === undefined ? {} : { maxOutputBytes: options.maxOutputBytes }
+  const args = (untracked: 'all' | 'normal'): string[] => [
+    'status',
+    '--porcelain=v2',
+    '--branch',
+    '-z',
+    `--untracked-files=${untracked}`,
+  ]
+  let result = await runGit(root, args('all'), runOptions)
+  let untrackedCollapsed = false
+  if (!result.ok && result.failure === 'output-limit') {
+    const fallback = await runGit(root, args('normal'), runOptions)
+    if (!fallback.ok) throw gitFailure(fallback, 'status')
+    result = fallback
+    untrackedCollapsed = true
+  }
+  if (!result.ok) throw gitFailure(result, 'status')
+  const { repo, files } = parseStatus(result.stdout)
+  const gitDirectory = await gitDirectoryPromise
   const state = gitDirectory === null ? 'idle' : repositoryStateAt(gitDirectory)
-  return { repo: { ...repo, root, cwd, state }, files }
+  return {
+    repo: { ...repo, root, cwd, state },
+    files,
+    untrackedCollapsed,
+  }
 }

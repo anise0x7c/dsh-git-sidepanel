@@ -8,9 +8,12 @@ import type {
   CommitSummary,
 } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
-import { runGit } from './exec.ts'
+import { gitExitCode, gitFailure, runGit } from './exec.ts'
 
-const MAX_GRAPH_COMMITS = 60
+/** Commits one graph page returns. */
+export const MAX_GRAPH_COMMITS = 60
+/** Largest number of commits one history session can load across all pages. */
+export const MAX_HISTORY_COMMITS = 600
 const MAX_COMMIT_FILES = 1000
 // A full object id is lowercase hex: 40 characters under SHA-1 and 64 under
 // SHA-256 (`extensions.objectFormat = sha256`).
@@ -26,6 +29,16 @@ export interface HistoryPage {
   commits: CommitSummary[]
   /** Whether commits older than this page remain. */
   hasMore: boolean
+  /** Whether older commits exist beyond the total history bound. */
+  truncated: boolean
+  /** Total number of commits the history allows across all pages. */
+  limit: number
+}
+
+/** Options of one bounded history read. */
+export interface HistoryReadOptions {
+  /** Total commits allowed across all pages; tests inject a small value. */
+  maxCommits?: number
 }
 
 /**
@@ -40,11 +53,30 @@ export interface HistoryPage {
  * local branch containing a slash is not mistaken for a remote-tracking one.
  * One extra row is read so the page can report whether older commits remain
  * without a second Git call.
+ *
+ * The loaded history is bounded across all pages: a request at or beyond the
+ * bound skips Git entirely and answers an empty page with `hasMore: false`,
+ * and the final page inside the bound reports `truncated: true` when older
+ * commits still exist. This keeps a manually requested or buggy deep offset
+ * from making Git walk the whole repository again.
  * @param root - repository root.
  * @param offset - number of newest commits to skip before the page.
- * @returns one page of graph rows and whether older commits remain.
+ * @param options - total history bound override.
+ * @returns one page of graph rows, whether older commits remain and the bound.
  */
-export async function readHistory(root: string, offset = 0): Promise<HistoryPage> {
+export async function readHistory(
+  root: string,
+  offset = 0,
+  options: HistoryReadOptions = {},
+): Promise<HistoryPage> {
+  const requestedLimit = options.maxCommits ?? MAX_HISTORY_COMMITS
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.floor(requestedLimit)
+      : MAX_HISTORY_COMMITS
+  if (offset >= limit) return { commits: [], hasMore: false, truncated: true, limit }
+  const remaining = limit - offset
+  const pageSize = Math.min(MAX_GRAPH_COMMITS, remaining)
   const result = await runGit(
     root,
     [
@@ -58,22 +90,37 @@ export async function readHistory(root: string, offset = 0): Promise<HistoryPage
       '--skip',
       String(offset),
       '-n',
-      String(MAX_GRAPH_COMMITS + 1),
+      String(pageSize + 1),
     ],
     { timeout: 30_000 },
   )
   if (!result.ok) {
     // An unborn branch has no commits; every other failure is real.
-    if (/does not have any commits yet|bad default revision/i.test(result.stderr)) {
-      return { commits: [], hasMore: false }
+    if (
+      gitExitCode(result) !== undefined &&
+      /does not have any commits yet|bad default revision/i.test(result.stderr)
+    ) {
+      return { commits: [], hasMore: false, truncated: false, limit }
     }
-    if (typeof result.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    throw new GitGraphError('git-command-failed', result.stderr.trim() || 'git log failed', 409)
+    throw gitFailure(result, 'log')
   }
   const commits = parseHistory(result.stdout)
-  if (commits.length <= MAX_GRAPH_COMMITS) return { commits, hasMore: false }
-  return { commits: commits.slice(0, MAX_GRAPH_COMMITS), hasMore: true }
+  if (remaining > MAX_GRAPH_COMMITS) {
+    const hasMore = commits.length > MAX_GRAPH_COMMITS
+    return {
+      commits: hasMore ? commits.slice(0, MAX_GRAPH_COMMITS) : commits,
+      hasMore,
+      truncated: false,
+      limit,
+    }
+  }
+  const capped = commits.length > remaining
+  return {
+    commits: capped ? commits.slice(0, remaining) : commits,
+    hasMore: false,
+    truncated: capped,
+    limit,
+  }
 }
 
 /**
@@ -192,8 +239,7 @@ export async function readCommitDetails(root: string, oid: string): Promise<Comm
   }
   const verified = await runGit(root, ['rev-parse', '--verify', '--quiet', `${oid}^{commit}`])
   if (!verified.ok) {
-    if (typeof verified.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    if (gitExitCode(verified) === undefined) throw gitFailure(verified, 'rev-parse')
     throw new GitGraphError('unknown-commit', `No commit "${oid}" exists in this repository.`, 404)
   }
   const meta = await runGit(root, [
@@ -204,9 +250,7 @@ export async function readCommitDetails(root: string, oid: string): Promise<Comm
     oid,
   ])
   if (!meta.ok) {
-    if (typeof meta.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    throw new GitGraphError('git-command-failed', meta.stderr.trim() || 'git log failed', 409)
+    throw gitFailure(meta, 'log')
   }
   const commit = parseCommitMeta(meta.stdout)
   if (commit === null)
@@ -226,13 +270,7 @@ export async function readCommitDetails(root: string, oid: string): Promise<Comm
         ])
       : await runGit(root, ['diff-tree', '-r', '--name-status', '-M', '-z', parent, oid])
   if (!listed.ok) {
-    if (typeof listed.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    throw new GitGraphError(
-      'git-command-failed',
-      listed.stderr.trim() || 'git diff-tree failed',
-      409,
-    )
+    throw gitFailure(listed, 'diff-tree')
   }
   const files = parseNameStatus(listed.stdout)
   return {

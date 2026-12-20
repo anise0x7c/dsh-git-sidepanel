@@ -10,11 +10,11 @@
  * repository and local account are trusted, the browser path is not.
  */
 import { constants, type Stats } from 'node:fs'
-import { type FileHandle, lstat, open, unlink } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { type FileHandle, lstat, open, rmdir, unlink } from 'node:fs/promises'
+import { dirname, join, relative, sep } from 'node:path'
 import { GitGraphError } from '../errors.ts'
 import { clipFailureText, logWarning } from '../output.ts'
-import { runGit } from './exec.ts'
+import { gitExitCode, gitFailure, runGit } from './exec.ts'
 import { resolveRepositoryPath } from './paths.ts'
 
 /** Largest number of untracked bytes a preview reads. */
@@ -113,15 +113,7 @@ function notUntracked(path: string): GitGraphError {
 export async function isUntrackedPath(root: string, path: string): Promise<boolean> {
   const cached = await runGit(root, ['ls-files', '--error-unmatch', '--', path])
   if (cached.ok) return false
-  if (typeof cached.code === 'string')
-    throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-  if (cached.code !== 1) {
-    throw new GitGraphError(
-      'git-command-failed',
-      cached.stderr.trim() || 'git ls-files failed',
-      409,
-    )
-  }
+  if (gitExitCode(cached) !== 1) throw gitFailure(cached, 'ls-files')
   const others = await runGit(root, [
     'ls-files',
     '--others',
@@ -131,13 +123,7 @@ export async function isUntrackedPath(root: string, path: string): Promise<boole
     path,
   ])
   if (!others.ok) {
-    if (typeof others.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    throw new GitGraphError(
-      'git-command-failed',
-      others.stderr.trim() || 'git ls-files --others failed',
-      409,
-    )
+    throw gitFailure(others, 'ls-files --others')
   }
   return others.stdout.split('\0').includes(path)
 }
@@ -199,8 +185,86 @@ export async function readUntrackedPreview(
 export async function removeUntrackedPath(root: string, path: string): Promise<boolean> {
   const target = await directTarget(root, path)
   if (target === undefined) return false
+  // A bounded status read can collapse an untracked directory into one row.
+  // Removing it deletes only the untracked, non-ignored files Git lists below
+  // it and prunes the directories they leave empty; ignored files stay put.
+  if (target.info.isDirectory()) return removeUntrackedDirectory(root, path)
   if (!target.info.isFile() && !target.info.isSymbolicLink()) throw notAFile(path)
   if (!(await isUntrackedPath(root, path))) throw notUntracked(path)
   await unlink(target.absolute)
+  return true
+}
+
+/**
+ * Whether Git reports no tracked path at or under one directory and at least
+ * one untracked, non-ignored file below it.
+ * @param root - repository root.
+ * @param path - repository-relative directory path.
+ * @returns true when the directory is an untracked directory Git collapsed.
+ */
+async function isUntrackedDirectory(root: string, path: string): Promise<boolean> {
+  const cached = await runGit(root, ['ls-files', '--error-unmatch', '--', path])
+  if (cached.ok) return false
+  if (gitExitCode(cached) !== 1) throw gitFailure(cached, 'ls-files')
+  const others = await runGit(root, [
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    '--',
+    path,
+  ])
+  if (!others.ok) throw gitFailure(others, 'ls-files --others')
+  return others.stdout.split('\0').some((entry) => entry.startsWith(`${path}/`))
+}
+
+/**
+ * Delete the untracked files below one collapsed directory and prune the
+ * directories they leave empty, without following symbolic links and without
+ * touching ignored files that remain there.
+ * @param root - repository root.
+ * @param path - repository-relative directory path.
+ * @returns true when the directory was an untracked directory.
+ */
+async function removeUntrackedDirectory(root: string, path: string): Promise<boolean> {
+  if (!(await isUntrackedDirectory(root, path))) throw notUntracked(path)
+  const listing = await runGit(root, [
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    '--',
+    path,
+  ])
+  if (!listing.ok) throw gitFailure(listing, 'ls-files --others')
+  const files = listing.stdout.split('\0').filter((entry) => entry !== '')
+  if (files.length === 0) throw notUntracked(path)
+  const directories = new Set<string>([path])
+  for (const file of files) {
+    const target = await directTarget(root, file)
+    if (target === undefined) continue
+    if (!target.info.isFile() && !target.info.isSymbolicLink()) throw notAFile(file)
+    await unlink(target.absolute)
+    let current = dirname(file)
+    while (current !== '' && current !== '.' && current !== path) {
+      directories.add(current)
+      current = dirname(current)
+    }
+    directories.add(path)
+  }
+  const deepestFirst = [...directories].sort((left, right) => right.length - left.length)
+  for (const directory of deepestFirst) {
+    try {
+      const absolute = resolveRepositoryPath(root, directory)
+      const info = await lstat(absolute)
+      if (!info.isDirectory() || info.isSymbolicLink()) continue
+      await rmdir(absolute)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT' || code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOTDIR')
+        continue
+      throw error
+    }
+  }
   return true
 }

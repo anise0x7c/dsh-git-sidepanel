@@ -6,7 +6,7 @@
  */
 import { GitGraphError } from '../errors.ts'
 import { branchExists } from './branches.ts'
-import { gitOrThrow, runGit } from './exec.ts'
+import { gitExitCode, gitFailure, gitOrThrow, runGit } from './exec.ts'
 
 const COMMIT_TIMEOUT_MS = 120_000
 
@@ -32,8 +32,7 @@ export async function commitChanges(
   if (amend) {
     const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
     if (!head.ok) {
-      if (typeof head.code === 'string')
-        throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+      if (gitExitCode(head) === undefined) throw gitFailure(head, 'rev-parse')
       throw new GitGraphError('nothing-to-amend', 'The current branch has no commit to amend.', 409)
     }
   }
@@ -43,15 +42,7 @@ export async function commitChanges(
     // Exit code 1 means staged differences exist; anything else is a real failure.
     if (staged.ok)
       throw new GitGraphError('nothing-staged', 'There are no staged changes to commit.', 409)
-    if (staged.code !== 1) {
-      if (typeof staged.code === 'string')
-        throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-      throw new GitGraphError(
-        'git-command-failed',
-        staged.stderr.trim() || 'git diff --cached failed',
-        409,
-      )
-    }
+    if (gitExitCode(staged) !== 1) throw gitFailure(staged, 'diff --cached')
   }
   const committed = await runGit(
     root,
@@ -59,17 +50,16 @@ export async function commitChanges(
     { timeout: COMMIT_TIMEOUT_MS },
   )
   if (!committed.ok) {
-    if (typeof committed.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    if (committed.failure !== 'exit') throw gitFailure(committed, 'commit')
     const detail = `${committed.stdout}\n${committed.stderr}`.trim()
     if (amend) {
-      throw new GitGraphError('git-command-failed', detail || 'git commit --amend failed', 409)
+      throw gitFailure(committed, 'commit', detail || 'git commit --amend failed')
     }
     const failure = detail || 'git commit failed'
     if (/nothing to commit|no changes added to commit/i.test(failure)) {
       throw new GitGraphError('nothing-staged', 'There are no staged changes to commit.', 409)
     }
-    throw new GitGraphError('git-command-failed', failure, 409)
+    throw gitFailure(committed, 'commit', failure)
   }
   const head = await runGit(root, ['rev-parse', '--short', 'HEAD'])
   return head.ok ? head.stdout.trim() : null
@@ -86,13 +76,8 @@ export async function checkoutBranch(root: string, branch: string): Promise<void
   }
   const switched = await runGit(root, ['switch', branch])
   if (!switched.ok) {
-    if (typeof switched.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    throw new GitGraphError(
-      'git-command-failed',
-      `${switched.stdout}\n${switched.stderr}`.trim() || 'git switch failed',
-      409,
-    )
+    const detail = `${switched.stdout}\n${switched.stderr}`.trim() || 'git switch failed'
+    throw gitFailure(switched, 'switch', detail)
   }
 }
 
@@ -120,8 +105,7 @@ export async function checkoutRemoteBranch(
     `refs/remotes/${remoteBranch}`,
   ])
   if (!exists.ok) {
-    if (typeof exists.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    if (gitExitCode(exists) === undefined) throw gitFailure(exists, 'rev-parse')
     throw new GitGraphError(
       'unknown-remote-branch',
       `No remote branch named "${remoteBranch}" exists.`,
@@ -134,13 +118,8 @@ export async function checkoutRemoteBranch(
   }
   const switched = await runGit(root, ['switch', '-c', branch, '--track', remoteBranch])
   if (!switched.ok) {
-    if (typeof switched.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    throw new GitGraphError(
-      'git-command-failed',
-      `${switched.stdout}\n${switched.stderr}`.trim() || 'git switch failed',
-      409,
-    )
+    const detail = `${switched.stdout}\n${switched.stderr}`.trim() || 'git switch failed'
+    throw gitFailure(switched, 'switch', detail)
   }
   return branch
 }

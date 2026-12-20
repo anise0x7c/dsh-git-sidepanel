@@ -3,13 +3,13 @@
  *
  * Every remote name arrives validated and is passed as a literal argument
  * vector — never through a shell. Network-facing commands get a longer bound
- * than ordinary repository reads; a killed command leaves no output, so an
- * empty failure is the timeout signal the design maps to `remote-timeout`.
+ * than ordinary repository reads: a timeout maps to `remote-timeout`, while
+ * spawn, output-limit and ordinary exit failures use the shared classification.
  */
-import type { RemoteInfo, RepositorySyncState } from '../../shared/git.ts'
+import type { RemoteInfo } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
-import { gitFailure, gitOrThrow, runGit } from './exec.ts'
-import { parseStatus } from './status.ts'
+import { sanitizeFailureText } from '../failure-text.ts'
+import { gitExitCode, gitFailure, gitOrThrow, runGit } from './exec.ts'
 
 /** Bound for one network-facing Git command. */
 const REMOTE_TIMEOUT_MS = 120_000
@@ -61,33 +61,22 @@ export function parseRemoteVerbose(stdout: string): RemoteInfo[] {
 
 /**
  * Read the configured remotes in Git's order.
+ *
+ * The returned URLs are display-safe copies: credentials and sensitive query
+ * parameters are redacted and absolute paths are hidden. No write path reads
+ * these fields back into Git configuration; `git remote` remains the source of
+ * truth for the real stored URL.
  * @param root - repository root.
- * @returns configured remotes.
+ * @returns configured remotes with redacted URLs.
  */
 export async function readRemotes(root: string): Promise<RemoteInfo[]> {
-  return parseRemoteVerbose(await gitOrThrow(root, ['remote', '-v']))
-}
-
-/**
- * Classify the adaptive row action and upstream divergence for one repository.
- *
- * A repository without a remote, a detached HEAD or an unborn branch has no
- * usable action. A born branch with a remote tracks its upstream with Sync when
- * one exists, and Publish Branch when it does not. Only a tracked branch
- * carries ahead and behind counts.
- * @param root - repository root.
- * @returns the action the repository row should offer and its divergence.
- */
-export async function readSyncState(root: string): Promise<RepositorySyncState> {
-  const [output, remotes] = await Promise.all([
-    gitOrThrow(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no']),
-    readRemotes(root),
-  ])
-  if (remotes.length === 0) return { action: 'none', ahead: 0, behind: 0 }
-  const { repo } = parseStatus(output)
-  if (repo.detached || repo.unborn) return { action: 'none', ahead: 0, behind: 0 }
-  if (repo.upstream === null) return { action: 'publish', ahead: 0, behind: 0 }
-  return { action: 'sync', ahead: repo.ahead, behind: repo.behind }
+  const redact = (url: string): string =>
+    sanitizeFailureText(url, { root, maxLength: 4096, maxLines: 1 })
+  return parseRemoteVerbose(await gitOrThrow(root, ['remote', '-v'])).map((remote) => ({
+    name: remote.name,
+    fetchUrl: redact(remote.fetchUrl),
+    pushUrl: redact(remote.pushUrl),
+  }))
 }
 
 /**
@@ -133,7 +122,7 @@ export async function currentBranch(root: string): Promise<string | null> {
     return branch === '' ? null : branch
   }
   // `symbolic-ref --quiet` exits 1 for a detached HEAD; that is its answer.
-  if (result.code === 1) return null
+  if (gitExitCode(result) === 1) return null
   throw gitFailure(result, 'symbolic-ref')
 }
 
@@ -147,7 +136,7 @@ export async function headExists(root: string): Promise<boolean> {
   const result = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
   if (result.ok) return true
   // `rev-parse --verify --quiet` exits 1 for a branch with no commit yet.
-  if (result.code === 1) return false
+  if (gitExitCode(result) === 1) return false
   throw gitFailure(result, 'rev-parse')
 }
 
@@ -181,11 +170,16 @@ export async function upstreamOf(root: string): Promise<string | null> {
 export async function runRemote(root: string, args: readonly string[]): Promise<void> {
   const result = await runGit(root, args, { timeout: REMOTE_TIMEOUT_MS })
   if (result.ok) return
-  if (result.timedOut) {
+  if (result.failure === 'timeout') {
     throw new GitGraphError('remote-timeout', 'The remote operation did not finish in time.', 504)
   }
-  const detail = `${result.stdout}\n${result.stderr}`.trim() || `git ${args[0] ?? ''} failed`
-  throw new GitGraphError('git-command-failed', detail, 409)
+  const command = args[0] ?? 'remote'
+  // Keep only the leading diagnostics; the shared sanitizer bounds and redacts
+  // them before they become a thrown failure.
+  const detail =
+    `${result.stdout.slice(0, 4096)}\n${result.stderr.slice(0, 4096)}`.trim() ||
+    `git ${command} failed`
+  throw gitFailure(result, command, detail, root)
 }
 
 /**

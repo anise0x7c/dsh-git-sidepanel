@@ -425,7 +425,7 @@ test('repository operations read and write the repository named by repoId and di
             sessionId: 'session-1',
             op: 'stage',
             repoId: a.repoId,
-            paths: ['only-a.txt'],
+            entries: [{ path: 'only-a.txt' }],
           })
           assert.equal(staged.status, 200)
           const statusB = await rpc<StatusResult>(baseUrl, {
@@ -526,7 +526,7 @@ test('watching is scoped to the selected repository identity and switches with i
           const result = await discover(baseUrl, 'session-1')
           const a = entryByRoot(result, await realpath(repoA))
           const b = entryByRoot(result, await realpath(repoB))
-          const panel = 'scoped-panel'
+          const panel = 'git-panel-scoped'
           const initialA = await rpc<WatchState>(baseUrl, {
             sessionId: 'session-1',
             op: 'watch',
@@ -581,6 +581,7 @@ test('watching is scoped to the selected repository identity and switches with i
             sessionId: 'session-1',
             op: 'unwatch',
             panel,
+            repoId: b.repoId,
           })
           assert.equal(removed.status, 200)
         } catch (error) {
@@ -592,6 +593,259 @@ test('watching is scoped to the selected repository identity and switches with i
         }
       })()
     })
+  })
+})
+
+test('watch subscriptions are keyed by Session and panel and ignore mismatched releases', async () => {
+  const sessionDirectory = await mkdtemp(join(tmpRoot, 'watch-isolation-'))
+  const shared = await createRepository(sessionDirectory, 'shared')
+  const sharedReal = await realpath(shared)
+  const host = createFakeContext(
+    sessionDirectory,
+    {},
+    {
+      sessionDirectories: { 'session-2': shared },
+    },
+  )
+  await withHostServer(host, async (baseUrl) => {
+    const first = await discover(baseUrl, 'session-1')
+    const second = await discover(baseUrl, 'session-2')
+    const firstEntry = entryByRoot(first, sharedReal)
+    const secondEntry = entryByRoot(second, sharedReal)
+    const panel = 'git-panel-shared'
+
+    const firstWatch = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: firstEntry.repoId,
+      panel,
+    })
+    const secondWatch = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-2',
+      op: 'watch',
+      repoId: secondEntry.repoId,
+      panel,
+    })
+    assert.equal(firstWatch.body.ok, true)
+    assert.equal(secondWatch.body.ok, true)
+
+    await writeFile(join(shared, 'file.txt'), 'changed\n')
+    const moved = await waitForWatch(
+      baseUrl,
+      'session-1',
+      firstEntry.repoId,
+      panel,
+      (state) => state.worktree > 0,
+    )
+    assert.ok(moved.worktree > 0)
+
+    // Another Session's release and a mismatched target are no-ops.
+    const foreign = await rpc<{ ok: true }>(baseUrl, {
+      sessionId: 'session-2',
+      op: 'unwatch',
+      panel,
+      repoId: firstEntry.repoId,
+    })
+    assert.equal(foreign.status, 200)
+    assert.equal(foreign.body.ok, true)
+    await writeFile(join(shared, 'file.txt'), 'changed again\n')
+    await waitForWatch(
+      baseUrl,
+      'session-1',
+      firstEntry.repoId,
+      panel,
+      (state) => state.worktree > moved.worktree,
+    )
+
+    // Malformed panel and Session envelopes are rejected before the registry.
+    const badPanel = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: firstEntry.repoId,
+      panel: 'panel-1',
+    })
+    assert.equal(badPanel.status, 400)
+    assert.equal(badPanel.body.ok, false)
+    if (!badPanel.body.ok) assert.equal(badPanel.body.error.code, 'bad-request')
+    const oversizedPanel = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: firstEntry.repoId,
+      panel: `git-panel-${'a'.repeat(71)}`,
+    })
+    assert.equal(oversizedPanel.status, 400)
+    assert.equal(oversizedPanel.body.ok, false)
+    const badSession = await rpc<{ ok: true }>(baseUrl, {
+      sessionId: 'bad session id',
+      op: 'unwatch',
+      panel,
+      repoId: firstEntry.repoId,
+    })
+    assert.equal(badSession.status, 400)
+    assert.equal(badSession.body.ok, false)
+    if (!badSession.body.ok) assert.equal(badSession.body.error.code, 'bad-request')
+    const oversizedSession = await rpc<{ ok: true }>(baseUrl, {
+      sessionId: 's'.repeat(201),
+      op: 'unwatch',
+      panel,
+      repoId: firstEntry.repoId,
+    })
+    assert.equal(oversizedSession.status, 400)
+    assert.equal(oversizedSession.body.ok, false)
+    const badTarget = await rpc<{ ok: true }>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'unwatch',
+      panel,
+      repoId: '',
+    })
+    assert.equal(badTarget.status, 400)
+    assert.equal(badTarget.body.ok, false)
+    if (!badTarget.body.ok) assert.equal(badTarget.body.error.code, 'bad-request')
+
+    // A release without a subscription target is a no-op, not a wildcard.
+    const noTarget = await rpc<{ ok: true }>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'unwatch',
+      panel,
+    })
+    assert.equal(noTarget.status, 200)
+    assert.equal(noTarget.body.ok, true)
+    const beforeThird = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: firstEntry.repoId,
+      panel,
+    })
+    assert.equal(beforeThird.body.ok, true)
+    const beforeThirdValue = beforeThird.body.ok ? beforeThird.body.value : null
+    assert.ok(beforeThirdValue)
+    await writeFile(join(shared, 'file.txt'), 'third change\n')
+    await waitForWatch(
+      baseUrl,
+      'session-1',
+      firstEntry.repoId,
+      panel,
+      (state) => state.worktree > beforeThirdValue.worktree,
+    )
+
+    // Session 2 still keeps its own subscription; releasing it leaves Session 1.
+    await rpc(baseUrl, {
+      sessionId: 'session-2',
+      op: 'unwatch',
+      panel,
+      repoId: secondEntry.repoId,
+    })
+    const remaining = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: firstEntry.repoId,
+      panel,
+    })
+    assert.equal(remaining.body.ok, true)
+    if (remaining.body.ok) assert.equal(remaining.body.value.watching, true)
+  })
+})
+
+test('a late release for the previous repository leaves the new subscription watched', async () => {
+  const sessionDirectory = await mkdtemp(join(tmpRoot, 'watch-stale-'))
+  const repoA = await createRepository(sessionDirectory, 'alpha')
+  const repoB = await createRepository(sessionDirectory, 'beta')
+  const host = createFakeContext(sessionDirectory)
+  await withHostServer(host, async (baseUrl) => {
+    const result = await discover(baseUrl, 'session-1')
+    const a = entryByRoot(result, await realpath(repoA))
+    const b = entryByRoot(result, await realpath(repoB))
+    const panel = 'git-panel-switch'
+
+    const watchA = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: a.repoId,
+      panel,
+    })
+    assert.equal(watchA.body.ok, true)
+    const watchB = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: b.repoId,
+      panel,
+    })
+    assert.equal(watchB.body.ok, true)
+    if (!watchB.body.ok) return
+    const baseline = watchB.body.value
+
+    const late = await rpc<{ ok: true }>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'unwatch',
+      panel,
+      repoId: a.repoId,
+    })
+    assert.equal(late.status, 200)
+    assert.equal(late.body.ok, true)
+
+    await writeFile(join(repoB, 'file.txt'), 'changed b\n')
+    const moved = await waitForWatch(
+      baseUrl,
+      'session-1',
+      b.repoId,
+      panel,
+      (state) => state.worktree > baseline.worktree,
+    )
+    assert.ok(moved.worktree > baseline.worktree)
+
+    const released = await rpc<{ ok: true }>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'unwatch',
+      panel,
+      repoId: b.repoId,
+    })
+    assert.equal(released.status, 200)
+    assert.equal(released.body.ok, true)
+  })
+})
+
+test('unwatch releases a subscription after the Session directory disappears', async () => {
+  const sessionDirectory = await mkdtemp(join(tmpRoot, 'watch-gone-'))
+  const repo = await createRepository(sessionDirectory, 'repo')
+  const repoReal = await realpath(repo)
+  const sessionSubdirectory = join(repo, 'session-sub')
+  await mkdir(sessionSubdirectory)
+  const host = createFakeContext(sessionSubdirectory)
+  await withHostServer(host, async (baseUrl) => {
+    const result = await discover(baseUrl, 'session-1')
+    const entry = entryByRoot(result, repoReal)
+    const panel = 'git-panel-gone'
+    const initial = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: entry.repoId,
+      panel,
+    })
+    assert.equal(initial.body.ok, true)
+    await writeFile(join(repo, 'file.txt'), 'changed\n')
+    await waitForWatch(baseUrl, 'session-1', entry.repoId, panel, (state) => state.worktree > 0)
+
+    await rm(sessionSubdirectory, { recursive: true, force: true })
+    const removed = await rpc<{ ok: true }>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'unwatch',
+      panel,
+      repoId: entry.repoId,
+    })
+    assert.equal(removed.status, 200)
+    assert.equal(removed.body.ok, true)
+
+    await mkdir(sessionSubdirectory)
+    const fresh = await rpc<WatchState>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'watch',
+      repoId: entry.repoId,
+      panel,
+    })
+    assert.equal(fresh.body.ok, true)
+    if (fresh.body.ok) {
+      assert.deepEqual(fresh.body.value, { watching: true, worktree: 0, references: 0 })
+    }
   })
 })
 
@@ -646,6 +900,25 @@ async function withSessionServerAsync(
   callback: (baseUrl: string) => Promise<void>,
 ): Promise<void> {
   const host = createFakeContext(directory)
+  const server = routeServer(host.routes)
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  try {
+    await callback(`http://127.0.0.1:${serverPort(server)}`)
+  } finally {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve())
+    })
+    host.dispose()
+  }
+}
+
+/** Run one callback against an already-created Host context, disposing it afterwards. */
+async function withHostServer(
+  host: ReturnType<typeof createFakeContext>,
+  callback: (baseUrl: string) => Promise<void>,
+): Promise<void> {
   const server = routeServer(host.routes)
   await new Promise<void>((resolve) => {
     server.listen(0, '127.0.0.1', resolve)

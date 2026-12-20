@@ -31,6 +31,29 @@ export interface ChangeEntry {
   conflict: boolean
   /** Whether the row is untracked. */
   untracked: boolean
+  /**
+   * Whether an untracked row stands for a whole directory collapsed by a
+   * bounded status read rather than for one file. Its `path` has no trailing
+   * slash; staging, ignoring and discarding act on the directory safely.
+   */
+  untrackedDirectory?: boolean
+}
+
+/** One file action target, carrying its rename source when the row is a rename. */
+export interface FileActionEntry {
+  /** Repository-relative path of the file action. */
+  path: string
+  /** Repository-relative rename or copy source path. */
+  origPath?: string
+}
+
+/** Which side of the index a discard acts on. */
+export type DiscardSide = 'worktree' | 'index'
+
+/** One discard target: a file action plus whether Git should treat it as untracked. */
+export interface DiscardEntry extends FileActionEntry {
+  /** Whether the row is an untracked working-tree file. */
+  untracked?: boolean
 }
 
 /**
@@ -86,6 +109,12 @@ export interface StatusResult {
   repo: RepositoryStatus
   /** Changed files, path-unordered as Git reports them. */
   files: ChangeEntry[]
+  /**
+   * Whether the untracked rows were collapsed into directories because the
+   * full untracked listing exceeded the Host's output bound. The rows are a
+   * safe directory-level view, not a complete file list.
+   */
+  untrackedCollapsed?: boolean
 }
 
 /** What kind of work tree a discovered repository is. */
@@ -200,9 +229,9 @@ export type OutputLevel = 'info' | 'warning' | 'error'
  * independently, so Git noise cannot push a generation's trace out of the way.
  * `plugin` holds the plugin's own plumbing failures — the trust fence, Host
  * admission, request bodies, Session resolution, dispatch and the watch
- * registry — and is the one channel that also records work done before a
- * Session is known. Its unowned entries are readable from every panel, which is
- * the only way a refused request or a failed discovery can be inspected.
+ * registry. An event with no Session is dropped instead of stored, so each
+ * retained row is read or cleared only through its Session label; that label is
+ * a namespace, not caller authentication.
  */
 export type OutputChannel = 'git' | 'commit' | 'plugin'
 
@@ -267,6 +296,13 @@ export interface HistoryResult {
   hasMore: boolean
   /** References with fixed graph colors. */
   references: GraphReferences
+  /**
+   * Whether older commits exist beyond the Host's total history bound and are
+   * intentionally not returned. When true, `hasMore` is false.
+   */
+  truncated?: boolean
+  /** Maximum commits the Host returns across all pages of this history. */
+  limit?: number
 }
 
 /** One local branch. */
@@ -299,9 +335,9 @@ export interface BranchesResult {
 export interface RemoteInfo {
   /** Configured name such as `origin`. */
   name: string
-  /** Fetch URL. */
+  /** Display-redacted fetch URL: credentials, sensitive query values and absolute paths are hidden. */
   fetchUrl: string
-  /** Push URL, which may differ from the fetch URL. */
+  /** Display-redacted push URL, which may differ from the fetch URL. */
   pushUrl: string
 }
 
@@ -638,7 +674,7 @@ export type SessionOperation =
 /** Operations that address one repository through a Host-assigned identity. */
 export type RepositoryOperation = Exclude<GitGraphOperation, SessionOperation>
 
-/** Operation arguments of the Session-scoped operations. */
+/** Operation arguments of the operations addressed by a Session identity. */
 export interface SessionPayloads {
   repositories: Record<never, never>
   /** `repoIds` are the Host-assigned identities to classify for row actions. */
@@ -655,7 +691,12 @@ export interface SessionPayloads {
     branch: string
     objectFormat?: InitObjectFormat
   }
-  unwatch: { panel: string }
+  /**
+   * `repoId` is the subscription target the panel was watching; it lets the
+   * Host reject a late release for a repository the panel already switched
+   * away from without resolving the Session.
+   */
+  unwatch: { panel: string; repoId: string }
   /**
    * `since` skips entries at or before that cursor; the first read omits it.
    * `channel` selects the Git channel when omitted.
@@ -679,9 +720,22 @@ export interface RepositoryPayloads {
   watch: { panel: string }
   'commit-details': { oid: string }
   branches: Record<never, never>
-  stage: { paths: string[] }
-  unstage: { paths: string[] }
-  discard: { path: string; untracked?: boolean }
+  /**
+   * Stage each entry's path; a rename source is carried so an unstaged rename
+   * stages both sides.
+   */
+  stage: { entries: FileActionEntry[] }
+  /**
+   * Restore each entry's index state from HEAD; a rename source is carried so
+   * both sides of a staged rename return to their committed index state.
+   */
+  unstage: { entries: FileActionEntry[] }
+  /**
+   * Discard changes on one side only: `worktree` restores tracked working
+   * copies from the index and deletes verified untracked files, while `index`
+   * restores the index from HEAD and leaves the working copy untouched.
+   */
+  discard: { side: DiscardSide; entries: DiscardEntry[] }
   ignore: { path: string }
   /**
    * `amend` replaces HEAD instead of adding a commit; `stageAll` stages first;

@@ -253,6 +253,8 @@ export interface RpcRequestRecord {
   op: string
   path?: string
   paths?: string[]
+  entries?: Array<{ path: string; origPath?: string; untracked?: boolean }>
+  side?: string
   message?: string
   stageAll?: boolean
   commit?: string
@@ -273,7 +275,7 @@ export interface FetchResponseLike {
 /** Fetch stand-in installed into the harness global scope. */
 export type FetchLike = (
   url: string,
-  init: { body: string; method?: string },
+  init: { body: string; method?: string; signal?: AbortSignal },
 ) => Promise<FetchResponseLike>
 
 /** Options for the mini React harness. */

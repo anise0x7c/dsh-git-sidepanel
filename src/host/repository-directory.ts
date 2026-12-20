@@ -6,6 +6,8 @@
  * is a repository and still lies in the allowed scope: the repository
  * containing the Session directory, or a repository below it. Unknown,
  * foreign or stale identities all answer with the same dedicated failure.
+ * The Session label key is an addressing namespace behind the route fence, not
+ * caller authentication.
  */
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'

@@ -25,6 +25,9 @@ import type {
 import { AI_COMMIT_LIMITS } from './ai-commit-settings.ts'
 import type {
   HostContext,
+  LlmGenerateOptions,
+  LlmService,
+  LlmStreamChunk,
   ModelRoute,
   SessionLike,
   SessionProjectionSnapshot,
@@ -44,6 +47,22 @@ const FILE_ENTRY_CAP = 40
 const MESSAGE_CHAR_CAP = 1_000
 /** Deadline for one model call. */
 const SUGGEST_TIMEOUT_MS = 60_000
+/** Maximum streamed text retained for one generation before it fails. */
+const MODEL_OUTPUT_CHAR_CAP = 32_000
+
+/** Deadline and streamed-output budget of one commit-message generation. */
+export interface SuggestLimits {
+  /** Hard deadline in milliseconds, enforced even when the provider ignores abort. */
+  readonly timeoutMs: number
+  /** Maximum streamed text characters retained before the stream is stopped. */
+  readonly outputCharCap: number
+}
+
+/** Default limits the Host applies to one generation. */
+export const DEFAULT_SUGGEST_LIMITS: SuggestLimits = {
+  timeoutMs: SUGGEST_TIMEOUT_MS,
+  outputCharCap: MODEL_OUTPUT_CHAR_CAP,
+}
 /** Tokens the model may spend on one message. */
 const MAX_OUTPUT_TOKENS = 400
 /** Recent commit subjects read for the answer's language and style. */
@@ -502,6 +521,7 @@ function errorCode(error: unknown): string {
  * @param root - resolved repository root.
  * @param sessionId - wire identity, also used as the call's Session.
  * @param settings - settings captured when the request started.
+ * @param limits - deadline and streamed-output budget; defaults to the Host limits.
  * @returns the generated message.
  */
 export async function generateCommitMessage(
@@ -509,12 +529,13 @@ export async function generateCommitMessage(
   root: string,
   sessionId: unknown,
   settings: AiCommitSettings,
+  limits: SuggestLimits = DEFAULT_SUGGEST_LIMITS,
 ): Promise<{ message: string }> {
   const startedAt = Date.now()
   const elapsed = (): number => Date.now() - startedAt
   logCommitInfo('suggest', 'Commit message generation requested')
   try {
-    return await generateMessage(ctx, root, sessionId, elapsed, settings)
+    return await generateMessage(ctx, root, sessionId, elapsed, settings, limits)
   } catch (error) {
     const code = error instanceof GitGraphError ? error.code : 'unexpected'
     logCommitError(
@@ -522,6 +543,109 @@ export async function generateCommitMessage(
       `Generation failed [${code}] after ${elapsed()} ms: ${failureText(error)}`,
     )
     throw error
+  }
+}
+
+/** Result of reading one model stream under a hard deadline. */
+interface ModelStreamResult {
+  /** Streamed message text, bounded by the output cap. */
+  readonly output: string
+  /** Finish reason kind, when the provider reported one. */
+  readonly finishKind: string | undefined
+  /** Failure text the provider reported with its finish reason, if any. */
+  readonly finishMessage: string | undefined
+}
+
+/**
+ * Read one model stream under a hard deadline and output cap.
+ *
+ * Each `next()` races the deadline, so a provider that ignores its
+ * AbortSignal and never yields still releases the request on time. Exceeding
+ * the output cap stops the iterator and fails before the buffer can grow
+ * without bound. Iterator cleanup is best effort and never holds the answer.
+ * @param llm - model service.
+ * @param request - stream options without the signal.
+ * @param controller - deadline controller passed to the provider.
+ * @param limits - deadline and streamed-output budget.
+ * @param elapsed - milliseconds since the request started.
+ * @returns the streamed text and finish metadata.
+ */
+async function readModelStream(
+  llm: LlmService,
+  request: Omit<LlmGenerateOptions, 'signal'>,
+  controller: AbortController,
+  limits: SuggestLimits,
+  elapsed: () => number,
+): Promise<ModelStreamResult> {
+  let output = ''
+  let finishKind: string | undefined
+  let finishMessage: string | undefined
+  let timedOut = false
+  let rejectDeadline: ((error: Error) => void) | undefined
+  const deadline = new Promise<never>((_resolve, reject) => {
+    rejectDeadline = reject
+  })
+  const timer = setTimeout(
+    () => {
+      timedOut = true
+      controller.abort()
+      rejectDeadline?.(new Error('The model deadline expired.'))
+    },
+    Math.max(1, limits.timeoutMs),
+  )
+  timer.unref?.()
+  const iterator = llm.stream({ ...request, signal: controller.signal })[Symbol.asyncIterator]()
+  let sawText = false
+  const stopIterator = (): void => {
+    try {
+      const completion = iterator.return?.()
+      if (completion !== undefined) void Promise.resolve(completion).catch(() => {})
+    } catch {
+      // A provider that cannot close its stream must not mask the failure.
+    }
+  }
+  try {
+    for (;;) {
+      let next: IteratorResult<LlmStreamChunk>
+      try {
+        next = await Promise.race([iterator.next(), deadline])
+      } catch (error) {
+        if (timedOut || controller.signal.aborted) {
+          throw new GitGraphError(
+            'model-timeout',
+            `The model did not answer within ${limits.timeoutMs} ms.`,
+            504,
+          )
+        }
+        throw error
+      }
+      if (next.done === true) break
+      const chunk = next.value
+      if (chunk.type === 'text-delta') {
+        if (!sawText) {
+          sawText = true
+          logCommitInfo('suggest', `First text after ${elapsed()} ms`)
+        }
+        if (chunk.text.length > limits.outputCharCap - output.length) {
+          throw new GitGraphError(
+            'model-output-limit',
+            `The model returned more than ${limits.outputCharCap} characters.`,
+            502,
+          )
+        }
+        output += chunk.text
+        continue
+      }
+      if (chunk.type === 'finish') {
+        finishKind = chunk.reason.kind
+        const failure = chunk.reason.failure?.message
+        if (typeof failure === 'string' && failure !== '') finishMessage = failure
+      }
+    }
+    return { output, finishKind, finishMessage }
+  } finally {
+    clearTimeout(timer)
+    stopIterator()
   }
 }
 
@@ -564,6 +688,7 @@ function hasStagedChange(entry: ChangeEntry): boolean {
  * @param sessionId - wire identity, also used as the call's Session.
  * @param elapsed - milliseconds since the request started.
  * @param settings - settings captured when the request started.
+ * @param limits - deadline and streamed-output budget.
  * @returns the generated message.
  */
 async function generateMessage(
@@ -572,6 +697,7 @@ async function generateMessage(
   sessionId: unknown,
   elapsed: () => number,
   settings: AiCommitSettings,
+  limits: SuggestLimits,
 ): Promise<{ message: string }> {
   const llm = ctx.get('llm')
   const route = resolveRoute(ctx, sessionId, settings)
@@ -635,54 +761,42 @@ async function generateMessage(
   )
 
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), SUGGEST_TIMEOUT_MS)
-  let output = ''
-  let finishKind: string | undefined
-  let finishMessage: string | undefined
-  let sawText = false
+  let streamed: ModelStreamResult
   try {
-    logCommitInfo('suggest', `Model call started (deadline ${SUGGEST_TIMEOUT_MS} ms)`)
-    for await (const chunk of llm.stream({
-      provider: route.provider,
-      model: route.model,
-      ...(route.reasoningEffort === undefined ? {} : { reasoningEffort: route.reasoningEffort }),
-      system: systemPromptOf(settings),
-      messages: [
-        {
-          id: 'git-sidepanel-suggest',
-          role: 'user',
-          content: [{ type: 'text', text: prompt }],
-          source: { kind: 'user' },
-        },
-      ],
-      temperature: 0.2,
-      maxTokens: MAX_OUTPUT_TOKENS,
-      signal: controller.signal,
-      ...(typeof sessionId === 'string' &&
-      sessionId !== '' &&
-      SESSION_ROUTED_PROVIDER.test(route.provider)
-        ? { sessionId }
-        : {}),
-    })) {
-      if (chunk.type === 'text-delta') {
-        if (!sawText) {
-          sawText = true
-          logCommitInfo('suggest', `First text after ${elapsed()} ms`)
-        }
-        output += chunk.text
-        continue
-      }
-      if (chunk.type === 'finish') {
-        finishKind = chunk.reason.kind
-        const failure = chunk.reason.failure?.message
-        if (typeof failure === 'string' && failure !== '') finishMessage = failure
-      }
-    }
+    logCommitInfo('suggest', `Model call started (deadline ${limits.timeoutMs} ms)`)
+    streamed = await readModelStream(
+      llm,
+      {
+        provider: route.provider,
+        model: route.model,
+        ...(route.reasoningEffort === undefined ? {} : { reasoningEffort: route.reasoningEffort }),
+        system: systemPromptOf(settings),
+        messages: [
+          {
+            id: 'git-sidepanel-suggest',
+            role: 'user',
+            content: [{ type: 'text', text: prompt }],
+            source: { kind: 'user' },
+          },
+        ],
+        temperature: 0.2,
+        maxTokens: MAX_OUTPUT_TOKENS,
+        ...(typeof sessionId === 'string' &&
+        sessionId !== '' &&
+        SESSION_ROUTED_PROVIDER.test(route.provider)
+          ? { sessionId }
+          : {}),
+      },
+      controller,
+      limits,
+      elapsed,
+    )
   } catch (error) {
+    if (error instanceof GitGraphError) throw error
     if (controller.signal.aborted)
       throw new GitGraphError(
         'model-timeout',
-        `The model did not answer within ${SUGGEST_TIMEOUT_MS} ms.`,
+        `The model did not answer within ${limits.timeoutMs} ms.`,
         504,
       )
     throw new GitGraphError(
@@ -690,9 +804,8 @@ async function generateMessage(
       error instanceof Error ? error.message : 'The model call failed.',
       502,
     )
-  } finally {
-    clearTimeout(timer)
   }
+  const { output, finishKind, finishMessage } = streamed
   logCommitInfo(
     'suggest',
     `Model stream finished: ${finishKind ?? 'end'}, ${output.length} characters, ${elapsed()} ms`,
@@ -703,7 +816,7 @@ async function generateMessage(
   if (finishKind === 'aborted' && controller.signal.aborted)
     throw new GitGraphError(
       'model-timeout',
-      `The model did not answer within ${SUGGEST_TIMEOUT_MS} ms.`,
+      `The model did not answer within ${limits.timeoutMs} ms.`,
       504,
     )
   if (finishKind !== undefined && finishKind !== 'stop')

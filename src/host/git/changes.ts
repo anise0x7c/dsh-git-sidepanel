@@ -2,106 +2,251 @@
  * Working-tree, index and ignore-file mutations for one file-action request.
  *
  * Paths are validated and passed to Git literally by the callers in this
- * module; the RPC dispatcher only validates the non-path wire fields.
+ * module; the RPC dispatcher only validates the non-path wire fields. Every
+ * rename-aware action carries the rename source beside its target path.
  */
+import type { DiscardSide } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
-import { gitOrThrow, runGit } from './exec.ts'
+import { gitFailure, gitOrThrow, runGit } from './exec.ts'
 import { removeUntrackedPath } from './files.ts'
 import { appendGitignoreRule } from './ignore.ts'
 import { resolveRepositoryPath, resolveRepositoryPaths } from './paths.ts'
 
-/**
- * Stage the requested repository-relative paths.
- * @param root - repository root.
- * @param input - wire paths.
- */
-export async function stagePaths(root: string, input: unknown): Promise<void> {
-  const paths = resolveRepositoryPaths(root, input)
-  await gitOrThrow(root, ['add', '-A', '--', ...paths])
+/** One validated file action target. */
+interface ResolvedTarget {
+  path: string
+  origPath?: string
+}
+
+/** One validated discard target, including Git's untracked authority hint. */
+interface ResolvedDiscardTarget extends ResolvedTarget {
+  untracked: boolean
 }
 
 /**
- * Unstage the requested repository-relative paths.
+ * Validate one entry list from the wire.
  * @param root - repository root.
- * @param input - wire paths.
+ * @param input - untrusted entries value.
+ * @param withUntracked - whether entries carry the discard flag.
+ * @returns validated targets in request order.
  */
-export async function unstagePaths(root: string, input: unknown): Promise<void> {
-  const paths = resolveRepositoryPaths(root, input)
-  const restored = await runGit(root, ['restore', '--staged', '--', ...paths])
-  if (!restored.ok) {
-    // An unborn branch has no HEAD to restore from; remove the entries instead.
-    const removed = await runGit(root, [
-      'rm',
-      '--cached',
-      '-r',
-      '--quiet',
-      '--ignore-unmatch',
-      '--',
-      ...paths,
-    ])
-    if (!removed.ok) {
-      throw new GitGraphError(
-        'git-command-failed',
-        removed.stderr.trim() || restored.stderr.trim() || 'git restore failed',
-        409,
-      )
-    }
+function readTargets(
+  root: string,
+  input: unknown,
+  withUntracked: boolean,
+): ResolvedDiscardTarget[] {
+  if (!Array.isArray(input) || input.length === 0) {
+    throw new GitGraphError('bad-request', 'At least one path entry is required.', 400)
   }
+  if (input.length > 2000) {
+    throw new GitGraphError('bad-request', 'Too many path entries in one request.', 400)
+  }
+  const targets: ResolvedDiscardTarget[] = []
+  for (const item of input as unknown[]) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      throw new GitGraphError('bad-request', 'A path entry object is required.', 400)
+    }
+    const record = item as Record<string, unknown>
+    const [path] = resolveRepositoryPaths(root, [record.path])
+    if (path === undefined) {
+      throw new GitGraphError('bad-request', 'A file path is required.', 400)
+    }
+    const origPath =
+      record.origPath === undefined ? undefined : resolveRepositoryPaths(root, [record.origPath])[0]
+    if (withUntracked && record.untracked !== undefined && typeof record.untracked !== 'boolean') {
+      throw new GitGraphError('bad-request', 'The untracked flag must be a boolean.', 400)
+    }
+    targets.push({
+      path,
+      ...(origPath === undefined || origPath === path ? {} : { origPath }),
+      untracked: record.untracked === true,
+    })
+  }
+  return targets
 }
 
 /**
- * Discard tracked changes for the requested repository-relative paths.
- * @param root - repository root.
- * @param input - wire paths.
+ * Deduplicate paths while keeping the first occurrence.
+ * @param paths - paths in request order.
+ * @returns unique paths.
  */
-export async function discardTracked(root: string, input: unknown): Promise<void> {
-  const paths = resolveRepositoryPaths(root, [input])
-  const restored = await runGit(root, [
-    'restore',
-    '--source=HEAD',
-    '--staged',
-    '--worktree',
+function uniquePaths(paths: readonly string[]): string[] {
+  const unique: string[] = []
+  const seen = new Set<string>()
+  for (const path of paths) {
+    if (seen.has(path)) continue
+    seen.add(path)
+    unique.push(path)
+  }
+  return unique
+}
+
+/**
+ * Paths for an index operation that must cover both sides of a rename.
+ * @param targets - validated targets.
+ * @returns unique target and rename-source paths.
+ */
+function indexTargetPaths(targets: readonly ResolvedTarget[]): string[] {
+  return uniquePaths(
+    targets.flatMap((target) =>
+      target.origPath === undefined ? [target.path] : [target.origPath, target.path],
+    ),
+  )
+}
+
+/**
+ * Find which candidate paths are currently present in the index.
+ * @param root - repository root.
+ * @param paths - candidate paths.
+ * @returns the subset present in the index.
+ */
+async function pathsInIndex(root: string, paths: readonly string[]): Promise<Set<string>> {
+  const unique = uniquePaths(paths)
+  if (unique.length === 0) return new Set()
+  const output = await gitOrThrow(root, ['ls-files', '-z', '--', ...unique])
+  return new Set(output.split('\0').filter((path) => path !== ''))
+}
+
+/**
+ * Restore index entries for the requested paths to HEAD.
+ *
+ * An unborn branch has no HEAD to restore from, so removing the entries from
+ * the index is the matching negative answer.
+ * @param root - repository root.
+ * @param paths - literal repository-relative paths.
+ */
+async function restoreIndex(root: string, paths: readonly string[]): Promise<void> {
+  const restored = await runGit(root, ['restore', '--staged', '--', ...paths])
+  if (restored.ok) return
+  if (restored.failure !== 'exit') throw gitFailure(restored, 'restore')
+  const removed = await runGit(root, [
+    'rm',
+    '--cached',
+    '-r',
+    '--quiet',
+    '--ignore-unmatch',
     '--',
     ...paths,
   ])
-  if (!restored.ok) {
-    if (/could not resolve HEAD|unknown revision|bad revision/i.test(restored.stderr)) {
-      throw new GitGraphError(
-        'discard-unborn',
-        'Changes cannot be discarded before the first commit.',
-        409,
-      )
-    }
-    throw new GitGraphError(
-      'git-command-failed',
-      restored.stderr.trim() || 'git restore failed',
-      409,
+  if (!removed.ok) {
+    throw gitFailure(
+      removed,
+      'rm',
+      removed.stderr.trim() || restored.stderr.trim() || 'git restore failed',
     )
   }
 }
 
 /**
- * Discard one path, deleting only a target Git reports as untracked.
+ * Restore working-tree files from the index.
  * @param root - repository root.
- * @param rawPath - wire path.
- * @param untracked - browser's request; Git remains the authority.
+ * @param paths - literal repository-relative paths.
  */
-export async function discardPath(
-  root: string,
-  rawPath: unknown,
-  untracked: boolean,
-): Promise<void> {
-  // The one-element list keeps the helper's leading-dash rejection; the empty
-  // result is unreachable because that helper also rejects an empty list.
-  const [path] = resolveRepositoryPaths(root, [rawPath])
-  if (path === undefined) {
-    throw new GitGraphError('bad-request', 'A file path is required.', 400)
+async function restoreWorktree(root: string, paths: readonly string[]): Promise<void> {
+  const restored = await runGit(root, ['restore', '--worktree', '--', ...paths])
+  if (restored.ok) return
+  throw gitFailure(restored, 'restore')
+}
+
+/**
+ * Stage the requested targets.
+ *
+ * A rename source is staged beside its target only while it is still in the
+ * index: an unstaged rename needs both sides, while a rename already staged
+ * must not restage an unrelated path at the old name.
+ * @param root - repository root.
+ * @param input - wire entries.
+ */
+export async function stagePaths(root: string, input: unknown): Promise<void> {
+  const targets = readTargets(root, input, false)
+  const inIndex = await pathsInIndex(
+    root,
+    targets.flatMap((target) => (target.origPath === undefined ? [] : [target.origPath])),
+  )
+  const paths = uniquePaths(
+    targets.flatMap((target) =>
+      target.origPath !== undefined && inIndex.has(target.origPath)
+        ? [target.origPath, target.path]
+        : [target.path],
+    ),
+  )
+  await gitOrThrow(root, ['add', '-A', '--', ...paths])
+}
+
+/**
+ * Unstage the requested targets, including both sides of a staged rename.
+ * @param root - repository root.
+ * @param input - wire entries.
+ */
+export async function unstagePaths(root: string, input: unknown): Promise<void> {
+  const targets = readTargets(root, input, false)
+  await restoreIndex(root, indexTargetPaths(targets))
+}
+
+/**
+ * Discard changes on one side of the index for the requested targets.
+ *
+ * `worktree` restores tracked files from the index and deletes verified
+ * untracked files, preserving staged content. `index` restores the index from
+ * HEAD and keeps working-tree files untouched. Every target is attempted when
+ * the request has more than one entry; a failed item is collected so completed
+ * items stay completed and the failure is reported without a silent partial
+ * state.
+ * @param root - repository root.
+ * @param side - side of the index to act on.
+ * @param input - wire entries.
+ */
+export async function discardPaths(root: string, side: DiscardSide, input: unknown): Promise<void> {
+  const targets = readTargets(root, input, true)
+  if (side === 'index' && targets.some((target) => target.untracked)) {
+    throw new GitGraphError(
+      'bad-request',
+      'An untracked file has no staged change to discard.',
+      400,
+    )
   }
-  if (untracked) {
-    await removeUntrackedPath(root, path)
-    return
+  const origPathsInIndex =
+    side === 'worktree'
+      ? await pathsInIndex(
+          root,
+          targets.flatMap((target) => (target.origPath === undefined ? [] : [target.origPath])),
+        )
+      : new Set<string>()
+  const failures: Array<{ path: string; error: unknown }> = []
+  for (const target of targets) {
+    try {
+      if (side === 'index') {
+        await restoreIndex(root, indexTargetPaths([target]))
+      } else if (target.untracked) {
+        await removeUntrackedPath(root, target.path)
+      } else {
+        const paths =
+          target.origPath !== undefined && origPathsInIndex.has(target.origPath)
+            ? uniquePaths([target.origPath, target.path])
+            : [target.path]
+        await restoreWorktree(root, paths)
+      }
+    } catch (error) {
+      failures.push({ path: target.path, error })
+    }
   }
-  await discardTracked(root, path)
+  if (failures.length === 0) return
+  if (targets.length === 1) {
+    const failure = failures[0]?.error
+    if (failure instanceof GitGraphError) throw failure
+    throw new GitGraphError(
+      'git-command-failed',
+      failure instanceof Error ? failure.message : 'discard failed',
+      409,
+    )
+  }
+  const first = failures[0]?.error
+  const detail = first instanceof Error && first.message !== '' ? ` ${first.message}` : ''
+  throw new GitGraphError(
+    'discard-partial',
+    `${failures.length} of ${targets.length} changes could not be discarded.${detail}`,
+    409,
+  )
 }
 
 /**

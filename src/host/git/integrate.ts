@@ -7,7 +7,7 @@
  */
 import { GitGraphError } from '../errors.ts'
 import { branchExists } from './branches.ts'
-import { gitFailure, gitOrThrow, runGit } from './exec.ts'
+import { gitExitCode, gitFailure, gitOrThrow, runGit } from './exec.ts'
 import { checkoutBranch, checkoutDetached, createBranch } from './mutations.ts'
 
 /** Result of checking out an arbitrary reference. */
@@ -31,7 +31,7 @@ async function currentBranchOrNull(root: string): Promise<string | null> {
     return branch === '' ? null : branch
   }
   // `symbolic-ref --quiet` exits 1 for a detached HEAD; that is its answer.
-  if (result.code === 1) return null
+  if (gitExitCode(result) === 1) return null
   throw gitFailure(result, 'symbolic-ref')
 }
 
@@ -52,9 +52,7 @@ async function commitIdOf(root: string, ref: string): Promise<string> {
   ])
   const oid = result.ok ? result.stdout.trim() : ''
   if (oid !== '') return oid
-  if (typeof result.code === 'string') {
-    throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-  }
+  if (!result.ok && gitExitCode(result) === undefined) throw gitFailure(result, 'rev-parse')
   throw new GitGraphError('unknown-ref', `"${ref}" does not name a commit.`, 404)
 }
 
@@ -158,9 +156,7 @@ export async function abortRebase(root: string): Promise<void> {
 export async function undoCommit(root: string): Promise<void> {
   const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
   if (!head.ok) {
-    if (typeof head.code === 'string') {
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    }
+    if (gitExitCode(head) === undefined) throw gitFailure(head, 'rev-parse')
     throw new GitGraphError('unborn-branch', 'The current branch has no commits yet.', 409)
   }
   await gitOrThrow(root, ['reset', '--soft', 'HEAD~1'])

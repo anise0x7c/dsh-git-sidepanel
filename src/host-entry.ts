@@ -22,6 +22,7 @@ import { readJsonBody, sendJson } from './host/http/respond.ts'
 import { isTrustedRequest } from './host/http/trust.ts'
 import { logPluginError, logPluginWarning, reasonLine, resetOutput } from './host/output.ts'
 import { createRepositoryDirectory } from './host/repository-directory.ts'
+import { runWithRequestSignal } from './host/request-signal.ts'
 import { dispatch, HEALTH_PATH, RPC_PATH } from './host/rpc.ts'
 import { createRepositoryWatchRegistry } from './host/watch/registry.ts'
 
@@ -137,40 +138,67 @@ export function apply(ctx: HostContext, config?: PluginConfig): () => void {
             response.end()
             return
           }
-          const payload = await readJsonBody(request, (reason, detail) =>
-            logPluginWarning('body', reasonLine(reason, detail)),
-          )
-          if (payload === null) {
-            sendJson(response, 400, {
-              ok: false,
-              error: { code: 'bad-request', message: 'A JSON object body is required.' },
-            })
-            return
+          const abort = new AbortController()
+          const abortRequest = (): void => {
+            if (!abort.signal.aborted) abort.abort()
           }
+          const onRequestAborted = (): void => abortRequest()
+          const onResponseClose = (): void => {
+            if (!response.writableEnded && !response.writableFinished) abortRequest()
+          }
+          request.on('aborted', onRequestAborted)
+          response.on('close', onResponseClose)
+          if (request.aborted || request.destroyed || response.destroyed) abortRequest()
           try {
-            const value = await dispatch(ctx, payload, registry, directory, config)
-            sendJson(response, 200, { ok: true, value })
-          } catch (error) {
-            const failure = normalizeFailure(error)
-            // A failure the plugin named was answered from a known cause: the
-            // browser shows its message and, for Git work, the Git channel
-            // already recorded the command. Only an unexpected exception would
-            // otherwise leave no Host-side trace — and logging the named ones
-            // would let a broken workspace fill the channel with one repeated
-            // poll failure.
-            if (!(error instanceof GitGraphError)) {
-              // This catch runs outside `runWithOutputSession`, so the entry
-              // carries the Session id itself.
-              logPluginError(
-                'dispatch',
-                reasonLine(failure.code, failure.message),
-                typeof payload.sessionId === 'string' ? payload.sessionId : undefined,
-              )
+            const payload = await readJsonBody(request, (reason, detail) =>
+              logPluginWarning('body', reasonLine(reason, detail)),
+            )
+            if (payload === null) {
+              if (!response.destroyed && !response.writableEnded) {
+                sendJson(response, 400, {
+                  ok: false,
+                  error: { code: 'bad-request', message: 'A JSON object body is required.' },
+                })
+              }
+              return
             }
-            sendJson(response, failure.status, {
-              ok: false,
-              error: { code: failure.code, message: failure.message },
-            })
+            try {
+              const value = await runWithRequestSignal(abort.signal, () =>
+                dispatch(ctx, payload, registry, directory, config),
+              )
+              if (!response.destroyed && !response.writableEnded) {
+                sendJson(response, 200, { ok: true, value })
+              }
+            } catch (error) {
+              // Normalizing an unexpected exception bounds and redacts its
+              // message, so neither the response nor the plugin log carries a
+              // raw stack, filesystem path or oversized error text.
+              const failure = normalizeFailure(error)
+              // A failure the plugin named was answered from a known cause: the
+              // browser shows its message and, for Git work, the Git channel
+              // already recorded the command. Only an unexpected exception would
+              // otherwise leave no Host-side trace — and logging the named ones
+              // would let a broken workspace fill the channel with one repeated
+              // poll failure.
+              if (!(error instanceof GitGraphError)) {
+                // This catch runs outside `runWithOutputSession`, so the entry
+                // carries the Session id itself.
+                logPluginError(
+                  'dispatch',
+                  reasonLine(failure.code, failure.message),
+                  typeof payload.sessionId === 'string' ? payload.sessionId : undefined,
+                )
+              }
+              if (!response.destroyed && !response.writableEnded) {
+                sendJson(response, failure.status, {
+                  ok: false,
+                  error: { code: failure.code, message: failure.message },
+                })
+              }
+            }
+          } finally {
+            request.off('aborted', onRequestAborted)
+            response.off('close', onResponseClose)
           }
         },
       }),

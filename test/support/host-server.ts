@@ -29,6 +29,8 @@ import { apply } from '../../src/host-entry.ts'
 export interface TestHostServer {
   /** Routes by exact path. */
   routes: Map<string, WebServerRoute>
+  /** The fake Host context the routes were registered against. */
+  context: HostContext
   /** Remove the registered routes and dispose the watch registry. */
   dispose: () => void
 }
@@ -207,7 +209,7 @@ export function createFakeContext(
     get,
   }
   const dispose = apply(ctx, config)
-  return { routes, dispose }
+  return { routes, context: ctx, dispose }
 }
 
 /**

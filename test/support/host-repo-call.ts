@@ -12,7 +12,6 @@ const SESSION_OPERATIONS = new Set([
   'ai-commit-models',
   'clone',
   'init',
-  'unwatch',
   'output',
   'clear-output',
 ])

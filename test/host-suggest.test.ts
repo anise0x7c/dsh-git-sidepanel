@@ -21,7 +21,7 @@ import type {
   LlmStreamChunk,
   ModelRoute,
 } from '../src/host/context.ts'
-import { isSensitiveChangePath } from '../src/host/suggest.ts'
+import { generateCommitMessage, isSensitiveChangePath } from '../src/host/suggest.ts'
 import type {
   AiCommitModelsResult,
   AiCommitPromptPreview,
@@ -30,7 +30,7 @@ import type {
   OutputResult,
 } from '../src/shared/git.ts'
 import { withRepositoryId } from './support/host-repo-call.ts'
-import { withSessionServer } from './support/host-server.ts'
+import { createFakeContext, withSessionServer } from './support/host-server.ts'
 
 const execFile = promisify(execFileCallback)
 const SESSION_ID = 'session-1'
@@ -129,6 +129,44 @@ function abortingModel(seen: LlmGenerateOptions[], controllers: AbortController[
       seen.push(options)
       controllers.find((controller) => controller.signal === options.signal)?.abort()
       yield { type: 'finish', reason: { kind: 'aborted' } }
+    },
+  }
+}
+
+/**
+ * Build a model that ignores its abort signal and never yields.
+ * @param seen - list receiving every request the service receives.
+ * @returns the hanging model service.
+ */
+function hangingModel(seen: LlmGenerateOptions[]): LlmService {
+  return {
+    stream(options): AsyncIterable<LlmStreamChunk> {
+      seen.push(options)
+      return {
+        [Symbol.asyncIterator](): AsyncIterator<LlmStreamChunk> {
+          return {
+            next: () => new Promise<IteratorResult<LlmStreamChunk>>(() => {}),
+          }
+        },
+      }
+    },
+  }
+}
+
+/**
+ * Build a model that streams endless text chunks.
+ * @param seen - list receiving every request the service receives.
+ * @param chunks - counter incremented for every yield.
+ * @returns the overflowing model service.
+ */
+function overflowingModel(seen: LlmGenerateOptions[], chunks: { count: number }): LlmService {
+  return {
+    async *stream(options): AsyncIterable<LlmStreamChunk> {
+      seen.push(options)
+      for (;;) {
+        chunks.count += 1
+        yield { type: 'text-delta', text: 'x'.repeat(100) }
+      }
     },
   }
 }
@@ -521,6 +559,72 @@ test('reports an aborted stream on its own deadline as a timeout', async () => {
   assert.equal(reply.status, 504)
   assert.equal(reply.body.error?.code, 'model-timeout')
   assert.equal(seen[0]?.signal?.aborted, true)
+})
+
+test('a short hard deadline returns model-timeout even when the provider ignores abort', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const host = createFakeContext(directory, {
+    llm: hangingModel(seen),
+    defaultSelection: { provider: 'p', model: 'm' },
+  })
+  try {
+    const started = Date.now()
+    await assert.rejects(
+      generateCommitMessage(host.context, directory, SESSION_ID, settings(), {
+        timeoutMs: 80,
+        outputCharCap: 1_000,
+      }),
+      (error: unknown) => {
+        assert.equal((error as { code?: unknown }).code, 'model-timeout')
+        return true
+      },
+    )
+    const elapsed = Date.now() - started
+    assert.ok(elapsed >= 60, `the deadline fired too early (${elapsed}ms)`)
+    assert.ok(elapsed < 2_000, `the provider held the request past its deadline (${elapsed}ms)`)
+    assert.equal(seen[0]?.signal?.aborted, true)
+  } finally {
+    host.dispose()
+  }
+})
+
+test('an overflowing stream stops at the output bound and fails explicitly', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const chunks = { count: 0 }
+  const host = createFakeContext(directory, {
+    llm: overflowingModel(seen, chunks),
+    defaultSelection: { provider: 'p', model: 'm' },
+  })
+  try {
+    await assert.rejects(
+      generateCommitMessage(host.context, directory, SESSION_ID, settings(), {
+        timeoutMs: 5_000,
+        outputCharCap: 250,
+      }),
+      (error: unknown) => {
+        assert.equal((error as { code?: unknown }).code, 'model-output-limit')
+        return true
+      },
+    )
+    assert.ok(chunks.count <= 3, `the provider kept streaming after the bound (${chunks.count})`)
+  } finally {
+    host.dispose()
+  }
+})
+
+test('the route reports an oversized model stream with its stable failure code', async () => {
+  const directory = await createRepository()
+  const seen: LlmGenerateOptions[] = []
+  const chunks = { count: 0 }
+  const reply = await withSessionServer(directory, async (base) => suggest(base), {
+    llm: overflowingModel(seen, chunks),
+    defaultSelection: { provider: 'p', model: 'm' },
+  })
+  assert.equal(reply.status, 502)
+  assert.equal(reply.body.error?.code, 'model-output-limit')
+  assert.ok(chunks.count <= 321, `the route buffered more than its bound (${chunks.count})`)
 })
 
 test('keeps credential files out of the prompt and mentions the skipped count', async () => {

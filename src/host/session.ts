@@ -13,8 +13,13 @@ export type SessionReporter = (reason: string, detail?: string) => void
 
 /**
  * Resolve a Session's working directory without activating its Agent.
+ *
+ * The Session id is an addressing label, not caller authentication: the route
+ * fence decides who may call this function, and a caller behind it can name any
+ * Session it knows. Wire-shape validation happens in the dispatcher before this
+ * lookup.
  * @param ctx - Host context.
- * @param sessionId - wire identity.
+ * @param sessionId - Session identity naming the directory to resolve.
  * @param report - receives a failed working-directory lookup.
  * @returns absolute directory.
  */

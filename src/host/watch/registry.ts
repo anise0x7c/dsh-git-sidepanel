@@ -20,18 +20,16 @@
  * after that request finished, so it is recorded in the plugin channel of each
  * Session currently subscribed to that repository. A failure that cannot be
  * tied to a subscribed Session is dropped rather than exposed anonymously.
+ * Subscriptions are keyed by Session label and panel identity: that key keeps
+ * one panel's release or watcher error from touching another label's
+ * subscription, but it is not caller authentication behind the route fence.
  */
-import { watch as fsWatch } from 'node:fs'
+import { type Dirent, watch as fsWatch, lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { WatchState } from '../../shared/git.ts'
-import { readGitDirectory } from '../git/exec.ts'
-import {
-  clipFailureText,
-  logInfo,
-  logPluginWarning,
-  logWarning,
-  runWithOutputSession,
-} from '../output.ts'
+import { sanitizeFailureText } from '../failure-text.ts'
+import { type GitDirectories, readGitDirectories } from '../git/exec.ts'
+import { logInfo, logPluginWarning, logWarning, runWithOutputSession } from '../output.ts'
 import { classifyGitDirectoryEntry, classifyWorktreeEntry, type WatchChange } from './classify.ts'
 
 /** Quiet period before a burst of filesystem events becomes one update. */
@@ -40,12 +38,42 @@ export const WATCH_DEBOUNCE_MS = 600
 /** Time after the last poll at which a panel's subscription lapses. */
 export const WATCH_IDLE_MS = 15_000
 
+/** Directory names the working-tree watcher never descends into. */
+export const WATCH_EXCLUDED_DIRECTORIES: ReadonlySet<string> = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'build',
+  'target',
+  'out',
+  'coverage',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '.turbo',
+  '.cache',
+  '.parcel-cache',
+  '.venv',
+  'venv',
+  '__pycache__',
+])
+
+/** Largest number of working-tree directories one watcher setup opens. */
+export const WATCH_MAX_DIRECTORIES = 256
+
+/** Deepest working-tree directory level one watcher setup follows. */
+export const WATCH_MAX_DEPTH = 16
+
 /** Optional timings, overridable so tests do not wait for the real values. */
 export interface WatchTimings {
   /** Quiet period before a burst becomes one update. */
   readonly debounceMs?: number
   /** Time after the last poll at which a subscription lapses. */
   readonly idleMs?: number
+  /** Maximum working-tree directories one watcher setup opens. */
+  readonly maxDirectories?: number
+  /** Maximum working-tree directory depth one watcher setup follows. */
+  readonly maxDepth?: number
 }
 
 /** Minimal filesystem watcher handle owned by the registry. */
@@ -73,13 +101,29 @@ function failureDetail(error: unknown, sensitivePaths: readonly string[] = []): 
   } else {
     line = String(error)
   }
-  // Filesystem errors often quote the watched absolute path in their message.
-  // Replace the longest known path first so nested paths are not left partial.
-  const paths = [...sensitivePaths].filter((value) => value !== '')
-  for (const path of paths.sort((a, b) => b.length - a.length)) {
-    line = line.replaceAll(path, '<path>')
+  // Filesystem errors often quote an absolute path in their message; replace
+  // the known sensitive paths before generic path redaction clips the line.
+  return sanitizeFailureText(line, { sensitivePaths })
+}
+
+/**
+ * Read one directory's immediate subdirectories the worktree watcher may
+ * descend into. Symbolic links and excluded build/cache trees are skipped; an
+ * unreadable directory simply contributes no children.
+ * @param directory - absolute directory to inspect.
+ * @returns child directory names in a stable order.
+ */
+function childDirectoryNames(directory: string): string[] {
+  let entries: Dirent[]
+  try {
+    entries = readdirSync(directory, { withFileTypes: true })
+  } catch {
+    return []
   }
-  return clipFailureText(line)
+  return entries
+    .filter((entry) => entry.isDirectory() && !WATCH_EXCLUDED_DIRECTORIES.has(entry.name))
+    .map((entry) => entry.name)
+    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
 }
 
 /**
@@ -89,8 +133,8 @@ function failureDetail(error: unknown, sensitivePaths: readonly string[] = []): 
  * observable; the defaults run the real Git lookup and `fs.watch`.
  */
 export interface WatchRegistryDeps {
-  /** Resolve a repository's Git metadata directory. */
-  readonly readGitDirectory?: (root: string) => Promise<string | null>
+  /** Resolve a repository's work-tree and common Git metadata directories. */
+  readonly readGitDirectories?: (root: string) => Promise<GitDirectories | null>
   /** Start one filesystem watcher. */
   readonly watch?: (
     path: string,
@@ -108,10 +152,20 @@ function idleState(): WatchState {
 interface PanelSubscription {
   /** Repository root the panel subscribed to. */
   readonly root: string
-  /** Session that owns the panel. */
+  /** Session label the subscription is keyed by. */
   readonly sessionId: string
+  /** Host-assigned repository identity the subscription was opened for. */
+  readonly target: string
   /** Last time the panel polled. */
   seenAt: number
+}
+
+/** Latest watch intent of one Session panel, checked by stale async work. */
+interface PendingWatch {
+  /** Identity of the newest request. */
+  readonly token: object
+  /** Subscription target that request names. */
+  readonly target: string
 }
 
 /** One watched repository and its change counters. */
@@ -136,6 +190,8 @@ interface WatchedRepository {
   expiryTimer: ReturnType<typeof setTimeout> | null
   /** Whether the watchers were closed. */
   closed: boolean
+  /** Whether the watchers are still usable; false after a budget stop. */
+  active: boolean
 }
 
 /** The watch registry the RPC dispatcher borrows. */
@@ -145,16 +201,20 @@ export interface RepositoryWatchRegistry {
    * subscription and report the current counters.
    * @param root - resolved repository root.
    * @param panel - panel identity used for the subscription.
-   * @param sessionId - Session that owns the panel.
+   * @param sessionId - Session label the subscription is keyed by.
+   * @param target - Host-assigned repository identity the panel watches.
    * @returns the repository's counters, or an idle state when it is not watched.
    */
-  watch(root: string, panel: string, sessionId: string): Promise<WatchState>
+  watch(root: string, panel: string, sessionId: string, target: string): Promise<WatchState>
   /**
-   * Remove one panel's subscription, releasing the repository when it was the
-   * last one.
+   * Remove one Session panel's subscription when its target still matches the
+   * named target, releasing the repository when it was the last one. Unknown,
+   * foreign or stale targets are ignored.
+   * @param sessionId - Session label whose panel subscription to remove.
    * @param panel - panel identity.
+   * @param target - subscription target the release names, when present.
    */
-  unwatch(panel: string): void
+  unwatch(sessionId: string, panel: string, target?: string): void
   /** Close every watcher and timer; the registry cannot be used afterwards. */
   dispose(): void
 }
@@ -172,7 +232,9 @@ export function createRepositoryWatchRegistry(
 ): RepositoryWatchRegistry {
   const debounceMs = timings.debounceMs ?? WATCH_DEBOUNCE_MS
   const idleMs = timings.idleMs ?? WATCH_IDLE_MS
-  const readGitDir = deps.readGitDirectory ?? readGitDirectory
+  const maxDirectories = timings.maxDirectories ?? WATCH_MAX_DIRECTORIES
+  const maxDepth = timings.maxDepth ?? WATCH_MAX_DEPTH
+  const readGitDirs = deps.readGitDirectories ?? readGitDirectories
   const startWatch: NonNullable<WatchRegistryDeps['watch']> =
     deps.watch ??
     ((path, options, listener) => {
@@ -185,11 +247,24 @@ export function createRepositoryWatchRegistry(
       }
     })
   const repositories = new Map<string, WatchedRepository>()
+  // Subscriptions are keyed by Session and panel together, so two Sessions
+  // that happen to use the same panel identity never share or release each
+  // other's subscription.
   const subscriptions = new Map<string, PanelSubscription>()
-  /** Latest watch/unwatch generation per panel; stale async work checks it. */
-  const panelTokens = new Map<string, object>()
+  /** Latest watch intent per Session panel; stale async work checks it. */
+  const panelTokens = new Map<string, PendingWatch>()
   let disposed = false
   const now = (): number => Date.now()
+
+  /**
+   * Combine one Session and panel identity into a map key.
+   * @param sessionId - Session label the subscription is keyed by.
+   * @param panel - panel identity.
+   * @returns collision-free subscription key.
+   */
+  function subscriptionKey(sessionId: string, panel: string): string {
+    return JSON.stringify([sessionId, panel])
+  }
 
   /**
    * Sessions currently subscribed to one repository.
@@ -198,74 +273,172 @@ export function createRepositoryWatchRegistry(
    */
   function subscribedSessions(repo: WatchedRepository): string[] {
     const sessions = new Set<string>()
-    for (const panel of repo.panels) {
-      const subscription = subscriptions.get(panel)
+    for (const key of repo.panels) {
+      const subscription = subscriptions.get(key)
       if (subscription !== undefined) sessions.add(subscription.sessionId)
     }
     return [...sessions]
   }
 
   /**
-   * Open the three watchers of one repository.
+   * Stop a repository's watchers after a runtime budget stop while keeping the
+   * repository record and its subscriptions so the panel sees `watching:false`
+   * and falls back to polling without repeated setup churn.
    * @param repo - repository record.
-   * @param gitDirectory - absolute Git metadata directory.
+   * @param label - path-free watcher name for the warning.
+   */
+  function degrade(repo: WatchedRepository, label: string): void {
+    if (repo.closed || !repo.active) return
+    repo.active = false
+    if (repo.flushTimer !== null) clearTimeout(repo.flushTimer)
+    repo.flushTimer = null
+    repo.pendingWorktree = false
+    repo.pendingReferences = false
+    const watchers = repo.watchers
+    repo.watchers = []
+    closeWatchers(watchers)
+    const message = `Repository watcher stopped (${label}); live updates fall back to the periodic check`
+    for (const sessionId of subscribedSessions(repo)) {
+      logPluginWarning('watch', message, sessionId)
+    }
+  }
+
+  /**
+   * Open the watchers of one repository. The working tree is watched directory
+   * by directory, with excluded build/cache trees never entered and a bounded
+   * directory budget; a linked worktree also watches its own Git directory,
+   * the common Git directory's metadata and both refs trees. When the working
+   * tree exceeds the budget, setup rejects instead of exhausting inotify
+   * watches and the panel falls back to polling.
+   * @param repo - repository record.
+   * @param directories - absolute work-tree and common Git directories.
    * @returns true when the working-tree and metadata watchers started.
    */
-  function open(repo: WatchedRepository, gitDirectory: string): boolean {
+  function open(repo: WatchedRepository, directories: GitDirectories): boolean {
+    const { gitDir, commonDir } = directories
+    const commonRefs = join(commonDir, 'refs')
+    const ownRefs = join(gitDir, 'refs')
+    const sensitivePaths = [...new Set([repo.root, gitDir, commonDir, commonRefs, ownRefs])]
+    const started: WatcherHandle[] = []
+    const watchedWorktreeDirs = new Set<string>()
+    let worktreeDirectoryCount = 0
+    let budgetExceeded = false
+    repo.watchers = started
     const fail = (): void => {
       closeRepository(repo)
     }
-    const refsRoot = join(gitDirectory, 'refs')
-    const sensitivePaths = [repo.root, gitDirectory, refsRoot]
     const reportError = (label: string, error: unknown): void => {
       const message = `Repository watcher failed (${label}): ${failureDetail(error, sensitivePaths)}`
       for (const sessionId of subscribedSessions(repo)) {
         logPluginWarning('watch', message, sessionId)
       }
     }
-    const rootWatcher = openWatcher(
-      repo.root,
-      'working tree',
-      true,
-      (filename) => {
+    const addWatcher = (
+      path: string,
+      label: string,
+      recursive: boolean,
+      onEvent: (filename: string | null) => void,
+      required: boolean,
+    ): boolean => {
+      const watcher = openWatcher(
+        path,
+        label,
+        recursive,
+        onEvent,
+        fail,
+        (error) => reportError(label, error),
+        sensitivePaths,
+      )
+      if (watcher === null) return !required
+      started.push(watcher)
+      return true
+    }
+    const metadataEvent = (filename: string | null): void => {
+      onEntry(repo, classifyGitDirectoryEntry(filename))
+    }
+    const referencesEvent = (): void => {
+      onEntry(repo, 'references')
+    }
+    const isExcludedEvent = (filename: string | null): boolean => {
+      if (typeof filename !== 'string' || filename === '') return false
+      const first = filename.split(/[\\/]/).find((segment) => segment !== '')
+      return first !== undefined && WATCH_EXCLUDED_DIRECTORIES.has(first)
+    }
+    const watchWorktreeDirectory = (directory: string, depth: number): boolean => {
+      if (watchedWorktreeDirs.has(directory)) return true
+      if (budgetExceeded) return false
+      if (depth > maxDepth || worktreeDirectoryCount >= maxDirectories) {
+        budgetExceeded = true
+        return false
+      }
+      const onEvent = (filename: string | null): void => {
+        if (repo.closed || !repo.active) return
+        if (isExcludedEvent(filename)) return
+        if (typeof filename === 'string' && filename !== '') {
+          const first = filename.split(/[\\/]/).find((segment) => segment !== '')
+          if (first !== undefined) {
+            const child = join(directory, first)
+            let isDirectory = false
+            try {
+              isDirectory = lstatSync(child).isDirectory()
+            } catch {
+              isDirectory = false
+            }
+            if (isDirectory && !watchedWorktreeDirs.has(child)) {
+              // Watch a newly created directory (and its existing descendants)
+              // immediately, so changes under it are not missed.
+              const attached = watchWorktreeDirectory(child, depth + 1)
+              if (!attached) {
+                degrade(repo, budgetExceeded ? 'working tree directory limit' : 'working tree')
+                return
+              }
+            }
+          }
+        }
         onEntry(repo, classifyWorktreeEntry(filename))
-      },
-      fail,
-      (error) => reportError('working tree', error),
-      sensitivePaths,
-    )
-    if (rootWatcher === null) return false
-    const metadataWatcher = openWatcher(
-      gitDirectory,
-      'Git metadata',
-      false,
-      (filename) => {
-        onEntry(repo, classifyGitDirectoryEntry(filename))
-      },
-      fail,
-      (error) => reportError('Git metadata', error),
-      sensitivePaths,
-    )
-    if (metadataWatcher === null) {
-      closeWatchers([rootWatcher])
+      }
+      const watcher = openWatcher(
+        directory,
+        'working tree',
+        false,
+        onEvent,
+        fail,
+        (error) => reportError('working tree', error),
+        sensitivePaths,
+      )
+      if (watcher === null) return false
+      watchedWorktreeDirs.add(directory)
+      worktreeDirectoryCount += 1
+      started.push(watcher)
+      for (const name of childDirectoryNames(directory)) {
+        if (!watchWorktreeDirectory(join(directory, name), depth + 1)) return false
+      }
+      return true
+    }
+    if (!watchWorktreeDirectory(repo.root, 0)) {
+      if (budgetExceeded) {
+        logWarning(
+          'watch',
+          'Repository watcher directory limit reached; live updates fall back to the periodic check',
+        )
+      }
+      return false
+    }
+    if (!addWatcher(gitDir, 'Git metadata', false, metadataEvent, true)) return false
+    if (
+      commonDir !== gitDir &&
+      !addWatcher(commonDir, 'common Git metadata', false, metadataEvent, true)
+    ) {
       return false
     }
     // The refs tree is separate from the metadata directory: branch updates
     // live below it and would otherwise not reach the non-recursive watcher.
     // It is optional, because a repository without a loose-ref directory still
     // writes `packed-refs`, which the metadata watcher covers.
-    const refsWatcher = openWatcher(
-      refsRoot,
-      'references',
-      true,
-      () => {
-        onEntry(repo, 'references')
-      },
-      fail,
-      (error) => reportError('references', error),
-      sensitivePaths,
-    )
-    repo.watchers = [rootWatcher, metadataWatcher, ...(refsWatcher === null ? [] : [refsWatcher])]
+    addWatcher(commonRefs, 'references', true, referencesEvent, false)
+    if (ownRefs !== commonRefs) {
+      addWatcher(ownRefs, 'worktree references', true, referencesEvent, false)
+    }
     return true
   }
 
@@ -326,7 +499,7 @@ export function createRepositoryWatchRegistry(
    * @param change - classification of the event.
    */
   function onEntry(repo: WatchedRepository, change: WatchChange): void {
-    if (repo.closed || change === 'ignore') return
+    if (repo.closed || !repo.active || change === 'ignore') return
     if (change === 'worktree') repo.pendingWorktree = true
     else repo.pendingReferences = true
     if (repo.flushTimer !== null) clearTimeout(repo.flushTimer)
@@ -348,7 +521,7 @@ export function createRepositoryWatchRegistry(
    */
   function stateOf(repo: WatchedRepository): WatchState {
     return {
-      watching: !repo.closed,
+      watching: !repo.closed && repo.active,
       worktree: repo.worktree,
       references: repo.references,
     }
@@ -361,13 +534,14 @@ export function createRepositoryWatchRegistry(
   function closeRepository(repo: WatchedRepository): void {
     if (repo.closed) return
     repo.closed = true
+    repo.active = false
     if (repo.flushTimer !== null) clearTimeout(repo.flushTimer)
     if (repo.expiryTimer !== null) clearTimeout(repo.expiryTimer)
     repo.flushTimer = null
     repo.expiryTimer = null
     closeWatchers(repo.watchers)
     repo.watchers = []
-    for (const panel of repo.panels) subscriptions.delete(panel)
+    for (const key of repo.panels) subscriptions.delete(key)
     repo.panels.clear()
     if (repositories.get(repo.root) === repo) repositories.delete(repo.root)
   }
@@ -385,8 +559,8 @@ export function createRepositoryWatchRegistry(
       return
     }
     let earliest = Number.POSITIVE_INFINITY
-    for (const panel of repo.panels) {
-      const subscription = subscriptions.get(panel)
+    for (const key of repo.panels) {
+      const subscription = subscriptions.get(key)
       if (subscription !== undefined) {
         earliest = Math.min(earliest, subscription.seenAt + idleMs)
       }
@@ -412,11 +586,11 @@ export function createRepositoryWatchRegistry(
   function expire(repo: WatchedRepository): void {
     if (repo.closed) return
     const deadline = now() - idleMs
-    for (const panel of [...repo.panels]) {
-      const subscription = subscriptions.get(panel)
+    for (const key of [...repo.panels]) {
+      const subscription = subscriptions.get(key)
       if (subscription === undefined || subscription.seenAt <= deadline) {
-        subscriptions.delete(panel)
-        repo.panels.delete(panel)
+        subscriptions.delete(key)
+        repo.panels.delete(key)
       }
     }
     if (repo.panels.size === 0) closeRepository(repo)
@@ -425,15 +599,15 @@ export function createRepositoryWatchRegistry(
 
   /**
    * Remove one panel's subscription and release the repository if it was last.
-   * @param panel - panel identity.
+   * @param key - combined Session and panel key.
    */
-  function detach(panel: string): void {
-    const subscription = subscriptions.get(panel)
+  function detach(key: string): void {
+    const subscription = subscriptions.get(key)
     if (subscription === undefined) return
-    subscriptions.delete(panel)
+    subscriptions.delete(key)
     const repo = repositories.get(subscription.root)
     if (repo === undefined) return
-    repo.panels.delete(panel)
+    repo.panels.delete(key)
     if (repo.panels.size === 0) closeRepository(repo)
     else scheduleExpiry(repo)
   }
@@ -441,13 +615,13 @@ export function createRepositoryWatchRegistry(
   /**
    * Find or open the watched repository for one root.
    * @param root - repository root.
-   * @param gitDirectory - absolute Git metadata directory.
+   * @param directories - absolute work-tree and common Git directories.
    * @returns repository record, or null when watching is unavailable.
    */
-  function obtain(root: string, gitDirectory: string | null): WatchedRepository | null {
+  function obtain(root: string, directories: GitDirectories | null): WatchedRepository | null {
     const existing = repositories.get(root)
     if (existing !== undefined && !existing.closed) return existing
-    if (gitDirectory === null) return null
+    if (directories === null) return null
     const repo: WatchedRepository = {
       root,
       watchers: [],
@@ -459,8 +633,9 @@ export function createRepositoryWatchRegistry(
       flushTimer: null,
       expiryTimer: null,
       closed: false,
+      active: true,
     }
-    if (!open(repo, gitDirectory)) {
+    if (!open(repo, directories)) {
       repo.closed = true
       closeWatchers(repo.watchers)
       return null
@@ -474,23 +649,36 @@ export function createRepositoryWatchRegistry(
    * failures are bound even when the registry is used directly.
    * @param root - resolved repository root.
    * @param panel - panel identity used for the subscription.
-   * @param sessionId - Session that owns the panel.
+   * @param sessionId - Session label the subscription is keyed by.
+   * @param target - Host-assigned repository identity the panel watches.
    * @returns the repository's counters, or an idle state when it is not watched.
    */
-  async function watchSession(root: string, panel: string, sessionId: string): Promise<WatchState> {
+  async function watchSession(
+    root: string,
+    panel: string,
+    sessionId: string,
+    target: string,
+  ): Promise<WatchState> {
     if (disposed) return idleState()
+    const key = subscriptionKey(sessionId, panel)
     const token: object = {}
-    panelTokens.set(panel, token)
+    panelTokens.set(key, { token, target })
+    const isCurrent = (): boolean => panelTokens.get(key)?.token === token
     try {
       // A normal poll refreshes the existing subscription without touching
       // repository discovery or watcher life. It also supersedes any older
       // in-flight request for the same panel.
-      const known = subscriptions.get(panel)
-      if (known !== undefined && known.root === root && known.sessionId === sessionId) {
+      const known = subscriptions.get(key)
+      if (
+        known !== undefined &&
+        known.root === root &&
+        known.sessionId === sessionId &&
+        known.target === target
+      ) {
         const repo = repositories.get(known.root)
         if (repo !== undefined && !repo.closed) {
           known.seenAt = now()
-          repo.panels.add(panel)
+          repo.panels.add(key)
           scheduleExpiry(repo)
           return stateOf(repo)
         }
@@ -498,53 +686,65 @@ export function createRepositoryWatchRegistry(
       logInfo('model', 'Initial repository scan started')
       logInfo('model', 'Opened repository')
       // Disposal and newer watch/unwatch calls win over every pending step.
-      if (disposed || panelTokens.get(panel) !== token) return idleState()
-      const gitDirectory = await readGitDir(root)
-      if (disposed || panelTokens.get(panel) !== token) return idleState()
+      if (disposed || !isCurrent()) return idleState()
+      const directories = await readGitDirs(root)
+      if (disposed || !isCurrent()) return idleState()
       // Moving inside the same repository keeps its watchers alive.
-      const existing = subscriptions.get(panel)
-      if (existing !== undefined && existing.root === root && existing.sessionId === sessionId) {
+      const existing = subscriptions.get(key)
+      if (
+        existing !== undefined &&
+        existing.root === root &&
+        existing.sessionId === sessionId &&
+        existing.target === target
+      ) {
         const repo = repositories.get(root)
         if (repo !== undefined && !repo.closed) {
           existing.seenAt = now()
-          repo.panels.add(panel)
+          repo.panels.add(key)
           scheduleExpiry(repo)
           return stateOf(repo)
         }
       }
       // Only a current request may replace the old subscription; an obsolete
       // one returning idle must never detach the newer subscription.
-      if (gitDirectory === null) {
+      if (directories === null) {
         logWarning(
           'watch',
           'Git metadata directory could not be read for the repository; live updates fall back to the periodic check',
         )
       }
-      detach(panel)
-      const repo = obtain(root, gitDirectory)
+      detach(key)
+      const repo = obtain(root, directories)
       logInfo(
         'model',
         `Initial repository scan completed - repositories (${repo === null ? 0 : 1}), closed repositories (0)`,
       )
       if (repo === null) return idleState()
-      subscriptions.set(panel, { root, sessionId, seenAt: now() })
-      repo.panels.add(panel)
+      subscriptions.set(key, { root, sessionId, target, seenAt: now() })
+      repo.panels.add(key)
       scheduleExpiry(repo)
       return stateOf(repo)
     } finally {
-      if (panelTokens.get(panel) === token) panelTokens.delete(panel)
+      if (isCurrent()) panelTokens.delete(key)
     }
   }
 
   return {
-    watch(root: string, panel: string, sessionId: string): Promise<WatchState> {
-      return runWithOutputSession(sessionId, () => watchSession(root, panel, sessionId))
+    watch(root: string, panel: string, sessionId: string, target: string): Promise<WatchState> {
+      return runWithOutputSession(sessionId, () => watchSession(root, panel, sessionId, target))
     },
-    unwatch(panel: string): void {
-      if (disposed) return
-      // Invalidate a watch that is still discovering, then drop what exists.
-      panelTokens.delete(panel)
-      detach(panel)
+    unwatch(sessionId: string, panel: string, target?: string): void {
+      if (disposed || target === undefined) return
+      const key = subscriptionKey(sessionId, panel)
+      const pending = panelTokens.get(key)
+      const subscription = subscriptions.get(key)
+      // A release names the current subscription target. A late release for a
+      // repository the panel already switched away from must not cancel a
+      // newer pending watch or detach the newer subscription.
+      const currentTarget = pending?.target ?? subscription?.target
+      if (currentTarget === undefined || currentTarget !== target) return
+      if (pending !== undefined) panelTokens.delete(key)
+      detach(key)
     },
     dispose(): void {
       if (disposed) return

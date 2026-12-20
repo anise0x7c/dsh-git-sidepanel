@@ -2,14 +2,25 @@
  * Git process execution and repository discovery.
  *
  * Every command runs with an explicit argument vector — never through a shell
- * — in a pinned, non-interactive environment. Every invocation also carries
- * `--literal-pathspecs`, so a browser-supplied filename is never reinterpreted
- * as a Git pattern or pathspec magic. On POSIX each command owns a process
- * group so a timeout also stops hook descendants that keep its pipes open.
+ * — in a controlled, non-interactive environment: inherited `GIT_*` variables
+ * are discarded before the plugin's own non-interactive values are set. Every
+ * invocation also carries `--literal-pathspecs` and `-c core.fsmonitor=false`
+ * before its subcommand, so a browser-supplied filename is never a Git pattern
+ * and repository-configured fsmonitor commands never run. Normal user and
+ * repository configuration is preserved, including local hooks, credential
+ * helpers and transports (the local trust boundary). On POSIX each command
+ * owns a process group so a timeout also stops hook descendants that keep its
+ * pipes open. Every failed invocation carries a structured failure reason so
+ * spawn failures, timeouts, output limits and ordinary exits stay distinct.
  */
+
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { type ChildProcess, spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 import { GitGraphError } from '../errors.ts'
+import { redactSensitiveText, sanitizeFailureText } from '../failure-text.ts'
 import { logError, logInfo, logWarning } from '../output.ts'
+import { currentRequestSignal } from '../request-signal.ts'
 
 const DEFAULT_TIMEOUT_MS = 20_000
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
@@ -17,14 +28,37 @@ const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 const KILL_GRACE_MS = 500
 /** Final wait after SIGKILL before answering even if a pipe is still held. */
 const FORCE_SETTLE_MS = 250
-const MAX_BUFFER_ERROR = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
 /**
- * Global Git option making every pathspec literal.
+ * Global Git options passed before every subcommand.
  *
- * It is passed as an argument rather than exported through the parent
- * environment, so only this bundle's invocations change behavior.
+ * They are arguments rather than exported through the parent environment, so
+ * only this bundle's invocations change behavior.
  */
-const LITERAL_PATHSPECS = '--literal-pathspecs'
+const GLOBAL_GIT_OPTIONS = ['--literal-pathspecs', '-c', 'core.fsmonitor=false'] as const
+
+/**
+ * Build the controlled environment for one Git invocation.
+ *
+ * Inherited `GIT_*` variables are dropped case-insensitively so Git-specific
+ * targeting and configuration-injection variables cannot carry over on any
+ * platform. The user's normal Git configuration files remain available.
+ * @param source - inherited process environment.
+ * @returns environment for the Git child process.
+ */
+function gitEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(source)) {
+    if (value === undefined || key.toUpperCase().startsWith('GIT_')) continue
+    environment[key] = value
+  }
+  environment.GIT_TERMINAL_PROMPT = '0'
+  environment.GIT_MERGE_AUTOEDIT = 'no'
+  environment.GIT_OPTIONAL_LOCKS = '0'
+  environment.GIT_PAGER = 'cat'
+  environment.LC_ALL = 'C'
+  environment.LANG = 'C'
+  return environment
+}
 
 /**
  * Render one Git argument for the output channel, hiding the value of a commit
@@ -46,7 +80,7 @@ function displayArguments(args: readonly string[]): string {
       hideNext = true
       continue
     }
-    parts.push(argument.replace(/\/\/[^/\s@]+@/g, '//***@').replace(/\s+/g, ' '))
+    parts.push(redactSensitiveText(argument.replace(/\s+/g, ' ')))
   }
   const line = parts.join(' ')
   return line.length > 500 ? `${line.slice(0, 497)}...` : line
@@ -54,24 +88,45 @@ function displayArguments(args: readonly string[]): string {
 
 /**
  * Write one finished invocation to the active Session's output channel.
+ * @param cwd - repository working directory used to relativize known paths.
  * @param args - Git arguments.
  * @param result - finished invocation.
  * @param durationMs - wall-clock duration.
  */
-function recordGitRun(args: readonly string[], result: GitResult, durationMs: number): void {
-  const code = result.code === undefined ? '' : ` (${String(result.code)})`
+function recordGitRun(
+  cwd: string,
+  args: readonly string[],
+  result: GitResult,
+  durationMs: number,
+): void {
+  const failure = result.failure
+  const code =
+    failure === 'exit' || failure === 'spawn'
+      ? result.code === undefined
+        ? ''
+        : ` (${String(result.code)})`
+      : failure === undefined
+        ? ''
+        : ` (${failure})`
   // Never log stdout: a failed read can carry repository content in it.
-  const detail = result.stderr.trim().split('\n')[0]?.trim() ?? ''
+  const detail = sanitizeFailureText(result.stderr.trim().split('\n')[0]?.trim() ?? '', {
+    root: cwd,
+    maxLength: 300,
+    maxLines: 1,
+  })
   const message = `> git ${displayArguments(args)}${code} [${Math.max(0, durationMs)}ms]${
-    detail === '' ? '' : `: ${detail.length > 300 ? `${detail.slice(0, 297)}...` : detail}`
+    detail === '' ? '' : `: ${detail}`
   }`
   if (result.ok) logInfo('git', message)
-  else if (typeof result.code === 'string' || result.timedOut) logError('git', message)
-  else logWarning('git', message)
+  else if (failure === 'exit' || failure === 'cancelled') logWarning('git', message)
+  else logError('git', message)
 }
 
 /** Exit code Git reported, a spawn error code, or undefined on success. */
 export type GitExitCode = number | string | undefined
+
+/** Structured classification of why a Git invocation failed. */
+export type GitFailureKind = 'spawn' | 'timeout' | 'output-limit' | 'cancelled' | 'exit'
 
 /** One finished Git invocation. */
 export interface GitResult {
@@ -81,16 +136,28 @@ export interface GitResult {
   stdout: string
   /** Standard error. */
   stderr: string
-  /** Exit code or spawn error code; undefined on success. */
+  /** Exit code or spawn error code; undefined on success or after a bound stop. */
   code: GitExitCode
   /** Whether the invocation was killed after its timeout. */
   timedOut: boolean
+  /** Whether an AbortSignal cancelled the invocation. */
+  cancelled?: boolean
+  /** Structured failure reason; undefined on success. */
+  failure: GitFailureKind | undefined
 }
 
 /** Optional overrides for one Git invocation. */
 export interface GitRunOptions {
   /** Kill the command after this many milliseconds. */
   timeout?: number
+  /** Cancel the command and its process group when this signal aborts. */
+  signal?: AbortSignal
+  /**
+   * Stop the command and report an output-limit failure after this many bytes
+   * on either output stream. Defaults to the Host bound; tests inject a small
+   * bound so an oversized status read can be exercised without a huge fixture.
+   */
+  maxOutputBytes?: number
 }
 
 /**
@@ -150,11 +217,26 @@ export function runGit(
   options: GitRunOptions = {},
 ): Promise<GitResult> {
   const startedAt = Date.now()
+  const maxOutputBytes =
+    typeof options.maxOutputBytes === 'number' &&
+    Number.isFinite(options.maxOutputBytes) &&
+    options.maxOutputBytes > 0
+      ? Math.floor(options.maxOutputBytes)
+      : MAX_OUTPUT_BYTES
+  // Abort callbacks may run from an unrelated HTTP event context; restore the
+  // calling context so cancellation timers and logs keep the output Session.
+  const preservedContext = AsyncLocalStorage.snapshot()
+  const signals: AbortSignal[] = []
+  const requestSignal = currentRequestSignal()
+  for (const signal of [options.signal, requestSignal]) {
+    if (signal !== undefined && !signals.includes(signal)) signals.push(signal)
+  }
   return new Promise((resolveRun) => {
     let child: ChildProcess | undefined
     let settled = false
     let stopping = false
     let timedOut = false
+    let cancelled = false
     let maxBufferExceeded = false
     let spawnErrorCode: string | undefined
     let exitCode: number | null = null
@@ -162,6 +244,8 @@ export function runGit(
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined
     let killTimer: ReturnType<typeof setTimeout> | undefined
     let settleTimer: ReturnType<typeof setTimeout> | undefined
+    const abortListeners: Array<{ readonly signal: AbortSignal; readonly listener: () => void }> =
+      []
     const stdoutChunks: Buffer[] = []
     const stderrChunks: Buffer[] = []
     let stdoutBytes = 0
@@ -176,45 +260,69 @@ export function runGit(
       settleTimer = undefined
     }
 
+    const clearAbortListeners = (): void => {
+      for (const entry of abortListeners) {
+        entry.signal.removeEventListener('abort', entry.listener)
+      }
+      abortListeners.length = 0
+    }
+
     const finish = (): void => {
       if (settled) return
       settled = true
       clearTimers()
+      clearAbortListeners()
       child?.stdout?.destroy()
       child?.stderr?.destroy()
       child?.unref()
-      const code = maxBufferExceeded
-        ? MAX_BUFFER_ERROR
-        : spawnErrorCode !== undefined
+      const ok =
+        spawnErrorCode === undefined &&
+        !timedOut &&
+        !cancelled &&
+        !maxBufferExceeded &&
+        exitCode === 0 &&
+        exitSignal === null
+      const failure: GitFailureKind | undefined = ok
+        ? undefined
+        : maxBufferExceeded
+          ? 'output-limit'
+          : cancelled
+            ? 'cancelled'
+            : timedOut
+              ? 'timeout'
+              : spawnErrorCode !== undefined
+                ? 'spawn'
+                : 'exit'
+      const code: GitExitCode =
+        failure === 'spawn'
           ? spawnErrorCode
-          : timedOut || exitSignal !== null
-            ? undefined
-            : exitCode === 0
-              ? undefined
-              : (exitCode ?? undefined)
+          : failure === 'exit' && exitSignal === null
+            ? (exitCode ?? undefined)
+            : undefined
       const result: GitResult = {
-        ok:
-          spawnErrorCode === undefined &&
-          !timedOut &&
-          !maxBufferExceeded &&
-          exitCode === 0 &&
-          exitSignal === null,
+        ok,
         stdout: Buffer.concat(stdoutChunks).toString('utf8'),
         stderr: Buffer.concat(stderrChunks).toString('utf8'),
         code,
         timedOut,
+        cancelled,
+        failure,
       }
-      recordGitRun(args, result, Date.now() - startedAt)
+      recordGitRun(cwd, args, result, Date.now() - startedAt)
       resolveRun(result)
     }
 
-    const stop = (reason: 'timeout' | 'maxBuffer'): void => {
+    const stop = (reason: 'timeout' | 'maxBuffer' | 'cancelled'): void => {
       if (settled || stopping) return
       stopping = true
       if (reason === 'timeout') timedOut = true
+      else if (reason === 'cancelled') cancelled = true
       else maxBufferExceeded = true
       clearTimers()
-      if (child === undefined) return
+      if (child === undefined) {
+        finish()
+        return
+      }
       signalProcessGroup(child, 'SIGTERM')
       killTimer = setTimeout(() => {
         if (settled) return
@@ -227,11 +335,11 @@ export function runGit(
       if (settled || stopping) return
       const chunks = stream === 'stdout' ? stdoutChunks : stderrChunks
       const current = stream === 'stdout' ? stdoutBytes : stderrBytes
-      const remaining = MAX_OUTPUT_BYTES - current
+      const remaining = maxOutputBytes - current
       if (chunk.length > remaining) {
         if (remaining > 0) chunks.push(chunk.subarray(0, remaining))
-        if (stream === 'stdout') stdoutBytes = MAX_OUTPUT_BYTES
-        else stderrBytes = MAX_OUTPUT_BYTES
+        if (stream === 'stdout') stdoutBytes = maxOutputBytes
+        else stderrBytes = maxOutputBytes
         stop('maxBuffer')
         return
       }
@@ -240,21 +348,26 @@ export function runGit(
       else stderrBytes = current + chunk.length
     }
 
+    if (signals.some((signal) => signal.aborted)) {
+      cancelled = true
+      finish()
+      return
+    }
+    for (const signal of signals) {
+      const listener = (): void => {
+        preservedContext(() => stop('cancelled'))
+      }
+      signal.addEventListener('abort', listener, { once: true })
+      abortListeners.push({ signal, listener })
+    }
+
     try {
-      child = spawn('git', [LITERAL_PATHSPECS, ...args], {
+      child = spawn('git', [...GLOBAL_GIT_OPTIONS, ...args], {
         cwd,
         detached: process.platform !== 'win32',
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: {
-          ...process.env,
-          GIT_TERMINAL_PROMPT: '0',
-          GIT_MERGE_AUTOEDIT: 'no',
-          GIT_OPTIONAL_LOCKS: '0',
-          GIT_PAGER: 'cat',
-          LC_ALL: 'C',
-          LANG: 'C',
-        },
+        env: gitEnvironment(process.env),
       })
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
@@ -287,7 +400,8 @@ export function runGit(
     })
 
     const timeoutMs = options.timeout ?? DEFAULT_TIMEOUT_MS
-    if (timeoutMs > 0) timeoutTimer = setTimeout(() => stop('timeout'), timeoutMs)
+    if (timeoutMs > 0)
+      timeoutTimer = setTimeout(() => preservedContext(() => stop('timeout')), timeoutMs)
   })
 }
 
@@ -305,30 +419,58 @@ export async function gitOrThrow(
 ): Promise<string> {
   const result = await runGit(cwd, args, options)
   if (result.ok) return result.stdout
-  if (typeof result.code === 'string')
-    throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-  const detail = result.stderr.trim() || result.stdout.trim() || `git ${args[0] ?? ''} failed`
-  throw new GitGraphError('git-command-failed', detail, 409)
+  throw gitFailure(result, args[0] ?? 'command', undefined, cwd)
 }
 
 /**
- * Classify one invocation that had to answer.
+ * Classify one failed invocation.
  *
- * A spawn failure means Git cannot run on the Host at all, and a killed
- * command never answers. Every other non-zero exit is an unexpected Git
- * failure. Callers that accept a negative answer — a missing ref, a detached
- * HEAD — check that exit code first and only pass the rest here.
+ * A spawn failure means Git cannot run on the Host at all; a timeout and an
+ * output-limit stop have their own stable failures; every other non-zero exit
+ * is an ordinary Git command failure. Callers that accept a negative answer —
+ * a missing ref, a detached HEAD — check {@link gitExitCode} first and only
+ * pass the rest here, so a timeout or output limit is never read as an answer.
  * @param result - finished invocation.
  * @param command - Git subcommand used when Git printed no detail.
- * @returns stable failure describing the abnormal exit.
+ * @param detail - optional detail for an ordinary exit failure.
+ * @param root - known repository root for path redaction.
+ * @returns stable failure describing why Git did not succeed.
  */
-export function gitFailure(result: GitResult, command: string): GitGraphError {
-  if (typeof result.code === 'string')
+export function gitFailure(
+  result: GitResult,
+  command: string,
+  detail?: string,
+  root?: string,
+): GitGraphError {
+  if (result.failure === 'spawn')
     return new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-  if (result.timedOut)
-    return new GitGraphError('git-command-failed', `git ${command} did not finish in time.`, 409)
-  const detail = result.stderr.trim() || result.stdout.trim()
-  return new GitGraphError('git-command-failed', detail || `git ${command} failed`, 409)
+  if (result.failure === 'cancelled')
+    return new GitGraphError('git-cancelled', `git ${command} was cancelled.`, 499)
+  if (result.failure === 'timeout')
+    return new GitGraphError('git-timeout', `git ${command} did not finish in time.`, 504)
+  if (result.failure === 'output-limit')
+    return new GitGraphError(
+      'git-output-limit',
+      `git ${command} produced more output than the Host can accept.`,
+      409,
+    )
+  const raw = detail?.trim() || result.stderr.trim() || result.stdout.trim()
+  const message = sanitizeFailureText(raw, { root })
+  return new GitGraphError('git-command-failed', message || `git ${command} failed`, 409)
+}
+
+/**
+ * The ordinary exit status of a failed invocation.
+ *
+ * A spawn failure keeps its spawn error code in `code`, while a timeout or
+ * output-limit stop never produced an ordinary exit status; both return
+ * undefined so callers cannot mistake them for a negative answer such as 1.
+ * @param result - finished invocation.
+ * @returns the non-zero exit code for an ordinary exit, otherwise undefined.
+ */
+export function gitExitCode(result: GitResult): number | undefined {
+  if (result.ok || result.failure !== 'exit') return undefined
+  return typeof result.code === 'number' ? result.code : undefined
 }
 
 /** Stderr Git prints when the directory simply is not a work tree. */
@@ -349,7 +491,7 @@ export async function findRepositoryRoot(cwd: string): Promise<string | null> {
   // A directory outside a work tree and a bare repository are legitimate
   // negative answers; every other 128 — dubious ownership, a bad config, an
   // unreadable metadata directory — must not read as "not a repository".
-  if (result.code === 128 && NOT_A_WORK_TREE.test(result.stderr)) return null
+  if (gitExitCode(result) === 128 && NOT_A_WORK_TREE.test(result.stderr)) return null
   throw gitFailure(result, 'rev-parse')
 }
 
@@ -363,4 +505,33 @@ export async function readGitDirectory(root: string): Promise<string | null> {
   if (!result.ok) return null
   const directory = result.stdout.trim()
   return directory === '' ? null : directory
+}
+
+/** Work-tree-specific and shared Git metadata directories of one repository. */
+export interface GitDirectories {
+  /** Git directory owned by this work tree (a linked worktree's own gitdir). */
+  readonly gitDir: string
+  /** Shared Git directory holding common configuration, objects and refs. */
+  readonly commonDir: string
+}
+
+/**
+ * Resolve both Git directories of a repository.
+ *
+ * A linked worktree has its own Git directory for `HEAD`, the index and
+ * worktree state, while branches, tags and configuration live in the common
+ * Git directory. Git reports the common directory relative to the working
+ * directory in an ordinary checkout, so relative answers resolve against the
+ * repository root.
+ * @param root - absolute repository root.
+ * @returns absolute Git directories, or null when Git cannot report them.
+ */
+export async function readGitDirectories(root: string): Promise<GitDirectories | null> {
+  const result = await runGit(root, ['rev-parse', '--absolute-git-dir', '--git-common-dir'])
+  if (!result.ok) return null
+  const [gitDirLine = '', commonDirLine = ''] = result.stdout.trim().split('\n')
+  const gitDir = gitDirLine.trim()
+  const commonDir = commonDirLine.trim()
+  if (gitDir === '' || commonDir === '') return null
+  return { gitDir: resolve(root, gitDir), commonDir: resolve(root, commonDir) }
 }

@@ -5,15 +5,18 @@
  * The Host half writes one entry for every Git invocation, for the
  * repository-discovery milestones and for each commit-message generation step,
  * and the browser reads one channel at a time through the guarded RPC. Entries
- * belong to the Session that caused them, so two panels cannot read each
- * other's commands, and each channel is capped so a long-running Host cannot
- * grow it without bound.
+ * carry the Session label of the work that caused them, so a read or clear
+ * selects only entries with the named label. The label is a namespace behind
+ * the owner-Peer/local trust fence, not caller authentication: any trusted
+ * caller that names another Session label reads or clears that Session's
+ * entries. Each channel is capped so a long-running Host cannot grow it
+ * without bound.
  *
- * Every entry belongs to one Session. The Git and AI commit channels only take
- * the active Session; the `plugin` channel takes an explicit Session identity
- * or the active one. Work that cannot be bound to a Session is dropped instead
- * of being stored as an unowned row, so no panel can read or clear another
- * Session's entries or anonymous rows that belong to none of them.
+ * Every retained entry carries one Session label. The Git and AI commit
+ * channels only take the active Session label; the `plugin` channel takes an
+ * explicit Session identity or the active one. Work with no Session label is
+ * dropped instead of being stored as an unlabeled row, so a read or clear naming
+ * one label never returns or removes entries carrying another label.
  *
  * The channels are deliberately small: they record command lines, durations,
  * exit codes, the first line of Git's error text, generation milestones and
@@ -22,6 +25,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { OutputChannel, OutputEntry, OutputLevel, OutputResult } from '../shared/git.ts'
+import { sanitizeFailureText } from './failure-text.ts'
 
 /** Entries each channel retains before discarding the oldest. */
 export const MAX_OUTPUT_ENTRIES = 1_000
@@ -38,7 +42,7 @@ export const MAX_FAILURE_TEXT = 300
  * @returns the text, clipped with an ellipsis when it is too long.
  */
 export function clipFailureText(text: string): string {
-  return text.length > MAX_FAILURE_TEXT ? `${text.slice(0, MAX_FAILURE_TEXT - 1)}…` : text
+  return sanitizeFailureText(text, { maxLength: MAX_FAILURE_TEXT, maxLines: 1 })
 }
 
 /**
@@ -52,9 +56,9 @@ export function reasonLine(reason: string, detail?: string): string {
   return clipFailureText(`${reason}: ${detail}`)
 }
 
-/** One retained entry, tagged with the Session that wrote it. */
+/** One retained entry, tagged with the Session label that wrote it. */
 interface BufferedEntry extends OutputEntry {
-  /** Session that wrote the entry. */
+  /** Session label that wrote the entry. */
   readonly sessionId: string
   readonly channel: OutputChannel
 }
@@ -81,9 +85,9 @@ export function resetOutput(): void {
 }
 
 /**
- * Run one asynchronous operation with its Session tagged for the output
+ * Run one asynchronous operation with its Session label tagged for the output
  * channel. Git calls made below it keep the tag through their callbacks.
- * @param sessionId - Session that owns the work.
+ * @param sessionId - Session label the work is tagged with.
  * @param run - operation to run.
  * @returns the operation's result.
  */
@@ -93,9 +97,9 @@ export function runWithOutputSession<T>(sessionId: string, run: () => T): T {
 
 /**
  * Append one entry for a Session. Git and commit entries require the active
- * Session; plugin entries take an explicitly named Session first and fall back
- * to the active one. Work with no Session is ignored rather than stored, so a
- * row without an owner can never leak into any panel's channel.
+ * Session label; plugin entries take an explicitly named Session first and
+ * fall back to the active one. Work with no Session label is ignored rather
+ * than stored, so a row without a label is never retained.
  * @param channel - channel the entry belongs to.
  * @param level - entry severity.
  * @param scope - short source tag.
@@ -112,13 +116,17 @@ export function logOutput(
 ): void {
   const active = sessionScope.getStore()?.sessionId
   const owner = channel === 'plugin' ? (sessionId ?? active) : active
-  if (owner === undefined || owner === '' || message === '') return
+  const safeMessage = sanitizeFailureText(message, {
+    maxLength: MAX_FAILURE_TEXT,
+    maxLines: 1,
+  })
+  if (owner === undefined || owner === '' || safeMessage === '') return
   entries.push({
     seq: nextSequence,
     at: Date.now(),
     level,
     scope,
-    message,
+    message: safeMessage,
     sessionId: owner,
     channel,
   })
@@ -223,16 +231,16 @@ export function logPluginError(scope: string, message: string, sessionId?: strin
 /**
  * Whether one reader may see an entry of a channel.
  * @param entry - retained entry.
- * @param sessionId - Session reading the channel.
- * @returns true when the entry belongs in the reader's page.
+ * @param sessionId - Session label the reader names.
+ * @returns true when the entry carries the reader's Session label.
  */
 function isVisible(entry: BufferedEntry, sessionId: string): boolean {
   return entry.sessionId === sessionId
 }
 
 /**
- * Read one channel's entries for this Session after a cursor.
- * @param sessionId - Session whose entries to read.
+ * Read one channel's entries carrying this Session label after a cursor.
+ * @param sessionId - Session label whose entries to read.
  * @param channel - channel to read.
  * @param since - last sequence the reader saw; zero for the first read.
  * @returns entries, the next cursor and whether older entries were dropped.
@@ -268,11 +276,11 @@ export function readOutput(sessionId: string, channel: OutputChannel, since: num
 }
 
 /**
- * Remove one Session's retained entries from one channel without disturbing
- * any other Session's sequence or entries, or the other channel. Entries of
- * other Sessions, including rows written without a Session (never retained),
- * are never touched.
- * @param sessionId - Session whose entries to remove.
+ * Remove retained entries carrying one Session label from one channel without
+ * disturbing any other Session label's sequence or entries, or the other
+ * channel. Entries with other labels, including rows written without a Session
+ * label (never retained), are never touched.
+ * @param sessionId - Session label whose entries to remove.
  * @param channel - channel to clear.
  */
 export function clearOutput(sessionId: string, channel: OutputChannel): void {

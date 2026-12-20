@@ -11,9 +11,28 @@ export function assertRpcTypes(
   void history
   const earlierHistory: Promise<HistoryResult> = repository('history', { offset: 60 })
   void earlierHistory
+  const controlledHistory: Promise<HistoryResult> = repository('history', undefined, {
+    signal: new AbortController().signal,
+    timeout: 1_000,
+  })
+  void controlledHistory
+  const controlledSession: Promise<RepositoriesResult> = session('repositories', undefined, {
+    timeout: 1_000,
+  })
+  void controlledSession
+  // @ts-expect-error Request options live in the third argument and keep their exact shape.
+  void session('repositories', undefined, { timeoutMs: 1_000 })
   // @ts-expect-error The history offset is a commit count, not text.
   void repository('history', { offset: '60' })
-  void repository('stage', { paths: ['src/example.ts'] })
+  void repository('stage', { entries: [{ path: 'src/example.ts' }] })
+  void repository('stage', {
+    entries: [{ path: 'src/renamed.ts', origPath: 'src/example.ts' }],
+  })
+  void repository('unstage', { entries: [{ path: 'src/example.ts' }] })
+  void repository('discard', {
+    side: 'worktree',
+    entries: [{ path: 'src/example.ts', untracked: false }],
+  })
   void repository('commit', { message: 'Keep the wire contract checked' })
   void repository('diff', { path: 'src/example.ts', staged: true })
   void repository('remotes')
@@ -38,7 +57,7 @@ export function assertRpcTypes(
   void session('clear-output', { channel: 'git' })
   void session('clone', { url: 'https://example.test/repo.git', path: 'repo' })
   void session('init', { branch: 'main', objectFormat: 'sha256' })
-  void session('unwatch', { panel: 'panel-1' })
+  void session('unwatch', { panel: 'git-panel-1', repoId: 'repo-1' })
   void session('ai-commit-models')
 
   // @ts-expect-error Session operations do not address a repository.
@@ -52,7 +71,13 @@ export function assertRpcTypes(
   // @ts-expect-error Each operation accepts only its own argument shape.
   void repository('commit', { paths: ['src/example.ts'] })
   // @ts-expect-error Repository-relative file paths are strings.
-  void repository('stage', { paths: [42] })
+  void repository('stage', { entries: [{ path: 42 }] })
+  // @ts-expect-error Rename sources are repository-relative strings.
+  void repository('stage', { entries: [{ path: 'src/example.ts', origPath: 42 }] })
+  // @ts-expect-error A discard must name the side it acts on.
+  void repository('discard', { entries: [{ path: 'src/example.ts' }] })
+  // @ts-expect-error Only the worktree and index sides can be discarded.
+  void repository('discard', { side: 'other', entries: [{ path: 'src/example.ts' }] })
   // @ts-expect-error Mutating operations require their arguments.
   void repository('stage')
   // @ts-expect-error Only the Git and commit output channels exist.

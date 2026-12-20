@@ -8,15 +8,22 @@
 
 import { lstatSync, realpathSync, type Stats } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { InitObjectFormat, OutputChannel } from '../shared/git.ts'
+import type { DiscardSide, InitObjectFormat, OutputChannel } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
-import { runGit } from './git/exec.ts'
+import { gitExitCode, gitFailure, runGit } from './git/exec.ts'
 import { isOutsideRoot } from './git/paths.ts'
 
 // A full object id is lowercase hex: 40 characters under SHA-1 and 64 under
 // SHA-256 (`extensions.objectFormat = sha256`).
 const FULL_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
-const PANEL_ID = /^[A-Za-z0-9._:-]{1,80}$/
+// Panel ids carry the client's readable prefix and cryptographic token; the
+// shape is bounded so a malformed or oversized value never reaches the watch
+// registry.
+const PANEL_ID = /^git-panel-[A-Za-z0-9._:-]{1,70}$/
+// Session ids are opaque Host identities. Every Session-addressed request
+// validates this bounded spelling before resolving a directory or matching a
+// subscription, so malformed or oversized values never reach Host services.
+const SESSION_ID = /^[A-Za-z0-9._:@-]{1,200}$/
 const STASH_REF = /^stash@\{\d+\}$/
 
 /**
@@ -103,6 +110,16 @@ export function outputChannelOf(value: unknown): OutputChannel {
 }
 
 /**
+ * Read the side of a change a discard request acts on.
+ * @param value - untrusted wire value.
+ * @returns `worktree` for unstaged changes or `index` for staged changes.
+ */
+export function discardSideOf(value: unknown): DiscardSide {
+  if (value === 'worktree' || value === 'index') return value
+  throw new GitGraphError('bad-request', 'The discard side must be "worktree" or "index".', 400)
+}
+
+/**
  * Validate a commit message.
  * @param value - untrusted wire value.
  * @returns the trimmed, non-empty message.
@@ -155,9 +172,7 @@ export async function refOf(root: string, value: unknown): Promise<string> {
     `${value}^{commit}`,
   ])
   if (resolved.ok) return value
-  if (typeof resolved.code === 'string') {
-    throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-  }
+  if (gitExitCode(resolved) === undefined) throw gitFailure(resolved, 'rev-parse')
   throw new GitGraphError('unknown-ref', `"${value}" does not name a commit.`, 404)
 }
 
@@ -296,8 +311,7 @@ export async function initBranchNameOf(cwd: string, value: unknown): Promise<str
   }
   const formatted = await runGit(cwd, ['check-ref-format', '--branch', value])
   if (!formatted.ok) {
-    if (typeof formatted.code === 'string')
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
+    if (gitExitCode(formatted) === undefined) throw gitFailure(formatted, 'check-ref-format')
     throw new GitGraphError('bad-request', `"${value}" is not a valid branch name.`, 400)
   }
   return value
@@ -314,6 +328,18 @@ export function panelOf(payload: Record<string, unknown>): string {
     throw new GitGraphError('bad-request', 'A panel identity is required.', 400)
   }
   return panel
+}
+
+/**
+ * Validate the Session identity naming the target Session.
+ * @param value - untrusted wire value.
+ * @returns the validated Session identity.
+ */
+export function sessionIdOf(value: unknown): string {
+  if (typeof value !== 'string' || !SESSION_ID.test(value)) {
+    throw new GitGraphError('bad-request', 'A Session identity is required.', 400)
+  }
+  return value
 }
 
 /**
@@ -368,9 +394,7 @@ export async function branchNameOf(root: string, value: unknown): Promise<string
     throw new GitGraphError('bad-request', 'A local branch name is required.', 400)
   const formatted = await runGit(root, ['check-ref-format', '--branch', value])
   if (!formatted.ok) {
-    if (typeof formatted.code === 'string') {
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    }
+    if (gitExitCode(formatted) === undefined) throw gitFailure(formatted, 'check-ref-format')
     throw new GitGraphError('bad-request', `"${value}" is not a valid branch name.`, 400)
   }
   return value
@@ -389,9 +413,7 @@ export async function checkoutBranchNameOf(root: string, value: unknown): Promis
   }
   const formatted = await runGit(root, ['check-ref-format', '--branch', value])
   if (!formatted.ok) {
-    if (typeof formatted.code === 'string') {
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    }
+    if (gitExitCode(formatted) === undefined) throw gitFailure(formatted, 'check-ref-format')
     throw new GitGraphError('unknown-branch', `No local branch named "${value}" exists.`, 404)
   }
   return value
@@ -413,9 +435,7 @@ export async function tagNameOf(root: string, value: unknown): Promise<string> {
     throw new GitGraphError('bad-request', 'A tag name is required.', 400)
   const formatted = await runGit(root, ['check-ref-format', `refs/tags/${value}`])
   if (!formatted.ok) {
-    if (typeof formatted.code === 'string') {
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    }
+    if (gitExitCode(formatted) === undefined) throw gitFailure(formatted, 'check-ref-format')
     throw new GitGraphError('bad-request', `"${value}" is not a valid tag name.`, 400)
   }
   return value
@@ -505,9 +525,7 @@ export async function remoteBranchNameOf(
   }
   const formatted = await runGit(root, ['check-ref-format', `refs/remotes/${remote}/${value}`])
   if (!formatted.ok) {
-    if (typeof formatted.code === 'string') {
-      throw new GitGraphError('git-unavailable', 'Git could not be run on the Host.', 503)
-    }
+    if (gitExitCode(formatted) === undefined) throw gitFailure(formatted, 'check-ref-format')
     throw new GitGraphError('bad-request', `"${value}" is not a valid remote branch name.`, 400)
   }
   return value

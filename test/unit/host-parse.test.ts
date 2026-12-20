@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { resolve, win32 } from 'node:path'
 import { describe, test } from 'node:test'
 import { GitGraphError } from '../../src/host/errors.ts'
-import { parseUnifiedDiff } from '../../src/host/git/diff.ts'
+import { clipDiffOutput, parseUnifiedDiff } from '../../src/host/git/diff.ts'
 import { parseCommitMeta, parseHistory, parseNameStatus } from '../../src/host/git/history.ts'
 import {
   isOutsideRoot,
@@ -366,6 +366,227 @@ describe('parseUnifiedDiff', () => {
     assert.equal(deleted.oldPath, 'removed.txt')
     assert.equal(deleted.newPath, '/dev/null')
     assert.equal(deleted.deletions, 1)
+  })
+
+  test('keeps header-like changed lines in their hunk and counts them', () => {
+    const parsed = parseUnifiedDiff(
+      [
+        'diff --git a/query.sql b/query.sql',
+        'index 1111111..2222222 100644',
+        '--- a/query.sql',
+        '+++ b/query.sql',
+        '@@ -1,3 +1,3 @@',
+        ' select 1;',
+        '--- foo',
+        '+++ bar',
+        ' select 2;',
+        '',
+      ].join('\n'),
+    )
+    assert.equal(parsed.additions, 1)
+    assert.equal(parsed.deletions, 1)
+    assert.equal(parsed.oldPath, 'query.sql')
+    assert.equal(parsed.newPath, 'query.sql')
+    const hunk = parsed.hunks[0]
+    assert.ok(hunk, 'the diff should parse one hunk')
+    assert.deepEqual(hunk.lines, [
+      { t: ' ', text: 'select 1;' },
+      { t: '-', text: '-- foo' },
+      { t: '+', text: '++ bar' },
+      { t: ' ', text: 'select 2;' },
+    ])
+  })
+
+  test('ends a hunk when its counts are exhausted and parses the next file header', () => {
+    const parsed = parseUnifiedDiff(
+      [
+        '--- a/alpha.txt',
+        '+++ b/alpha.txt',
+        '@@ -1,1 +1,2 @@',
+        '-old',
+        '+first',
+        '+second',
+        '--- a/beta.txt',
+        '+++ b/beta.txt',
+        '@@ -1,2 +0,0 @@',
+        '-gone one',
+        '-gone two',
+        '',
+      ].join('\n'),
+    )
+    assert.equal(parsed.additions, 2)
+    assert.equal(parsed.deletions, 3)
+    assert.equal(parsed.oldPath, 'beta.txt')
+    assert.equal(parsed.newPath, 'beta.txt')
+    assert.deepEqual(
+      parsed.hunks.map((hunk) => hunk.lines),
+      [
+        [
+          { t: '-', text: 'old' },
+          { t: '+', text: 'first' },
+          { t: '+', text: 'second' },
+        ],
+        [
+          { t: '-', text: 'gone one' },
+          { t: '-', text: 'gone two' },
+        ],
+      ],
+    )
+  })
+
+  test('keeps empty hunks and zero-count sides while continuing to files', () => {
+    const parsed = parseUnifiedDiff(
+      [
+        '--- a/added.txt',
+        '+++ b/added.txt',
+        '@@ -0,0 +1,2 @@',
+        '+one',
+        '+two',
+        '@@ -0,0 +0,0 @@',
+        '--- a/removed.txt',
+        '+++ b/removed.txt',
+        '@@ -1,1 +0,0 @@',
+        '-gone',
+        '',
+      ].join('\n'),
+    )
+    assert.equal(parsed.additions, 2)
+    assert.equal(parsed.deletions, 1)
+    assert.equal(parsed.oldPath, 'removed.txt')
+    assert.equal(parsed.newPath, 'removed.txt')
+    assert.equal(parsed.hunks.length, 3)
+    assert.deepEqual(parsed.hunks[1], {
+      header: '@@ -0,0 +0,0 @@',
+      oldStart: 0,
+      oldCount: 0,
+      newStart: 0,
+      newCount: 0,
+      lines: [],
+    })
+    assert.deepEqual(
+      parsed.hunks.map((hunk) => hunk.lines.map((line) => line.t)),
+      [['+', '+'], [], ['-']],
+    )
+  })
+
+  test('parses header-like lines across files and consecutive hunks', () => {
+    const parsed = parseUnifiedDiff(
+      [
+        'diff --git a/one.txt b/one.txt',
+        '--- a/one.txt',
+        '+++ b/one.txt',
+        '@@ -1,1 +1,1 @@',
+        '--- keep',
+        '+++ keep',
+        '@@ -8,2 +8,3 @@',
+        ' tail',
+        '-old',
+        '+new',
+        '+extra',
+        'diff --git a/two.txt b/two.txt',
+        '--- a/two.txt',
+        '+++ b/two.txt',
+        '@@ -1,1 +1,2 @@',
+        '--- two',
+        '+normal',
+        '+++ three',
+        '',
+      ].join('\n'),
+    )
+    assert.equal(parsed.additions, 5)
+    assert.equal(parsed.deletions, 3)
+    assert.equal(parsed.oldPath, 'two.txt')
+    assert.equal(parsed.newPath, 'two.txt')
+    assert.equal(parsed.hunks.length, 3)
+    assert.deepEqual(
+      parsed.hunks.map((hunk) => hunk.lines),
+      [
+        [
+          { t: '-', text: '-- keep' },
+          { t: '+', text: '++ keep' },
+        ],
+        [
+          { t: ' ', text: 'tail' },
+          { t: '-', text: 'old' },
+          { t: '+', text: 'new' },
+          { t: '+', text: 'extra' },
+        ],
+        [
+          { t: '-', text: '-- two' },
+          { t: '+', text: 'normal' },
+          { t: '+', text: '++ three' },
+        ],
+      ],
+    )
+  })
+
+  test('skips no-newline markers without consuming counts', () => {
+    const parsed = parseUnifiedDiff(
+      [
+        'diff --git a/a.txt b/a.txt',
+        '--- a/a.txt',
+        '+++ b/a.txt',
+        '@@ -1,2 +1,3 @@',
+        ' keep',
+        '-old',
+        '\\ No newline at end of file',
+        '+new',
+        '+tail',
+        '\\ No newline at end of file',
+        'diff --git a/b.txt b/b.txt',
+        '--- a/b.txt',
+        '+++ b/b.txt',
+        '@@ -1,1 +1,1 @@',
+        '-before',
+        '+after',
+        '',
+      ].join('\n'),
+    )
+    assert.equal(parsed.additions, 3)
+    assert.equal(parsed.deletions, 2)
+    assert.equal(parsed.oldPath, 'b.txt')
+    assert.equal(parsed.newPath, 'b.txt')
+    assert.deepEqual(parsed.hunks[0]?.lines, [
+      { t: ' ', text: 'keep' },
+      { t: '-', text: 'old' },
+      { t: '+', text: 'new' },
+      { t: '+', text: 'tail' },
+    ])
+    assert.deepEqual(parsed.hunks[1]?.lines, [
+      { t: '-', text: 'before' },
+      { t: '+', text: 'after' },
+    ])
+  })
+})
+
+describe('clipDiffOutput', () => {
+  const MAX_DIFF_BYTES = 2 * 1024 * 1024
+
+  test('returns output at the byte cap unchanged', () => {
+    const output = 'é'.repeat(MAX_DIFF_BYTES / 2)
+    assert.deepEqual(clipDiffOutput(output), { text: output, truncated: false })
+  })
+
+  test('measures the cap in bytes and cuts only between complete lines', () => {
+    const header = '--- a/unicode.txt\n+++ b/unicode.txt\n'
+    const output = header + 'é'.repeat(MAX_DIFF_BYTES / 2)
+    assert.deepEqual(clipDiffOutput(output), { text: header, truncated: true })
+  })
+
+  test('keeps complete multibyte lines and never emits a split character', () => {
+    const complete = `${'é'.repeat(400_000)}\n`.repeat(2)
+    const output = complete + '文'.repeat(300_000)
+    const clipped = clipDiffOutput(output)
+    assert.equal(clipped.truncated, true)
+    assert.equal(clipped.text, complete)
+    assert.ok(Buffer.byteLength(clipped.text, 'utf8') <= MAX_DIFF_BYTES)
+    assert.ok(clipped.text.endsWith('\n'))
+    assert.ok(!clipped.text.includes('\uFFFD'))
+  })
+
+  test('drops an oversized first line instead of keeping a partial line', () => {
+    const clipped = clipDiffOutput('x'.repeat(MAX_DIFF_BYTES + 1))
+    assert.deepEqual(clipped, { text: '', truncated: true })
   })
 })
 

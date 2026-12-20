@@ -86,13 +86,15 @@ test('stage treats wildcard and magic-shaped names literally', async () => {
   }
 
   await withSessionServer(repo, async (baseUrl) => {
-    const wildcard = await callAt(baseUrl, 'stage', { paths: ['star*.txt'] })
+    const wildcard = await callAt(baseUrl, 'stage', { entries: [{ path: 'star*.txt' }] })
     assert.equal(wildcard.body.ok, true)
     let files = (await callAt(baseUrl, 'status')).body.value.files
     assert.equal(entry(files, 'star*.txt').x, 'M')
     assert.equal(entry(files, 'starONE.txt').x, '.', 'the wildcard must not stage the neighbour')
 
-    const magic = await callAt(baseUrl, 'stage', { paths: [':(glob)starONE.txt'] })
+    const magic = await callAt(baseUrl, 'stage', {
+      entries: [{ path: ':(glob)starONE.txt' }],
+    })
     assert.equal(magic.body.ok, true)
     files = (await callAt(baseUrl, 'status')).body.value.files
     assert.equal(entry(files, ':(glob)starONE.txt').x, 'M')
@@ -112,8 +114,10 @@ test('unstage treats a wildcard name literally', async () => {
   }
 
   await withSessionServer(repo, async (baseUrl) => {
-    await callAt(baseUrl, 'stage', { paths: ['star*.txt', 'starONE.txt'] })
-    const unstaged = await callAt(baseUrl, 'unstage', { paths: ['star*.txt'] })
+    await callAt(baseUrl, 'stage', {
+      entries: [{ path: 'star*.txt' }, { path: 'starONE.txt' }],
+    })
+    const unstaged = await callAt(baseUrl, 'unstage', { entries: [{ path: 'star*.txt' }] })
     assert.equal(unstaged.body.ok, true)
     const files = (await callAt(baseUrl, 'status')).body.value.files
     assert.equal(entry(files, 'star*.txt').x, '.')
@@ -133,7 +137,10 @@ test('discard restores only the literal tracked wildcard path', async () => {
   }
 
   await withSessionServer(repo, async (baseUrl) => {
-    const discarded = await callAt(baseUrl, 'discard', { path: 'star*.txt', untracked: false })
+    const discarded = await callAt(baseUrl, 'discard', {
+      side: 'worktree',
+      entries: [{ path: 'star*.txt' }],
+    })
     assert.equal(discarded.body.ok, true)
     assert.equal(await readFile(join(repo, 'star*.txt'), 'utf8'), 'base\n')
     assert.equal(await readFile(join(repo, 'starONE.txt'), 'utf8'), 'changed\n')
@@ -172,7 +179,9 @@ test('working and commit diffs include only the literal pattern-shaped path', as
       ['working :(glob)starONE.txt'],
     )
 
-    await callAt(baseUrl, 'stage', { paths: ['star*.txt', 'starONE.txt', ':(glob)starONE.txt'] })
+    await callAt(baseUrl, 'stage', {
+      entries: [{ path: 'star*.txt' }, { path: 'starONE.txt' }, { path: ':(glob)starONE.txt' }],
+    })
     const staged = await callAt(baseUrl, 'diff', { path: 'star*.txt', staged: true })
     assert.equal(staged.body.value.additions, 1)
     const stagedHunk = staged.body.value.hunks[0]
@@ -220,14 +229,17 @@ test('double-dot-prefixed files stay inside the repository', async () => {
     assert.equal(diff.body.ok, true)
     assert.equal(diff.body.value.additions, 1)
 
-    const staged = await callAt(baseUrl, 'stage', { paths: ['..notes'] })
+    const staged = await callAt(baseUrl, 'stage', { entries: [{ path: '..notes' }] })
     assert.equal(staged.body.ok, true)
     const files = (await callAt(baseUrl, 'status')).body.value.files
     assert.equal(entry(files, '..notes').x, 'M')
 
-    const unstaged = await callAt(baseUrl, 'unstage', { paths: ['..notes'] })
+    const unstaged = await callAt(baseUrl, 'unstage', { entries: [{ path: '..notes' }] })
     assert.equal(unstaged.body.ok, true)
-    const discarded = await callAt(baseUrl, 'discard', { path: '..notes', untracked: false })
+    const discarded = await callAt(baseUrl, 'discard', {
+      side: 'worktree',
+      entries: [{ path: '..notes' }],
+    })
     assert.equal(discarded.body.ok, true)
     assert.equal(await readFile(join(repo, '..notes'), 'utf8'), 'base\n')
   })
@@ -246,7 +258,10 @@ test('untracked previews refuse a final symbolic link without reading its target
     assert.equal(preview.body.error.code, 'not-found')
     assert.equal(await readFile(join(outside, 'secret.txt'), 'utf8'), 'secret\n')
 
-    const removed = await callAt(baseUrl, 'discard', { path: 'leak.txt', untracked: true })
+    const removed = await callAt(baseUrl, 'discard', {
+      side: 'worktree',
+      entries: [{ path: 'leak.txt', untracked: true }],
+    })
     assert.equal(removed.body.ok, true)
     await assert.rejects(lstat(join(repo, 'leak.txt')))
     assert.equal(await readFile(join(outside, 'secret.txt'), 'utf8'), 'secret\n')
@@ -269,8 +284,8 @@ test('previews and untracked deletion refuse a symbolic-link parent directory', 
     assert.equal(preview.body.error.code, 'path-outside-repository')
 
     const removed = await callAt(baseUrl, 'discard', {
-      path: 'linked-dir/inside.txt',
-      untracked: true,
+      side: 'worktree',
+      entries: [{ path: 'linked-dir/inside.txt', untracked: true }],
     })
     assert.equal(removed.body.ok, false)
     assert.equal(removed.body.error.code, 'path-outside-repository')
@@ -288,14 +303,17 @@ test('an untracked request cannot delete or preview a tracked file', async () =>
   await git(repo, 'add', 'former-untracked.txt')
 
   await withSessionServer(repo, async (baseUrl) => {
-    const refused = await callAt(baseUrl, 'discard', { path: 'tracked.txt', untracked: true })
+    const refused = await callAt(baseUrl, 'discard', {
+      side: 'worktree',
+      entries: [{ path: 'tracked.txt', untracked: true }],
+    })
     assert.equal(refused.body.ok, false)
     assert.equal(refused.body.error.code, 'not-untracked')
     assert.equal(await readFile(join(repo, 'tracked.txt'), 'utf8'), 'changed\n')
 
     const becameTracked = await callAt(baseUrl, 'discard', {
-      path: 'former-untracked.txt',
-      untracked: true,
+      side: 'worktree',
+      entries: [{ path: 'former-untracked.txt', untracked: true }],
     })
     assert.equal(becameTracked.body.ok, false)
     assert.equal(becameTracked.body.error.code, 'not-untracked')
@@ -318,8 +336,8 @@ test('ignored paths are not untracked candidates for preview or deletion', async
     assert.equal(preview.body.error.code, 'not-untracked')
 
     const removed = await callAt(baseUrl, 'discard', {
-      path: 'ignored.txt',
-      untracked: true,
+      side: 'worktree',
+      entries: [{ path: 'ignored.txt', untracked: true }],
     })
     assert.equal(removed.body.ok, false)
     assert.equal(removed.body.error.code, 'not-untracked')
@@ -327,13 +345,16 @@ test('ignored paths are not untracked candidates for preview or deletion', async
   })
 })
 
-test('discard keeps rejecting malformed and option-shaped paths in both modes', async () => {
+test('discard keeps rejecting malformed and option-shaped paths in both sides', async () => {
   const repo = await fixture('discard-validation')
   await writeFile(join(repo, '--keep.txt'), 'keep\n')
   await withSessionServer(repo, async (baseUrl) => {
-    for (const untracked of [true, false]) {
+    for (const side of ['worktree', 'index']) {
       for (const path of ['--keep.txt', 42, null, '']) {
-        const refused = await callAt(baseUrl, 'discard', { path, untracked })
+        const refused = await callAt(baseUrl, 'discard', {
+          side,
+          entries: [{ path, untracked: false }],
+        })
         assert.equal(refused.body.ok, false)
         assert.equal(refused.body.error.code, 'bad-request')
       }
@@ -373,10 +394,16 @@ test('ordinary untracked previews stay bounded and ordinary deletion works', asy
     assert.ok(previewLine, 'the bounded preview has no rendered line')
     assert.equal(previewLine.text.length, 512 * 1024)
 
-    const removed = await callAt(baseUrl, 'discard', { path: 'temp.txt', untracked: true })
+    const removed = await callAt(baseUrl, 'discard', {
+      side: 'worktree',
+      entries: [{ path: 'temp.txt', untracked: true }],
+    })
     assert.equal(removed.body.ok, true)
     await assert.rejects(lstat(join(repo, 'temp.txt')))
-    const again = await callAt(baseUrl, 'discard', { path: 'temp.txt', untracked: true })
+    const again = await callAt(baseUrl, 'discard', {
+      side: 'worktree',
+      entries: [{ path: 'temp.txt', untracked: true }],
+    })
     assert.equal(again.body.ok, true)
   })
 })
