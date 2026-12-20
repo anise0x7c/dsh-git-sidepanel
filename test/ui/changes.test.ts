@@ -23,6 +23,7 @@ import {
   collectElements,
   commitCard,
   createMemoryStorage,
+  deferred,
   dispatchDocumentPointerdown,
   disposeUiLifetimes,
   elementText,
@@ -538,6 +539,36 @@ test('a running Git operation keeps the view menu selectable', async () => {
   )
   release()
   await mounted.harness.flush()
+  await mounted.harness.dispose()
+})
+
+test('a running write serializes every action behind the busy lock', async () => {
+  const gate = deferred()
+  const mounted = await mountGit({ pending: { op: 'stage', until: gate.promise } })
+  const stage = async (path: string): Promise<void> => {
+    const row = fileRows(mounted, path).at(-1)
+    assert.ok(row, `no file row rendered for ${path}`)
+    mounted.harness.click(buttonInside(row, 'actions.stage'))
+    await mounted.harness.flush()
+  }
+  await stage('src/app.js')
+  assert.equal(mounted.calls.filter((call) => call.op === 'stage').length, 1)
+  await stage('README.md')
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'stage').length,
+    1,
+    'a second action clicked while the first runs starts no Host write',
+  )
+  gate.release()
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  await stage('README.md')
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'stage').length,
+    2,
+    'the next action runs after the busy lock is released',
+  )
+  assert.deepEqual(mounted.calls.filter((call) => call.op === 'stage').at(-1)?.paths, ['README.md'])
   await mounted.harness.dispose()
 })
 

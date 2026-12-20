@@ -48,7 +48,7 @@ src/
     git/remotes.ts            remote listing/configuration, fetch/pull/push variants, remote-branch deletion and row sync-state/divergence classification
     git/stash.ts              stash listing and push/apply/pop/drop commands
     git/tags.ts               local and remote tag listing, deletion and push
-    git/clone.ts              clone into an unused folder inside the Session directory
+    git/clone.ts              clone into an unused, link-free folder inside the Session directory
     git/init.ts               create a repository in the Session directory on a chosen branch with a chosen object hash
     git/integrate.ts          checkout-ref, merge, rebase, rebase abort, undo and branch rename
     validation.ts             untrusted RPC field validation, including refs, stash selectors, clone targets, init options and batch repository identities
@@ -61,8 +61,8 @@ src/
     git/ignore.ts             literal root-anchored .gitignore rules and append handling
     git/diff.ts               working-tree/commit diffs and unified parser
     watch/classify.ts         watch-event classification (pure)
-    watch/registry.ts         shared repository watchers and change counters
-    output.ts                 bounded Git, AI commit and plugin channels, request scoping and failure text
+    watch/registry.ts         shared repository watchers, subscribed Sessions and change counters
+    output.ts                 Session-private bounded Git, AI commit and plugin channels and failure text
     session.ts                resolve Session working directory
     config.ts                 the loader row's schemastery `Config`: the volatile `aiCommit` and `changes` sections
     ai-commit-settings.ts     settings defaults, limits and tolerant reading (pure)
@@ -146,7 +146,8 @@ src/
 scripts/
   build.ts                    both build targets, watch, read-only freshness gate
   css-modules.ts              scoped CSS-module transform and its esbuild plugin
-  verify-contract.ts          integration with the real installed DSH registry
+  prepare-contract.ts         installs the pinned published DSH registries under .temp/dsh-contract
+  verify-contract.ts          integration with the real installed DSH registry (explicit DSH root required)
 test/
   *.test.ts                   Host contract, loader, workflow and architecture regressions
   registration.test.ts        loader registration, style lease and factory side effects
@@ -159,7 +160,7 @@ test/
   support/style-architecture.ts  CSS-module ownership, usage and scoping checks
   support/ui-panel.ts         shared rendered-UI harness: bundle loader, mountGit and helpers
   unit/*.test.ts              pure modules, no Git process or DOM
-  support/*.ts                fixtures, minimal React, fake context/menu/Host, shared test
+  support/*.ts                fixtures, minimal React with focus/events, fake context/menu/Host, shared test
                               types and the Code OSS graph oracle
 ```
 
@@ -253,6 +254,14 @@ already exceeded a limit when the gate landed record their measured value in
 module now fits the default limit must be deleted, so the exceptions disappear
 as the code is refactored.
 
+Components and custom hooks never write a ref's `current` during their render
+body. Latest-value refs and the repository generation are committed in layout
+effects, and the busy ref is maintained only by the busy-owning
+`perform`/`setBusy` path in `useChangeActions`; a render React abandons must not
+advance committed state or publish stale callbacks. `test/unit/client-render-refs.test.ts`
+walks the browser TypeScript AST and rejects render-phase ref writes, including
+in the built UI harness where React never replays an abandoned render.
+
 ## Style architecture
 
 The browser half ships one injected stylesheet, but its authoring surface is a
@@ -323,7 +332,11 @@ output module follows the overlays module in the assembly.
    subscription lapses, the Session moves, or the plugin unloads. Watch events
    only move counters; the Git reads still happen when the browser asks.
    Per-panel setup identities invalidate cancelled or superseded asynchronous
-   discovery, and registry disposal permanently fences off new watchers.
+   discovery, and registry disposal permanently fences off new watchers. Each
+   subscription records its owning Session: a watcher error is recorded in the
+   plugin channel of every Session currently subscribed to that repository,
+   with known absolute repository paths replaced by `<path>`, and a failure
+   with no subscribed Session is dropped instead of exposed anonymously.
     The toolbar's single repository and branch picker lists discovered
     repositories and the target repository's branches in two independently
     scrolling columns of one floating panel, stacked when the panel is narrow,
@@ -348,14 +361,23 @@ output module follows the overlays module in the assembly.
    layer's mask that the section closes for the hovered row.
 5. When the Repositories view is shown, a collapsible Repositories partition
    with the repository count, bounded scrolling list, selected repository icon and
-   keyboard-switchable rows sits above the content panes, outside their split
+   a semantic list of repositories sits above the content panes, outside their split
    ratio, but inside the panel's content stage so the details and output cards
    cover it with the rest of the content. `git/repository-tree.ts` nests
    discovered repositories by Session-relative containment for that list and
    omits the descendants of repositories the section marks collapsed; the
    section owns that transient collapse set, its indentation, disclosure
    controls and selected-icon tone, and picks the Code OSS repository, archive
-   or worktree glyph from each entry's Host-classified kind. While the
+   or worktree glyph from each entry's Host-classified kind. The list renders
+   as a `<ul>`/`<li>` tree with one native selection button per row, the
+   disclosure and adaptive action staying as sibling controls rather than
+   nested inside it; the selected row is marked with `aria-current` and the
+   list keeps one roving tab stop. Arrow keys move between visible rows,
+   Left/Right collapse, expand or step to the parent or first child, Home/End
+   jump to the ends, Enter/Space select, and ContextMenu (or Shift+F10) opens
+   the row menu. Ancestors of the selected repository stay expanded, and a
+   running write disables rows, selection buttons, disclosures and actions.
+   While the
    partition is shown, `useRepositorySyncStates` asks the Host's
    `repository-sync-states` batch read for each row's adaptive action and
    upstream divergence; the selected row overrides that answer with its live
@@ -463,18 +485,21 @@ output module follows the overlays module in the assembly.
    not in the Session's subdirectory. A no-follow descriptor rejects links and
    non-regular targets, then reads and appends through one regular-file handle.
 8. The branch toolbar's **Show Output** command opens one output card on the
-   last viewed tab. The card reads the selected Host channel through `output`
-   and clears this Session's entries in that channel through `clear-output`;
-   its Git, AI Commit and Plugin tabs swap the channel in place without leaving
-   the card. `dispatch` tags each request with its Session, `runGit` records one
-   entry per invocation in the Git channel (command line, duration, exit code
-   and the first stderr line, never stdout), the watch registry records
-   discovery milestones there, and `generateCommitMessage` records its route,
-   prompt shape, stream timing and failures in the commit channel. The plugin
-   channel takes the work that has no Session: the trust fence, Host admission,
-   body reading, Session resolution and an unexpected dispatch exception report
-   a stable reason, and a watcher error reported from the filesystem callback lands there
-   because its request's scope is long gone. The card polls the visible channel
+   last viewed tab. The card has Git, AI Commit and Plugin tabs, reads the
+   selected Host channel through `output` and clears this Session's entries in
+   that channel through `clear-output`; tabs swap the channel in place without
+   leaving the card. `dispatch` tags each request with its Session, `runGit`
+   records one entry per invocation in the Git channel (command line, duration,
+   exit code and the first stderr line, never stdout), the watch registry
+   records discovery milestones there, `generateCommitMessage` records its
+   route, prompt shape, stream timing and failures in the commit channel, and
+   the plugin channel records trust-fence, Host admission, body-reading,
+   Session-resolution, dispatch-envelope and watcher failures. Every retained
+   entry belongs to one Session: an event with no Session is dropped instead of
+   stored, and a read or clear never touches another Session's rows. A watcher
+   error is written once for each Session currently subscribed to the
+   repository, with known absolute repository paths replaced by `<path>`, and
+   is dropped when no Session is subscribed. The card polls the visible channel
    while it is open and visible, and shares the details card's overlay surface,
    so only one of the two is ever composed.
 9. The Workspace header's **More actions...** menu is the Source Control menu
@@ -575,6 +600,13 @@ fetched refs appear.
   the request through `requestRejection`, falling back to `admit`, and its
   rejection is answered before the body is read.
   Git never runs through a shell and file arguments are literal pathspecs.
+  Each command uses an explicit argument vector and a non-interactive
+  environment. On POSIX it starts in its own process group: a timeout or output
+  limit signals the group with `SIGTERM`, waits 500 ms, then sends `SIGKILL`
+  and answers within a bounded settle window even when a hook descendant still
+  holds the output pipes. Windows only guarantees the direct child and the
+  bounded return. Exceeding the output cap sets the max-buffer failure code,
+  which is kept distinct from `timedOut`.
   Browser requests contain Session ids, Host-assigned `repoId` values for
   repository operations, and repository-relative paths, never a reliable
   repository root. Each Session has a bounded `repoId` directory for the plugin
@@ -599,23 +631,33 @@ fetched refs appear.
   unresolvable name is a 404 `unknown-ref` rather than a Git reinterpretation. A clone
   destination must be relative, resolve lexically inside the Session working
   directory (400 `path-outside-repository`) and not exist yet (409
-  `clone-target-exists`). A stash selector must match `stash@{n}`.
+  `clone-target-exists`); before Git runs, every existing component of the
+  destination (including the final target) is checked with `lstat` and the
+  deepest existing ancestor is resolved with `realpath` to confirm it stays
+  inside the real Session root, so a linked component, a linked target or a
+  real-path escape is a 400 `path-outside-repository`. A stash selector must
+  match `stash@{n}`.
   Normal Git hooks/configuration and local-account trust remain unchanged; these
   checks do not sandbox concurrent local replacement of ancestor directories.
 - The output channels are per plugin instance, per Session and per channel
   (`git`, `commit` or `plugin`; an omitted channel means `git`). `output` reads
   entries after a browser cursor without running Git, and `clear-output` removes
-  the calling Session's entries in the selected channel, together with the
-  unowned plugin rows, which belong to no panel. Git entries carry
+  only the calling Session's entries in the selected channel. Every retained
+  entry has one Session owner: Git and commit entries require the active
+  Session, plugin entries take an explicitly named Session or the active one,
+  and an event with no Session is dropped instead of stored, so no Session can
+  read or clear an anonymous row or another Session's row. Git entries carry
   command lines, durations, exit codes and the first stderr line; generation
   entries carry route, counts, timing and failure text; plugin entries carry a
   stage and a stable reason with a code or size, never a header or body value.
-  Plugin entries with no Session are readable from every panel, because the
-  guard and dispatch failures they describe happen before a Session exists; an
-  entry tagged with a Session stays private to it. Command stdout, diff text,
-  prompt text and generated messages are never recorded, and each channel is
-  capped at 1,000 entries independently. The browser card asks only for its own
-  Session's channel and never sends a repository path.
+  The watch registry stores the Session on each subscription and records a
+  watcher error once per subscribed Session in the plugin channel, replacing
+  known absolute repository paths with `<path>` (longest first) before
+  clipping the failure text; a watcher failure with no subscriber is dropped.
+  Command stdout, diff text, prompt text, generated messages and absolute
+  repository paths are never recorded, and each channel is capped at 1,000
+  entries independently. The browser card asks only for its own Session's
+  channel and never sends a repository path.
 - The AI commit settings travel as the loader row's `config.aiCommit` section:
   `language` (`auto`, `zh`, `en`), `route` (`session`, `default`, `custom`),
   `provider` and `model` (at most 200 characters each), `scope` (`all`,
@@ -700,6 +742,19 @@ changes still require a Host restart. Browser reload behavior must be verified
 against the current DSH Web build/watch setup; do not assume rebuilding this
 bundle alone guarantees HMR in every deployment.
 
+The rendered-UI harness's mini React models focus transitions
+(`focus`/`blur` and `document.activeElement`), event bubbling with
+`stopPropagation`/`preventDefault`, and keys such as Escape bubbling to
+document listeners. UI tests assert list semantics, `aria-current`,
+`aria-expanded` and focus instead of fragile SVG path literals.
+
+Portable-gate UI tests run against mini-react's virtual DOM, not a real
+Chromium browser. They cover focus/`document.activeElement`, event bubbling,
+ARIA attributes and keyboard behavior, but do not measure real layout,
+computed styles, the accessibility tree or native browser default actions.
+Real-browser smoke checking remains manual or belongs to a separate e2e gate;
+the project currently ships no browser-e2e dependency or gate.
+
 Biome manages authored TypeScript, CSS and JSON, not generated output or historical
 specifications. pnpm pins development resolution; no runtime dependencies or
 install scripts are added. The client bundle's two host modules, `react` and
@@ -751,9 +806,16 @@ any body read or Git work; a composition without Connection keeps the fence-only
 gate. The fence still requires the bundle header, an unproxied loopback socket
 and Host header, and same-origin browser markers. CI runs the portable gate on
 Node 24 and 26: 24 is the line every supported Host runs (the 0.2.2 line ships
-24.21.0, the 0.2.3 and 0.3 lines 24.22.3) and 26 is the newer line they admit. The real
-installed-DSH contract check remains an explicit local integration
-gate: it drives the context-menu registry, the right-Sidebar tab registry and the
+24.21.0, the 0.2.3 and 0.3 lines 24.22.3) and 26 is the newer line they admit.
+`@types/node` is `^24.19.5` so development types follow the Node 24 line, and
+the tooling test keeps its major aligned with `engines.node` and the lockfile.
+The real installed-DSH contract check is both an explicit local gate and a
+required CI/release step. Locally it requires `--dsh-root <path>` or `DSH_ROOT`
+and never guesses an installation path. `scripts/prepare-contract.ts` installs
+the pinned public DSH registry packages — `@deepseek-ai/dsh-client-ui-context-menu`
+and `@deepseek-ai/dsh-client-ui-sidebar-right` at `0.3.0-rc.4`, plus `react`
+`19.3.1` and `zod` `4.6.6` — into the ignored `.temp/dsh-contract` root. The
+check drives the context-menu registry, the right-Sidebar tab registry and the
 settings page's `plugins.row.config` seat of the installed Host, or of another
 extracted DSH root, so it proves the two tab kinds are admitted next to a foreign
 `git` type, that a duplicate kind is still refused, and that the page receives
@@ -763,10 +825,17 @@ injection whose refusal only reaches the console, and it fails on any warning
 from the bundle's own namespace. A tab kind is a registry-wide key that holds one
 type per priority band, and every sidebar plugin registers at the `extension`
 band, which is why the kinds carry the package id rather than a bare `git`.
+`check.yml` runs `prepare-contract.ts` and then `pnpm verify:contract` with
+`DSH_ROOT` set to that scratch root after the portable gate, and a failing
+contract check blocks the run.
 
 Publication is the same gate plus the release page. Pushing a `vX.Y.Z` or
 `vX.Y.Z-dev.N` tag runs [release.yml](../.github/workflows/release.yml) on
-Node 24: a frozen install, `pnpm build`, `pnpm check`, then a GitHub Release.
+Node 24: a frozen install, `pnpm build`, `pnpm check`, preparation of the same
+public DSH registry root and `pnpm verify:contract`, then a GitHub Release; a
+failing gate or contract check stops the workflow before the release. A manual
+`pnpm publish` runs `prepublishOnly`, which is `pnpm build && pnpm check`, so
+the registry copy is built and passes the read-only gate before upload.
 `scripts/release-notes.ts` composes the body from the tag's `## X.Y.Z` changelog
 section and the repeated install copy, refuses a tag that disagrees with
 `package.json`, and names the dist-tag a preview uses. Publishing to npm stays a
@@ -794,6 +863,10 @@ release.
   its direct hook calls. Lower a `test/support/hook-baseline.ts` entry when a
   refactor shrinks a module, and delete it once the module fits the default
   limit.
+- Do not write a ref's `current` in a component or custom hook render body;
+  commit latest-value refs and generations in layout effects, and let the
+  busy-owning `perform`/`setBusy` path maintain the busy ref. The AST check in
+  `test/unit/client-render-refs.test.ts` enforces the render rule.
 - Add new mutually exclusive surfaces through the panel's pure transitions, not
   by closing sibling surfaces from every trigger. Keep focus and presence in
   their adapters and I/O in the existing data and operation hooks.

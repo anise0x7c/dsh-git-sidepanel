@@ -12,7 +12,7 @@
  * check in `useRepoStatus` stays in charge as the fallback.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { LIVE_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from '../../constants.ts'
 import type { RepositoryCall, SessionCall, WatchState } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
@@ -77,7 +77,9 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
     handlers.current = { onWorktreeChange, onReferencesChange }
   })
   // The periodic status check reads this to stand down while the Host watches.
-  refs.watching.current = watching
+  useLayoutEffect(() => {
+    refs.watching.current = watching
+  }, [refs, watching])
 
   const subscribe = useCallback(async (): Promise<void> => {
     if (repoId === null) {

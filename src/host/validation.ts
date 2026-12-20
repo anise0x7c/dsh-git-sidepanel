@@ -6,7 +6,8 @@
  * `git/paths.ts` because Git needs their raw spelling.
  */
 
-import { isAbsolute, resolve } from 'node:path'
+import { lstatSync, realpathSync, type Stats } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { InitObjectFormat, OutputChannel } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
@@ -199,7 +200,74 @@ export function cloneTargetOf(cwd: string, value: unknown): string {
       400,
     )
   }
+  assertAbsentOfSymlinks(cwd, target, value)
   return target
+}
+
+/** Whether a filesystem lookup means a component is simply absent. */
+function isMissing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+/**
+ * Verify that no existing component of a clone target is a symbolic link and
+ * that its deepest existing ancestor resolves inside the real Session root.
+ * @param cwd - absolute Session working directory.
+ * @param target - lexically resolved destination inside `cwd`.
+ * @param value - original wire path for failure messages.
+ */
+function assertAbsentOfSymlinks(cwd: string, target: string, value: string): void {
+  let realRoot = cwd
+  try {
+    realRoot = realpathSync(cwd)
+  } catch (error) {
+    if (!isMissing(error)) throw error
+    throw new GitGraphError(
+      'path-outside-repository',
+      `"${value}" is outside the working directory.`,
+      400,
+    )
+  }
+  let current = cwd
+  let deepestExisting = cwd
+  for (const part of relative(cwd, target).split(sep)) {
+    current = join(current, part)
+    let info: Stats
+    try {
+      info = lstatSync(current)
+    } catch (error) {
+      if (isMissing(error)) break
+      throw error
+    }
+    if (info.isSymbolicLink()) {
+      throw new GitGraphError(
+        'path-outside-repository',
+        `"${value}" passes through a symbolic link.`,
+        400,
+      )
+    }
+    deepestExisting = current
+  }
+  if (deepestExisting === cwd) return
+  let realExisting = deepestExisting
+  try {
+    realExisting = realpathSync(deepestExisting)
+  } catch (error) {
+    if (!isMissing(error)) throw error
+    throw new GitGraphError(
+      'path-outside-repository',
+      `"${value}" is outside the working directory.`,
+      400,
+    )
+  }
+  if (isOutsideRoot(realRoot, realExisting)) {
+    throw new GitGraphError(
+      'path-outside-repository',
+      `"${value}" is outside the working directory.`,
+      400,
+    )
+  }
 }
 
 /**

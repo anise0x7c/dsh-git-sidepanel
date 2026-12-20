@@ -37,8 +37,12 @@ overview — never in `docs/ARCHITECTURE.md`.
    [project spec](.spec-driven-dev/dsh-git-sidepanel/spec.md), plus an entry in
    [CHANGELOG.md](CHANGELOG.md).
 4. **Run `pnpm check`**, and `pnpm verify:contract` as well when you touch
-   registration, a context menu or a Slot contract. If you cannot run the second
-   one, say so instead of reporting it as verified.
+   registration, a context menu or a Slot contract. Pass an explicit
+   `--dsh-root <path>` or set `DSH_ROOT`; the check never guesses an installation.
+   CI installs the pinned public DSH registries into `.temp/dsh-contract` and
+   runs the same contract check after the portable gate, and a failure blocks
+   the run. If you cannot run the second one locally, say so instead of
+   reporting it as verified.
 
 ## Verify in the running GUI
 
@@ -60,8 +64,10 @@ contract check) and leave the click-through to the reviewer.
   bare error code, no absolute path reaches the panel.
 - Style with `--dsw-*` tokens; `.dshgg-row` owns row height, padding, hover and
   focus ring. Menu triggers stay keyboard-reachable.
-- Keep runtime dependencies at zero. Check `engines.dsh` and the module-table
-  limits before adding a client external.
+- Keep runtime dependencies to `@deepseek-ai/schemastery` alone: DSH validates
+  a plugin's exported `Config` with it, and only `src/host/config.ts` may import
+  it (the architecture gate enforces both). Check `engines.dsh` and the
+  module-table limits before adding a client external.
 
 ## Tests
 
@@ -142,13 +148,15 @@ never a second package, index source or catalog entry.
   fast-forwards onto carries no commit of its own; the tags and the changelog
   already say which release contains what.
 - **Stable releases use `X.Y.Z` and ship from a pushed tag.** Bump `version`
-  and write the [CHANGELOG.md](CHANGELOG.md) entry in the same change,
-  regenerate the artifacts (they are not tracked), publish by hand with
-  `pnpm publish` (`prepublishOnly` rebuilds the entries, so the registry copy is
-  the tagged state), then push `vX.Y.Z`. The
-  [Release workflow](.github/workflows/release.yml) takes over: frozen install,
-  build, `pnpm check`, and a GitHub Release whose notes are that changelog
-  section. Do not create the release by hand. [LICENSE](LICENSE) and
+   and write the [CHANGELOG.md](CHANGELOG.md) entry in the same change,
+   regenerate the artifacts (they are not tracked), publish by hand with
+   `pnpm publish` (`prepublishOnly` rebuilds the entries and runs `pnpm check`,
+   so the registry copy is the tagged state), then push `vX.Y.Z`. The
+   [Release workflow](.github/workflows/release.yml) takes over: frozen install,
+   build, `pnpm check`, preparation of the pinned public DSH registry root and
+   `pnpm verify:contract`, then a GitHub Release whose notes are that changelog
+   section; a failing gate or contract check stops the release. Do not create
+   the release by hand. [LICENSE](LICENSE) and
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) stay current in the same
   change that changes what ships.
 - **Previews use a prerelease of the next stable version** — `X.Y.Z-dev.N` —
@@ -171,7 +179,8 @@ never a second package, index source or catalog entry.
 
 ## Before you open the pull request
 
-- [ ] `pnpm check` passes; `pnpm verify:contract` too if a boundary moved.
+- [ ] `pnpm check` passes; `pnpm verify:contract` too if a boundary moved,
+  with an explicit `--dsh-root` or `DSH_ROOT`.
 - [ ] Artifacts came from `pnpm build`.
 - [ ] Both guides, the changelog and the code agree.
 - [ ] Failure states are tested; no guard was removed without a replacement.

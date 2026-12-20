@@ -8,7 +8,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { makeFailure } from '../../data/caller.ts'
 import type { Failure, RemoteInfo, RepositoryCall, RepositoryStatus } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
@@ -122,7 +122,9 @@ export function useRemoteIntents(options: UseRemoteIntentsOptions): RemoteIntent
   // Async continuations read the newest repository and panel callbacks instead
   // of the render that started them.
   const repoRef = useRef(repo)
-  repoRef.current = repo
+  useLayoutEffect(() => {
+    repoRef.current = repo
+  }, [repo])
   const callbacks = useRef({
     isCurrentIntent,
     finishIntent,
@@ -130,7 +132,9 @@ export function useRemoteIntents(options: UseRemoteIntentsOptions): RemoteIntent
     closeDialog,
     setActionFailure,
   })
-  callbacks.current = { isCurrentIntent, finishIntent, openDialog, closeDialog, setActionFailure }
+  useLayoutEffect(() => {
+    callbacks.current = { isCurrentIntent, finishIntent, openDialog, closeDialog, setActionFailure }
+  }, [isCurrentIntent, finishIntent, openDialog, closeDialog, setActionFailure])
   const guard = useRequestGuard(refs)
 
   const runPublish = (remote: string): void => {

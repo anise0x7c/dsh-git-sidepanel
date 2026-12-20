@@ -9,7 +9,7 @@
  * request counter or a repository generation of its own.
  */
 
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type {
   IdentityGeneration,
   KeyedTokenScope,
@@ -118,12 +118,19 @@ export function useKeyedRequestGuard(refs: PanelRefs): KeyedRequestGuard {
  * @returns the current generation token and its freshness check.
  */
 export function useRepositoryGeneration(identity: RepositoryIdentity): RepositoryGeneration {
-  const state = useRef<IdentityGeneration>(initialGeneration(identity))
-  state.current = advanceGeneration(state.current, identity)
-  const token = state.current.token
-  const current = useCallback((): number => state.current.token, [])
+  const committed = useRef<IdentityGeneration>(initialGeneration(identity))
+  // Derive the next generation for this render without mutating the guard: a
+  // render React discards must not advance the committed generation or make a
+  // read from the still-visible repository look stale. The layout effect
+  // commits the candidate only when the render does.
+  const next = advanceGeneration(committed.current, identity)
+  useLayoutEffect(() => {
+    committed.current = next
+  }, [next])
+  const token = next.token
+  const current = useCallback((): number => committed.current.token, [])
   const isCurrent = useCallback(
-    (candidate: number): boolean => state.current.token === candidate,
+    (candidate: number): boolean => committed.current.token === candidate,
     [],
   )
   return useMemo(() => ({ token, current, isCurrent }), [token, current, isCurrent])

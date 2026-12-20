@@ -257,6 +257,8 @@ export interface MoreActionsMenuProps {
   readonly triggerLabel?: string
   /** Disable the trigger and close the popup while it is disabled. */
   readonly disabled?: boolean
+  /** Tab order position of the trigger; omitted keeps the native button order. */
+  readonly tabIndex?: number
   /** Receives the trigger element, for callers that restore focus themselves. */
   readonly triggerRef?: React.MutableRefObject<HTMLButtonElement | null>
   /** Menu rows; the popup itself belongs to this component. */
@@ -330,6 +332,7 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
         aria-haspopup='menu'
         aria-expanded={props.open}
         disabled={disabled}
+        {...(props.tabIndex === undefined ? {} : { tabIndex: props.tabIndex })}
         ref={(node: HTMLButtonElement | null): void => {
           trigger.current = node
           if (props.triggerRef !== undefined) props.triggerRef.current = node

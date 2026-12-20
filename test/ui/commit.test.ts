@@ -34,11 +34,21 @@ afterEach(disposeUiLifetimes)
 
 await loadUiPanel()
 
-/** Path geometry of the icon inside one control. */
-function iconPaths(element: TestElement): string[] {
-  return collectElements(element, (child) => child.type === 'path').map((path) =>
-    String(path.props.d),
+/** Assert one control's glyph is decorative and return its shape fingerprint. */
+function decorativeIconGlyph(element: TestElement, label: string): string {
+  const svgs = collectElements(element, (child) => child.type === 'svg')
+  assert.equal(svgs.length, 1, `${label} renders one SVG glyph`)
+  const [svg] = svgs
+  assert.ok(svg)
+  assert.equal(
+    svg.props['aria-hidden'],
+    true,
+    `${label} keeps its glyph hidden from assistive technology`,
   )
+  assert.equal(svg.props.focusable, false, `${label} keeps its glyph out of the tab order`)
+  const paths = collectElements(svg, (child) => child.type === 'path')
+  assert.ok(paths.length > 0, `${label} draws its glyph`)
+  return paths.map((path) => String(path.props.d)).join('|')
 }
 
 test('the commit button follows the message and posts a commit', async () => {
@@ -331,6 +341,13 @@ test('the combined commit entries need an upstream', async () => {
 })
 
 test('a clean workspace ahead of its upstream turns the commit action into Sync', async () => {
+  const ordinary = await mountGit()
+  const [ordinaryMain] = ordinary.harness.findAll((element) =>
+    hasClass(element, 'dshgg-commitMain'),
+  )
+  assert.ok(ordinaryMain, 'the idle commit box renders its primary action')
+  const ordinaryGlyph = decorativeIconGlyph(ordinaryMain, 'the commit action')
+  await ordinary.harness.dispose()
   const mounted = await mountGit({
     status: createStatus({ repo: createRepo({ ahead: 3 }), files: [] }),
   })
@@ -347,9 +364,10 @@ test('a clean workspace ahead of its upstream turns the commit action into Sync'
     collectElements(main, (element) => element.type === 'svg').length > 0,
     'the sync action carries its icon',
   )
-  assert.ok(
-    iconPaths(main).some((d) => /^M14 3\.5V6\.5/.test(d)),
-    'the sync action uses the shared Code OSS sync codicon',
+  assert.notEqual(
+    decorativeIconGlyph(main, 'the Sync action'),
+    ordinaryGlyph,
+    'the Sync action replaces the commit check glyph with its own icon',
   )
   const [wrapper] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitActions'))
   assert.equal(wrapper?.props['data-sync'], 'true', 'the strip marks its sync state')
@@ -545,16 +563,17 @@ test('a running generation leaves the box usable and reports its state', async (
   })
   const messageBox = () => mounted.harness.findAll((element) => element.type === 'textarea')[0]
   const suggestControl = buttonByLabel(mounted.harness, 'commit.suggest')
-  const restingIcon = iconPaths(suggestControl)
+  const restingGlyph = decorativeIconGlyph(suggestControl, 'the idle generation control')
   mounted.harness.click(suggestControl)
   await mounted.harness.flush()
   const [suggest] = mounted.harness.findAll(
     (element) => element.type === 'button' && element.props['aria-busy'] === 'true',
   )
   assert.equal(suggest?.props['aria-busy'], 'true', 'the control reports its running state')
-  assert.deepEqual(
-    suggest === undefined ? [] : iconPaths(suggest),
-    restingIcon,
+  assert.ok(suggest, 'the running generation control stays rendered')
+  assert.equal(
+    decorativeIconGlyph(suggest, 'the running generation control'),
+    restingGlyph,
     'the running control keeps its sparkle icon',
   )
   assert.equal(

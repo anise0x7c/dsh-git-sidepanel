@@ -47,9 +47,12 @@
   flex-direction: column;
   max-height: 176px;
   min-height: 0;
+  margin: 0;
+  padding: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  list-style: none;
 }
 
 .repoRow {
@@ -59,6 +62,36 @@
   text-align: left;
   background: transparent;
   border: none;
+}
+
+/* The selectable row content is one native button inside the shared row, so
+ * the disclosure and action controls stay as its siblings rather than nested
+ * interactive descendants. Its focus ring stays on the row surface. */
+.repoSelect {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: none;
+  cursor: inherit;
+  user-select: none;
+}
+
+.repoSelect:focus-visible {
+  outline: none;
+}
+
+.repoRow:has(.repoSelect:focus-visible) {
+  outline: var(--dsw-focus-ring-width) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
 .repoActions {

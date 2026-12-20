@@ -3,7 +3,9 @@
  *
  * These do not measure browser layout. They pin the width contract that keeps
  * the trailing menu control inside the list's overflow clip after the row
- * changed from a button to a flex item.
+ * changed from a button to a flex item. DOM structure, class names and ARIA /
+ * keyboard behavior live in `test/ui/repositories.test.ts`; only geometry and
+ * theme tokens that markup cannot express stay here.
  */
 
 import assert from 'node:assert/strict'
@@ -40,10 +42,12 @@ test('repository rows stretch inside the list without clipping their trailing me
   )
 })
 
-test('nested repository rows indent without an auxiliary guide layer', () => {
+test('nested repository rows keep their positioning without a CSS guide layer', () => {
   const row = declarationsOf('.repoRow')
   assert.match(row, /position:\s*relative\s*;/)
-  assert.doesNotMatch(css, /\.guides\b/)
+  // The UI test asserts no guide element is rendered and the style
+  // architecture gate rejects an orphaned guide class; this keeps the
+  // CSS-only gradient layer out as well.
   assert.doesNotMatch(css, /repeating-linear-gradient\(/)
 })
 

@@ -3,7 +3,7 @@
  * loading and failure, and truncation. Discovery always includes descendants
  * of the Session directory.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type { Failure, RepositoryEntry, SessionCall } from '../../types/domain.ts'
@@ -89,9 +89,13 @@ export function useRepositoryDiscovery(
   const guard = useRequestGuard(refs)
 
   const selectedRef = useRef<string | null>(selectedRepoId)
-  selectedRef.current = selectedRepoId
   const repositoriesRef = useRef<readonly RepositoryEntry[]>(repositories)
-  repositoriesRef.current = repositories
+  useLayoutEffect(() => {
+    selectedRef.current = selectedRepoId
+  }, [selectedRepoId])
+  useLayoutEffect(() => {
+    repositoriesRef.current = repositories
+  }, [repositories])
   const pendingMissing = useRef<string | null>(null)
 
   const reload = useCallback(

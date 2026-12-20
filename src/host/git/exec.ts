@@ -1,17 +1,23 @@
 /**
  * Git process execution and repository discovery.
  *
- * Every command runs through `execFile` with an explicit argument vector —
- * never through a shell — in a pinned, non-interactive environment. Every
- * invocation also carries `--literal-pathspecs`, so a browser-supplied filename
- * is never reinterpreted as a Git pattern or pathspec magic.
+ * Every command runs with an explicit argument vector — never through a shell
+ * — in a pinned, non-interactive environment. Every invocation also carries
+ * `--literal-pathspecs`, so a browser-supplied filename is never reinterpreted
+ * as a Git pattern or pathspec magic. On POSIX each command owns a process
+ * group so a timeout also stops hook descendants that keep its pipes open.
  */
-import { execFile } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
 import { GitGraphError } from '../errors.ts'
 import { logError, logInfo, logWarning } from '../output.ts'
 
 const DEFAULT_TIMEOUT_MS = 20_000
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
+/** Grace after SIGTERM before the whole process group is killed outright. */
+const KILL_GRACE_MS = 500
+/** Final wait after SIGKILL before answering even if a pipe is still held. */
+const FORCE_SETTLE_MS = 250
+const MAX_BUFFER_ERROR = 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
 /**
  * Global Git option making every pathspec literal.
  *
@@ -88,6 +94,50 @@ export interface GitRunOptions {
 }
 
 /**
+ * Signal a command and every descendant in its process group.
+ * @param child - running command.
+ * @param signal - signal to send.
+ */
+function signalProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  const pid = child.pid
+  if (pid === undefined) return
+  if (process.platform === 'win32') {
+    try {
+      child.kill(signal)
+    } catch {
+      // The process already ended.
+    }
+    return
+  }
+  try {
+    process.kill(-pid, signal)
+  } catch (error) {
+    // ESRCH means the whole group already ended; other failures fall back to
+    // the direct child so a platform quirk cannot leave it running.
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return
+    try {
+      child.kill(signal)
+    } catch {
+      // The process already ended.
+    }
+  }
+}
+
+/**
+ * Whether any process remains in a POSIX process group.
+ * @param pid - process-group leader id.
+ * @returns true while the group still has a member.
+ */
+function processGroupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+  }
+}
+
+/**
  * Run Git without a shell.
  * @param cwd - working directory.
  * @param args - Git arguments.
@@ -101,14 +151,101 @@ export function runGit(
 ): Promise<GitResult> {
   const startedAt = Date.now()
   return new Promise((resolveRun) => {
-    execFile(
-      'git',
-      [LITERAL_PATHSPECS, ...args],
-      {
+    let child: ChildProcess | undefined
+    let settled = false
+    let stopping = false
+    let timedOut = false
+    let maxBufferExceeded = false
+    let spawnErrorCode: string | undefined
+    let exitCode: number | null = null
+    let exitSignal: NodeJS.Signals | null = null
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined
+    let killTimer: ReturnType<typeof setTimeout> | undefined
+    let settleTimer: ReturnType<typeof setTimeout> | undefined
+    const stdoutChunks: Buffer[] = []
+    const stderrChunks: Buffer[] = []
+    let stdoutBytes = 0
+    let stderrBytes = 0
+
+    const clearTimers = (): void => {
+      if (timeoutTimer !== undefined) clearTimeout(timeoutTimer)
+      if (killTimer !== undefined) clearTimeout(killTimer)
+      if (settleTimer !== undefined) clearTimeout(settleTimer)
+      timeoutTimer = undefined
+      killTimer = undefined
+      settleTimer = undefined
+    }
+
+    const finish = (): void => {
+      if (settled) return
+      settled = true
+      clearTimers()
+      child?.stdout?.destroy()
+      child?.stderr?.destroy()
+      child?.unref()
+      const code = maxBufferExceeded
+        ? MAX_BUFFER_ERROR
+        : spawnErrorCode !== undefined
+          ? spawnErrorCode
+          : timedOut || exitSignal !== null
+            ? undefined
+            : exitCode === 0
+              ? undefined
+              : (exitCode ?? undefined)
+      const result: GitResult = {
+        ok:
+          spawnErrorCode === undefined &&
+          !timedOut &&
+          !maxBufferExceeded &&
+          exitCode === 0 &&
+          exitSignal === null,
+        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+        stderr: Buffer.concat(stderrChunks).toString('utf8'),
+        code,
+        timedOut,
+      }
+      recordGitRun(args, result, Date.now() - startedAt)
+      resolveRun(result)
+    }
+
+    const stop = (reason: 'timeout' | 'maxBuffer'): void => {
+      if (settled || stopping) return
+      stopping = true
+      if (reason === 'timeout') timedOut = true
+      else maxBufferExceeded = true
+      clearTimers()
+      if (child === undefined) return
+      signalProcessGroup(child, 'SIGTERM')
+      killTimer = setTimeout(() => {
+        if (settled) return
+        if (child !== undefined) signalProcessGroup(child, 'SIGKILL')
+        settleTimer = setTimeout(finish, FORCE_SETTLE_MS)
+      }, KILL_GRACE_MS)
+    }
+
+    const collect = (chunk: Buffer, stream: 'stdout' | 'stderr'): void => {
+      if (settled || stopping) return
+      const chunks = stream === 'stdout' ? stdoutChunks : stderrChunks
+      const current = stream === 'stdout' ? stdoutBytes : stderrBytes
+      const remaining = MAX_OUTPUT_BYTES - current
+      if (chunk.length > remaining) {
+        if (remaining > 0) chunks.push(chunk.subarray(0, remaining))
+        if (stream === 'stdout') stdoutBytes = MAX_OUTPUT_BYTES
+        else stderrBytes = MAX_OUTPUT_BYTES
+        stop('maxBuffer')
+        return
+      }
+      chunks.push(chunk)
+      if (stream === 'stdout') stdoutBytes = current + chunk.length
+      else stderrBytes = current + chunk.length
+    }
+
+    try {
+      child = spawn('git', [LITERAL_PATHSPECS, ...args], {
         cwd,
-        timeout: options.timeout ?? DEFAULT_TIMEOUT_MS,
-        maxBuffer: MAX_OUTPUT_BYTES,
+        detached: process.platform !== 'win32',
         windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
         env: {
           ...process.env,
           GIT_TERMINAL_PROMPT: '0',
@@ -118,19 +255,39 @@ export function runGit(
           LC_ALL: 'C',
           LANG: 'C',
         },
-      },
-      (error, stdout, stderr) => {
-        const result: GitResult = {
-          ok: error === null,
-          stdout: typeof stdout === 'string' ? stdout : '',
-          stderr: typeof stderr === 'string' ? stderr : '',
-          code: error === null ? undefined : (error.code ?? undefined),
-          timedOut: error !== null && error.killed === true,
-        }
-        recordGitRun(args, result, Date.now() - startedAt)
-        resolveRun(result)
-      },
-    )
+      })
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      spawnErrorCode = typeof code === 'string' && code !== '' ? code : 'UNKNOWN'
+      finish()
+      return
+    }
+
+    child.stdout?.on('data', (chunk: Buffer) => collect(chunk, 'stdout'))
+    child.stderr?.on('data', (chunk: Buffer) => collect(chunk, 'stderr'))
+    child.stdout?.on('error', () => finish())
+    child.stderr?.on('error', () => finish())
+    child.on('error', (error) => {
+      if (settled) return
+      const code = (error as NodeJS.ErrnoException).code
+      spawnErrorCode = typeof code === 'string' && code !== '' ? code : 'UNKNOWN'
+      finish()
+    })
+    child.on('exit', (code, signal) => {
+      exitCode = code
+      exitSignal = signal
+    })
+    child.on('close', () => {
+      // After a stop signal, a descendant that ignores SIGTERM may have
+      // released the pipes yet still keep the group alive; wait for SIGKILL.
+      const pid = child?.pid
+      if (stopping && process.platform !== 'win32' && pid !== undefined && processGroupAlive(pid))
+        return
+      finish()
+    })
+
+    const timeoutMs = options.timeout ?? DEFAULT_TIMEOUT_MS
+    if (timeoutMs > 0) timeoutTimer = setTimeout(() => stop('timeout'), timeoutMs)
   })
 }
 

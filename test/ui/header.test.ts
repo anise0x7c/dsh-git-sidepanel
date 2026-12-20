@@ -41,6 +41,23 @@ afterEach(disposeUiLifetimes)
 
 await loadUiPanel()
 
+/** Assert one control's glyph is decorative and return its shape fingerprint. */
+function decorativeIconGlyph(element: TestElement, label: string): string {
+  const svgs = collectElements(element, (child) => child.type === 'svg')
+  assert.equal(svgs.length, 1, `${label} renders one SVG glyph`)
+  const [svg] = svgs
+  assert.ok(svg)
+  assert.equal(
+    svg.props['aria-hidden'],
+    true,
+    `${label} keeps its glyph hidden from assistive technology`,
+  )
+  assert.equal(svg.props.focusable, false, `${label} keeps its glyph out of the tab order`)
+  const paths = collectElements(svg, (child) => child.type === 'path')
+  assert.ok(paths.length > 0, `${label} draws its glyph`)
+  return paths.map((path) => String(path.props.d)).join('|')
+}
+
 test('the toolbar picker applies a branch at once and stays open until Close', async () => {
   const mounted = await mountGit()
   mounted.harness.click(pickerChip(mounted))
@@ -93,17 +110,9 @@ test('the toolbar picker branch summary shows divergence with arrows and counts'
     ['branch.ahead', 'branch.behind'],
     'each count keeps its localized tooltip',
   )
-  const paths = collectElements(status, (element) => element.type === 'path').map((path) =>
-    String(path.props.d),
-  )
-  assert.ok(
-    paths.some((d) => /^M8 12\.8V3\.5/.test(d)),
-    'an up arrow marks the ahead count',
-  )
-  assert.ok(
-    paths.some((d) => /^M8 3\.2v9\.3/.test(d)),
-    'a down arrow marks the behind count',
-  )
+  const glyphs = items.map((item) => decorativeIconGlyph(item, 'the divergence count'))
+  assert.equal(glyphs.length, 2, 'ahead and behind each render one glyph')
+  assert.notEqual(glyphs[0], glyphs[1], 'the ahead and behind counts use distinct arrows')
   await mounted.harness.dispose()
 })
 
@@ -362,19 +371,16 @@ test('the commit graph header runs pull and push', async () => {
   await mounted.harness.dispose()
 })
 
-test('the commit graph header uses the Code OSS repository action codicons', async () => {
+test('the commit graph header gives each repository action its own decorative glyph', async () => {
   const mounted = await mountGit()
-  const firstPath = (label: string): string => {
-    const [path] = collectElements(
-      graphHeaderButton(mounted, label),
-      (element) => element.type === 'path',
-    )
-    assert.ok(path, `${label} renders a path`)
-    return String(path.props.d)
-  }
-  assert.match(firstPath('remote.fetch'), /^M7\.5 3C7\.776/)
-  assert.match(firstPath('remote.pull'), /^M4\.85 6\.15/)
-  assert.match(firstPath('remote.push'), /^M4\.85 4\.85/)
+  const glyphs = ['remote.fetch', 'remote.pull', 'remote.push'].map((label) =>
+    decorativeIconGlyph(graphHeaderButton(mounted, label), label),
+  )
+  assert.equal(
+    new Set(glyphs).size,
+    3,
+    'fetch, pull and push keep three distinct decorative glyphs',
+  )
   await mounted.harness.dispose()
 })
 

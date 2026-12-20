@@ -4,7 +4,7 @@
  * checkouts those choices run.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type {
   BranchInfo,
@@ -99,9 +99,11 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   const [branchFailure, setBranchFailure] = useState<Failure | null>(null)
   const guard = useRequestGuard(refs)
   const repoIdRef = useRef(repoId)
-  repoIdRef.current = repoId
   const callRef = useRef(call)
-  callRef.current = call
+  useLayoutEffect(() => {
+    repoIdRef.current = repoId
+    callRef.current = call
+  }, [repoId, call])
 
   const loadBranches = useCallback(async (): Promise<void> => {
     const originRepoId = repoIdRef.current

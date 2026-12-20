@@ -14,16 +14,24 @@
  * reports `watching: false`, which tells the panel to fall back to its periodic
  * status check; the fallback itself is silent in the panel, so every failed
  * open, every watcher error and a Git directory that cannot be resolved also
- * write one warning with the path and the failure code. A failed open and a
- * missing Git directory happen inside the request, so they reach the Session's
- * Git channel; a watcher error arrives from the filesystem callback after that
- * request finished, so it is recorded in the plugin channel instead.
+ * write one warning with the failure code and no repository path. A failed open
+ * and a missing Git directory happen inside the request, so they reach the
+ * Session's Git channel; a watcher error arrives from the filesystem callback
+ * after that request finished, so it is recorded in the plugin channel of each
+ * Session currently subscribed to that repository. A failure that cannot be
+ * tied to a subscribed Session is dropped rather than exposed anonymously.
  */
 import { watch as fsWatch } from 'node:fs'
 import { join } from 'node:path'
 import type { WatchState } from '../../shared/git.ts'
 import { readGitDirectory } from '../git/exec.ts'
-import { clipFailureText, logInfo, logPluginWarning, logWarning } from '../output.ts'
+import {
+  clipFailureText,
+  logInfo,
+  logPluginWarning,
+  logWarning,
+  runWithOutputSession,
+} from '../output.ts'
 import { classifyGitDirectoryEntry, classifyWorktreeEntry, type WatchChange } from './classify.ts'
 
 /** Quiet period before a burst of filesystem events becomes one update. */
@@ -49,17 +57,27 @@ export interface WatcherHandle {
 }
 
 /**
- * Render a watcher failure for one log line.
+ * Render a watcher failure for one log line without absolute paths.
  * @param error - thrown or emitted value.
+ * @param sensitivePaths - absolute paths to replace with a placeholder.
  * @returns a bounded `code: message` line.
  */
-function failureDetail(error: unknown): string {
+function failureDetail(error: unknown, sensitivePaths: readonly string[] = []): string {
   let line: string
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code
-    line = typeof code === 'string' ? `${code}: ${error.message}` : error.message
+    line =
+      typeof code === 'string' && !error.message.startsWith(`${code}: `)
+        ? `${code}: ${error.message}`
+        : error.message
   } else {
     line = String(error)
+  }
+  // Filesystem errors often quote the watched absolute path in their message.
+  // Replace the longest known path first so nested paths are not left partial.
+  const paths = [...sensitivePaths].filter((value) => value !== '')
+  for (const path of paths.sort((a, b) => b.length - a.length)) {
+    line = line.replaceAll(path, '<path>')
   }
   return clipFailureText(line)
 }
@@ -90,6 +108,8 @@ function idleState(): WatchState {
 interface PanelSubscription {
   /** Repository root the panel subscribed to. */
   readonly root: string
+  /** Session that owns the panel. */
+  readonly sessionId: string
   /** Last time the panel polled. */
   seenAt: number
 }
@@ -125,9 +145,10 @@ export interface RepositoryWatchRegistry {
    * subscription and report the current counters.
    * @param root - resolved repository root.
    * @param panel - panel identity used for the subscription.
+   * @param sessionId - Session that owns the panel.
    * @returns the repository's counters, or an idle state when it is not watched.
    */
-  watch(root: string, panel: string): Promise<WatchState>
+  watch(root: string, panel: string, sessionId: string): Promise<WatchState>
   /**
    * Remove one panel's subscription, releasing the repository when it was the
    * last one.
@@ -171,6 +192,20 @@ export function createRepositoryWatchRegistry(
   const now = (): number => Date.now()
 
   /**
+   * Sessions currently subscribed to one repository.
+   * @param repo - repository record.
+   * @returns unique Session identities in subscription order.
+   */
+  function subscribedSessions(repo: WatchedRepository): string[] {
+    const sessions = new Set<string>()
+    for (const panel of repo.panels) {
+      const subscription = subscriptions.get(panel)
+      if (subscription !== undefined) sessions.add(subscription.sessionId)
+    }
+    return [...sessions]
+  }
+
+  /**
    * Open the three watchers of one repository.
    * @param repo - repository record.
    * @param gitDirectory - absolute Git metadata directory.
@@ -180,22 +215,36 @@ export function createRepositoryWatchRegistry(
     const fail = (): void => {
       closeRepository(repo)
     }
+    const refsRoot = join(gitDirectory, 'refs')
+    const sensitivePaths = [repo.root, gitDirectory, refsRoot]
+    const reportError = (label: string, error: unknown): void => {
+      const message = `Repository watcher failed (${label}): ${failureDetail(error, sensitivePaths)}`
+      for (const sessionId of subscribedSessions(repo)) {
+        logPluginWarning('watch', message, sessionId)
+      }
+    }
     const rootWatcher = openWatcher(
       repo.root,
+      'working tree',
       true,
       (filename) => {
         onEntry(repo, classifyWorktreeEntry(filename))
       },
       fail,
+      (error) => reportError('working tree', error),
+      sensitivePaths,
     )
     if (rootWatcher === null) return false
     const metadataWatcher = openWatcher(
       gitDirectory,
+      'Git metadata',
       false,
       (filename) => {
         onEntry(repo, classifyGitDirectoryEntry(filename))
       },
       fail,
+      (error) => reportError('Git metadata', error),
+      sensitivePaths,
     )
     if (metadataWatcher === null) {
       closeWatchers([rootWatcher])
@@ -205,14 +254,16 @@ export function createRepositoryWatchRegistry(
     // live below it and would otherwise not reach the non-recursive watcher.
     // It is optional, because a repository without a loose-ref directory still
     // writes `packed-refs`, which the metadata watcher covers.
-    const refsRoot = join(gitDirectory, 'refs')
     const refsWatcher = openWatcher(
       refsRoot,
+      'references',
       true,
       () => {
         onEntry(repo, 'references')
       },
       fail,
+      (error) => reportError('references', error),
+      sensitivePaths,
     )
     repo.watchers = [rootWatcher, metadataWatcher, ...(refsWatcher === null ? [] : [refsWatcher])]
     return true
@@ -221,16 +272,22 @@ export function createRepositoryWatchRegistry(
   /**
    * Start one watcher, treating "cannot watch" as an unavailable watcher.
    * @param path - directory to watch.
+   * @param label - path-free watcher name for log lines.
    * @param recursive - whether to watch the tree below it.
    * @param onEvent - classification callback.
    * @param onFailure - watcher error callback.
+   * @param onError - receives the emitted error before teardown.
+   * @param sensitivePaths - absolute paths to hide in failure text.
    * @returns the watcher, or null when it could not start.
    */
   function openWatcher(
     path: string,
+    label: string,
     recursive: boolean,
     onEvent: (filename: string | null) => void,
     onFailure: () => void,
+    onError: (error: unknown) => void,
+    sensitivePaths: readonly string[],
   ): WatcherHandle | null {
     try {
       const watcher = startWatch(path, { recursive, persistent: false }, (_event, filename) => {
@@ -238,13 +295,13 @@ export function createRepositoryWatchRegistry(
       })
       watcher.on('error', (error: unknown) => {
         // The event arrives from the fs callback, outside any request's output
-        // scope; only the plugin channel can keep it.
-        logPluginWarning('watch', `Repository watcher failed: ${path} (${failureDetail(error)})`)
+        // scope, so it is bound to the repository's subscribed Sessions.
+        onError(error)
         onFailure()
       })
       return watcher
     } catch (error) {
-      logWarning('watch', `Could not watch ${path}: ${failureDetail(error)}`)
+      logWarning('watch', `Could not watch ${label}: ${failureDetail(error, sensitivePaths)}`)
       return null
     }
   }
@@ -412,64 +469,76 @@ export function createRepositoryWatchRegistry(
     return repo
   }
 
-  return {
-    async watch(root: string, panel: string): Promise<WatchState> {
-      if (disposed) return idleState()
-      const token: object = {}
-      panelTokens.set(panel, token)
-      try {
-        // A normal poll refreshes the existing subscription without touching
-        // repository discovery or watcher life. It also supersedes any older
-        // in-flight request for the same panel.
-        const known = subscriptions.get(panel)
-        if (known !== undefined && known.root === root) {
-          const repo = repositories.get(known.root)
-          if (repo !== undefined && !repo.closed) {
-            known.seenAt = now()
-            repo.panels.add(panel)
-            scheduleExpiry(repo)
-            return stateOf(repo)
-          }
+  /**
+   * Subscribe one panel inside its Session's output scope, so setup notes and
+   * failures are bound even when the registry is used directly.
+   * @param root - resolved repository root.
+   * @param panel - panel identity used for the subscription.
+   * @param sessionId - Session that owns the panel.
+   * @returns the repository's counters, or an idle state when it is not watched.
+   */
+  async function watchSession(root: string, panel: string, sessionId: string): Promise<WatchState> {
+    if (disposed) return idleState()
+    const token: object = {}
+    panelTokens.set(panel, token)
+    try {
+      // A normal poll refreshes the existing subscription without touching
+      // repository discovery or watcher life. It also supersedes any older
+      // in-flight request for the same panel.
+      const known = subscriptions.get(panel)
+      if (known !== undefined && known.root === root && known.sessionId === sessionId) {
+        const repo = repositories.get(known.root)
+        if (repo !== undefined && !repo.closed) {
+          known.seenAt = now()
+          repo.panels.add(panel)
+          scheduleExpiry(repo)
+          return stateOf(repo)
         }
-        logInfo('model', 'Initial repository scan started')
-        logInfo('model', `Opened repository (path): ${root}`)
-        // Disposal and newer watch/unwatch calls win over every pending step.
-        if (disposed || panelTokens.get(panel) !== token) return idleState()
-        const gitDirectory = await readGitDir(root)
-        if (disposed || panelTokens.get(panel) !== token) return idleState()
-        // Moving inside the same repository keeps its watchers alive.
-        const existing = subscriptions.get(panel)
-        if (existing !== undefined && existing.root === root) {
-          const repo = repositories.get(root)
-          if (repo !== undefined && !repo.closed) {
-            existing.seenAt = now()
-            repo.panels.add(panel)
-            scheduleExpiry(repo)
-            return stateOf(repo)
-          }
-        }
-        // Only a current request may replace the old subscription; an obsolete
-        // one returning idle must never detach the newer subscription.
-        if (gitDirectory === null) {
-          logWarning(
-            'watch',
-            `Git metadata directory could not be read for ${root}; live updates fall back to the periodic check`,
-          )
-        }
-        detach(panel)
-        const repo = obtain(root, gitDirectory)
-        logInfo(
-          'model',
-          `Initial repository scan completed - repositories (${repo === null ? 0 : 1}), closed repositories (0)`,
-        )
-        if (repo === null) return idleState()
-        repo.panels.add(panel)
-        subscriptions.set(panel, { root, seenAt: now() })
-        scheduleExpiry(repo)
-        return stateOf(repo)
-      } finally {
-        if (panelTokens.get(panel) === token) panelTokens.delete(panel)
       }
+      logInfo('model', 'Initial repository scan started')
+      logInfo('model', 'Opened repository')
+      // Disposal and newer watch/unwatch calls win over every pending step.
+      if (disposed || panelTokens.get(panel) !== token) return idleState()
+      const gitDirectory = await readGitDir(root)
+      if (disposed || panelTokens.get(panel) !== token) return idleState()
+      // Moving inside the same repository keeps its watchers alive.
+      const existing = subscriptions.get(panel)
+      if (existing !== undefined && existing.root === root && existing.sessionId === sessionId) {
+        const repo = repositories.get(root)
+        if (repo !== undefined && !repo.closed) {
+          existing.seenAt = now()
+          repo.panels.add(panel)
+          scheduleExpiry(repo)
+          return stateOf(repo)
+        }
+      }
+      // Only a current request may replace the old subscription; an obsolete
+      // one returning idle must never detach the newer subscription.
+      if (gitDirectory === null) {
+        logWarning(
+          'watch',
+          'Git metadata directory could not be read for the repository; live updates fall back to the periodic check',
+        )
+      }
+      detach(panel)
+      const repo = obtain(root, gitDirectory)
+      logInfo(
+        'model',
+        `Initial repository scan completed - repositories (${repo === null ? 0 : 1}), closed repositories (0)`,
+      )
+      if (repo === null) return idleState()
+      subscriptions.set(panel, { root, sessionId, seenAt: now() })
+      repo.panels.add(panel)
+      scheduleExpiry(repo)
+      return stateOf(repo)
+    } finally {
+      if (panelTokens.get(panel) === token) panelTokens.delete(panel)
+    }
+  }
+
+  return {
+    watch(root: string, panel: string, sessionId: string): Promise<WatchState> {
+      return runWithOutputSession(sessionId, () => watchSession(root, panel, sessionId))
     },
     unwatch(panel: string): void {
       if (disposed) return

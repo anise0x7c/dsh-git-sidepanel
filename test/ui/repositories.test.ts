@@ -4,10 +4,10 @@
  */
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import type { RepositoriesResult, RepositoryEntry } from '../../src/shared/git.ts'
+import type { RemotesResult, RepositoriesResult, RepositoryEntry } from '../../src/shared/git.ts'
 import { createConfigForm, translate } from '../support/fake-ctx.ts'
 import { COMMIT_DETAILS, createRepo, createStatus, HISTORY, STATUS } from '../support/fixtures.ts'
-import type { TestElement } from '../support/types.ts'
+import type { TestElement, TestEvent } from '../support/types.ts'
 import {
   buttonByLabel,
   buttonByText,
@@ -21,6 +21,7 @@ import {
   elementText,
   finishMotion,
   floatingPanel,
+  focusedElement,
   graphRows,
   hasClass,
   loadComponents,
@@ -31,10 +32,16 @@ import {
   openCommitDetails,
   openDiscard,
   openOutput,
+  openRemoteMenu,
   openToolbarMenu,
   outputCard,
+  pickerChip,
+  pickerRows,
+  remoteMenuItem,
+  remotesCalls,
   repositoryRows,
   repositorySection,
+  repositorySelectButton,
   toolbarButton,
   workspaceSection,
 } from '../support/ui-panel.ts'
@@ -149,11 +156,40 @@ function toolbarItem(mounted: MountedGit, label: string): TestElement {
 }
 
 function repoRow(mounted: MountedGit, repoId: string): TestElement {
-  const row = repositoryRows(mounted).find((candidate) =>
-    elementText(candidate).includes(repoId === 'repo-a' ? 'alpha' : 'beta'),
-  )
+  const names: Record<string, string> = {
+    'repo-a': 'alpha',
+    'repo-b': 'beta',
+    'repo-deep': 'deep',
+    'repo-z': 'zeta',
+  }
+  const name = names[repoId] ?? repoId
+  const row = repositoryRows(mounted).find((candidate) => elementText(candidate).includes(name))
   assert.ok(row, `no repository row for ${repoId}`)
   return row
+}
+
+function repoSelect(mounted: MountedGit, repoId: string): TestElement {
+  return repositorySelectButton(repoRow(mounted, repoId))
+}
+
+function repoSelected(mounted: MountedGit, repoId: string): boolean {
+  return repoSelect(mounted, repoId).props['aria-current'] === 'true'
+}
+
+function documentFocus(): unknown {
+  return (globalThis.document as unknown as { activeElement?: unknown }).activeElement
+}
+
+function activeRepoName(mounted: MountedGit): string {
+  const active = repositoryRows(mounted).filter(
+    (row) => repositorySelectButton(row).props.tabIndex === 0,
+  )
+  assert.equal(active.length, 1, 'the repository list has one roving tab stop')
+  const [name] = collectElements(active[0] as TestElement, (element) =>
+    hasClass(element, 'dshgg-fileName'),
+  )
+  assert.ok(name)
+  return elementText(name)
 }
 
 function repoName(mounted: MountedGit, repoId: string): string {
@@ -189,6 +225,42 @@ function repoIconParts(row: TestElement): {
   const [path] = collectElements(svg, (element) => element.type === 'path')
   assert.ok(path, 'every repository glyph draws one Code OSS path')
   return { icon, svg, path }
+}
+
+/** Assert one decorative glyph's accessible and drawing contract. */
+function assertDecorativeSvg(svg: TestElement, label: string): void {
+  assert.equal(svg.type, 'svg', `${label} draws an inline SVG glyph`)
+  assert.equal(svg.props['aria-hidden'], true, `${label} stays hidden from assistive technology`)
+  assert.equal(svg.props.focusable, false, `${label} is not an extra tab stop`)
+  assert.ok(
+    collectElements(svg, (element) => element.type === 'path' || element.type === 'circle').length >
+      0,
+    `${label} draws at least one shape`,
+  )
+}
+
+/** Assert one element contains exactly one decorative SVG glyph. */
+function assertDecorativeGlyph(element: TestElement, label: string): TestElement {
+  const svgs = collectElements(element, (candidate) => candidate.type === 'svg')
+  assert.equal(svgs.length, 1, `${label} renders one SVG glyph`)
+  const [svg] = svgs
+  assert.ok(svg)
+  assertDecorativeSvg(svg, label)
+  return svg
+}
+
+/** A glyph's shape fingerprint, used only to compare glyph identity. */
+function glyphOfSvg(svg: TestElement): string {
+  return collectElements(svg, (element) => element.type === 'path')
+    .map((path) => String(path.props.d))
+    .join('|')
+}
+
+/** A single-glyph element's shape fingerprint. */
+function glyphOf(element: TestElement): string {
+  const [svg] = collectElements(element, (candidate) => candidate.type === 'svg')
+  assert.ok(svg, 'the control renders its icon')
+  return glyphOfSvg(svg)
 }
 
 function pane(mounted: MountedGit, which: 'dshgg-paneTop' | 'dshgg-paneBottom'): TestElement {
@@ -468,14 +540,38 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
     }),
     ['alpha', 'zeta'],
   )
-  assert.equal(rows[0]?.props['aria-selected'], true)
-  assert.equal(rows[1]?.props['aria-selected'], false)
-  for (const row of rows) {
-    assert.equal(row.type, 'div', 'repository rows keep the shared row element')
-    assert.equal(row.props.role, 'option')
-    assert.equal(row.props.tabIndex, 0, 'repository rows stay keyboard-focusable')
+  const [list] = collectElements(section, (element) => element.type === 'ul')
+  assert.ok(list, 'the repository list keeps a semantic list element')
+  assert.equal(list.props.role, 'list')
+  assert.equal(list.props['aria-label'], 'sections.repositories')
+  assert.equal(
+    collectElements(section, (element) => element.props.role === 'option').length,
+    0,
+    'repository rows do not expose an option role with interactive descendants',
+  )
+  for (const [index, row] of rows.entries()) {
+    assert.equal(row.type, 'li', 'repository rows keep one semantic list item')
+    assert.equal(row.props.role, undefined)
+    assert.equal(row.props.tabIndex, undefined)
     assert.notEqual(row.props['aria-disabled'], 'true')
     assert.ok(hasClass(row, 'dshgg-row'), 'repository rows keep the shared compact row')
+    const select = repositorySelectButton(row)
+    assert.equal(select.props['aria-current'], index === 0 ? 'true' : undefined)
+    assert.equal(
+      select.props.tabIndex,
+      index === 0 ? 0 : -1,
+      'repository rows share one roving tab stop on the active row',
+    )
+    assert.equal(select.props.disabled, false)
+    assert.equal(
+      collectElements(select, (element) => element !== select && element.type === 'button').length,
+      0,
+      'the selection control has no interactive descendants',
+    )
+    assert.ok(
+      collectElements(row, (element) => element.type === 'button').length >= 2,
+      'row disclosure and action controls stay siblings of the selection control',
+    )
     assert.equal(
       row.props.style?.paddingLeft,
       '6px',
@@ -555,7 +651,7 @@ test('descendant discovery selects and displays the first repository while Repos
     'showing the Repositories partition does not rediscover',
   )
   assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
   assert.match(elementText(repositorySection(mounted)), /repositories\.discovered:.*2|discovered/)
   await mounted.harness.dispose()
 })
@@ -632,19 +728,21 @@ test('nested repositories render as an indented tree with Code OSS repository ic
     assert.notEqual(button.props.disabled, true)
   }
   const icons = rows.map(repoIconParts)
-  const paths = icons.map(({ path }) => String(path.props.d))
-  assert.match(paths[0] ?? '', /^M12\.5 12C/, 'repository rows use the Code OSS repo glyph')
-  assert.notEqual(paths[0], paths[1], 'the selected row uses the selected repository glyph')
-  assert.equal(paths[1], paths[2], 'unselected rows share the unselected repository glyph')
-  assert.match(paths[0] ?? '', /5\.646 5\.646/, 'the selected glyph carries Code OSS check')
-  for (const { svg } of icons) {
+  for (const { icon, svg } of icons) {
+    assert.equal(icon.props['aria-hidden'], 'true', 'the repository icon slot is decorative')
+    assertDecorativeSvg(svg, 'a repository row glyph')
+    assert.equal(svg.props.width, 16)
+    assert.equal(svg.props.height, 16)
     assert.equal(svg.props.fill, 'currentColor')
     assert.equal(svg.props.stroke, 'none')
   }
+  const glyphs = icons.map(({ svg }) => glyphOfSvg(svg))
+  assert.notEqual(glyphs[0], glyphs[1], 'the selected row uses a distinct repository glyph')
+  assert.equal(glyphs[1], glyphs[2], 'unselected rows share one repository glyph')
   await mounted.harness.dispose()
 })
 
-test('submodule and worktree repositories use their Code OSS glyphs while selection tints them', async () => {
+test('submodule and worktree repositories keep their own glyphs while selection tints them', async () => {
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const submodule: RepositoryEntry = {
     repoId: 'repo-sub',
@@ -677,16 +775,18 @@ test('submodule and worktree repositories use their Code OSS glyphs while select
     assert.ok(row, `no repository row containing ${text}`)
     return row
   }
-  const pathOf = (row: TestElement): string => String(repoIconParts(row).path.props.d)
-
-  assert.match(pathOf(rowByText('alpha')), /^M12\.5 12C/)
-  assert.match(
-    pathOf(rowByText('alpha')),
-    /5\.646 5\.646/,
-    'the selected repo uses its checked glyph',
-  )
-  assert.match(pathOf(rowByText('sub')), /^M6\.5 8C/, 'a submodule uses the archive glyph')
-  assert.match(pathOf(rowByText('linked')), /^M12\.854 14\.8542/, 'a worktree uses its glyph')
+  const glyphOfRow = (row: TestElement): string => glyphOf(repoIconParts(row).icon)
+  const selectedGlyph = glyphOfRow(rowByText('alpha'))
+  const submoduleGlyph = glyphOfRow(rowByText('sub'))
+  const worktreeGlyph = glyphOfRow(rowByText('linked'))
+  assert.notEqual(selectedGlyph, submoduleGlyph, 'a submodule uses its own glyph')
+  assert.notEqual(submoduleGlyph, worktreeGlyph, 'a linked worktree uses its own glyph')
+  assert.notEqual(selectedGlyph, worktreeGlyph, 'repository kinds keep distinct glyphs')
+  for (const row of repositoryRows(mounted)) {
+    const { icon } = repoIconParts(row)
+    assert.equal(icon.props['aria-hidden'], 'true', 'every repository icon slot is decorative')
+    assertDecorativeGlyph(icon, 'a repository kind glyph')
+  }
   assert.deepEqual(
     repositoryRows(mounted).map(
       (row) =>
@@ -698,16 +798,20 @@ test('submodule and worktree repositories use their Code OSS glyphs while select
   mounted.harness.click(rowByText('sub'))
   await mounted.harness.flush()
   const selected = rowByText('sub')
-  assert.equal(selected.props['aria-selected'], true)
+  assert.equal(repositorySelectButton(selected).props['aria-current'], 'true')
   assert.equal(
     collectElements(selected, (element) => hasClass(element, 'dshgg-repoSelectedIcon')).length,
     1,
     'a selected submodule keeps its archive glyph and takes the selected tone',
   )
-  assert.match(pathOf(selected), /^M6\.5 8C/)
-  assert.doesNotMatch(
-    pathOf(rowByText('alpha')),
-    /5\.646 5\.646/,
+  assert.equal(
+    glyphOfRow(selected),
+    submoduleGlyph,
+    'selecting a submodule keeps its own kind glyph',
+  )
+  assert.notEqual(
+    glyphOfRow(rowByText('alpha')),
+    selectedGlyph,
     'the previous selection returns to the unselected repository glyph',
   )
   await mounted.harness.dispose()
@@ -750,7 +854,7 @@ test('repository tree disclosure controls collapse and expand subtrees without c
   assert.deepEqual(rowNames(), ['alpha', 'beta'])
   assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], false)
   assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-label'], 'repositories.expand')
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
   assert.equal(opCount(mounted, 'status'), initialStatus, 'collapsing does not reload a repository')
 
   mounted.harness.click(toolbarButton(mounted, 'refresh'))
@@ -761,25 +865,40 @@ test('repository tree disclosure controls collapse and expand subtrees without c
 
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
   const before = opCount(mounted, 'status')
   mounted.harness.click(repoDisclosure(mounted, 'repo-b'))
   await mounted.harness.flush()
   assert.deepEqual(rowNames(), ['alpha', 'beta', 'deep'])
   assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], true)
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
   assert.equal(opCount(mounted, 'status'), before)
 
   mounted.harness.click(repoDisclosure(mounted, 'repo-b'))
   await mounted.harness.flush()
   assert.deepEqual(rowNames(), ['alpha', 'beta'])
   assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], false)
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
 
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.deepEqual(
+    rowNames(),
+    ['alpha', 'beta'],
+    'a collapsed ancestor keeps the selected repository visible',
+  )
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], true)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+
+  mounted.harness.click(repoSelect(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  const afterSelectAlpha = opCount(mounted, 'status')
   mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
   await mounted.harness.flush()
   assert.deepEqual(rowNames(), ['alpha'], 'a collapsed ancestor hides its whole subtree')
   assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+  assert.equal(opCount(mounted, 'status'), afterSelectAlpha)
 
   mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
   await mounted.harness.flush()
@@ -789,14 +908,18 @@ test('repository tree disclosure controls collapse and expand subtrees without c
     'expanding an ancestor preserves the collapse state of its descendants',
   )
   assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], false)
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
 
+  mounted.harness.click(repoSelect(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+  const afterReselect = opCount(mounted, 'status')
   mounted.harness.click(repoDisclosure(mounted, 'repo-b'))
   await mounted.harness.flush()
   assert.deepEqual(rowNames(), ['alpha', 'beta', 'deep'])
   assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], true)
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
-  assert.equal(opCount(mounted, 'status'), before)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+  assert.equal(opCount(mounted, 'status'), afterReselect)
   await mounted.harness.dispose()
 })
 
@@ -852,7 +975,7 @@ test('opening a non-selected repository row menu switches to it and addresses it
   mounted.harness.click(repoMenuButton(mounted, 'repo-b'))
   await mounted.harness.flush()
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
   assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-b')
   assert.equal(repoMenuButton(mounted, 'repo-b').props['aria-expanded'], true)
   const [fetch] = collectElements(
@@ -909,16 +1032,22 @@ test('repository rows omit paths and place an adaptive action left of the menu',
     ['remote.publishBranch', 'repositories.menu'],
     'a branch without an upstream offers Publish Branch in the same slot',
   )
-  const syncGlyph = collectElements(
-    syncButtons[0] as TestElement,
-    (element) => element.type === 'path',
+  const syncButton = syncButtons[0]
+  const publishButton = publishButtons[0]
+  assert.ok(syncButton, 'the selected row renders its Sync action')
+  assert.ok(publishButton, 'the publish row renders its Publish action')
+  const syncSvgs = collectElements(syncButton, (element) => element.type === 'svg')
+  const publishSvgs = collectElements(publishButton, (element) => element.type === 'svg')
+  assert.ok(syncSvgs.length > 0, 'the row Sync action renders its glyph')
+  assert.ok(publishSvgs.length > 0, 'the row Publish action renders its glyph')
+  for (const svg of [...syncSvgs, ...publishSvgs]) {
+    assertDecorativeSvg(svg, 'the adaptive row action glyph')
+  }
+  assert.notEqual(
+    glyphOfSvg(syncSvgs[0] as TestElement),
+    glyphOfSvg(publishSvgs[0] as TestElement),
+    'Sync and Publish use distinct adaptive action glyphs',
   )
-  const publishGlyph = collectElements(
-    publishButtons[0] as TestElement,
-    (element) => element.type === 'path',
-  )
-  assert.match(String(syncGlyph[0]?.props.d), /^M14 3\.5V6\.5/)
-  assert.match(String(publishGlyph[0]?.props.d), /^M4\.85 4\.85/)
   await mounted.harness.dispose()
 })
 
@@ -950,21 +1079,25 @@ test('repository row sync actions show divergence with arrows and counts', async
     '4 3',
     'a list-only row shows the counts the Host reported',
   )
-  for (const button of [syncButton('repo-a'), syncButton('repo-b')]) {
-    const paths = collectElements(button, (element) => element.type === 'path').map((path) =>
-      String(path.props.d),
+  for (const [repoId, button] of [
+    ['repo-a', syncButton('repo-a')],
+    ['repo-b', syncButton('repo-b')],
+  ] as const) {
+    const [status] = collectElements(button, (element) => hasClass(element, 'dshgg-syncStatus'))
+    assert.ok(status, `${repoId} keeps the shared divergence display`)
+    const items = collectElements(status, (element) => hasClass(element, 'dshgg-syncItem'))
+    assert.deepEqual(
+      items.map((item) => item.props.title),
+      ['branch.ahead', 'branch.behind'],
+      `${repoId} labels the ahead arrow before the behind arrow`,
     )
-    assert.ok(
-      paths.some((d) => /^M14 3\.5V6\.5/.test(d)),
-      'the sync action uses the Code OSS sync codicon',
-    )
-    assert.ok(
-      paths.some((d) => /^M8 12\.8/.test(d)),
-      'the up arrow pairs with the ahead count',
-    )
-    assert.ok(
-      paths.some((d) => /^M8 3\.2/.test(d)),
-      'the down arrow pairs with the behind count',
+    const glyphs = collectElements(button, (element) => element.type === 'svg')
+    assert.equal(glyphs.length, 3, `${repoId} renders the action glyph and both arrows`)
+    for (const svg of glyphs) assertDecorativeSvg(svg, `${repoId} action glyph`)
+    assert.equal(
+      new Set(glyphs.map((svg) => glyphOfSvg(svg))).size,
+      3,
+      `${repoId} draws the action and both arrows with distinct glyphs`,
     )
   }
   await mounted.harness.dispose()
@@ -1012,7 +1145,7 @@ test('a row sync action selects that repository and runs Sync against its identi
   mounted.harness.click(buttonInside(repoRow(mounted, 'repo-b'), 'remote.sync'))
   await mounted.harness.flush()
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
   assert.equal(lastCall(mounted, 'sync')?.repoId, 'repo-b')
   assert.ok(
     mounted.components.notifications.some(
@@ -1078,7 +1211,7 @@ test('a row publish action selects that repository, publishes it and flips the r
   await mounted.harness.flush()
   await mounted.harness.flush()
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
   const publishedCall = lastCall(mounted, 'publish')
   assert.equal(publishedCall?.repoId, 'repo-b')
   assert.equal(publishedCall?.remote, 'origin')
@@ -1127,6 +1260,30 @@ test('the context-menu gesture on a repository row opens the same actions menu',
   await mounted.harness.dispose()
 })
 
+test('the keyboard context-menu gesture on a repository row opens the same actions menu', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    status: STATUS_A,
+  })
+  mounted.harness.keydown(repoSelect(mounted, 'repo-a'), { key: 'ContextMenu' })
+  await mounted.harness.flush()
+  assert.equal(repoMenuButton(mounted, 'repo-a').props['aria-expanded'], true)
+  assert.ok(
+    collectElements(
+      repositorySection(mounted),
+      (element) => hasClass(element, 'dshgg-menuItem') && elementText(element) === 'scm.fetch',
+    ).length > 0,
+    'the keyboard context gesture opens the row actions',
+  )
+  await mounted.harness.dispose()
+})
+
 test('repository rows switch repositories on Enter and Space', async () => {
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const mounted = await mountGit({
@@ -1139,12 +1296,348 @@ test('repository rows switch repositories on Enter and Space', async () => {
     statusPages: [STATUS_A, STATUS_B, STATUS_A],
     historyPages: [HISTORY_A, HISTORY_B, HISTORY_A],
   })
-  mounted.harness.keydown(repoRow(mounted, 'repo-b'), { key: 'Enter' })
+  const selectB = repoSelect(mounted, 'repo-b')
+  mounted.harness.focus(selectB)
+  assert.equal(focusedElement(), selectB, 'focus lands on the row selection control')
+  assert.equal(documentFocus(), selectB, 'document.activeElement follows that focus')
+  mounted.harness.keydown(selectB, { key: 'Enter' })
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
-  mounted.harness.keydown(repoRow(mounted, 'repo-a'), { key: ' ' })
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+  assert.equal(
+    focusedElement(),
+    repoSelect(mounted, 'repo-b'),
+    'Enter keeps focus on the repository it switches to',
+  )
+  const selectA = repoSelect(mounted, 'repo-a')
+  mounted.harness.focus(selectA)
+  mounted.harness.keydown(selectA, { key: ' ' })
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  assert.equal(
+    focusedElement(),
+    repoSelect(mounted, 'repo-a'),
+    'Space keeps focus on the repository it switches to',
+  )
+  await mounted.harness.dispose()
+})
+
+test('pointer clicks bubble from a row name to its selection control', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+  })
+  const [name] = collectElements(repoRow(mounted, 'repo-b'), (element) =>
+    hasClass(element, 'dshgg-fileName'),
+  )
+  assert.ok(name, 'the row renders its name label')
+  mounted.harness.click(name)
+  await mounted.harness.flush()
+  assert.equal(
+    repoSelected(mounted, 'repo-b'),
+    true,
+    'a click on the non-interactive name bubbles to the row selection button',
+  )
+  await mounted.harness.dispose()
+})
+
+test('repository rows use one roving tab stop with arrow, Home, End and Left/Right navigation', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const selectedB: RepositoryEntry = {
+    ...REPO_B,
+    repoId: 'repo-b',
+    name: 'beta',
+    relativePath: 'sub',
+    root: '/repo/sub',
+  }
+  const deep: RepositoryEntry = {
+    repoId: 'repo-deep',
+    name: 'deep',
+    root: '/repo/sub/deep',
+    relativePath: 'sub/deep',
+    containsSession: false,
+    kind: 'repository',
+  }
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, selectedB, deep],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+  })
+  assert.equal(activeRepoName(mounted), 'alpha')
+  mounted.harness.focus(repoSelect(mounted, 'repo-a'))
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-a'))
+
+  const press = async (key: string, event: { preventDefault?: () => void } = {}): Promise<void> => {
+    const active = focusedElement()
+    assert.ok(active, 'a repository row control holds focus before the key')
+    mounted.harness.keydown(active, { ...event, key })
+    await mounted.harness.flush()
+  }
+
+  let prevented = false
+  await press('ArrowDown', {
+    preventDefault: () => {
+      prevented = true
+    },
+  })
+  assert.ok(prevented, 'arrow keys stay inside the repository list')
+  assert.equal(activeRepoName(mounted), 'beta')
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-b'), 'ArrowDown moves focus')
+  assert.equal(documentFocus(), repoSelect(mounted, 'repo-b'))
+  assert.equal(repoSelected(mounted, 'repo-a'), true, 'moving the active row does not select it')
+
+  await press('End')
+  assert.equal(activeRepoName(mounted), 'deep')
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-deep'))
+
+  await press('Home')
+  assert.equal(activeRepoName(mounted), 'alpha')
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-a'))
+
+  await press('ArrowRight')
+  assert.equal(activeRepoName(mounted), 'beta')
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-b'))
+
+  await press('ArrowLeft')
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], false)
+  assert.equal(repoSelect(mounted, 'repo-b').props['aria-expanded'], false)
+  assert.equal(
+    focusedElement(),
+    repoSelect(mounted, 'repo-b'),
+    'collapsing a row in place leaves focus on it',
+  )
+  assert.deepEqual(
+    repositoryRows(mounted).map((row) => {
+      const [name] = collectElements(row, (element) => hasClass(element, 'dshgg-fileName'))
+      assert.ok(name)
+      return elementText(name)
+    }),
+    ['alpha', 'beta'],
+    'ArrowLeft collapses an expanded row in place',
+  )
+
+  await press('ArrowLeft')
+  assert.equal(
+    activeRepoName(mounted),
+    'alpha',
+    'ArrowLeft from a collapsed row moves to its parent',
+  )
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-a'))
+
+  await press('ArrowRight')
+  assert.equal(activeRepoName(mounted), 'beta')
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-b'))
+  await press('ArrowRight')
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], true)
+  assert.equal(activeRepoName(mounted), 'beta', 'ArrowRight expands a collapsed row in place')
+  assert.equal(
+    focusedElement(),
+    repoSelect(mounted, 'repo-b'),
+    'expanding in place leaves focus on the row',
+  )
+
+  await press('ArrowDown')
+  assert.equal(activeRepoName(mounted), 'deep')
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-deep'))
+  await press('ArrowLeft')
+  assert.equal(activeRepoName(mounted), 'beta', 'ArrowLeft from a leaf moves to its parent')
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-b'))
+
+  await press('ArrowUp')
+  assert.equal(activeRepoName(mounted), 'alpha')
+  assert.equal(focusedElement(), repoSelect(mounted, 'repo-a'))
+  await mounted.harness.dispose()
+})
+
+test('only the active repository row exposes its sync and menu actions to Tab', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const deep: RepositoryEntry = {
+    repoId: 'repo-deep',
+    name: 'deep',
+    root: '/repo/sub/deep',
+    relativePath: 'sub/deep',
+    containsSession: false,
+    kind: 'repository',
+  }
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B, deep],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+    syncActions: { 'repo-a': 'sync', 'repo-b': 'sync', 'repo-deep': 'sync' },
+  })
+  const actionTabIndexes = (): number[] =>
+    ['repo-a', 'repo-b', 'repo-deep'].flatMap((repoId) => [
+      buttonInside(repoRow(mounted, repoId), 'remote.sync').props.tabIndex as number,
+      repoMenuButton(mounted, repoId).props.tabIndex as number,
+    ])
+  assert.deepEqual(actionTabIndexes(), [0, 0, -1, -1, -1, -1])
+
+  const selectA = repoSelect(mounted, 'repo-a')
+  mounted.harness.focus(selectA)
+  mounted.harness.keydown(selectA, { key: 'ArrowDown' })
+  await mounted.harness.flush()
+  assert.equal(activeRepoName(mounted), 'beta')
+  assert.deepEqual(
+    actionTabIndexes(),
+    [-1, -1, 0, 0, -1, -1],
+    'moving the active row moves its action buttons into the Tab order',
+  )
+  mounted.harness.focus(buttonInside(repoRow(mounted, 'repo-b'), 'remote.sync'))
+  assert.equal(
+    focusedElement(),
+    buttonInside(repoRow(mounted, 'repo-b'), 'remote.sync'),
+    'the active row actions are reachable controls',
+  )
+  await mounted.harness.dispose()
+})
+
+test('shared icon buttons and menu triggers keep the native Tab order by default', async () => {
+  const mounted = await mountGit()
+  assert.equal(toolbarButton(mounted, 'refresh').props.tabIndex, undefined)
+  assert.equal(toolbarButton(mounted, 'menu.more').props.tabIndex, undefined)
+  await mounted.harness.dispose()
+})
+
+test('a row context menu opens from its selection control and Escape bubbles from a focused menu item', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    status: STATUS_A,
+  })
+  const select = repoSelect(mounted, 'repo-a')
+  mounted.harness.focus(select)
+  let prevented = false
+  mounted.harness.contextmenu(select, {
+    clientX: 12,
+    clientY: 34,
+    preventDefault: () => {
+      prevented = true
+    },
+  })
+  await mounted.harness.flush()
+  assert.ok(prevented, 'the context-menu gesture is consumed')
+  const trigger = repoMenuButton(mounted, 'repo-a')
+  assert.equal(trigger.props['aria-expanded'], true, 'the context menu bubbles to the row')
+  const [item] = collectElements(
+    repositorySection(mounted),
+    (element) =>
+      element.type === 'button' &&
+      hasClass(element, 'dshgg-menuItem') &&
+      elementText(element) === 'scm.fetch',
+  )
+  assert.ok(item, 'the row menu offers its commands')
+  mounted.harness.focus(item)
+  assert.equal(focusedElement(), item, 'a menu item can hold focus')
+  const fetches = opCount(mounted, 'fetch')
+  mounted.harness.keydown(item, { key: 'Escape' })
+  await mounted.harness.flush()
+  assert.equal(trigger.props['aria-expanded'], false, 'Escape closes the row menu')
+  assert.equal(
+    collectElements(repositorySection(mounted), (element) => hasClass(element, 'dshgg-menuItem'))
+      .length,
+    0,
+    'the menu rows are gone after Escape',
+  )
+  assert.equal(
+    focusedElement(),
+    repoMenuButton(mounted, 'repo-a'),
+    'closing the menu returns focus to its trigger',
+  )
+  assert.equal(opCount(mounted, 'fetch'), fetches, 'Escape runs no menu command')
+  await mounted.harness.dispose()
+})
+
+test('Escape from a focused control inside a details card bubbles to the panel', async () => {
+  const mounted = await mountGit({
+    preferenceForm: viewForm({ repositories: true, workspace: true, graph: true }),
+  })
+  await openCommitDetails(mounted)
+  const back = buttonByLabel(mounted.harness, 'commitDetails.back')
+  mounted.harness.focus(back)
+  assert.equal(focusedElement(), back, 'the card control takes focus')
+  let prevented = false
+  let stopped = false
+  mounted.harness.keydown(back, {
+    key: 'Escape',
+    preventDefault: () => {
+      prevented = true
+    },
+    stopPropagation: () => {
+      stopped = true
+    },
+  })
+  await mounted.harness.flush()
+  assert.ok(prevented && stopped, 'the panel consumes Escape from the focused control')
+  const [leaving] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion'))
+  assert.ok(leaving, 'the details card starts its leave transition')
+  assert.equal(leaving.props['data-phase'], 'leave')
+  await finishMotion(mounted.harness)
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion')).length,
+    0,
+  )
+  assert.equal(
+    focusedElement(),
+    null,
+    'removing the focused card returns focus to the document body',
+  )
+  await mounted.harness.dispose()
+})
+
+test('selecting a repository under a collapsed ancestor expands its ancestors automatically', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+  })
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 1)
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+
+  mounted.harness.click(pickerChip(mounted))
+  await mounted.harness.flush()
+  const betaChoice = pickerRows(mounted, 'sections.repositories').find((row) =>
+    elementText(row).includes('beta'),
+  )
+  assert.ok(betaChoice, 'the toolbar picker offers the nested repository')
+  mounted.harness.click(betaChoice)
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+  assert.equal(
+    repoDisclosure(mounted, 'repo-a').props['aria-expanded'],
+    true,
+    'the selected repository makes its collapsed ancestor visible',
+  )
+  assert.equal(repositoryRows(mounted).length, 2)
   await mounted.harness.dispose()
 })
 
@@ -1157,14 +1650,14 @@ test('manual refresh reloads repositories and falls back once when the selection
   assert.equal(repositoryRows(mounted).length, 2)
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
   assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-b')
 
   mounted.harness.click(toolbarButton(mounted, 'refresh'))
   await mounted.harness.flush()
   await mounted.harness.flush()
   assert.equal(repositoryRows(mounted).length, 1)
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
   assert.equal(
     mounted.components.notifications.filter(
       (notification) => notification.text === 'repositories.missing',
@@ -1208,8 +1701,8 @@ test('switching repositories reloads data, resets transient surfaces and restore
 
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], false)
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+  assert.equal(repoSelected(mounted, 'repo-a'), false)
   assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], false)
   assert.match(mounted.harness.text(), /feature-b/)
   assert.match(mounted.harness.text(), /Beta commit/)
@@ -1265,17 +1758,38 @@ test('a running write disables switching and hiding Repositories does not redisc
   mounted.harness.click(buttonInside(row, 'actions.stage'))
   await mounted.harness.flush()
   assert.equal(repoRow(mounted, 'repo-b').props['aria-disabled'], 'true')
-  assert.equal(repoRow(mounted, 'repo-b').props.tabIndex, -1)
+  assert.equal(repoSelect(mounted, 'repo-b').props.disabled, true)
+  assert.equal(repoSelect(mounted, 'repo-b').props.tabIndex, -1)
   assert.equal(repoMenuButton(mounted, 'repo-b').props.disabled, true)
+  assert.equal(repoMenuButton(mounted, 'repo-b').props.tabIndex, -1)
   assert.equal(
     buttonInside(repoRow(mounted, 'repo-b'), 'remote.sync').props.disabled,
     true,
     'a running write also disables the row sync action',
   )
+  assert.equal(
+    buttonInside(repoRow(mounted, 'repo-b'), 'remote.sync').props.tabIndex,
+    -1,
+    'a running write also removes the row actions from the Tab order',
+  )
   assert.equal(repoDisclosure(mounted, 'repo-a').props.disabled, true)
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  const disabledSelect = repoSelect(mounted, 'repo-b')
+  mounted.harness.focus(disabledSelect)
+  assert.notEqual(
+    focusedElement(),
+    disabledSelect,
+    'a disabled repository control cannot take focus while a write runs',
+  )
+  mounted.harness.keydown(disabledSelect, { key: ' ' })
+  await mounted.harness.flush()
+  assert.equal(
+    repoSelected(mounted, 'repo-a'),
+    true,
+    'keyboard activation is unavailable while busy',
+  )
 
   await toggleToolbarView(mounted, 'sections.repositories')
   assert.equal(opCount(mounted, 'repositories'), 1, 'hiding the partition does not rediscover')
@@ -1289,7 +1803,7 @@ test('a running write disables switching and hiding Repositories does not redisc
   await mounted.harness.flush()
   await mounted.harness.flush()
   assert.equal(opCount(mounted, 'repositories'), 1, 'finishing the write does not rediscover')
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
   assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
   await mounted.harness.dispose()
 })
@@ -1496,7 +2010,7 @@ test('discovery failures show a retryable state and keep an existing list and se
   second.harness.click(toolbarButton(second, 'refresh'))
   await second.harness.flush()
   assert.equal(repositoryRows(second).length, 2, 'the existing list stays visible')
-  assert.equal(repoRow(second, 'repo-a').props['aria-selected'], true)
+  assert.equal(repoSelected(second, 'repo-a'), true)
   const section = repositorySection(second)
   assert.match(elementText(section), /git said no/)
   const retry = collectElements(
@@ -1525,42 +2039,45 @@ test('hiding Repositories keeps the selected repository and discovered descendan
     },
     statusPages: [STATUS_A, STATUS_B],
   })
-  mounted.harness.click(repoRow(mounted, 'repo-b'))
-  await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
   const beforeRepositories = opCount(mounted, 'repositories')
   const beforeStatus = opCount(mounted, 'status')
+
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 1)
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
 
   await toggleToolbarView(mounted, 'sections.repositories')
   assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], false)
   assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
   assert.equal(opCount(mounted, 'status'), beforeStatus)
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
 
   await toggleToolbarView(mounted, 'sections.repositories')
   assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], true)
   assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
   assert.equal(opCount(mounted, 'status'), beforeStatus)
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
-  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
-  await mounted.harness.flush()
-  assert.equal(repositoryRows(mounted).length, 1)
-  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
-
-  await toggleToolbarView(mounted, 'sections.repositories')
-  assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
-  await toggleToolbarView(mounted, 'sections.repositories')
-  assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
   assert.equal(
     repositoryRows(mounted).length,
     1,
     'the collapse state survives hiding and re-showing Repositories',
   )
   assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
   mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
   await mounted.harness.flush()
   assert.equal(repositoryRows(mounted).length, 2)
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  mounted.harness.click(repoSelect(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+  const afterSelectStatus = opCount(mounted, 'status')
+  await toggleToolbarView(mounted, 'sections.repositories')
+  await toggleToolbarView(mounted, 'sections.repositories')
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+  assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
+  assert.equal(opCount(mounted, 'status'), afterSelectStatus)
   await mounted.harness.dispose()
 })
 
@@ -1581,7 +2098,7 @@ test('a repository-not-found answer rediscovers and does not keep addressing the
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
   assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
   assert.equal(
     mounted.components.notifications.filter(
@@ -1630,4 +2147,246 @@ test('hiding Workspace or Commit graph closes the transient surfaces they own', 
     'hiding Commit graph closes the commit details overlay',
   )
   await mounted.harness.dispose()
+})
+
+test('returning to a repository advances its generation and drops the older answer', async (t) => {
+  const gate = deferred()
+  t.after(() => gate.release())
+  const staleRemotes: RemotesResult = {
+    remotes: [
+      {
+        name: 'stale-origin',
+        fetchUrl: 'https://example.test/stale.git',
+        pushUrl: 'https://example.test/stale.git',
+      },
+    ],
+  }
+  const freshRemotes: RemotesResult = {
+    remotes: [
+      {
+        name: 'fresh-origin',
+        fetchUrl: 'https://example.test/fresh.git',
+        pushUrl: 'https://example.test/fresh.git',
+      },
+    ],
+  }
+  const publishStatus = createStatus({
+    repo: createRepo({
+      root: '/repo',
+      cwd: '/repo',
+      branch: 'feature-a',
+      upstream: null,
+      ahead: 0,
+      behind: 0,
+    }),
+    files: STATUS.files,
+  })
+  const mounted = await mountGit({
+    preferenceForm: viewForm({ repositories: true, workspace: true, graph: true }),
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [publishStatus, STATUS_B, publishStatus],
+    historyPages: [HISTORY_A, HISTORY_B, HISTORY_A],
+    remotesPages: [staleRemotes, freshRemotes],
+    remotesGates: [gate.promise, undefined],
+  })
+  await openRemoteMenu(mounted)
+  assert.equal(remotesCalls(mounted), 1, 'opening the menu reads the first repository remotes')
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(repoSelected(mounted, 'repo-b'), true)
+  mounted.harness.click(repoRow(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  const beforeReopen = remotesCalls(mounted)
+  await openRemoteMenu(mounted)
+  await mounted.harness.flush()
+  assert.ok(
+    remotesCalls(mounted) > beforeReopen,
+    'returning to the same repository identity starts a fresh remotes read',
+  )
+  gate.release()
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  mounted.harness.click(remoteMenuItem(mounted, 'remote.publishBranch'))
+  await mounted.harness.flush()
+  assert.equal(
+    lastCall(mounted, 'publish')?.remote,
+    'fresh-origin',
+    'the late answer from the earlier generation is dropped',
+  )
+  await mounted.harness.dispose()
+})
+
+test('the mini React host models focus, bubbling, currentTarget and default prevention', async () => {
+  const log: string[] = []
+  const seen: Array<{
+    handler: string
+    target: unknown
+    currentTarget: unknown
+    prevented: boolean
+  }> = []
+  const first = {
+    type: 'button',
+    props: {
+      onFocus: () => log.push('first-focus'),
+      onBlur: () => log.push('first-blur'),
+      onClick: (event: TestEvent) => {
+        log.push('first-click')
+        seen.push({
+          handler: 'first-click',
+          target: event.target,
+          currentTarget: event.currentTarget,
+          prevented: event.defaultPrevented === true,
+        })
+        event.stopPropagation()
+      },
+      onKeyDown: (event: TestEvent) => {
+        log.push('first-key')
+        event.stopPropagation()
+      },
+    },
+    children: ['first'],
+  }
+  const second = {
+    type: 'button',
+    props: {
+      onClick: (event: TestEvent) => {
+        log.push('second-click')
+        seen.push({
+          handler: 'second-click',
+          target: event.target,
+          currentTarget: event.currentTarget,
+          prevented: event.defaultPrevented === true,
+        })
+        event.preventDefault()
+      },
+      onKeyDown: (event: TestEvent) => {
+        log.push('second-key')
+        seen.push({
+          handler: 'second-key',
+          target: event.target,
+          currentTarget: event.currentTarget,
+          prevented: event.defaultPrevented === true,
+        })
+        event.preventDefault()
+      },
+    },
+    children: ['second'],
+  }
+  const tree = {
+    type: 'div',
+    props: {
+      onClick: (event: TestEvent) => {
+        log.push('root-click')
+        seen.push({
+          handler: 'root-click',
+          target: event.target,
+          currentTarget: event.currentTarget,
+          prevented: event.defaultPrevented === true,
+        })
+      },
+      onKeyDown: (event: TestEvent) => {
+        log.push('root-key')
+        seen.push({
+          handler: 'root-key',
+          target: event.target,
+          currentTarget: event.currentTarget,
+          prevented: event.defaultPrevented === true,
+        })
+      },
+    },
+    children: [{ type: 'section', props: {}, children: [first, second] }],
+  }
+  const harness = createHarness({
+    fetch: async () => {
+      throw new Error('the host contract test never calls fetch')
+    },
+    component: () => tree,
+    props: {},
+  })
+  await harness.render()
+  const doc = globalThis.document as unknown as {
+    body?: unknown
+    addEventListener(type: string, listener: unknown, capture?: boolean): void
+    removeEventListener(type: string, listener: unknown, capture?: boolean): void
+  }
+  const documentSeen: Array<{ key: string; currentTarget: unknown; prevented: boolean }> = []
+  const documentListener = (event: TestEvent): void => {
+    documentSeen.push({
+      key: event.key ?? '',
+      currentTarget: event.currentTarget,
+      prevented: event.defaultPrevented === true,
+    })
+  }
+  try {
+    const [a, b] = harness.findAll((element) => element.type === 'button')
+    const rootElement = harness.findAll((element) => element.type === 'div')[0]
+    assert.ok(a)
+    assert.ok(b)
+    assert.ok(rootElement)
+    assert.equal(a.parentElement?.type, 'section', 'parentElement links to the rendered parent')
+    assert.equal(a.isConnected, true, 'committed elements report themselves connected')
+
+    a.focus?.()
+    assert.equal(documentFocus(), a, 'focus sets document.activeElement')
+    assert.equal(focusedElement(), a)
+    assert.deepEqual(log, ['first-focus'])
+    a.blur?.()
+    assert.equal(focusedElement(), null, 'blur returns focus to the document body')
+    assert.equal(documentFocus(), doc.body)
+    assert.deepEqual(log, ['first-focus', 'first-blur'])
+    harness.focus(a)
+    assert.equal(focusedElement(), a)
+
+    harness.click(a)
+    assert.equal(log.at(-1), 'first-click')
+    assert.deepEqual(seen.at(-1), {
+      handler: 'first-click',
+      target: a,
+      currentTarget: a,
+      prevented: false,
+    })
+    assert.equal(
+      seen.some((entry) => entry.handler === 'root-click'),
+      false,
+      'stopPropagation keeps the click from its ancestors',
+    )
+
+    harness.click(b)
+    assert.deepEqual(log.slice(-2), ['second-click', 'root-click'])
+    const secondClick = seen.find((entry) => entry.handler === 'second-click')
+    const rootClick = seen.find((entry) => entry.handler === 'root-click')
+    assert.equal(secondClick?.target, b)
+    assert.equal(secondClick?.currentTarget, b)
+    assert.equal(secondClick?.prevented, false)
+    assert.equal(rootClick?.target, b)
+    assert.equal(rootClick?.currentTarget, rootElement)
+    assert.equal(rootClick?.prevented, true, 'preventDefault is visible to later handlers')
+
+    doc.addEventListener('keydown', documentListener)
+    harness.keydown(b, { key: 'Escape' })
+    assert.deepEqual(log.slice(-2), ['second-key', 'root-key'])
+    const rootKey = seen.find((entry) => entry.handler === 'root-key')
+    assert.equal(rootKey?.target, b)
+    assert.equal(rootKey?.currentTarget, rootElement)
+    assert.equal(rootKey?.prevented, true)
+    assert.deepEqual(documentSeen, [{ key: 'Escape', currentTarget: doc, prevented: true }])
+
+    const rootKeyCount = seen.filter((entry) => entry.handler === 'root-key').length
+    harness.keydown(a, { key: 'Escape' })
+    assert.equal(log.at(-1), 'first-key')
+    assert.equal(
+      seen.filter((entry) => entry.handler === 'root-key').length,
+      rootKeyCount,
+      'stopPropagation keeps the key from its ancestors',
+    )
+    assert.equal(documentSeen.length, 1, 'stopPropagation keeps the key from document listeners')
+  } finally {
+    doc.removeEventListener('keydown', documentListener)
+    await harness.dispose()
+  }
 })

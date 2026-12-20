@@ -95,7 +95,7 @@ pnpm check                     # 只读质量门禁：类型、Biome、测试、
 pnpm lint:fix                  # 应用安全的 Biome lint/导入/格式化修复
 pnpm format                    # 只做格式化
 pnpm dev                       # 同时监视两侧；Host 改动仍需重启
-pnpm verify:contract           # 针对真实 DSH 安装的额外集成门禁
+pnpm verify:contract           # 真实 DSH 契约门禁；需显式 --dsh-root 或 DSH_ROOT
 ```
 
 在 DSH 的 `workspace-write` 沙箱下于 Linux 安装会以
@@ -114,8 +114,10 @@ XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime" pnpm install --frozen-lockfile
 `pnpm check` 有意**不**先构建：缺失或过期的生成产物必须失败，而不是悄悄自我
 修复。CI 在冻结安装后运行 `pnpm build`，再于 Node 24 和 26 上运行同一套门禁：
 24 是受支持 Host 实际运行的版本线，26 是 0.2.3 Host 允许的更新线。
-`pnpm verify:contract` 单独运行，因为
-CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装位置。同一门禁
+本地运行 `pnpm verify:contract` 需要已安装的 DSH 根目录：使用
+`--dsh-root <目录>` 或设置 `DSH_ROOT`，不会猜测安装位置。CI 与发布工作流会在
+便携门禁之后，把固定版本的公开 DSH 注册表包安装到 `.temp/dsh-contract`，并对该
+目录运行 `pnpm verify:contract`；契约检查失败会阻断流程。同一门禁
 还会检查未使用的声明与运行时导入图：Host/浏览器隔离、仅类型的共享契约、纯模块
 边界、循环依赖和不可达的生产模块。架构测试包含故意违规，以确保这些规则不会悄悄
 变成空操作。
@@ -128,6 +130,10 @@ CI 不提供 DSH；可用 `--dsh-root <目录>` 或 `DSH_ROOT` 覆盖安装位�
 随之生成的 source map 只留在本地，不随包发布。切勿手改这些产物。从源码目录
 安装或运行测试前必须先构建；安装已发布的包不需要构建、TypeScript loader 或
 开发依赖。开发依赖不会运行安装脚本；平台二进制包直接提供 esbuild 与 Biome。
+
+开发类型包跟随 Node 24 线（`@types/node` `^24.19.5`）。手动执行 `pnpm publish`
+时，`prepublishOnly` 会先重新构建产物并运行 `pnpm check` 再上传；Release
+workflow 在创建 GitHub Release 前也会执行同样的构建、检查与真实 DSH 契约检查。
 
 模块边界、loader 契约与构建及质量门禁见[架构说明](<docs/ARCHITECTURE.md>)
 （英文）；贡献流程与审查规则见[贡献指南](<CONTRIBUTING.zh.md>) /

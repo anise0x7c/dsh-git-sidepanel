@@ -9,7 +9,7 @@
  * every read is bounded by its own deadline, and nothing writes after the page
  * unmounts.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createCaller } from '../data/caller.ts'
 import { createTokenScope } from '../panel/async-guard.ts'
 import type {
@@ -139,7 +139,9 @@ export function useAiCommitSettings(options: UseAiCommitSettingsOptions): AiComm
   const savedRef = useRef(saved)
   const [draft, setDraft] = useState<AiCommitSettings>(saved)
   const draftRef = useRef(draft)
-  draftRef.current = draft
+  useLayoutEffect(() => {
+    draftRef.current = draft
+  }, [draft])
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [notice, setNotice] = useState<AiCommitNotice | null>(null)

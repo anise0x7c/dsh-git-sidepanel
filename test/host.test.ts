@@ -382,6 +382,63 @@ test('the output channel reports this Session Git work and pages by cursor', asy
   assert.deepEqual(empty.body.value.entries, [], 'clearing removes only the Session entries')
 })
 
+test('two Sessions read and clear their own output independently', async () => {
+  const host = createFakeContext(repo, {}, { sessionDirectories: { 'session-2': repo } })
+  const extra = routeServer(host.routes)
+  await new Promise<void>((resolve) => extra.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${serverPort(extra)}`
+  try {
+    const firstStatus = await callAt(url, 'status')
+    assert.equal(firstStatus.status, 200)
+    const first = await callAt(url, 'output')
+    assert.ok(first.body.value.entries.length > 0)
+    const secondEmpty = await requestWithRepository<GitGraphRpcValues['output']>(
+      url,
+      'session-2',
+      'output',
+      {},
+    )
+    assert.equal(secondEmpty.status, 200)
+    if (secondEmpty.body.ok) {
+      assert.deepEqual(secondEmpty.body.value.entries, [], 'the other Session starts empty')
+    }
+
+    const secondStatus = await requestWithRepository<GitGraphRpcValues['status']>(
+      url,
+      'session-2',
+      'status',
+      {},
+    )
+    assert.equal(secondStatus.status, 200)
+    const second = await requestWithRepository<GitGraphRpcValues['output']>(
+      url,
+      'session-2',
+      'output',
+      {},
+    )
+    const secondCount = second.body.ok ? second.body.value.entries.length : 0
+    assert.ok(secondCount > 0, 'the second Session records its own Git work')
+
+    const cleared = await callAt(url, 'clear-output')
+    assert.equal(cleared.status, 200)
+    assert.deepEqual((await callAt(url, 'output')).body.value.entries, [])
+    const kept = await requestWithRepository<GitGraphRpcValues['output']>(
+      url,
+      'session-2',
+      'output',
+      {},
+    )
+    assert.equal(
+      kept.body.ok ? kept.body.value.entries.length : 0,
+      secondCount,
+      'clearing one Session leaves the other Session entries intact',
+    )
+  } finally {
+    await new Promise<void>((resolve) => extra.close(() => resolve()))
+    host.dispose()
+  }
+})
+
 test('the output channel opens outside a repository and rejects a bad cursor', async () => {
   const outside = join(tmpRoot, 'output-plain')
   await mkdir(outside, { recursive: true })
@@ -415,7 +472,7 @@ test('the output channel opens outside a repository and rejects a bad cursor', a
   assert.equal(invalidChannel.body.error.code, 'bad-request')
 })
 
-test('a refused request body is recorded in the plugin channel', async () => {
+test('a refused request body is not exposed in the plugin channel', async () => {
   const response = await fetch(`${base}/api/dsh-git-sidepanel/rpc`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
@@ -423,21 +480,29 @@ test('a refused request body is recorded in the plugin channel', async () => {
   })
   assert.equal(response.status, 400)
   const plugin = await call('output', { channel: 'plugin' })
-  assert.ok(
+  assert.equal(
     plugin.body.value.entries.some(
       (entry) =>
         entry.level === 'warning' &&
         entry.scope === 'body' &&
         entry.message === 'json-parse: 1 bytes',
     ),
-    'the refused body names its stage and size, never its text',
+    false,
+    'a refused body has no Session to belong to, so no panel reads it',
   )
 })
 
 test('an unexpected dispatch failure is recorded in the plugin channel', async () => {
   // The Session registry throws once, so the failed request has no Host-side
   // explanation of its own; the following read resolves normally.
-  const host = createFakeContext(repo, {}, { sessionsError: new Error('session registry offline') })
+  const host = createFakeContext(
+    repo,
+    {},
+    {
+      sessionsError: new Error('session registry offline'),
+      sessionDirectories: { 'session-2': repo },
+    },
+  )
   const extra = routeServer(host.routes)
   await new Promise<void>((resolve) => extra.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${serverPort(extra)}`
@@ -457,6 +522,20 @@ test('an unexpected dispatch failure is recorded in the plugin channel', async (
       ),
       'the crashed dispatch leaves a Host-side row',
     )
+    const other = await requestWithRepository<GitGraphRpcValues['output']>(
+      url,
+      'session-2',
+      'output',
+      { channel: 'plugin' },
+    )
+    assert.equal(other.status, 200)
+    if (other.body.ok) {
+      assert.deepEqual(
+        other.body.value.entries,
+        [],
+        'another Session cannot read the failed request plugin row',
+      )
+    }
   } finally {
     await new Promise<void>((resolve) => extra.close(() => resolve()))
     host.dispose()
@@ -1331,7 +1410,7 @@ test('unwatch releases the repository and a stale subscription expires', async (
   // A panel that stops polling (a closed tab) must not keep the Host watching.
   const registry = createRepositoryWatchRegistry({ debounceMs: 40, idleMs: 300 })
   try {
-    const started = await registry.watch(released, 'idle-panel')
+    const started = await registry.watch(released, 'idle-panel', 'session-1')
     assert.equal(started.watching, true)
     await writeFile(join(released, 'other.txt'), 'x')
     await sleep(150)
@@ -1339,7 +1418,7 @@ test('unwatch releases the repository and a stale subscription expires', async (
     await sleep(400)
     await writeFile(join(released, 'late.txt'), 'y')
     await sleep(200)
-    const reconnected = await registry.watch(released, 'idle-panel')
+    const reconnected = await registry.watch(released, 'idle-panel', 'session-1')
     assert.deepEqual(reconnected, { watching: true, worktree: 0, references: 0 })
   } finally {
     registry.dispose()
@@ -1373,13 +1452,13 @@ test('a burst of working-tree changes becomes one watch update', async () => {
 
   const registry = createRepositoryWatchRegistry({ debounceMs: 80, idleMs: 5000 })
   try {
-    const initial = await registry.watch(burst, 'burst-panel')
+    const initial = await registry.watch(burst, 'burst-panel', 'session-1')
     assert.equal(initial.watching, true)
     for (let index = 0; index < 8; index += 1) {
       await writeFile(join(burst, `burst-${index}.txt`), `${index}\n`)
     }
     await sleep(300)
-    const settled = await registry.watch(burst, 'burst-panel')
+    const settled = await registry.watch(burst, 'burst-panel', 'session-1')
     assert.equal(settled.worktree, 1, 'the burst coalesces into one update')
     assert.equal(settled.references, 0, 'a working-tree burst does not move references')
   } finally {

@@ -5,7 +5,7 @@
  * when the panel says this channel is the active one.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MAX_OUTPUT_LINES, OUTPUT_POLL_INTERVAL_MS } from '../../constants.ts'
 import { toFailure } from '../../data/caller.ts'
 import type { Failure, OutputChannel, OutputEntry, SessionCall } from '../../types/domain.ts'
@@ -61,7 +61,9 @@ export function useOutputLog(options: UseOutputLogOptions): OutputLogState {
   const inFlight = useRef(false)
   const clearing = useRef(false)
   const hasLines = useRef(false)
-  hasLines.current = lines.length > 0
+  useLayoutEffect(() => {
+    hasLines.current = lines.length > 0
+  }, [lines])
   const guard = useRequestGuard(refs)
 
   const load = useCallback(

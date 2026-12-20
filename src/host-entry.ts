@@ -20,13 +20,7 @@ import type { HostContext } from './host/context.ts'
 import { GitGraphError, normalizeFailure } from './host/errors.ts'
 import { readJsonBody, sendJson } from './host/http/respond.ts'
 import { isTrustedRequest } from './host/http/trust.ts'
-import {
-  logPluginError,
-  logPluginInfo,
-  logPluginWarning,
-  reasonLine,
-  resetOutput,
-} from './host/output.ts'
+import { logPluginError, logPluginWarning, reasonLine, resetOutput } from './host/output.ts'
 import { createRepositoryDirectory } from './host/repository-directory.ts'
 import { dispatch, HEALTH_PATH, RPC_PATH } from './host/rpc.ts'
 import { createRepositoryWatchRegistry } from './host/watch/registry.ts'
@@ -103,12 +97,6 @@ function guardRequest(
 export function apply(ctx: HostContext, config?: PluginConfig): () => void {
   // Each loaded plugin instance starts a fresh output channel.
   resetOutput()
-  // The first row proves the channel works and when this instance loaded; the
-  // plugin tab would otherwise stay blank until something failed.
-  logPluginInfo(
-    'lifecycle',
-    'Plugin instance started; refused requests and unexpected failures are recorded here',
-  )
   // One registry per plugin instance: every panel of every Session shares the
   // watchers of a repository, and unloading the plugin closes all of them.
   const registry = createRepositoryWatchRegistry()

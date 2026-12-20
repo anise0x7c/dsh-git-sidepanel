@@ -9,6 +9,19 @@ is the `engines.dsh` range in `package.json`.
   entry stays in the toolbar's **More actions...** menu.
 - Remove the repository icon from the toolbar's repository and branch picker
   trigger, leaving the repository name, branch glyph and branch information.
+- Refuse cloning into a destination that passes through or is a symbolic link,
+  or resolves outside the Session directory, without writing outside it.
+- Stop timed-out Git commands even when a hook leaves descendants holding
+  output open, answer within bounds and report output-limit failures
+  separately from timeouts.
+- Keep each Session's output logs private, drop entries with no Session and
+  redact repository paths from watcher logs.
+- Make the Repositories list accessible and keyboard-friendly with semantic
+  list rows, one roving tab stop, arrow-key navigation and automatic expansion
+  of the selected repository's ancestors.
+- Require an explicit DSH root for the contract check, run it in CI and the
+  release workflow against pinned public DSH packages, and run the read-only
+  gate before `pnpm publish`.
 
 ## 1.7.0
 

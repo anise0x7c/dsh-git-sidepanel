@@ -121,7 +121,7 @@ pnpm check                     # read-only quality gate: types, Biome, tests, fr
 pnpm lint:fix                  # apply safe Biome lint/import/format fixes
 pnpm format                    # formatting only
 pnpm dev                       # watch both halves; Host changes still need restart
-pnpm verify:contract           # extra integration gate against a real DSH installation
+pnpm verify:contract           # real DSH contract gate; needs --dsh-root or DSH_ROOT
 ```
 
 On Linux under DSH's `workspace-write` sandbox the install is rejected with
@@ -142,9 +142,12 @@ ignored `.temp/` folder.
 artifacts must fail rather than silently repair themselves. CI runs
 `pnpm build` and then the same gate on Node 24 and 26 after a frozen
 installation: 24 is the line every supported Host runs, and 26 is the newer
-line a 0.2.3 Host admits. `pnpm verify:contract` is
-separate because CI does not ship DSH; override its installation with
-`--dsh-root <directory>` or `DSH_ROOT`. The same gate checks unused
+line a 0.2.3 Host admits. Locally, `pnpm verify:contract` needs an installed
+DSH root: pass `--dsh-root <directory>` or set `DSH_ROOT` (it does not guess an
+installation path). CI and the release workflow install the pinned public DSH registry
+packages into `.temp/dsh-contract` and run `pnpm verify:contract` against that
+root after the portable gate; a failed contract check blocks the run. The same
+gate checks unused
 declarations and the runtime import graph: Host/browser isolation, shared
 type-only contracts, pure-module boundaries, cycles and unreachable executable
 production modules. Architecture tests include intentional violations so these
@@ -162,6 +165,11 @@ installing it;
 installing the published package needs no build, TypeScript loader or development
 dependencies. Development dependencies do not run install scripts; platform
 binary packages provide esbuild and Biome directly.
+
+Development types follow the Node 24 line (`@types/node` `^24.19.5`). A manual
+`pnpm publish` runs `prepublishOnly`, which rebuilds the artifacts and runs
+`pnpm check` before uploading; the Release workflow runs the same build, check
+and installed-DSH contract check before it creates the GitHub Release.
 
 See [Architecture](<docs/ARCHITECTURE.md>) for module boundaries, loader
 contracts and the build and quality gates, [Contributing](<CONTRIBUTING.md>) /

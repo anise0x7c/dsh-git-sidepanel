@@ -4,7 +4,7 @@
  * restores it; leaving the panel drops every draft.
  */
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /** Inputs of {@link useCommitDraft}. */
 export interface UseCommitDraftOptions {
@@ -36,7 +36,9 @@ export function useCommitDraft(options: UseCommitDraftOptions): CommitDraftState
   const drafts = useRef(new Map<string, string>())
   const owner = useRef<string | null>(repoId)
   const changed = useRef(onRepositoryChanged)
-  changed.current = onRepositoryChanged
+  useLayoutEffect(() => {
+    changed.current = onRepositoryChanged
+  }, [onRepositoryChanged])
   const setMessage = useCallback<Dispatch<SetStateAction<string>>>((next) => {
     const value = typeof next === 'function' ? next(messageRef.current) : next
     messageRef.current = value

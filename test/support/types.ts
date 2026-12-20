@@ -60,14 +60,42 @@ export type LocaleDictionaries = Readonly<Record<string, Readonly<Record<string,
 /** A disposable registration. */
 export type Disposable = () => void
 
-/** Line one component returns or nests; mirrors the mini React renderer. */
-export type TestNode = TestElement | TestNode[] | string | number | boolean | null | undefined
-
-/** One rendered element: the mini React runtime only needs these three fields. */
-export interface TestElement {
+/** An element as written by a component, before the harness commits it. */
+export interface TestRenderElement {
   type: unknown
   props: TestProps
   children: TestNode[]
+}
+
+/** Line one component returns or nests; mirrors the mini React renderer. */
+export type TestNode =
+  | TestElement
+  | TestRenderElement
+  | TestNode[]
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+
+/** One rendered element with the small DOM surface the harness models. */
+export interface TestElement extends TestRenderElement {
+  readonly tagName?: string
+  readonly parentElement?: TestElement | null
+  readonly isConnected?: boolean
+  getBoundingClientRect?(): TestRect
+  focus?(): void
+  blur?(): void
+  contains?(node: unknown): boolean
+  querySelector?(selector: string): TestElement | null
+  getAttribute?(name: string): string | null
+  hasAttribute?(name: string): boolean
+  setPointerCapture?(pointerId: number): void
+  releasePointerCapture?(pointerId: number): void
+  hasPointerCapture?(pointerId: number): boolean
+  scrollTop?: number
+  clientHeight?: number
+  scrollHeight?: number
 }
 
 /** Props of one rendered element; named fields cover the assertions helpers use. */
@@ -94,6 +122,9 @@ export interface TestProps {
   onContextMenu?: TestEventHandler
   onKeyDown?: TestEventHandler
   onChange?: TestEventHandler
+  onFocus?: TestEventHandler
+  onBlur?: TestEventHandler
+  onScroll?: TestEventHandler
   onMouseEnter?: TestEventHandler
   onMouseLeave?: TestEventHandler
   onPointerDown?: TestEventHandler
@@ -103,10 +134,26 @@ export interface TestProps {
   'aria-label'?: string
   'aria-haspopup'?: string
   'aria-hidden'?: string | boolean
+  'aria-expanded'?: boolean
+  'aria-checked'?: boolean | string
+  'aria-current'?: string
+  'aria-disabled'?: string | boolean
+  'aria-busy'?: boolean | string
+  'aria-modal'?: boolean
+  'aria-labelledby'?: string
+  'aria-describedby'?: string
+  'aria-live'?: string
   'aria-orientation'?: string
   'aria-valuemin'?: number
   'aria-valuemax'?: number
   'aria-valuenow'?: number
+  autoFocus?: boolean
+  inert?: boolean | string
+  value?: string | number
+  checked?: boolean
+  readOnly?: boolean
+  id?: string
+  key?: string | number
   'data-dragging'?: string
   'data-lane'?: string
   'data-kind'?: string
@@ -155,8 +202,9 @@ export interface TestScrollMetrics {
 /** Event object the harness hands to a component handler. */
 export interface TestEvent {
   stopPropagation(): void
+  stopImmediatePropagation?(): void
   preventDefault(): void
-  target: Record<string, unknown>
+  target: unknown
   currentTarget?: TestEventTarget
   clientX?: number
   clientY?: number
@@ -170,6 +218,9 @@ export interface TestEvent {
   shiftKey?: boolean
   /** Native keyboard composition state, as React's KeyboardEvent exposes it. */
   nativeEvent?: { isComposing?: boolean }
+  /** Element that lost or gained focus during a focus transition. */
+  relatedTarget?: unknown
+  keyCode?: number
 }
 
 /** Pointer gesture phase the harness can invoke. */
@@ -186,7 +237,7 @@ export interface HarnessReact {
   Fragment: symbol
   /** React's reported version, which the bundle reads for line-specific props. */
   version: string
-  createElement(type: unknown, props: TestProps, ...children: TestNode[]): TestElement
+  createElement(type: unknown, props: TestProps, ...children: TestNode[]): TestRenderElement
   useState<T>(initial: T | (() => T)): [T, (value: T | ((previous: T) => T)) => void]
   useRef<T>(initial: T): { current: T }
   useMemo<T>(factory: () => T, deps?: readonly unknown[]): T
@@ -250,6 +301,12 @@ export interface TestHarness {
     event?: Partial<TestEvent>,
   ): unknown
   scroll(element: TestElement | undefined, metrics: TestScrollMetrics): unknown
+  /** Give an element keyboard focus, as its own `focus()` method does. */
+  focus(element: TestElement | undefined): void
+  /** Release focus from an element, falling back to the document body. */
+  blur(element: TestElement | undefined): void
+  /** The focused rendered element, or null when the document body owns focus. */
+  activeElement(): TestElement | null
   /** Run every pending interval callback once (one elapsed poll period). */
   runIntervals(): void
   /** Run every pending one-shot timeout once (one elapsed exit animation). */
@@ -276,6 +333,8 @@ export interface DocumentStub {
   addEventListener(type: string, listener: unknown, capture?: boolean): void
   removeEventListener(type: string, listener: unknown, capture?: boolean): void
   createElement(tag: string): StyleTagStub
+  activeElement?: unknown
+  body?: unknown
   head: {
     appendChild(tag: StyleTagStub): void
     removeChild(tag: StyleTagStub): void

@@ -26,3 +26,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm check
+      - name: Install the published DSH registries for the contract check
+        run: node --import tsx scripts/prepare-contract.ts
+      - name: Run the installed-DSH contract check
+        env:
+          DSH_ROOT: ${{ github.workspace }}/.temp/dsh-contract
+        run: pnpm verify:contract

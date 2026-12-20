@@ -6,7 +6,7 @@
  * ready, so every command runs against the row the menu belongs to.
  */
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { PanelMenuKind } from '../surfaces.ts'
 import { type ScmActionsState, type UseScmActionsOptions, useScmActions } from './useScmActions.ts'
 
@@ -80,7 +80,9 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
   const scm = useScmActions(options)
   const pending = useRef<PendingRepositoryAction | null>(null)
   const remoteActions = useRef({ runSync, runPublish })
-  remoteActions.current = { runSync, runPublish }
+  useLayoutEffect(() => {
+    remoteActions.current = { runSync, runPublish }
+  }, [runSync, runPublish])
 
   useEffect(() => {
     const action = pending.current

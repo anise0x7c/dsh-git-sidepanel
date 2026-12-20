@@ -7,7 +7,7 @@
  * matches the repository.
  */
 
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { OkResult, RemoteInfo, RepositoryCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
@@ -57,7 +57,9 @@ export function useRemoteForm(options: UseRemoteFormOptions): RemoteFormState {
   // A completion may land after the panel re-rendered; it closes and re-reads
   // through the newest callbacks instead of the render that started the write.
   const callbacks = useRef({ closeDialog, loadRemotes })
-  callbacks.current = { closeDialog, loadRemotes }
+  useLayoutEffect(() => {
+    callbacks.current = { closeDialog, loadRemotes }
+  }, [closeDialog, loadRemotes])
 
   const setName = (name: string): void => {
     updateDialog((current) => ({ ...current, name }))

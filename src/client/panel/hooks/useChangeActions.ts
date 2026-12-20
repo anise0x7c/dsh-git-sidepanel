@@ -6,7 +6,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { makeFailure, toFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type {
@@ -142,7 +142,9 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   const [suggesting, setSuggesting] = useState(false)
   const suggestingRef = useRef(false)
   const repoIdRef = useRef(repoId)
-  repoIdRef.current = repoId
+  useLayoutEffect(() => {
+    repoIdRef.current = repoId
+  }, [repoId])
   // A successful commit bumps this counter, invalidating a generation that was
   // already in flight; its late answer must not refill the emptied box.
   const suggestEpochRef = useRef(0)
@@ -154,8 +156,6 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
       setSuggesting(false)
     },
   })
-  refs.busy.current = busy
-
   const perform = useCallback<Perform>(
     async (name, operation, actionOptions = {}) => {
       if (refs.busy.current !== null) return undefined

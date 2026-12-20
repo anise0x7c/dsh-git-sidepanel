@@ -6,7 +6,7 @@
  */
 
 import type { RefObject } from 'react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { bindRepository, makeFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type {
@@ -102,7 +102,9 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
     t,
   })
   const invalidateRef = useRef<() => void>(() => {})
-  invalidateRef.current = repositories.invalidate
+  useLayoutEffect(() => {
+    invalidateRef.current = repositories.invalidate
+  }, [repositories.invalidate])
   const { selectedRepoId } = repositories
   const repositoryCall = useMemo<RepositoryCall>(
     () =>
@@ -131,7 +133,9 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
   // A repository switch closes the previous repository's surfaces; the first
   // render has none to close.
   const resetRef = useRef(options.onRepositoryChanged)
-  resetRef.current = options.onRepositoryChanged
+  useLayoutEffect(() => {
+    resetRef.current = options.onRepositoryChanged
+  }, [options.onRepositoryChanged])
   const previousSelected = useRef(selectedRepoId)
   useEffect(() => {
     if (previousSelected.current === selectedRepoId) return

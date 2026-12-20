@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readOutput, resetOutput, runWithOutputSession } from '../src/host/output.ts'
+import { clearOutput, readOutput, resetOutput, runWithOutputSession } from '../src/host/output.ts'
 import {
   createRepositoryWatchRegistry,
   type WatcherHandle,
@@ -66,13 +66,13 @@ test('dispose during repository discovery is permanent', async (t) => {
   )
   t.after(() => registry.dispose())
 
-  const pending = registry.watch('/repo', 'panel')
+  const pending = registry.watch('/repo', 'panel', 'session-1')
   registry.dispose()
   gitDirectory.resolve('/repo/.git')
 
   assert.deepEqual(await pending, IDLE)
   assert.deepEqual(opened, [])
-  assert.deepEqual(await registry.watch('/repo', 'panel'), IDLE)
+  assert.deepEqual(await registry.watch('/repo', 'panel', 'session-1'), IDLE)
   assert.deepEqual(opened, [])
 })
 
@@ -95,7 +95,7 @@ test('dispose during Git-directory discovery opens no watcher', async (t) => {
   )
   t.after(() => registry.dispose())
 
-  const pending = registry.watch('/repo', 'panel')
+  const pending = registry.watch('/repo', 'panel', 'session-1')
   await reading
   registry.dispose()
   gitDirectory.resolve('/repo/.git')
@@ -121,7 +121,7 @@ test('unwatch before a pending watch settles cancels it', async (t) => {
   )
   t.after(() => registry.dispose())
 
-  const pending = registry.watch('/repo', 'panel')
+  const pending = registry.watch('/repo', 'panel', 'session-1')
   registry.unwatch('panel')
   gitDirectory.resolve('/repo/.git')
 
@@ -129,7 +129,7 @@ test('unwatch before a pending watch settles cancels it', async (t) => {
   assert.deepEqual(opened, [])
 
   // A later watch is a new intent and may subscribe normally.
-  assert.equal((await registry.watch('/repo', 'panel')).watching, true)
+  assert.equal((await registry.watch('/repo', 'panel', 'session-1')).watching, true)
   assert.equal(opened.length, 3)
 })
 
@@ -153,8 +153,8 @@ test('an obsolete pending watch never detaches a newer subscription', async (t) 
   )
   t.after(() => registry.dispose())
 
-  const older = registry.watch('/a', 'panel')
-  const newer = registry.watch('/b', 'panel')
+  const older = registry.watch('/a', 'panel', 'session-1')
+  const newer = registry.watch('/b', 'panel', 'session-1')
 
   roots.get('/b')?.resolve('/b/.git')
   assert.equal((await newer).watching, true)
@@ -165,7 +165,7 @@ test('an obsolete pending watch never detaches a newer subscription', async (t) 
   assert.equal(opened.length, openedForNewer)
 
   const beforePoll = discoveries
-  assert.equal((await registry.watch('/b', 'panel')).watching, true)
+  assert.equal((await registry.watch('/b', 'panel', 'session-1')).watching, true)
   assert.equal(discoveries, beforePoll)
   assert.equal(opened.length, openedForNewer)
   assert.deepEqual(closed, [])
@@ -188,11 +188,11 @@ test('a same-root poll supersedes a pending move without reopening', async (t) =
   )
   t.after(() => registry.dispose())
 
-  assert.equal((await registry.watch('/a', 'panel')).watching, true)
+  assert.equal((await registry.watch('/a', 'panel', 'session-1')).watching, true)
   const openedForA = opened.length
 
-  const moving = registry.watch('/b', 'panel')
-  assert.equal((await registry.watch('/a', 'panel')).watching, true)
+  const moving = registry.watch('/b', 'panel', 'session-1')
+  assert.equal((await registry.watch('/a', 'panel', 'session-1')).watching, true)
   assert.equal(opened.length, openedForA)
 
   rootB.resolve('/b/.git')
@@ -214,14 +214,14 @@ test('dispose is idempotent and watch stays idle', async (t) => {
   )
   t.after(() => registry.dispose())
 
-  assert.equal((await registry.watch('/repo', 'panel')).watching, true)
+  assert.equal((await registry.watch('/repo', 'panel', 'session-1')).watching, true)
   const openedCount = opened.length
 
   registry.dispose()
   registry.dispose()
   registry.unwatch('panel')
 
-  assert.deepEqual(await registry.watch('/repo', 'panel'), IDLE)
+  assert.deepEqual(await registry.watch('/repo', 'panel', 'session-1'), IDLE)
   assert.equal(opened.length, openedCount)
   assert.equal(closed.length, openedCount)
 })
@@ -233,18 +233,29 @@ test('a watcher that cannot start records why live updates fell back', async (t)
     {
       readGitDirectory: async () => '/repo/.git',
       watch: () => {
-        throw new Error('EMFILE: too many open files')
+        throw new Error("EMFILE: too many open files, watch '/repo'")
       },
     },
   )
   t.after(() => registry.dispose())
 
-  const state = await runWithOutputSession('session-1', () => registry.watch('/repo', 'panel'))
+  const state = await runWithOutputSession('session-1', () =>
+    registry.watch('/repo', 'panel', 'session-1'),
+  )
   assert.deepEqual(state, IDLE)
   const lines = readOutput('session-1', 'git', 0).entries.map((entry) => entry.message)
   assert.ok(
-    lines.some((line) => line.startsWith('Could not watch /repo:') && line.includes('EMFILE')),
-    'the failed watcher is named with its reason',
+    lines.some(
+      (line) =>
+        line.startsWith('Could not watch working tree:') &&
+        line.includes('EMFILE') &&
+        !line.includes('/repo'),
+    ),
+    'the failed watcher is named with its reason and no absolute path',
+  )
+  assert.ok(
+    lines.every((line) => !line.includes('/repo')),
+    'watch setup logs hide the repository path',
   )
 })
 
@@ -265,7 +276,9 @@ test('a watcher error is recorded before the repository closes', async (t) => {
   )
   t.after(() => registry.dispose())
 
-  const state = await runWithOutputSession('session-1', () => registry.watch('/repo', 'panel'))
+  const state = await runWithOutputSession('session-1', () =>
+    registry.watch('/repo', 'panel', 'session-1'),
+  )
   assert.equal(state.watching, true)
   assert.equal(listeners.length, 3)
   listeners[0]?.(Object.assign(new Error('watcher died'), { code: 'EPERM' }))
@@ -273,8 +286,67 @@ test('a watcher error is recorded before the repository closes', async (t) => {
   // plugin channel instead of the Session's Git channel.
   const lines = readOutput('session-1', 'plugin', 0).entries.map((entry) => entry.message)
   assert.ok(
-    lines.some((line) => line === 'Repository watcher failed: /repo (EPERM: watcher died)'),
-    'the emitted error is recorded',
+    lines.some((line) => line === 'Repository watcher failed (working tree): EPERM: watcher died'),
+    'the emitted error is recorded with a path-free watcher name',
+  )
+  assert.ok(
+    lines.every((line) => !line.includes('/repo')),
+    'the watcher error hides the repository path',
+  )
+})
+
+test('a watcher error is bound only to subscribed Sessions and redacts paths', async (t) => {
+  resetOutput()
+  const listeners: Array<(error: unknown) => void> = []
+  const registry = createRepositoryWatchRegistry(
+    { idleMs: 60_000 },
+    {
+      readGitDirectory: async () => '/secret/repo/.git',
+      watch: () => ({
+        close: () => undefined,
+        on: (_event, listener) => {
+          listeners.push(listener)
+        },
+      }),
+    },
+  )
+  t.after(() => registry.dispose())
+
+  assert.equal((await registry.watch('/secret/repo', 'panel-a', 'session-1')).watching, true)
+  assert.equal((await registry.watch('/secret/repo', 'panel-b', 'session-2')).watching, true)
+  assert.equal(listeners.length, 3, 'both Sessions share the repository watchers')
+
+  listeners[0]?.(
+    Object.assign(new Error("ENOENT: no such file or directory, watch '/secret/repo'"), {
+      code: 'ENOENT',
+    }),
+  )
+
+  const first = readOutput('session-1', 'plugin', 0).entries
+  const second = readOutput('session-2', 'plugin', 0).entries
+  assert.equal(first.length, 1, 'the owning Session reads its own watcher row')
+  assert.equal(second.length, 1, 'the other subscribed Session reads its own copy')
+  assert.equal(
+    first[0]?.message,
+    "Repository watcher failed (working tree): ENOENT: no such file or directory, watch '<path>'",
+  )
+  assert.ok(
+    !first[0]?.message.includes('/secret/repo'),
+    'the watcher row hides the repository path',
+  )
+  assert.ok(!second[0]?.message.includes('/secret/repo'), 'no Session receives the path')
+  assert.deepEqual(
+    readOutput('session-3', 'plugin', 0).entries,
+    [],
+    'a Session outside the subscription sees nothing',
+  )
+
+  clearOutput('session-1', 'plugin')
+  assert.deepEqual(readOutput('session-1', 'plugin', 0).entries, [])
+  assert.equal(
+    readOutput('session-2', 'plugin', 0).entries.length,
+    1,
+    'clearing one Session leaves the other Session watcher row intact',
   )
 })
 
@@ -289,15 +361,21 @@ test('an unreadable Git directory records the fallback', async (t) => {
   )
   t.after(() => registry.dispose())
 
-  const state = await runWithOutputSession('session-1', () => registry.watch('/repo', 'panel'))
+  const state = await runWithOutputSession('session-1', () =>
+    registry.watch('/repo', 'panel', 'session-1'),
+  )
   assert.deepEqual(state, IDLE)
   const lines = readOutput('session-1', 'git', 0).entries.map((entry) => entry.message)
   assert.ok(
     lines.some(
       (line) =>
         line ===
-        'Git metadata directory could not be read for /repo; live updates fall back to the periodic check',
+        'Git metadata directory could not be read for the repository; live updates fall back to the periodic check',
     ),
     'the missing metadata directory is recorded',
+  )
+  assert.ok(
+    lines.every((line) => !line.includes('/repo')),
+    'the fallback warning hides the repository path',
   )
 })

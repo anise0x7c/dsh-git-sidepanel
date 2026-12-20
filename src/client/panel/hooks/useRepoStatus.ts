@@ -5,7 +5,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { POLL_INTERVAL_MS } from '../../constants.ts'
 import { toFailure } from '../../data/caller.ts'
 import type { MenuTriggerFactory } from '../../menu/trigger.ts'
@@ -83,7 +83,9 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
   const { call, repoId, menuTrigger, panelId, visible, refs } = options
   const identity = repoId ?? ''
   const identityRef = useRef(identity)
-  identityRef.current = identity
+  useLayoutEffect(() => {
+    identityRef.current = identity
+  }, [identity])
   const [answer, setAnswer] = useState<{ identity: string; status: StatusResult } | null>(null)
   const [failureAnswer, setFailureAnswer] = useState<{
     identity: string

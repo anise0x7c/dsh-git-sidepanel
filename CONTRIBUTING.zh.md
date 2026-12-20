@@ -32,7 +32,10 @@ README 概览，不要写进 `docs/ARCHITECTURE.md`。
    同步[项目 spec](.spec-driven-dev/dsh-git-sidepanel/spec.md)，再加一条
    [CHANGELOG.md](CHANGELOG.md) 记录。
 4. **跑 `pnpm check`**；动到注册、上下文菜单或 Slot 契约时再加
-   `pnpm verify:contract`。后一条跑不了就说明，不要写成已验证。
+   `pnpm verify:contract`。运行时显式传入 `--dsh-root <路径>` 或设置
+   `DSH_ROOT`，检查不会猜测安装位置。CI 会把固定版本的公开 DSH 注册表包安装到
+   `.temp/dsh-contract`，在便携门禁之后运行同一项契约检查，失败会阻断流程。
+   本地后一条跑不了就说明，不要写成已验证。
 
 ## 在运行中的 GUI 里验证
 
@@ -51,7 +54,9 @@ README 概览，不要写进 `docs/ARCHITECTURE.md`。
   里同时存在且占位符一致。不要有英文原文、裸错误码或绝对路径出现在面板上。
 - 样式用 `--dsw-*` token；`.dshgg-row` 负责行高、内边距、hover 与焦点环。菜单
   触发器保持键盘可达。
-- 运行时依赖保持为零。新增客户端 external 前先看 `engines.dsh` 与模块表上限。
+- 运行时依赖只保留 `@deepseek-ai/schemastery`：DSH 用它校验插件导出的
+  `Config`，且只有 `src/host/config.ts` 可以导入（架构门禁同时约束这两点）。
+  新增客户端 external 前先看 `engines.dsh` 与模块表上限。
 
 ## 测试
 
@@ -119,12 +124,13 @@ README 概览，不要写进 `docs/ARCHITECTURE.md`。
   被 `main` 快进过去的 `dev/*` 分支本身不承载任何提交；哪些版本包含什么，tag 与
   changelog 已经说清了。
 - **正式版用 `X.Y.Z`，由推送的 tag 发布。** `version` 与
-  [CHANGELOG.md](CHANGELOG.md) 条目写在同一个改动里，重新生成产物（产物不进入
-  Git），先手动 `pnpm publish`（`prepublishOnly` 会重建产物，注册表拿到的是打
-  tag 的那个状态），再推送 `vX.Y.Z` tag。
-  [Release workflow](.github/workflows/release.yml) 接手后续：冻结安装、构建、
-  `pnpm check`，最后用该版本的 changelog 段落创建 GitHub Release。不要手动
-  创建 release。[LICENSE](LICENSE) 与
+   [CHANGELOG.md](CHANGELOG.md) 条目写在同一个改动里，重新生成产物（产物不进入
+   Git），先手动 `pnpm publish`（`prepublishOnly` 会重建产物并运行
+   `pnpm check`，注册表拿到的是打 tag 的那个状态），再推送 `vX.Y.Z` tag。
+   [Release workflow](.github/workflows/release.yml) 接手后续：冻结安装、构建、
+   `pnpm check`、安装固定版本的公开 DSH 注册表根并运行 `pnpm verify:contract`，
+   最后用该版本的 changelog 段落创建 GitHub Release；门禁或契约检查失败会中止
+   发布。不要手动创建 release。[LICENSE](LICENSE) 与
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 要在改变分发内容的同一个改动里
   保持最新。
 - **预览版用下一个正式版的预发布号** —— `X.Y.Z-dev.N` —— 手动
@@ -142,7 +148,8 @@ README 概览，不要写进 `docs/ARCHITECTURE.md`。
 
 ## 打开 PR 之前
 
-- [ ] `pnpm check` 通过；动过边界时 `pnpm verify:contract` 也通过。
+- [ ] `pnpm check` 通过；动过边界时 `pnpm verify:contract` 也通过，并显式指定
+  `--dsh-root` 或 `DSH_ROOT`。
 - [ ] 产物来自 `pnpm build`。
 - [ ] 中英文指南、changelog 与代码说法一致。
 - [ ] 失败状态有测试；没有删守卫却不补替代。

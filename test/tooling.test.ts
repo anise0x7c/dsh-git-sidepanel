@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
   cp,
   mkdir,
@@ -216,6 +216,16 @@ test('the declared Node range covers every supported Host and the CI matrix', as
   // the 0.2.3 line 24.22.3, which also admits Node 26.13.1 or newer. No
   // supported Host runs Node 22, so CI must not spend a job there.
   assert.equal(manifest.engines.node, '>=24.21.0')
+  const nodeMajor = manifest.engines.node.match(/>=\s*(\d+)/)?.[1]
+  const nodeTypes = manifest.devDependencies?.['@types/node'] ?? ''
+  assert.equal(nodeTypes.match(/\^?(\d+)/)?.[1], nodeMajor, '@types/node follows the Node line')
+  const lock = await readFile(path.join(root, 'pnpm-lock.yaml'), 'utf8')
+  const escapedTypes = nodeTypes.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  assert.match(
+    lock,
+    new RegExp(`'@types/node':\\n\\s+specifier: ${escapedTypes}\\n\\s+version: ${nodeMajor}\\.`),
+    'the lockfile resolves the @types/node version the manifest declares',
+  )
   const workflow = await readFile(path.join(root, '.github/workflows/check.yml'), 'utf8')
   assert.match(workflow, /node: \[24, 26\]/)
   for (const name of ['README.md', 'README.zh.md']) {
@@ -306,10 +316,67 @@ test('generated entries ship in the package while local maps stay out of it', as
     /- run: pnpm build\s*\n\s*- run: pnpm check/,
     'CI builds the ignored artifacts before the read-only gate',
   )
+  const gate = workflow.indexOf('- run: pnpm check')
+  const prepare = workflow.indexOf('scripts/prepare-contract.ts')
+  const contract = workflow.indexOf('run: pnpm verify:contract')
+  assert.ok(gate < prepare && prepare < contract, 'CI runs the real DSH contract check')
+  assert.match(
+    workflow,
+    /DSH_ROOT: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-contract/,
+    'CI points the contract check at the published DSH registry root it prepared',
+  )
+  assert.doesNotMatch(workflow, /continue-on-error/, 'a failing contract check blocks CI')
   // A manual publish must ship current entries too, not whatever a checkout
-  // happened to build last.
-  assert.equal(manifest.scripts.prepublishOnly, 'pnpm build')
+  // happened to build last, and run the same read-only gate before uploading.
+  assert.equal(manifest.scripts.prepublishOnly, 'pnpm build && pnpm check')
   assert.equal(manifest.scripts['release:notes'], 'node --import tsx scripts/release-notes.ts')
+})
+
+test('the contract check requires an explicit DSH root and CI supplies a published one', async () => {
+  const verify = await readFile(path.join(root, 'scripts/verify-contract.ts'), 'utf8')
+  assert.doesNotMatch(
+    verify,
+    /DEFAULT_DSH_ROOT|'\/opt\//,
+    'the contract check never guesses an install',
+  )
+  const prepare = await readFile(path.join(root, 'scripts/prepare-contract.ts'), 'utf8')
+  for (const name of [
+    '@deepseek-ai/dsh-client-ui-context-menu',
+    '@deepseek-ai/dsh-client-ui-sidebar-right',
+    'react',
+    'zod',
+  ]) {
+    assert.ok(prepare.includes(name), `the contract root installs ${name}`)
+  }
+  const baseEnv: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '' }
+  delete baseEnv.DSH_ROOT
+  const run = (args: string[], env: NodeJS.ProcessEnv) =>
+    spawnSync(process.execPath, ['--import', 'tsx', 'scripts/verify-contract.ts', ...args], {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+    })
+  const missing = run([], baseEnv)
+  assert.equal(missing.status, 1)
+  assert.match(missing.stderr, /DSH root is required; pass --dsh-root <path> or set DSH_ROOT/)
+  assert.match(run([], { ...baseEnv, DSH_ROOT: '   ' }).stderr, /DSH root is required/)
+
+  const directory = await mkdtemp(path.join(tmpdir(), 'dsh-git-sidepanel-contract-'))
+  try {
+    const fromEnv = path.join(directory, 'from-env')
+    const fromCli = path.join(directory, 'from-cli')
+    const envOnly = run([], { ...baseEnv, DSH_ROOT: fromEnv })
+    assert.equal(envOnly.status, 1)
+    assert.ok(envOnly.stderr.includes(`DSH installation not found at ${fromEnv}`))
+    const cliWins = run(['--dsh-root', fromCli], { ...baseEnv, DSH_ROOT: fromEnv })
+    assert.equal(cliWins.status, 1)
+    assert.ok(cliWins.stderr.includes(`DSH installation not found at ${fromCli}`))
+    assert.ok(!cliWins.stderr.includes(fromEnv), '--dsh-root takes precedence over DSH_ROOT')
+  } finally {
+    assert.equal(path.dirname(directory), tmpdir())
+    assert.ok(path.basename(directory).startsWith('dsh-git-sidepanel-contract-'))
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 test('the published package excludes internal guides, source and tests', () => {
@@ -342,18 +409,29 @@ test('the release workflow creates the GitHub Release for the tagged version', a
   assert.doesNotMatch(workflow, /npm publish/)
   const build = workflow.indexOf('run: pnpm build')
   const gate = workflow.indexOf('run: pnpm check')
+  const prepare = workflow.indexOf('scripts/prepare-contract.ts')
+  const contract = workflow.indexOf('run: pnpm verify:contract')
   const notes = workflow.indexOf('scripts/release-notes.ts')
   const release = workflow.indexOf('gh release create')
   for (const [step, index] of [
     ['build', build],
     ['gate', gate],
+    ['contract preparation', prepare],
+    ['contract check', contract],
     ['notes', notes],
     ['release', release],
   ] as const) {
     assert.notEqual(index, -1, `the workflow keeps the ${step} step`)
   }
   assert.ok(build < gate, 'the ignored artifacts are built before the read-only gate')
-  assert.ok(gate < release, 'a red gate stops the release')
+  assert.ok(gate < prepare && prepare < contract, 'the release prepares the real DSH contract')
+  assert.ok(contract < release, 'a red gate or contract check stops the release')
+  assert.match(
+    workflow,
+    /DSH_ROOT: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-contract/,
+    'the release contract check uses the published DSH registry root',
+  )
+  assert.doesNotMatch(workflow, /continue-on-error/)
   assert.ok(notes < release, 'the release body is the composed notes file')
 })
 

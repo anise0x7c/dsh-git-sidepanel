@@ -5,7 +5,7 @@
  */
 
 import type { MutableRefObject } from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { isStaged, isUnstaged } from '../../git/format.ts'
 import type { PanelCommand } from '../../menu/bus.ts'
 import { panelCommands } from '../../menu/bus.ts'
@@ -66,19 +66,26 @@ export interface MenuCommandOptions {
 }
 
 /**
- * Subscribe this panel to the shared command bus once. The panel fills the
- * returned ref with the current command options at the end of every render, so
- * a command always dispatches against fresh state even though the subscription
- * itself never moves.
- * @returns options ref the panel assigns each render.
+ * Subscribe this panel to the shared command bus once. The hook records the
+ * options of every committed render in a layout effect, so a command always
+ * dispatches against fresh state even though the subscription itself never
+ * moves and a render React discards never publishes its options.
+ * @param options - command options of this render; omit to fill the returned ref
+ *   from the caller as before.
+ * @returns options ref holding the latest committed options.
  */
-export function useMenuCommands(): MutableRefObject<MenuCommandOptions | null> {
-  const optionsRef = useRef<MenuCommandOptions | null>(null)
+export function useMenuCommands(
+  options?: MenuCommandOptions,
+): MutableRefObject<MenuCommandOptions | null> {
+  const optionsRef = useRef<MenuCommandOptions | null>(options ?? null)
+  useLayoutEffect(() => {
+    if (options !== undefined) optionsRef.current = options
+  }, [options])
   useEffect(
     () =>
       panelCommands.subscribe((command) => {
-        const options = optionsRef.current
-        if (options !== null) dispatch(options, command)
+        const current = optionsRef.current
+        if (current !== null) dispatch(current, command)
       }),
     [],
   )

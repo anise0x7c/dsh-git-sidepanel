@@ -101,7 +101,9 @@ interface ScopedCommitDetails {
 export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetailsState {
   const { call, refs, repoId, selection } = options
   const repoIdRef = useRef(repoId)
-  repoIdRef.current = repoId
+  useLayoutEffect(() => {
+    repoIdRef.current = repoId
+  }, [repoId])
   const [snapshot, setSnapshot] = useState<ScopedCommitDetails | null>(null)
   const guard = useRequestGuard(refs)
 

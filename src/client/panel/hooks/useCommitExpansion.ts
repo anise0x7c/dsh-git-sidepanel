@@ -4,7 +4,7 @@
  * each one, its loading/failure flags, and the toggle/retry transitions.
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import { sortChangeEntries } from '../../git/list.ts'
 import type { CommitFileRow, Failure, RepositoryCall } from '../../types/domain.ts'
@@ -58,7 +58,9 @@ const LOADING: CommitExpansion = { loading: true, failure: null, files: [], trun
 export function useCommitExpansion(options: UseCommitExpansionOptions): CommitExpansionState {
   const { call, refs, repoId } = options
   const repoIdRef = useRef(repoId)
-  repoIdRef.current = repoId
+  useLayoutEffect(() => {
+    repoIdRef.current = repoId
+  }, [repoId])
   const [expanded, setExpanded] = useState<ReadonlyMap<string, CommitExpansion>>(() => new Map())
   const guard = useKeyedRequestGuard(refs)
 

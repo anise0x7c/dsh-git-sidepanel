@@ -184,7 +184,6 @@ export function GitPanel({
     open: menu === 'commit',
     closeMenu: surfaces.closeCommitMenu,
   })
-  const commandOptions = useMenuCommands()
 
   const isOutput = card?.kind === 'output'
   const output = useOutputChannels({
@@ -263,6 +262,35 @@ export function GitPanel({
     if (selected !== null) details.retryCommit()
     if (isOutput) output.refresh()
   }
+  useMenuCommands({
+    sessionId,
+    panelId,
+    repo,
+    busyRef: refs.busy,
+    t,
+    files,
+    stagedFiles: stagedRows,
+    changedFiles: changedRows,
+    mergeFiles: mergeRows,
+    refreshAll,
+    stage: actions.stage,
+    unstage: actions.unstage,
+    ignore: actions.ignore,
+    checkout: branch.checkout,
+    checkoutDetached: reference.checkoutDetached,
+    createBranch: (oid) => requestReference(() => reference.createBranch(oid)),
+    createTag: (oid) => requestReference(() => reference.createTag(oid)),
+    deleteBranch: (name) => requestReference(() => reference.deleteBranch(name)),
+    viewCommit: (oid) => {
+      const commit = graph?.find((candidate) => candidate.oid === oid)
+      if (commit === undefined) return false
+      dispatch({ type: 'show-details', commit })
+      return true
+    },
+    setConfirm: requestConfirmation,
+    notify,
+    openDiff,
+  })
   const scmMenuKind = menu === 'workspace' || menu === 'repository' ? menu : null
   const { scm, selectRepository, toggleRepositoryMenu, syncRepository, syncActions } =
     useRepositoryRows({
@@ -361,36 +389,6 @@ export function GitPanel({
     busy,
     ...(repoRoot === undefined ? {} : { cwd: repoRoot }),
   })
-  commandOptions.current = {
-    sessionId,
-    panelId,
-    repo,
-    busyRef: refs.busy,
-    t,
-    files,
-    stagedFiles: stagedRows,
-    changedFiles: changedRows,
-    mergeFiles: mergeRows,
-    refreshAll,
-    stage: actions.stage,
-    unstage: actions.unstage,
-    ignore: actions.ignore,
-    checkout: branch.checkout,
-    checkoutDetached: reference.checkoutDetached,
-    createBranch: (oid) => requestReference(() => reference.createBranch(oid)),
-    createTag: (oid) => requestReference(() => reference.createTag(oid)),
-    deleteBranch: (name) => requestReference(() => reference.deleteBranch(name)),
-    viewCommit: (oid) => {
-      const commit = graph?.find((candidate) => candidate.oid === oid)
-      if (commit === undefined) return false
-      dispatch({ type: 'show-details', commit })
-      return true
-    },
-    setConfirm: requestConfirmation,
-    notify,
-    openDiff,
-  }
-
   const branchLabel =
     repo === null
       ? (repositories.loading || loading) && status === null

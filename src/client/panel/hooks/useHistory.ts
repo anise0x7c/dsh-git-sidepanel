@@ -4,7 +4,7 @@
  * paging that appends earlier commits below the loaded rows.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type { CommitSummary, Failure, GraphReferences, RepositoryCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
@@ -77,9 +77,9 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
   const guard = useRequestGuard(refs)
   const identity = repoId ?? ''
   const identityRef = useRef(identity)
-  identityRef.current = identity
-  const repoIdRef = useRef(repoId)
-  repoIdRef.current = repoId
+  useLayoutEffect(() => {
+    identityRef.current = identity
+  }, [identity])
 
   const loadGraph = useCallback(async (): Promise<void> => {
     if (repoId === null) {

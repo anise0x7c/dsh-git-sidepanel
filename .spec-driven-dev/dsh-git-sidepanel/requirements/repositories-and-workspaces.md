@@ -28,10 +28,16 @@ Session, the panel SHALL explain that and offer **New Repository...**,
 
 The Repositories partition SHALL list the repository containing the Session
 directory and repositories below it as a tree indented under their nearest
-enclosing repository. Rows SHALL show the repository name and kind, mark and
-focus the selected repository, and switch on pointer, Enter or Space;
-repositories that enclose others SHALL offer a disclosure that hides or shows
-their subtree without selecting it. Top-level repository rows SHALL use the shared
+enclosing repository. The list SHALL use list semantics with a native selection
+control for each row; rows SHALL show the repository name and kind, mark the
+selected repository as the current item, and switch on pointer, Enter or
+Space. The list SHALL have one roving tab stop: the arrow keys move between
+rows, Left and Right collapse and expand or move to the parent or first child,
+Home and End move to the first and last row, and the context-menu key opens
+that row's Source Control actions. Repositories that enclose others SHALL offer
+a disclosure that hides or shows their subtree without selecting it, and the
+selected repository's ancestors SHALL stay expanded so the selected row
+remains visible. Top-level repository rows SHALL use the shared
 row padding with no extra inset, and a nested repository list SHALL reserve a
 disclosure column so each nested level adds the shared nesting step. A
 repository's disclosure control SHALL offer a square hit area that keeps its
@@ -54,8 +60,8 @@ Branch otherwise. A row's Sync action SHALL show the same up-arrow and
 down-arrow indicators with that repository's ahead and behind counts, omitting
 zero counts; list-only rows use the Host's counts while the selected row
 follows its live status. Activating a row action on another repository SHALL
-select that repository first. Rows, disclosures and row actions SHALL be
-unavailable while a write runs.
+select that repository first. Rows, selection controls, disclosures and row
+actions SHALL be unavailable while a write runs.
 
 Switching the selected repository SHALL close transient surfaces, reload the
 selected repository's data, keep commit-message drafts per repository and
@@ -71,10 +77,12 @@ starter files or a commit, select the new repository, and leave existing
 workspace files untouched and untracked. It SHALL refuse an existing
 repository, invalid branch or unknown hash, and keep the form with its values
 on failure. **Clone...** SHALL ask for a URL and a folder inside the Session
-directory, reject an empty URL, an absolute or escaping destination and an
-existing target before running Git, report the destination and new repository,
-refresh the list without switching the panel, and keep the form on failure.
-Cancelling either form SHALL run no Git.
+directory, reject an empty URL, an absolute or escaping destination, a
+destination whose existing path passes through a symbolic link or is itself a
+symbolic link, a destination that resolves outside the real Session directory,
+and an ordinary existing target before running Git, report the destination and
+new repository, refresh the list without switching the panel, and keep the
+form on failure. Cancelling either form SHALL run no Git.
 
 Why: one Session may contain several work trees, and the selected repository
 must remain the single source of truth for every read and write without
@@ -126,6 +134,16 @@ without falling back to a path lookup.
 - **THEN** one floating panel shows the discovered repositories and the applied
   repository's local and remote-tracking branches in independently scrolling
   columns, with a filter field and a single Close action
+
+#### Scenario: Keyboard repository list
+
+- **GIVEN** a repository tree with nested repositories and one selected
+  repository under a collapsed ancestor, while no write is running
+- **WHEN** the user moves through the list with arrow keys, Home or End and
+  activates a row with Enter, Space or the context-menu key
+- **THEN** focus stays within one roving tab stop, the selected row remains
+  visible under expanded ancestors, and rows, disclosures and actions are
+  unavailable while a write runs
 
 #### Scenario: Choices apply at once and the panel stays open
 

@@ -14,6 +14,8 @@ export interface IconButtonProps {
   readonly title?: string
   /** Disable the control. */
   readonly disabled?: boolean
+  /** Tab order position; omitted keeps the native button order. */
+  readonly tabIndex?: number
   /** Mark the control as spinning, for the refresh control. */
   readonly spinning?: boolean
   /** Activation handler. */
@@ -37,6 +39,7 @@ export function IconButton(props: IconButtonProps): React.ReactElement {
       aria-label={props.label}
       title={props.title ?? props.label}
       disabled={props.disabled === true}
+      {...(props.tabIndex === undefined ? {} : { tabIndex: props.tabIndex })}
       onClick={props.onClick}
       data-spinning={props.spinning === true ? 'true' : undefined}
     >

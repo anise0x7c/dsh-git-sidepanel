@@ -6,7 +6,6 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
-const DEFAULT_DSH_ROOT = '/opt/DeepSeek Harness/resources/app/dsh'
 const REGISTRY_PACKAGE = '@deepseek-ai/dsh-client-ui-context-menu'
 const REGISTRY_CLIENT = join('node_modules', REGISTRY_PACKAGE, 'lib', 'client.js')
 const SIDEBAR_PACKAGE = '@deepseek-ai/dsh-client-ui-sidebar-right'
@@ -67,10 +66,14 @@ function fail(message: string): never {
   process.exit(1)
 }
 
-/** Explicit CLI path, environment override, then the packaged Desktop default. */
+/** Explicit CLI path, then DSH_ROOT; never guess an installation location. */
 function dshRoot(argv: string[]): string {
   const index = argv.findIndex((arg) => arg === '--dsh-root' || arg.startsWith('--dsh-root='))
-  if (index === -1) return resolve(process.env.DSH_ROOT ?? DEFAULT_DSH_ROOT)
+  if (index === -1) {
+    const configured = process.env.DSH_ROOT?.trim()
+    if (!configured) fail('DSH root is required; pass --dsh-root <path> or set DSH_ROOT')
+    return resolve(configured)
+  }
   const argument = argv[index]
   if (argument === undefined) fail('--dsh-root requires a directory path')
   const value = argument.includes('=') ? argument.slice(argument.indexOf('=') + 1) : argv[index + 1]

@@ -9,11 +9,11 @@
  * other's commands, and each channel is capped so a long-running Host cannot
  * grow it without bound.
  *
- * The `plugin` channel is the exception: the guard, the request body, Session
- * resolution and the dispatch envelope run outside any Session, so their
- * entries are unowned and every panel may read them. Nothing else about the
- * retention, cursor or clearing rules changes: an owned entry stays with its
- * Session.
+ * Every entry belongs to one Session. The Git and AI commit channels only take
+ * the active Session; the `plugin` channel takes an explicit Session identity
+ * or the active one. Work that cannot be bound to a Session is dropped instead
+ * of being stored as an unowned row, so no panel can read or clear another
+ * Session's entries or anonymous rows that belong to none of them.
  *
  * The channels are deliberately small: they record command lines, durations,
  * exit codes, the first line of Git's error text, generation milestones and
@@ -54,8 +54,8 @@ export function reasonLine(reason: string, detail?: string): string {
 
 /** One retained entry, tagged with the Session that wrote it. */
 interface BufferedEntry extends OutputEntry {
-  /** Session that wrote the entry; null for a plugin entry with no Session. */
-  readonly sessionId: string | null
+  /** Session that wrote the entry. */
+  readonly sessionId: string
   readonly channel: OutputChannel
 }
 
@@ -92,16 +92,16 @@ export function runWithOutputSession<T>(sessionId: string, run: () => T): T {
 }
 
 /**
- * Append one entry for the active Session. Calls outside a Session are ignored,
- * so a Git read made without a request cannot leak into any panel's channel.
- * The `plugin` channel is the one exception: it also accepts an explicitly
- * named Session or an unowned entry, because its failures happen before the
- * request has a Session.
+ * Append one entry for a Session. Git and commit entries require the active
+ * Session; plugin entries take an explicitly named Session first and fall back
+ * to the active one. Work with no Session is ignored rather than stored, so a
+ * row without an owner can never leak into any panel's channel.
  * @param channel - channel the entry belongs to.
  * @param level - entry severity.
  * @param scope - short source tag.
  * @param message - display line.
- * @param sessionId - Session to tag the entry with when no Session is active.
+ * @param sessionId - Session to tag a plugin entry with; takes precedence over
+ *   the active Session.
  */
 export function logOutput(
   channel: OutputChannel,
@@ -111,8 +111,8 @@ export function logOutput(
   sessionId?: string,
 ): void {
   const active = sessionScope.getStore()?.sessionId
-  const owner = channel === 'plugin' ? (active ?? sessionId ?? null) : active
-  if (owner === undefined || message === '') return
+  const owner = channel === 'plugin' ? (sessionId ?? active) : active
+  if (owner === undefined || owner === '' || message === '') return
   entries.push({
     seq: nextSequence,
     at: Date.now(),
@@ -191,7 +191,8 @@ export function logCommitWarning(scope: string, message: string): void {
  * Record an informational plugin-plumbing line.
  * @param scope - short source tag.
  * @param message - display line.
- * @param sessionId - Session to tag the entry with when none is active.
+ * @param sessionId - Session to tag the entry with; takes precedence over the
+ *   active Session when both are present.
  */
 export function logPluginInfo(scope: string, message: string, sessionId?: string): void {
   logOutput('plugin', 'info', scope, message, sessionId)
@@ -201,7 +202,8 @@ export function logPluginInfo(scope: string, message: string, sessionId?: string
  * Record a refused or degraded plugin-plumbing step.
  * @param scope - short source tag.
  * @param message - display line.
- * @param sessionId - Session to tag the entry with when none is active.
+ * @param sessionId - Session to tag the entry with; takes precedence over the
+ *   active Session when both are present.
  */
 export function logPluginWarning(scope: string, message: string, sessionId?: string): void {
   logOutput('plugin', 'warning', scope, message, sessionId)
@@ -211,7 +213,8 @@ export function logPluginWarning(scope: string, message: string, sessionId?: str
  * Record a plugin-plumbing failure that lost an operation.
  * @param scope - short source tag.
  * @param message - display line.
- * @param sessionId - Session to tag the entry with when none is active.
+ * @param sessionId - Session to tag the entry with; takes precedence over the
+ *   active Session when both are present.
  */
 export function logPluginError(scope: string, message: string, sessionId?: string): void {
   logOutput('plugin', 'error', scope, message, sessionId)
@@ -221,14 +224,10 @@ export function logPluginError(scope: string, message: string, sessionId?: strin
  * Whether one reader may see an entry of a channel.
  * @param entry - retained entry.
  * @param sessionId - Session reading the channel.
- * @param channel - channel being read.
  * @returns true when the entry belongs in the reader's page.
  */
-function isVisible(entry: BufferedEntry, sessionId: string, channel: OutputChannel): boolean {
-  if (channel !== 'plugin') return entry.sessionId === sessionId
-  // Unowned plugin entries have no panel to belong to, so every panel sees
-  // them; the Session-tagged ones stay private to the Session that caused them.
-  return entry.sessionId === null || entry.sessionId === sessionId
+function isVisible(entry: BufferedEntry, sessionId: string): boolean {
+  return entry.sessionId === sessionId
 }
 
 /**
@@ -240,7 +239,7 @@ function isVisible(entry: BufferedEntry, sessionId: string, channel: OutputChann
  */
 export function readOutput(sessionId: string, channel: OutputChannel, since: number): OutputResult {
   const channelEntries = entries.filter(
-    (entry) => entry.channel === channel && isVisible(entry, sessionId, channel),
+    (entry) => entry.channel === channel && isVisible(entry, sessionId),
   )
   const oldest = channelEntries[0]?.seq
   // A cursor beyond the newest retained sequence means the channel restarted
@@ -270,15 +269,12 @@ export function readOutput(sessionId: string, channel: OutputChannel, since: num
 
 /**
  * Remove one Session's retained entries from one channel without disturbing
- * any other Session's sequence or entries, or the other channel.
+ * any other Session's sequence or entries, or the other channel. Entries of
+ * other Sessions, including rows written without a Session (never retained),
+ * are never touched.
  * @param sessionId - Session whose entries to remove.
  * @param channel - channel to clear.
  */
 export function clearOutput(sessionId: string, channel: OutputChannel): void {
-  entries = entries.filter((entry) => {
-    if (entry.channel !== channel) return true
-    // An unowned plugin entry belongs to no panel, so the panel that clears the
-    // channel may drop it too.
-    return entry.sessionId !== sessionId && !(channel === 'plugin' && entry.sessionId === null)
-  })
+  entries = entries.filter((entry) => entry.channel !== channel || entry.sessionId !== sessionId)
 }

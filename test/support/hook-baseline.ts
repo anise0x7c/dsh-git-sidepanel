@@ -23,12 +23,12 @@ export const HOOK_LIMITS = {
 
 /** Recorded module line counts of the modules over {@link HOOK_LIMITS}. */
 export const HOOK_MODULE_LINES: Readonly<Record<string, number>> = {
-  'src/client/panel/hooks/useChangeActions.ts': 353,
+  'src/client/panel/hooks/useChangeActions.ts': 319,
 }
 
 /** Recorded longest-function line counts of the modules over {@link HOOK_LIMITS}. */
 export const HOOK_FUNCTION_LINES: Readonly<Record<string, number>> = {
-  'src/client/panel/hooks/useChangeActions.ts': 227,
+  'src/client/panel/hooks/useChangeActions.ts': 183,
   'src/client/panel/hooks/useMenuCommands.ts': 157,
 }
 

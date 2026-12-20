@@ -304,7 +304,7 @@ async function dispatchInSession(
   if (op === 'status') return readStatus(root, cwd)
   if (op === 'generate-commit-message')
     return generateCommitMessage(ctx, root, payload.sessionId, settings)
-  if (op === 'watch') return registry.watch(root, panelOf(payload))
+  if (op === 'watch') return registry.watch(root, panelOf(payload), sessionId)
 
   switch (op) {
     case 'references':

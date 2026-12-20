@@ -1118,6 +1118,16 @@ export function repositoryRows(mounted: MountedGit): TestElement[] {
   return mounted.harness.findAll((element) => hasClass(element, 'dshgg-repoRow'))
 }
 
+/** Find one repository row's keyboard-focusable selection button. */
+export function repositorySelectButton(row: TestElement): TestElement {
+  const [button] = collectElements(
+    row,
+    (element) => element.type === 'button' && hasClass(element, 'dshgg-repoSelect'),
+  )
+  assert.ok(button, 'no repository selection button inside the row')
+  return button
+}
+
 /** Find one button inside the Workspace section header. */
 export function workspaceButton(mounted: MountedGit, label: string): TestElement {
   return buttonInside(workspaceSection(mounted), label)
@@ -1275,6 +1285,21 @@ export function hasClass(element: TestElement, name: string): boolean {
   return String(element.props.className ?? '')
     .split(/\s+/)
     .includes(name)
+}
+
+/** The focused rendered element, or null when focus rests on the document body. */
+export function focusedElement(): TestElement | null {
+  const doc = (globalThis as unknown as { document?: { activeElement?: unknown; body?: unknown } })
+    .document
+  const active = doc?.activeElement
+  if (active === undefined || active === null || active === doc?.body) return null
+  if (!isElement(active as TestNode)) return null
+  const element = active as TestElement
+  return Array.isArray(element.children) &&
+    typeof element.props === 'object' &&
+    element.props !== null
+    ? element
+    : null
 }
 
 /**

@@ -33,8 +33,11 @@ use the linked docs for behavior and implementation details.
    for the source-to-artifact workflow. If investigating stale output, check it
    before rebuilding so the rebuild does not erase the evidence.
 4. For registration or context-menu changes, run the real installed-DSH
-   contract check in addition to the portable gate. Report any check you could
-   not run as unverified, not as a pass.
+   contract check in addition to the portable gate, passing `--dsh-root <path>`
+   or setting `DSH_ROOT`; the check never guesses an installation. CI installs
+   the pinned public DSH registries into `.temp/dsh-contract` and runs the same
+   check after the portable gate; a failure blocks the run. Report any check
+   you could not run as unverified, not as a pass.
 
 - Never hand-edit generated artifacts or rename package entry points such as
   `./client`. `index.js` and `client.js` are built by `pnpm build`, ignored by
@@ -87,6 +90,11 @@ use the linked docs for behavior and implementation details.
   moves. Refer to the runtime contracts for the commit graph palette exception.
 - Keep menu triggers keyboard-accessible (`tabIndex` and `aria-haspopup="menu"`
   where appropriate). Preserve the Host's dismissal and focus behavior.
+- Never write a ref's `current` in a component or custom hook render body.
+  Commit latest-value refs and repository generations in layout effects; keep
+  the busy ref updated only by the busy-owning `perform`/`setBusy` path.
+  [The render-ref regression test](test/unit/client-render-refs.test.ts) checks
+  this rule over the browser AST.
 - Take asynchronous guards from [guards.ts](src/client/panel/hooks/guards.ts)
   instead of reading `mounted`, counting requests or numbering repositories in a
   feature hook; only the documented exceptions may read `mounted` directly.
@@ -104,7 +112,10 @@ use the linked docs for behavior and implementation details.
   Git fixtures for Host behavior; clean them up with module-level `after()` hooks.
 - Extend [mini-react](test/support/mini-react.ts) for UI coverage rather than
   reaching into component internals. Loader and UI integration tests should
-  exercise the built bundle, not just its source entry points.
+  exercise the built bundle, not just its source entry points. The harness
+  models focus and `document.activeElement`, event bubbling with
+  `stopPropagation`, and Escape bubbling; prefer semantic assertions
+  (`aria-current`, `aria-expanded`, roles, focus) over SVG path literals.
 - Put rendered-UI behavior in the matching `test/ui/<surface>.test.ts` and add
   its helpers to [ui-panel](test/support/ui-panel.ts) instead of growing a
   private fixture. Mount and clean up through that harness, so a failure still
@@ -135,9 +146,11 @@ use the linked docs for behavior and implementation details.
 - Releases follow [CONTRIBUTING.md](CONTRIBUTING.md#releases): one package name,
   stable `X.Y.Z` under `latest`, previews as `X.Y.Z-dev.N` under the `dev`
   dist-tag, and no second package, index entry or long-lived `dev/*` branch.
-  Publish to npm by hand, then push the version tag: the
+  `prepublishOnly` runs `pnpm build && pnpm check`. Publish to npm by hand,
+  then push the version tag: the
   [Release workflow](.github/workflows/release.yml) creates the GitHub Release
-  from that version's changelog section. Do not create the release by hand.
+  from that version's changelog section after the same build, portable gate
+  and installed-DSH contract check. Do not create the release by hand.
 - Keep [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
   current. A file derived from another project keeps that project's copyright
   line and is named there with its license and holder; a newly distributed

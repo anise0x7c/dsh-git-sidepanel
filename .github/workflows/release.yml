@@ -1,11 +1,11 @@
 name: Release
 
 # A pushed version tag is the release. The job reinstalls from the committed
-# lockfile, builds the ignored artifacts, runs the read-only gate and creates the
-# GitHub Release whose notes are the tag's changelog section. Publishing to npm
-# stays a local step, so the workflow holds no registry credentials. Run it from
-# the Actions tab against an existing tag to retry: the release body is refreshed
-# in place.
+# lockfile, builds the ignored artifacts, runs the read-only gate and the
+# installed-DSH contract check, and creates the GitHub Release whose notes are
+# the tag's changelog section. Publishing to npm stays a local step, so the
+# workflow holds no registry credentials. Run it from the Actions tab against an
+# existing tag to retry: the release body is refreshed in place.
 on:
   push:
     tags:
@@ -51,6 +51,14 @@ jobs:
 
       - name: Run the portable gate
         run: pnpm check
+
+      - name: Install the published DSH registries for the contract check
+        run: node --import tsx scripts/prepare-contract.ts
+
+      - name: Run the installed-DSH contract check
+        env:
+          DSH_ROOT: ${{ github.workspace }}/.temp/dsh-contract
+        run: pnpm verify:contract
 
       - name: Compose the release notes from the changelog
         run: node --import tsx scripts/release-notes.ts "$TAG" .temp/release-notes.md

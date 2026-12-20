@@ -41,7 +41,9 @@ export function useSurfacePresence(node: React.ReactNode, exitMs: number): Surfa
   // The effect decides from the state the render just committed, which the
   // effect itself may not have observed yet.
   const mountedRef = useRef(mountedState)
-  mountedRef.current = mountedState
+  useLayoutEffect(() => {
+    mountedRef.current = mountedState
+  }, [mountedState])
 
   // The snapshot is written from a layout effect rather than during render: the
   // content of the last committed open surface, not a node that never painted,

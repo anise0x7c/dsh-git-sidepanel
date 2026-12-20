@@ -24,9 +24,20 @@ or non-regular `.gitignore`.
 Remote operations MUST validate every remote name and URL, reject empty,
 malformed, duplicate or option-like input before Git runs, disable terminal
 credential prompts, and bound each command so a timeout is reported and the
-process is stopped. A user-added remote URL counts as authorized repository
-configuration; Git's configured transports, credential helpers and hooks
-remain part of the local trust boundary.
+process is stopped. A timed-out command SHALL stop the process and any
+descendants it started even when a descendant keeps the command's output open,
+and SHALL still answer within a bounded time; on POSIX this covers the
+command's whole process group, while on Windows it guarantees the direct child
+and the bounded answer. An output-limit failure SHALL be reported as such and
+SHALL not be reported as a timeout. A user-added remote URL counts as
+authorized repository configuration; Git's configured transports, credential
+helpers and hooks remain part of the local trust boundary.
+
+Clone destinations SHALL be checked before Git runs: a destination whose
+existing path passes through a symbolic link, including the destination
+itself, or resolves outside the real Session directory SHALL be refused as an
+outside-path failure without writing outside the Session. An ordinary existing
+destination SHALL remain an existing-target failure.
 
 Both local routes MUST require an owner credential. A Host that enforces that
 admission itself SHALL do so before the handler; on an older Host the plugin
@@ -39,7 +50,8 @@ header and same-origin markers — remains the gate and SHALL not be widened.
 AI requests and logs SHALL stay within the same privacy boundary: only the
 configured model provider receives selected change excerpts, credential-looking
 paths are omitted with a count, and logs omit diff text, prompts, generated
-messages and command stdout.
+messages, command stdout and absolute repository paths; a known repository
+path in failure text is redacted.
 
 Why: the plugin handles untrusted paths, filenames, diffs and model input, and
 its browser half must never gain the ability to point Git at an arbitrary
@@ -57,6 +69,14 @@ guarantees.
 - **THEN** literal paths affect only the named file, escaping or linked
   targets are refused, and deleting an untracked link removes only the link
 
+#### Scenario: Clone destination safety
+
+- **WHEN** a clone names a destination whose existing path passes through a
+  symbolic link or resolves outside the Session directory
+- **THEN** the Host refuses it as an outside-path failure before running Git and
+  writes nothing outside the Session, while an ordinary existing destination
+  is still refused as an existing target
+
 #### Scenario: Unknown or stale repository
 
 - **WHEN** a request names an unknown, foreign or removed repository identity
@@ -69,3 +89,10 @@ guarantees.
   exceeds its time bound
 - **THEN** it rejects option-like input before Git, never waits indefinitely
   for input, and reports a failure or timeout
+
+#### Scenario: Timed-out command with hook descendants
+
+- **WHEN** a Git command with a hook exceeds its time bound while a hook
+  descendant keeps the command's output open
+- **THEN** the Host reports a timeout, stops the process as far as the platform
+  allows and answers within a bounded time

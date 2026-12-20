@@ -151,41 +151,50 @@ test('each channel keeps its own retention bound', () => {
   )
 })
 
-test('the plugin channel records work that has no Session', () => {
+test('plugin entries without a Session are dropped instead of shared', () => {
   resetOutput()
   // The guard, body reading and Session resolution all run before a Session
-  // is known; those entries must still be readable.
+  // is known; a row with no owner must not leak into any panel.
   logPluginWarning('trust', 'origin')
   logPluginError('dispatch', '[internal] boom')
+  logPluginWarning('body', 'json-parse: 1 bytes', '')
   logInfo('git', 'unowned git line')
 
   const plugin = readOutput('session-1', 'plugin', 0)
+  assert.deepEqual(plugin.entries, [])
+  assert.equal(plugin.cursor, 0)
   assert.deepEqual(
-    plugin.entries.map((entry) => `${entry.level}:${entry.scope}:${entry.message}`),
-    ['warning:trust:origin', 'error:dispatch:[internal] boom'],
+    readOutput('session-2', 'plugin', 0).entries,
+    [],
+    'no panel can read an entry that has no Session',
   )
-  assert.equal(plugin.cursor, 2)
-  assert.deepEqual(
-    readOutput('session-2', 'plugin', 0).entries.map((entry) => entry.message),
-    ['origin', '[internal] boom'],
-    'an unowned entry has no panel to belong to, so every panel reads it',
-  )
+  clearOutput('session-1', 'plugin')
+  assert.deepEqual(readOutput('session-1', 'plugin', 0).entries, [])
+  assert.deepEqual(readOutput('session-2', 'plugin', 0).entries, [])
   assert.deepEqual(readOutput('session-1', 'git', 0).entries, [], 'the Git channel stays owned')
 })
 
-test('a Session-tagged plugin entry stays with its Session', () => {
+test('plugin entries stay with their Session, and an explicit tag wins', () => {
   resetOutput()
   runWithOutputSession('session-1', () => logPluginError('dispatch', 'linking failed'))
   logPluginWarning('body', 'json-parse: 7 bytes')
+  runWithOutputSession('session-1', () =>
+    logPluginWarning('watch', 'for another panel', 'session-2'),
+  )
 
   assert.deepEqual(
     readOutput('session-1', 'plugin', 0).entries.map((entry) => entry.message),
-    ['linking failed', 'json-parse: 7 bytes'],
+    ['linking failed'],
   )
   assert.deepEqual(
     readOutput('session-2', 'plugin', 0).entries.map((entry) => entry.message),
-    ['json-parse: 7 bytes'],
-    'another panel sees the unowned entry only',
+    ['for another panel'],
+    'an explicit Session tag overrides the active Session',
+  )
+  assert.deepEqual(
+    readOutput('session-3', 'plugin', 0).entries,
+    [],
+    'a panel outside both Sessions sees nothing',
   )
 })
 
@@ -200,6 +209,6 @@ test('clearing the plugin channel keeps another Session entries', () => {
   assert.deepEqual(
     readOutput('session-2', 'plugin', 0).entries.map((entry) => entry.message),
     ['two'],
-    'the unowned entry went with the panel that cleared the channel',
+    'another Session keeps its plugin rows and the unowned row was never stored',
   )
 })
