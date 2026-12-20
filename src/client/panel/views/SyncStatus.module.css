@@ -1,0 +1,29 @@
+/*
+ * Shared upstream divergence display beside the toolbar branch name and inside
+ * a repository row's Sync action. The arrow-and-number pairs keep their own
+ * spacing so both surfaces stay legible in a narrow sidebar.
+ */
+
+.syncStatus {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.syncItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.syncItem svg {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}

@@ -47,6 +47,7 @@ component that owns them.
 | `styles/overlays.module.css` | Floating prompt, details/output card surface, shared card header, prompt/card motion |
 | `panel/views/CommitBox.module.css` | Message field, generation control, split commit button |
 | `panel/views/CommitDetails.module.css` | Details metadata, body and files heading |
+| `panel/views/SyncStatus.module.css` | Shared up/down arrow and count divergence display |
 | `panel/views/RepositoriesSection.module.css` | Repository header gap, body inset, bottom divider, bounded scrolling list, subtree disclosure controls, selected repository-icon tone and disabled row treatment |
 | `panel/views/OutputPanel.module.css` | Output tabs, log rows and the output-card modifier |
 | `panel/views/graph/graph.module.css` | Graph palette, line layer, node cell, commit rows, badges, expanded change rows, paging |

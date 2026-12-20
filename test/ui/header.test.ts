@@ -52,6 +52,36 @@ test('the branch menu loads local branches and checks one out', async () => {
   await mounted.harness.dispose()
 })
 
+test('the toolbar branch chip shows divergence with arrows and counts', async () => {
+  const mounted = await mountGit()
+  const [chip] = mounted.harness.findAll(
+    (element) =>
+      element.type === 'button' && String(element.props.className).includes('dshgg-branchChip'),
+  )
+  assert.ok(chip)
+  const [status] = collectElements(chip, (element) => hasClass(element, 'dshgg-syncStatus'))
+  assert.ok(status, 'the branch chip renders the shared sync status')
+  assert.equal(elementText(status), '2 1', 'the ahead and behind counts stay visible')
+  const items = collectElements(status, (element) => hasClass(element, 'dshgg-syncItem'))
+  assert.deepEqual(
+    items.map((item) => item.props.title),
+    ['branch.ahead', 'branch.behind'],
+    'each count keeps its localized tooltip',
+  )
+  const paths = collectElements(status, (element) => element.type === 'path').map((path) =>
+    String(path.props.d),
+  )
+  assert.ok(
+    paths.some((d) => /^M8 12\.8V3\.5/.test(d)),
+    'an up arrow marks the ahead count',
+  )
+  assert.ok(
+    paths.some((d) => /^M8 3\.2v9\.3/.test(d)),
+    'a down arrow marks the behind count',
+  )
+  await mounted.harness.dispose()
+})
+
 test('the commit graph header fetches and reports success', async () => {
   const mounted = await mountGit({ menuService: true })
   await openRemoteMenu(mounted)

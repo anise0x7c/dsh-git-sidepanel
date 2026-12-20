@@ -9,10 +9,7 @@ import {
   type UseRepositoryMenuOptions,
   useRepositoryMenu,
 } from './useRepositoryMenu.ts'
-import {
-  type ActiveRepositorySyncAction,
-  useRepositorySyncStates,
-} from './useRepositorySyncStates.ts'
+import { type RepositoryRowSyncState, useRepositorySyncStates } from './useRepositorySyncStates.ts'
 
 /** Inputs of {@link useRepositoryRows}. */
 export interface UseRepositoryRowsOptions extends UseRepositoryMenuOptions {
@@ -26,8 +23,8 @@ export interface UseRepositoryRowsOptions extends UseRepositoryMenuOptions {
 
 /** Repository-row menu and adaptive action state. */
 export interface RepositoryRowsState extends RepositoryMenuState {
-  /** Adaptive sync or publish action keyed by repository identity. */
-  readonly syncActions: ReadonlyMap<string, ActiveRepositorySyncAction>
+  /** Adaptive sync or publish action and divergence keyed by repository identity. */
+  readonly syncActions: ReadonlyMap<string, RepositoryRowSyncState>
 }
 
 /**

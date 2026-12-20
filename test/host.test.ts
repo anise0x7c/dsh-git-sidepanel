@@ -1406,25 +1406,54 @@ test('remotes lists configured remotes in order with their push URLs', async () 
   })
 })
 
-test('repository-sync-states classifies sync, publish and none for each identity', async () => {
+test('repository-sync-states classifies sync, publish and none with upstream divergence', async () => {
   const local = await createRemoteRepository('sync-local-')
   const bare = await createBareRemote('sync-bare-')
   await withSessionServer(local, async (baseUrl) => {
     const listed = await callAt(baseUrl, 'repositories', { scope: 'descendants' })
     const repoId = listed.body.value.repositories[0]?.repoId
     assert.ok(repoId)
-    const actionOf = async (): Promise<string | undefined> => {
+    const stateOf = async () => {
       const result = await callAt(baseUrl, 'repository-sync-states', { repoIds: [repoId] })
       assert.equal(result.status, 200)
-      return result.body.value.actions[0]?.action
+      return result.body.value.actions[0] as
+        | {
+            readonly repoId: string
+            readonly action: string
+            readonly ahead: number
+            readonly behind: number
+          }
+        | undefined
     }
-    assert.equal(await actionOf(), 'none', 'a repository without a remote offers no action')
+    assert.deepEqual(
+      await stateOf(),
+      { repoId, action: 'none', ahead: 0, behind: 0 },
+      'a repository without a remote offers no action',
+    )
     await git(local, 'remote', 'add', 'origin', bare)
-    assert.equal(await actionOf(), 'publish', 'a branch without an upstream publishes')
+    assert.deepEqual(
+      await stateOf(),
+      { repoId, action: 'publish', ahead: 0, behind: 0 },
+      'a branch without an upstream publishes',
+    )
     await git(local, 'push', '-q', '-u', 'origin', 'main')
-    assert.equal(await actionOf(), 'sync', 'a branch with an upstream syncs')
+    assert.deepEqual(
+      await stateOf(),
+      { repoId, action: 'sync', ahead: 0, behind: 0 },
+      'a branch with an upstream syncs',
+    )
+    await git(local, 'commit', '-q', '--allow-empty', '-m', 'local ahead')
+    assert.deepEqual(
+      await stateOf(),
+      { repoId, action: 'sync', ahead: 1, behind: 0 },
+      'a tracked branch carries its ahead and behind counts',
+    )
     await git(local, 'checkout', '-q', '--detach')
-    assert.equal(await actionOf(), 'none', 'a detached HEAD offers no action')
+    assert.deepEqual(
+      await stateOf(),
+      { repoId, action: 'none', ahead: 0, behind: 0 },
+      'a detached HEAD offers no action',
+    )
     const bad = await callAt(baseUrl, 'repository-sync-states', { repoIds: 'repo-1' })
     assert.equal(bad.status, 400)
     assert.equal(bad.body.ok, false)

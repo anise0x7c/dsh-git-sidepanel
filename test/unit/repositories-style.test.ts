@@ -70,6 +70,13 @@ test('repository row actions form one right-aligned strip beside the menu', () =
   const actions = declarationsOf('.repoActions')
   assert.match(actions, /display:\s*flex\s*;/)
   assert.match(actions, /align-items:\s*center\s*;/)
-  assert.match(actions, /gap:\s*0\s*;/)
+  assert.match(actions, /gap:\s*2px\s*;/)
   assert.match(actions, /margin-left:\s*auto\s*;/)
+})
+
+test('the row Sync action widens for its divergence without leaving the compact slot', () => {
+  const sync = declarationsOf('.repoSync')
+  assert.match(sync, /width:\s*auto\s*;/)
+  assert.match(sync, /min-width:\s*22px\s*;/)
+  assert.match(sync, /gap:\s*4px\s*;/)
 })

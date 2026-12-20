@@ -347,6 +347,10 @@ test('a clean workspace ahead of its upstream turns the commit action into Sync'
     collectElements(main, (element) => element.type === 'svg').length > 0,
     'the sync action carries its icon',
   )
+  assert.ok(
+    iconPaths(main).some((d) => /^M2\.6 6h10\.8/.test(d)),
+    'the sync action uses the shared double-arrow sync icon',
+  )
   const [wrapper] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitActions'))
   assert.equal(wrapper?.props['data-sync'], 'true', 'the strip marks its sync state')
   assert.equal(

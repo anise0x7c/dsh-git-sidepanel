@@ -2,9 +2,11 @@
 
 The panel SHALL summarize the selected repository with its current branch,
 whether HEAD is detached or has no commits yet, its upstream, and its ahead and
-behind counts. When no repository is discovered for the Session, the panel
-SHALL explain that and offer **New Repository...**, **Clone...** and
-**Refresh** instead of change actions.
+behind counts. The toolbar branch selector SHALL show nonzero ahead and behind
+counts as up-arrow and down-arrow indicators paired with the counts. When no
+repository is discovered for the Session, the panel SHALL explain that and
+offer **New Repository...**, **Clone...** and **Refresh** instead of change
+actions.
 
 The Repositories partition SHALL list the repository containing the Session
 directory and repositories below it as a tree indented under their nearest
@@ -23,9 +25,12 @@ repository; list-only repositories are not watched.
 Every repository row SHALL open the Source Control actions for that
 repository, and an adaptive row action SHALL be present only when a branch has
 a usable remote: it runs Sync when the branch tracks an upstream and Publish
-Branch otherwise. Activating a row action on another repository SHALL select
-that repository first. Rows, disclosures and row actions SHALL be unavailable
-while a write runs.
+Branch otherwise. A row's Sync action SHALL show the same up-arrow and
+down-arrow indicators with that repository's ahead and behind counts, omitting
+zero counts; list-only rows use the Host's counts while the selected row
+follows its live status. Activating a row action on another repository SHALL
+select that repository first. Rows, disclosures and row actions SHALL be
+unavailable while a write runs.
 
 Switching or changing the repository scope SHALL close transient surfaces,
 reload the selected repository's data, keep commit-message drafts per
@@ -77,3 +82,11 @@ without falling back to a path lookup.
   folder that is not a repository
 - **THEN** only Git metadata is created, existing files stay untouched and
   untracked, the new repository is selected, and the branch is reported
+
+#### Scenario: Sync divergence indicators
+
+- **GIVEN** a branch tracks an upstream with commits ahead and behind
+- **WHEN** the toolbar branch selector and the repository rows are shown
+- **THEN** the toolbar branch selector shows the ahead and behind counts with
+  up and down arrows, and the tracked row's Sync action shows the same arrows
+  and counts

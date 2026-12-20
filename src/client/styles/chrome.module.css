@@ -207,7 +207,7 @@
   cursor: default;
 }
 
-.branchChip svg:first-child {
+.branchChip > svg:first-child {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -233,16 +233,6 @@
   font: var(--dsw-font-xxs-12);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.sync {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 1px;
-  color: var(--dsw-alias-label-tertiary);
-  font: var(--dsw-font-xxs-12);
-  font-variant-numeric: tabular-nums;
 }
 
 @media (hover: hover) {

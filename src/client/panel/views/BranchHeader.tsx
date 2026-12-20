@@ -15,6 +15,7 @@ import { BranchMenu } from '../BranchMenu.tsx'
 import { IconButton } from '../controls.tsx'
 import { MenuItem, MenuSeparator, MoreActionsMenu } from '../menu-popover.tsx'
 import type { ViewName, ViewPreference } from '../view-preference.ts'
+import { SyncStatus } from './SyncStatus.tsx'
 
 /** Props of the panel toolbar. */
 export interface BranchHeaderProps {
@@ -99,18 +100,7 @@ export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
           {props.branchLabel === undefined || props.branchLabel === null ? null : (
             <span className={chrome.branchName}>{props.branchLabel}</span>
           )}
-          {props.ahead > 0 ? (
-            <span className={chrome.sync} title={t('branch.ahead', { n: props.ahead })}>
-              <span>{'\u2191'}</span>
-              {String(props.ahead)}
-            </span>
-          ) : null}
-          {props.behind > 0 ? (
-            <span className={chrome.sync} title={t('branch.behind', { n: props.behind })}>
-              <span>{'\u2193'}</span>
-              {String(props.behind)}
-            </span>
-          ) : null}
+          <SyncStatus t={t} ahead={props.ahead} behind={props.behind} />
           {repo?.upstream === undefined || repo?.upstream === null ? null : (
             <span className={chrome.upstream} title={t('branch.upstream', { name: repo.upstream })}>
               {repo.upstream}

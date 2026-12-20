@@ -65,8 +65,17 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0;
+  gap: 2px;
   margin-left: auto;
+}
+
+/* A Sync row action widens to hold its upstream divergence beside the
+ * double-arrow glyph, while Publish Branch keeps the compact icon slot. */
+.repoSync {
+  width: auto;
+  min-width: 22px;
+  gap: 4px;
+  padding: 2px 4px;
 }
 
 /* The twisty sits in the previous nesting step, so every repository keeps the

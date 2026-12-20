@@ -23,11 +23,12 @@ import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
-import type { ActiveRepositorySyncAction } from '../hooks/useRepositorySyncStates.ts'
+import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
 import { MoreActionsMenu } from '../menu-popover.tsx'
 import { ROW_INDENT } from '../rows.tsx'
 import { Section } from '../Section.tsx'
 import classes from './RepositoriesSection.module.css'
+import { SyncStatus } from './SyncStatus.tsx'
 
 /** Props of the Repositories partition. */
 export interface RepositoriesSectionProps {
@@ -53,8 +54,8 @@ export interface RepositoriesSectionProps {
   readonly busy: boolean
   /** Whether the selected repository's actions menu is open. */
   readonly menuOpen: boolean
-  /** Adaptive sync or publish action keyed by repository identity. */
-  readonly syncActions: ReadonlyMap<string, ActiveRepositorySyncAction>
+  /** Adaptive sync or publish action and divergence keyed by repository identity. */
+  readonly syncActions: ReadonlyMap<string, RepositoryRowSyncState>
   /** Menu rows for the selected repository, shown while its menu is open. */
   readonly menuContent?: React.ReactNode
   /** Switch to one repository. */
@@ -65,6 +66,20 @@ export interface RepositoriesSectionProps {
   readonly onToggleMenu: (repoId: string, open: boolean) => void
   /** Retry discovery. */
   readonly onRetry: () => void
+}
+
+/**
+ * Tooltip of one repository row's adaptive remote action.
+ * @param t - locale binder.
+ * @param state - row action and divergence.
+ * @returns the localized tooltip.
+ */
+function syncActionTitle(t: LocaleBinder, state: RepositoryRowSyncState): string {
+  if (state.action !== 'sync') return t('remote.publishBranch')
+  const parts = [t('remote.sync')]
+  if (state.ahead > 0) parts.push(t('branch.ahead', { n: state.ahead }))
+  if (state.behind > 0) parts.push(t('branch.behind', { n: state.behind }))
+  return parts.join(' \u00b7 ')
 }
 
 /**
@@ -124,7 +139,7 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
             <div className={classes.list} role='listbox' aria-label={t('sections.repositories')}>
               {rows.map(({ entry, depth, hasChildren, collapsed }) => {
                 const selected = entry.repoId === props.selectedRepoId
-                const syncAction = props.syncActions.get(entry.repoId)
+                const syncState = props.syncActions.get(entry.repoId)
                 const icon =
                   entry.kind === 'submodule' ? (
                     <ArchiveIcon size={16} />
@@ -203,25 +218,32 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                         if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
                       }}
                     >
-                      {syncAction === undefined ? null : (
+                      {syncState === undefined ? null : (
                         <IconButton
                           label={
-                            syncAction === 'sync'
-                              ? props.t('remote.sync')
-                              : props.t('remote.publishBranch')
+                            syncState.action === 'sync'
+                              ? t('remote.sync')
+                              : t('remote.publishBranch')
                           }
-                          className={cx(controls.rowAction)}
+                          title={syncActionTitle(t, syncState)}
+                          className={cx(
+                            controls.rowAction,
+                            syncState.action === 'sync' && classes.repoSync,
+                          )}
                           disabled={props.busy}
                           onClick={(event) => {
                             event.stopPropagation()
                             if (!props.busy) props.onSync(entry.repoId)
                           }}
                         >
-                          {syncAction === 'sync' ? (
+                          {syncState.action === 'sync' ? (
                             <SyncIcon size={14} />
                           ) : (
                             <RepoPushIcon size={14} />
                           )}
+                          {syncState.action === 'sync' ? (
+                            <SyncStatus t={t} ahead={syncState.ahead} behind={syncState.behind} />
+                          ) : null}
                         </IconButton>
                       )}
                       <MoreActionsMenu

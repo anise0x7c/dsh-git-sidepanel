@@ -73,6 +73,26 @@ export function ArrowLeftIcon(props: IconProps): React.ReactElement {
   return svgIcon(size, [<path key='a' d='M13 8H4' />, <path key='b' d='M7.5 3.5 3 8l4.5 4.5' />])
 }
 
+/** Up arrow paired with the ahead count of a branch. */
+export function ArrowUpIcon(props: IconProps): React.ReactElement {
+  const size = props?.size ?? 11
+  return svgIcon(
+    size,
+    [<path key='stem' d='M8 12.8V3.5' />, <path key='head' d='M4.6 6.9 8 3.5l3.4 3.4' />],
+    { className: props?.className },
+  )
+}
+
+/** Down arrow paired with the behind count of a branch. */
+export function ArrowDownIcon(props: IconProps): React.ReactElement {
+  const size = props?.size ?? 11
+  return svgIcon(
+    size,
+    [<path key='stem' d='M8 3.2v9.3' />, <path key='head' d='M4.6 9.1 8 12.5l3.4-3.4' />],
+    { className: props?.className },
+  )
+}
+
 export function ChevronRightIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 12
   return svgIcon(size, <path d='M6 3.5 10.5 8 6 12.5' />, { className: props?.className })
@@ -91,15 +111,19 @@ export function RefreshIcon(props: IconProps): React.ReactElement {
   ])
 }
 
-/** Circular pair of arrows for a repository row's Sync action. */
+/** Opposing arrows shared by every Sync action. */
 export function SyncIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 14
-  return svgIcon(size, [
-    <path key='a' d='M13 8a5 5 0 0 1-8.54 3.54' />,
-    <path key='b' d='M2.5 11.5V9h2.8' />,
-    <path key='c' d='M3 8a5 5 0 0 1 8.54-3.54' />,
-    <path key='d' d='M13.5 4.5V7h-2.8' />,
-  ])
+  return svgIcon(
+    size,
+    [
+      <path key='topStem' d='M2.6 6h10.8' />,
+      <path key='topHead' d='M11 3.6 13.4 6 11 8.4' />,
+      <path key='bottomStem' d='M13.4 10H2.6' />,
+      <path key='bottomHead' d='M5 7.6 2.6 10 5 12.4' />,
+    ],
+    { strokeWidth: 1.25, className: props?.className },
+  )
 }
 
 /**

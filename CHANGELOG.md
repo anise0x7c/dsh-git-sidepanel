@@ -13,6 +13,9 @@ is the `engines.dsh` range in `package.json`.
 - Give each repository row a Source Control menu and an adaptive Sync or
   Publish Branch action, and address all repository operations by Host-assigned
   identity.
+- Show ahead and behind counts with up and down arrows in the toolbar branch
+  selector and each tracked repository row's Sync action, unify Sync actions on
+  a double-arrow icon and keep Refresh a single arrow.
 - Keep commit drafts per repository, drop late answers after switching and keep
   open diff tabs bound to their original repository.
 

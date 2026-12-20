@@ -14,6 +14,9 @@ Control **Pull, Push** submenu SHALL add Pull from..., Push to..., plain Fetch,
 Fetch (Prune) and Fetch from All Remotes, with each variant running only that
 command; Push to... sets the chosen remote branch as upstream.
 
+Every Sync action SHALL share one double-arrow sync icon, while Refresh
+controls SHALL use a single-arrow refresh icon.
+
 **Publish Branch** SHALL be offered when a branch has commits and no upstream.
 It SHALL push to a configured remote, set the upstream, prefer `origin` when
 present, otherwise the first remote, ask which remote to use when several

@@ -156,6 +156,14 @@ function repoRow(mounted: MountedGit, repoId: string): TestElement {
   return row
 }
 
+function repoName(mounted: MountedGit, repoId: string): string {
+  const [name] = collectElements(repoRow(mounted, repoId), (element) =>
+    hasClass(element, 'dshgg-fileName'),
+  )
+  assert.ok(name, `no repository name for ${repoId}`)
+  return elementText(name)
+}
+
 function repoMenuButton(mounted: MountedGit, repoId: string): TestElement {
   return buttonInside(repoRow(mounted, repoId), 'repositories.menu')
 }
@@ -453,7 +461,11 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
   assert.match(elementText(section), /repositories\.truncated/)
   const rows = repositoryRows(mounted)
   assert.deepEqual(
-    rows.map((row) => elementText(row)),
+    rows.map((row) => {
+      const [name] = collectElements(row, (element) => hasClass(element, 'dshgg-fileName'))
+      assert.ok(name)
+      return elementText(name)
+    }),
     ['alpha', 'zeta'],
   )
   assert.equal(rows[0]?.props['aria-selected'], true)
@@ -813,8 +825,8 @@ test('repository rows omit paths and place an adaptive action left of the menu',
     status: STATUS_A,
     syncActions: { 'repo-a': 'sync', 'repo-b': 'publish' },
   })
-  assert.equal(elementText(repoRow(mounted, 'repo-a')), 'alpha')
-  assert.equal(elementText(repoRow(mounted, 'repo-b')), 'beta')
+  assert.equal(repoName(mounted, 'repo-a'), 'alpha')
+  assert.equal(repoName(mounted, 'repo-b'), 'beta')
   for (const repoId of ['repo-a', 'repo-b']) {
     assert.equal(
       collectElements(repoRow(mounted, repoId), (element) => hasClass(element, 'dshgg-fileDir'))
@@ -848,8 +860,56 @@ test('repository rows omit paths and place an adaptive action left of the menu',
     publishButtons[0] as TestElement,
     (element) => element.type === 'path',
   )
-  assert.match(String(syncGlyph[0]?.props.d), /^M13 8a5/)
+  assert.match(String(syncGlyph[0]?.props.d), /^M2\.6 6h10\.8/)
   assert.match(String(publishGlyph[0]?.props.d), /^M8 11\.1V5\.8/)
+  await mounted.harness.dispose()
+})
+
+test('repository row sync actions show divergence with arrows and counts', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    status: STATUS_A,
+    syncActions: { 'repo-a': 'sync', 'repo-b': 'sync' },
+    syncCounts: {
+      'repo-a': { ahead: 9, behind: 8 },
+      'repo-b': { ahead: 4, behind: 3 },
+    },
+  })
+  const syncButton = (repoId: string): TestElement =>
+    buttonInside(repoRow(mounted, repoId), 'remote.sync')
+  assert.equal(
+    elementText(syncButton('repo-a')),
+    '2 1',
+    'the selected row follows its live ahead and behind counts',
+  )
+  assert.equal(
+    elementText(syncButton('repo-b')),
+    '4 3',
+    'a list-only row shows the counts the Host reported',
+  )
+  for (const button of [syncButton('repo-a'), syncButton('repo-b')]) {
+    const paths = collectElements(button, (element) => element.type === 'path').map((path) =>
+      String(path.props.d),
+    )
+    assert.ok(
+      paths.some((d) => /^M2\.6 6h10\.8/.test(d)),
+      'the sync action uses the double-arrow icon',
+    )
+    assert.ok(
+      paths.some((d) => /^M8 12\.8/.test(d)),
+      'the up arrow pairs with the ahead count',
+    )
+    assert.ok(
+      paths.some((d) => /^M8 3\.2/.test(d)),
+      'the down arrow pairs with the behind count',
+    )
+  }
   await mounted.harness.dispose()
 })
 

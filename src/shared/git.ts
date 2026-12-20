@@ -123,12 +123,20 @@ export interface RepositoriesResult {
 /** Remote action the repository-row button can run for one repository. */
 export type RepositorySyncAction = 'sync' | 'publish' | 'none'
 
-/** One repository's adaptive sync action. */
-export interface RepositorySyncActionEntry {
-  /** Host-assigned repository identity. */
-  repoId: string
+/** One repository's adaptive sync action and upstream divergence. */
+export interface RepositorySyncState {
   /** What the repository row's action would run, or `none` when unavailable. */
   action: RepositorySyncAction
+  /** Commits ahead of the upstream, or 0 without an upstream sync action. */
+  ahead: number
+  /** Commits behind the upstream, or 0 without an upstream sync action. */
+  behind: number
+}
+
+/** One repository's adaptive sync action entry. */
+export interface RepositorySyncActionEntry extends RepositorySyncState {
+  /** Host-assigned repository identity. */
+  repoId: string
 }
 
 /** Value of the `repository-sync-states` operation. */

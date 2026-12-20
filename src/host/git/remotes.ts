@@ -6,7 +6,7 @@
  * than ordinary repository reads; a killed command leaves no output, so an
  * empty failure is the timeout signal the design maps to `remote-timeout`.
  */
-import type { RemoteInfo, RepositorySyncAction } from '../../shared/git.ts'
+import type { RemoteInfo, RepositorySyncState } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
 import { gitFailure, gitOrThrow, runGit } from './exec.ts'
 import { parseStatus } from './status.ts'
@@ -69,23 +69,25 @@ export async function readRemotes(root: string): Promise<RemoteInfo[]> {
 }
 
 /**
- * Classify the adaptive row action for one repository.
+ * Classify the adaptive row action and upstream divergence for one repository.
  *
  * A repository without a remote, a detached HEAD or an unborn branch has no
  * usable action. A born branch with a remote tracks its upstream with Sync when
- * one exists, and Publish Branch when it does not.
+ * one exists, and Publish Branch when it does not. Only a tracked branch
+ * carries ahead and behind counts.
  * @param root - repository root.
- * @returns the action the repository row should offer.
+ * @returns the action the repository row should offer and its divergence.
  */
-export async function readSyncAction(root: string): Promise<RepositorySyncAction> {
+export async function readSyncState(root: string): Promise<RepositorySyncState> {
   const [output, remotes] = await Promise.all([
     gitOrThrow(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no']),
     readRemotes(root),
   ])
-  if (remotes.length === 0) return 'none'
+  if (remotes.length === 0) return { action: 'none', ahead: 0, behind: 0 }
   const { repo } = parseStatus(output)
-  if (repo.detached || repo.unborn) return 'none'
-  return repo.upstream === null ? 'publish' : 'sync'
+  if (repo.detached || repo.unborn) return { action: 'none', ahead: 0, behind: 0 }
+  if (repo.upstream === null) return { action: 'publish', ahead: 0, behind: 0 }
+  return { action: 'sync', ahead: repo.ahead, behind: repo.behind }
 }
 
 /**

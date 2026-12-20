@@ -35,8 +35,10 @@ already know 😉.
   left of its Source Control actions menu: the button is hidden without a
   remote, a detached HEAD or an unborn branch, runs Sync when the branch tracks
   an upstream, and runs Publish Branch otherwise, selecting that row's
-  repository first when needed. The menu opens from the trailing overflow
-  control or a right-click.
+  repository first when needed. The toolbar branch selector and a tracked row's
+  Sync action show ahead and behind with up and down arrows and counts; all Sync
+  actions share a double-arrow icon, while Refresh keeps a single arrow. The
+  menu opens from the trailing overflow control or a right-click.
   The row menu omits Show Output, which remains in the toolbar menu.
   Repositories, Workspace and Commit graph can each be shown or hidden
   independently (Repositories is off by default); the choice is stored in the

@@ -54,7 +54,7 @@ import {
   pushBranch,
   pushTo,
   readRemotes,
-  readSyncAction,
+  readSyncState,
   removeRemote,
   syncBranch,
 } from './git/remotes.ts'
@@ -256,7 +256,7 @@ async function dispatchInSession(
         chunk.map(async (repoId): Promise<RepositorySyncActionEntry | null> => {
           try {
             const { root } = await directory.resolve(sessionId, cwd, repoId)
-            return { repoId, action: await readSyncAction(root) }
+            return { repoId, ...(await readSyncState(root)) }
           } catch {
             // Stale identities are omitted; discovery refresh removes their rows.
             return null

@@ -145,6 +145,8 @@ export interface MountOptions {
   repositories?: RepositoriesResult
   /** Adaptive sync actions the fake Host reports for each repository identity. */
   syncActions?: Readonly<Record<string, RepositorySyncAction>>
+  /** Upstream divergence the fake Host reports beside those actions. */
+  syncCounts?: Readonly<Record<string, { readonly ahead: number; readonly behind: number }>>
   /** Zero-based `repositories` request indexes that answer with a failure. */
   failRepositoryPages?: number[]
   /** Deferred fences awaited before the matching zero-based `repositories` call answers. */
@@ -403,16 +405,23 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
       }
       if (request.op === 'repository-sync-states') {
         const repoIds = Array.isArray(request.repoIds) ? request.repoIds : []
+        const countsOf = (repoId: string) => options.syncCounts?.[repoId]
         return {
           ok: true,
           status: 200,
           json: async () => ({
             ok: true,
             value: {
-              actions: repoIds.map((repoId) => ({
-                repoId,
-                action: options.syncActions?.[repoId as string] ?? 'none',
-              })),
+              actions: repoIds.map((repoId) => {
+                const id = repoId as string
+                const counts = countsOf(id)
+                return {
+                  repoId,
+                  action: options.syncActions?.[id] ?? 'none',
+                  ahead: counts?.ahead ?? 0,
+                  behind: counts?.behind ?? 0,
+                }
+              }),
             },
           }),
         }

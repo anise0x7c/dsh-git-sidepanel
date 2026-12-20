@@ -4,7 +4,7 @@
 
 import * as React from 'react'
 import { useLayoutEffect, useRef } from 'react'
-import { CheckIcon, ChevronDownIcon, RefreshIcon, SparkleIcon } from '../../icons.tsx'
+import { CheckIcon, ChevronDownIcon, SparkleIcon, SyncIcon } from '../../icons.tsx'
 import controls from '../../styles/controls.module.css'
 import { cx } from '../../styles/cx.ts'
 import foundation from '../../styles/foundation.module.css'
@@ -91,7 +91,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
       : props.canSuggest
         ? t('commit.suggestHint')
         : t('commit.suggestUnavailable')
-  const PrimaryIcon = syncing ? RefreshIcon : CheckIcon
+  const PrimaryIcon = syncing ? SyncIcon : CheckIcon
   const primary = (
     <button
       type='button'
