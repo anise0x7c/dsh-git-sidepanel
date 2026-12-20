@@ -497,7 +497,8 @@ output module follows the overlays module in the assembly.
    shared floating prompt, and Undo Last Commit, stash drops, tag deletion and
    remote-branch deletion reuse the shared confirmation. Repository rows reuse
    the same menu rows (`ScmMenuRows`) without the Workspace-only View & Sort
-   group or the Show Output row, which stays in the toolbar menu: opening a
+   group; the Workspace and repository-row menus omit Show Output, which stays
+   in the toolbar menu: opening a
    row's menu selects that repository first and opens the menu when its status
    arrives; the adaptive sync/publish action uses the same readiness wait before
    running. `clone` is dispatched

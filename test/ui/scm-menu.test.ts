@@ -81,10 +81,17 @@ test('opening the Workspace menu loads the five Source Control lists in parallel
     'scm.remotes',
     'scm.stash',
     'scm.tags',
-    'menu.showOutput',
   ]) {
     assert.ok(menuItem(mounted, label), `${label} is offered`)
   }
+  assert.equal(
+    mounted.harness.findAll(
+      (element) =>
+        hasClass(element, 'dshgg-menuItem') && elementText(element) === 'menu.showOutput',
+    ).length,
+    0,
+    'Show Output stays in the toolbar menu only',
+  )
   await mounted.harness.dispose()
 })
 

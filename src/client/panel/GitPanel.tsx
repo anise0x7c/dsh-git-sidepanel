@@ -522,9 +522,7 @@ export function GitPanel({
           menuOpen={menu === 'repository'}
           syncActions={syncActions}
           menuContent={
-            menu === 'repository' ? (
-              <ScmMenuRows {...scmMenuProps} includeViewSort={false} includeShowOutput={false} />
-            ) : null
+            menu === 'repository' ? <ScmMenuRows {...scmMenuProps} includeViewSort={false} /> : null
           }
           onSelect={selectRepository}
           onSync={syncRepository}

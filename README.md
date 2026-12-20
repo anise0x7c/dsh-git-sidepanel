@@ -40,7 +40,8 @@ already know 😉.
    counts; all Sync
   actions share a double-arrow icon, while Refresh keeps a single arrow. The
   menu opens from the trailing overflow control or a right-click.
-  The row menu omits Show Output, which remains in the toolbar menu.
+  The Workspace menu and repository row menu omit Show Output, which remains
+  in the toolbar menu.
   Discovery runs even while the Repositories partition is hidden, so a Session
   directory outside a repository opens on the first repository discovered
    below it instead of the no-repository state. The toolbar shows the selected

@@ -213,11 +213,6 @@
   cursor: default;
 }
 
-.pickerChip > svg:first-child {
-  flex: none;
-  color: var(--dsw-alias-state-business-primary);
-}
-
 .branchGlyph {
   display: inline-flex;
   flex: none;

@@ -4,14 +4,7 @@
  */
 
 import * as React from 'react'
-import {
-  ArchiveIcon,
-  GitBranchIcon,
-  RefreshIcon,
-  RepoIcon,
-  RepoSelectedIcon,
-  WorktreeIcon,
-} from '../../icons.tsx'
+import { GitBranchIcon, RefreshIcon } from '../../icons.tsx'
 import chrome from '../../styles/chrome.module.css'
 import { cx } from '../../styles/cx.ts'
 import foundation from '../../styles/foundation.module.css'
@@ -107,15 +100,6 @@ export function RepoHeader(props: RepoHeaderProps): React.ReactElement {
           title={pickerTitle}
           ref={props.triggerRef}
         >
-          {selectedEntry === undefined ? (
-            <RepoIcon size={14} />
-          ) : selectedEntry.kind === 'submodule' ? (
-            <ArchiveIcon size={14} />
-          ) : selectedEntry.kind === 'worktree' ? (
-            <WorktreeIcon size={14} />
-          ) : (
-            <RepoSelectedIcon size={14} />
-          )}
           {selectedEntry === undefined ? null : (
             <span className={chrome.repoName}>{selectedEntry.name}</span>
           )}

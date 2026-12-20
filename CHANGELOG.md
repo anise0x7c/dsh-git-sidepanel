@@ -3,6 +3,13 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+- Remove **Show Output** from the Workspace section's Source Control menu; the
+  entry stays in the toolbar's **More actions...** menu.
+- Remove the repository icon from the toolbar's repository and branch picker
+  trigger, leaving the repository name, branch glyph and branch information.
+
 ## 1.7.0
 
 - Add multi-repository workspaces: a toggleable **Repositories** partition

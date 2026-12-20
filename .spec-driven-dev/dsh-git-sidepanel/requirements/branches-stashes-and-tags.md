@@ -3,7 +3,8 @@
 The Workspace section header's **More actions...** trigger SHALL open the
 complete Source Control menu: **View & Sort**, Pull, Push, **Clone...**,
 **Checkout to...**, Fetch, the Commit, Changes, Pull/Push, Branch, Remotes,
-Stash and Tags submenus, and **Show Output**. Submenus SHALL expand in place
+Stash and Tags submenus. The Workspace menu SHALL omit **Show Output**, which
+stays in the branch toolbar's **More actions...** menu. Submenus SHALL expand in place
 and collapse on a second activation; the menu SHALL anchor to the viewport,
 use available height, scroll without a visible scrollbar when expanded groups
 exceed it, and darken nested groups. It SHALL load branch, tag, stash and

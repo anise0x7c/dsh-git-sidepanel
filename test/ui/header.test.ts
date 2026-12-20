@@ -241,8 +241,8 @@ test('the toolbar picker opens the shared floating panel with both groups', asyn
         !Array.isArray(child) &&
         child.type === 'svg',
     ).length,
-    1,
-    'the picker trigger draws its repository icon without a dropdown chevron',
+    0,
+    'the picker trigger draws no repository icon',
   )
   mounted.harness.click(pickerChip(mounted))
   await mounted.harness.flush()
