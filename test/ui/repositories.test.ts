@@ -1726,7 +1726,7 @@ test('switching repositories reloads data, resets transient surfaces and restore
   await mounted.harness.flush()
   const stage = lastCall(mounted, 'stage')
   assert.equal(stage?.repoId, 'repo-b')
-  assert.deepEqual(stage?.paths, ['only-b.txt'])
+  assert.deepEqual(stage?.entries, [{ path: 'only-b.txt' }])
 
   mounted.harness.change(commitBox(mounted.harness), 'Draft B')
   await mounted.harness.flush()
@@ -1734,6 +1734,47 @@ test('switching repositories reloads data, resets transient surfaces and restore
   await mounted.harness.flush()
   assert.equal(commitBox(mounted.harness)?.props.value, 'Draft A')
   await mounted.harness.dispose()
+})
+
+test('switching repositories keeps the live subscription and unmount releases its current target', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+    commitDetails: COMMIT_DETAILS,
+  })
+  const watches = mounted.calls.filter((call) => call.op === 'watch')
+  assert.ok(watches.length > 0, 'the panel subscribes to the first repository')
+  const panel = watches[0]?.panel
+  assert.equal(typeof panel, 'string')
+  assert.ok(
+    watches.every((call) => call.panel === panel),
+    'the panel keeps one identity',
+  )
+  assert.equal(lastCall(mounted, 'watch')?.repoId, 'repo-a')
+  assert.equal(opCount(mounted, 'unwatch'), 0)
+
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(lastCall(mounted, 'watch')?.repoId, 'repo-b')
+  assert.equal(lastCall(mounted, 'watch')?.panel, panel)
+  assert.equal(
+    opCount(mounted, 'unwatch'),
+    0,
+    'switching repositories sends the new watch without a stale release',
+  )
+
+  await mounted.harness.dispose()
+  const releases = mounted.calls.filter((call) => call.op === 'unwatch')
+  assert.equal(releases.length, 1, 'unmounting releases the subscription once')
+  assert.equal(releases[0]?.panel, panel)
+  assert.equal(releases[0]?.repoId, 'repo-b', 'the release names the current subscription target')
 })
 
 test('a running write disables switching and hiding Repositories does not rediscover', async () => {
@@ -1840,6 +1881,81 @@ test('late status and history answers from a previous repository are dropped', a
   await mounted.harness.dispose()
 })
 
+test('switching repositories clears the old graph while the new history is pending', async () => {
+  const historyGate = deferred()
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+    historyGates: [undefined, historyGate.promise],
+  })
+  assert.match(mounted.harness.text(), /Alpha commit/)
+
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.match(mounted.harness.text(), /feature-b/, 'the new status has already arrived')
+  assert.doesNotMatch(mounted.harness.text(), /Alpha commit/, 'the old graph is not shown')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphRow')).length,
+    0,
+    'no row from the previous repository remains',
+  )
+  assert.match(mounted.harness.text(), /graph\.loading/, 'the graph pane shows its loading state')
+
+  historyGate.release()
+  await mounted.harness.flush()
+  assert.match(mounted.harness.text(), /Beta commit/)
+  assert.doesNotMatch(mounted.harness.text(), /Alpha commit/)
+  await mounted.harness.dispose()
+})
+
+test('switching repositories aborts superseded reads without a failure notice', async () => {
+  const statusGate = deferred()
+  const historyGate = deferred()
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+    statusGates: [statusGate.promise, undefined],
+    historyGates: [historyGate.promise, undefined],
+  })
+  const statusIndex = mounted.calls.findIndex(
+    (call) => call.op === 'status' && call.repoId === 'repo-a',
+  )
+  const historyIndex = mounted.calls.findIndex(
+    (call) => call.op === 'history' && call.repoId === 'repo-a',
+  )
+  assert.ok(statusIndex >= 0 && historyIndex >= 0)
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(mounted.signals[statusIndex]?.aborted, true)
+  assert.equal(mounted.signals[historyIndex]?.aborted, true)
+  statusGate.release()
+  historyGate.release()
+  await mounted.harness.flush()
+  assert.match(mounted.harness.text(), /feature-b/)
+  assert.match(mounted.harness.text(), /Beta commit/)
+  assert.doesNotMatch(mounted.harness.text(), /Alpha commit/)
+  assert.equal(
+    mounted.components.notifications.filter((notification) => !notification.success).length,
+    0,
+    'cancelled reads do not produce failure notices',
+  )
+  await mounted.harness.dispose()
+})
+
 test('a generation that answers after switching repositories does not fill the new draft', async () => {
   const gate = deferred()
   const form = viewForm({ repositories: true, workspace: true, graph: true })
@@ -1857,8 +1973,15 @@ test('a generation that answers after switching repositories does not fill the n
   })
   mounted.harness.click(buttonByLabel(mounted.harness, 'commit.suggest'))
   await mounted.harness.flush()
+  const generationIndex = mounted.calls.findIndex((call) => call.op === 'generate-commit-message')
+  assert.ok(generationIndex >= 0)
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
+  assert.equal(
+    mounted.signals[generationIndex]?.aborted,
+    true,
+    'switching repositories cancels the pending generation request',
+  )
   assert.equal(commitBox(mounted.harness)?.props.value, '')
   gate.release()
   await mounted.harness.flush()

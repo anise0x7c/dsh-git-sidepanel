@@ -130,6 +130,8 @@ export interface MountOptions {
   remotesGates?: (Promise<void> | undefined)[]
   /** Current `watch` counters; defaults to a watching repository with zero counters. */
   watchState?: () => WatchState
+  /** Deferred fences awaited before the matching zero-based `watch` call answers. */
+  watchGates?: (Promise<void> | undefined)[]
   /** `references` responses in call order; the last repeats. */
   referencePages?: GraphReferences[]
   failOp?: string
@@ -199,6 +201,8 @@ export interface LoadedComponents {
 export interface MountedGit {
   harness: TestHarness
   calls: RpcRequestRecord[]
+  /** AbortSignal passed with each recorded call, in call order. */
+  signals: AbortSignal[]
   openedTabs: OpenedTab[]
   components: LoadedComponents
   useTabInfo: UiTabInfo
@@ -331,6 +335,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   trackLifetime(installStorage(options.storage ?? createMemoryStorage()))
   const form = options.preferenceForm ?? createConfigForm()
   const calls: RpcRequestRecord[] = []
+  const signals: AbortSignal[] = []
   const statusPages = options.statusPages ?? [options.status ?? STATUS]
   const failedStatusPages = new Set(options.failStatusPages ?? [])
   const responses: Record<string, unknown> = {
@@ -349,6 +354,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   const failedRepositoryPages = new Set(options.failRepositoryPages ?? [])
   let repositoryPage = 0
   let statusPage = 0
+  let watchPage = 0
   const historyPages = options.historyPages ?? [options.history ?? HISTORY]
   const failedHistoryPages = new Set(options.failHistoryPages ?? [])
   const referencePages = options.referencePages ?? [(options.history ?? HISTORY).references]
@@ -373,9 +379,13 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   }
   const harness = createHarness({
     ...(options.reactVersion === undefined ? {} : { reactVersion: options.reactVersion }),
-    fetch: async (_url: string, init: { body: string }): Promise<FetchResponseLike> => {
+    fetch: async (
+      _url: string,
+      init: { body: string; signal?: AbortSignal },
+    ): Promise<FetchResponseLike> => {
       const request = JSON.parse(init.body) as RpcRequestRecord
       calls.push(request)
+      signals.push(init.signal ?? new AbortController().signal)
       if (request.op === options.pending?.op) await options.pending.until
       if (request.op === 'repositories') {
         const index = repositoryPage
@@ -543,6 +553,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         }
       }
       if (request.op === 'watch') {
+        const index = watchPage
+        watchPage += 1
+        const gate = options.watchGates?.[index]
+        if (gate !== undefined) await gate
         return {
           ok: true,
           status: 200,
@@ -728,7 +742,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     )
   }
   await harness.render()
-  return { harness, calls, openedTabs, components, useTabInfo, menu, form }
+  return { harness, calls, signals, openedTabs, components, useTabInfo, menu, form }
 }
 
 /** Read one registered slot component, failing loudly when the seat is empty. */

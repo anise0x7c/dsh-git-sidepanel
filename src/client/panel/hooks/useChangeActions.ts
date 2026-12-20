@@ -6,8 +6,8 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { makeFailure, toFailure } from '../../data/caller.ts'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isCancelledFailure, makeFailure, toFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type {
   ChangeEntry,
@@ -17,7 +17,7 @@ import type {
   RepositoryCall,
 } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { runConfirmedAction } from '../change-confirm.ts'
+import { fileActionEntries, runConfirmedAction } from '../change-confirm.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import { commitAmends, commitSignsOff, commitStagesAll } from '../commit-mode.ts'
 import type { ConfirmState } from '../confirm.ts'
@@ -28,24 +28,23 @@ import { useCommitDraft } from './useCommitDraft.ts'
 export const SUGGEST_TIMEOUT_MS = 75_000
 
 /**
- * Bound one generation request, so a response that never lands cannot hold the
- * control busy forever.
- * @param operation - Host request.
- * @returns the request value, or a `model-timeout` failure once it expires.
+ * Convert one generation failure for the action Toast.
+ * @param error - rejected generation request.
+ * @returns the failure to report, or null for a cancelled request.
  */
-async function withSuggestTimeout<Value>(operation: Promise<Value>): Promise<Value> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(makeFailure('model-timeout', 'The AI did not answer in time.')),
-      SUGGEST_TIMEOUT_MS,
-    )
-  })
-  try {
-    return await Promise.race([operation, timeout])
-  } finally {
-    if (timer !== undefined) clearTimeout(timer)
-  }
+function suggestFailure(error: unknown): Failure | null {
+  if (isCancelledFailure(error)) return null
+  const failure = toFailure(error)
+  return failure.code === 'timeout' ? { ...failure, code: 'model-timeout' } : failure
+}
+
+/**
+ * Cancel one in-flight suggestion request.
+ * @param ref - controller ref owned by the hook.
+ */
+function abortSuggestion(ref: { current: AbortController | null }): void {
+  ref.current?.abort()
+  ref.current = null
 }
 
 /** Options of one busy-locked action. */
@@ -142,15 +141,16 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   const [suggesting, setSuggesting] = useState(false)
   const suggestingRef = useRef(false)
   const repoIdRef = useRef(repoId)
+  const suggestAbort = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
     repoIdRef.current = repoId
   }, [repoId])
-  // A successful commit bumps this counter, invalidating a generation that was
-  // already in flight; its late answer must not refill the emptied box.
+  useEffect(() => () => abortSuggestion(suggestAbort), [])
   const suggestEpochRef = useRef(0)
   const { message, messageRef, setMessage } = useCommitDraft({
     repoId,
     onRepositoryChanged: () => {
+      abortSuggestion(suggestAbort)
       suggestEpochRef.current += 1
       suggestingRef.current = false
       setSuggesting(false)
@@ -189,19 +189,14 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   )
 
   const stage = (entries: readonly ChangeEntry[]): Promise<OkResult | undefined> =>
-    perform('stage', () => call('stage', { paths: entries.map((entry) => entry.path) }))
+    perform('stage', () => call('stage', { entries: fileActionEntries(entries) }))
   const unstage = (entries: readonly ChangeEntry[]): Promise<OkResult | undefined> =>
-    perform('unstage', () => call('unstage', { paths: entries.map((entry) => entry.path) }))
+    perform('unstage', () => call('unstage', { entries: fileActionEntries(entries) }))
   const ignore = (path: string, untracked = false): Promise<OkResult | undefined> =>
     perform('ignore', () => call('ignore', { path }), {
       notice: t(untracked ? 'menu.ignored' : 'menu.ignoredTracked', { path }),
     })
 
-  // Generation is a read: it takes no Git busy lock, so the user can keep
-  // typing, staging or committing while the model answers. Only the control
-  // that started it reports progress, a typed message the user changed in the
-  // meantime wins over the answer, and a failure uses the same Toast surface as
-  // a failed Git action.
   const suggest = (): void => {
     if (suggestingRef.current || refs.busy.current !== null || files.length === 0) return
     suggestingRef.current = true
@@ -211,8 +206,14 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     const epoch = suggestEpochRef.current
     const originRepoId = repoIdRef.current
     void (async () => {
+      const controller = new AbortController()
+      suggestAbort.current?.abort()
+      suggestAbort.current = controller
       try {
-        const result = await withSuggestTimeout(call('generate-commit-message'))
+        const result = await call('generate-commit-message', undefined, {
+          timeout: SUGGEST_TIMEOUT_MS,
+          signal: controller.signal,
+        })
         if (!refs.mounted.current) return
         if (
           suggestEpochRef.current !== epoch ||
@@ -229,8 +230,10 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
           run: () => setMessage((current) => (current === result.message ? typed : current)),
         })
       } catch (error) {
-        if (refs.mounted.current) setActionFailure(toFailure(error))
+        const failure = suggestFailure(error)
+        if (refs.mounted.current && failure !== null) setActionFailure(failure)
       } finally {
+        if (suggestAbort.current === controller) suggestAbort.current = null
         if (suggestEpochRef.current === epoch) {
           suggestingRef.current = false
           if (refs.mounted.current) setSuggesting(false)
@@ -239,9 +242,6 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     })()
   }
 
-  // One commit write followed by the optional remote step. The remote call runs
-  // inside `after`, so a failed push never rethrows: the commit already
-  // happened and `perform` must still refresh the status and the graph.
   const runCommit = (mode: CommitMode, stageAll: boolean): void => {
     const amend = commitAmends(mode)
     const signoff = commitSignsOff(mode)
@@ -275,9 +275,6 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
 
   const requestCommit = (mode: CommitMode = 'commit'): void => {
     if (message.trim() === '' || refs.busy.current !== null) return
-    // Only the plain and combined modes guess that the user meant everything;
-    // the staged variants let the Host report an empty index, and the All
-    // variants stage without asking.
     const smart = mode === 'commit' || mode === 'commit-push' || mode === 'commit-sync'
     if (smart && stagedFiles.length === 0) {
       if (files.length === 0) {
@@ -291,9 +288,6 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
   }
 
   const confirmAction = (): void => {
-    // The prompt registry mirrors the open confirmation in `refs.confirm`
-    // before React renders, so a click queued behind another write must not
-    // clear a newer prompt or start a second write.
     if (refs.busy.current !== null) return
     const current = refs.confirm.current
     if (current === null) return

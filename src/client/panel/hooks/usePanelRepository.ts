@@ -75,7 +75,7 @@ export interface PanelRepositoryState {
   readonly clean: boolean
   /** Repository list, selection and discovery lifecycle. */
   readonly repositories: RepositoryDiscoveryState
-  /** Session-scoped caller for output, clone and creation operations. */
+  /** Session-addressed caller for output, clone and creation operations. */
   readonly sessionCall: SessionCall
 }
 

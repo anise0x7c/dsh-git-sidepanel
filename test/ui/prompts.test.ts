@@ -47,8 +47,8 @@ test('discard asks for confirmation before calling the Host', async () => {
   mounted.harness.click(buttonByText(mounted.harness, 'confirm.discard'))
   await mounted.harness.flush()
   const discardCall = mounted.calls.find((call) => call.op === 'discard')
-  assert.equal(discardCall?.path, 'src/app.js')
-  assert.notEqual(discardCall?.untracked, true)
+  assert.equal(discardCall?.side, 'worktree')
+  assert.deepEqual(discardCall?.entries, [{ path: 'src/app.js', untracked: false }])
   await mounted.harness.dispose()
 })
 

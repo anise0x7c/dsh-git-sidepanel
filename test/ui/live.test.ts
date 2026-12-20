@@ -334,3 +334,48 @@ test('an unmounting panel does not run a queued status read', async (t) => {
   await mounted.harness.flush()
   assert.equal(opCount(mounted, 'status'), 2, 'unmounting drops the queued read')
 })
+
+test('a stalled watch poll does not stack requests and resumes after it answers', async () => {
+  const gate = deferred()
+  let counters: WatchState = { watching: true, worktree: 0, references: 0 }
+  const mounted = await mountGit({
+    watchState: () => counters,
+    watchGates: [undefined, gate.promise],
+  })
+  const watchCalls = () => mounted.calls.filter((call) => call.op === 'watch')
+  assert.equal(watchCalls().length, 1, 'the opening subscription asks for counters once')
+
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  assert.equal(watchCalls().length, 2, 'the first poll is in flight')
+
+  mounted.harness.runIntervals()
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  assert.equal(watchCalls().length, 2, 'ticks during a pending poll do not stack watch requests')
+
+  gate.release()
+  await mounted.harness.flush()
+  counters = { watching: true, worktree: 1, references: 0 }
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  assert.equal(watchCalls().length, 3, 'polling resumes after the stalled answer lands')
+  assert.equal(opCount(mounted, 'status'), 2, 'the recovered poll refreshes the status')
+  await mounted.harness.dispose()
+})
+
+test('unmounting a panel aborts a pending watch poll', async () => {
+  const gate = deferred()
+  const mounted = await mountGit({
+    watchGates: [undefined, gate.promise],
+  })
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  const watchIndexes = mounted.calls.flatMap((call, index) => (call.op === 'watch' ? [index] : []))
+  const pollIndex = watchIndexes[1]
+  assert.ok(pollIndex !== undefined, 'the poll request is recorded')
+  assert.equal(mounted.signals[pollIndex]?.aborted, false)
+  await mounted.harness.dispose()
+  assert.equal(mounted.signals[pollIndex]?.aborted, true, 'unmounting aborts the pending poll')
+  gate.release()
+})

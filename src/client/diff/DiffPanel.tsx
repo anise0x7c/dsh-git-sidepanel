@@ -112,22 +112,30 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
       return undefined
     }
     let cancelled = false
+    const controller = new AbortController()
     setState({ phase: 'loading', diff: null, failure: null })
-    call('diff', {
-      path,
-      staged,
-      untracked,
-      ...(commit === null ? {} : { commit }),
-      ...(commit === null || origPath === undefined ? {} : { origPath }),
-    })
+    call(
+      'diff',
+      {
+        path,
+        staged,
+        untracked,
+        ...(commit === null ? {} : { commit }),
+        ...(commit === null || origPath === undefined ? {} : { origPath }),
+      },
+      { signal: controller.signal },
+    )
       .then((diff) => {
-        if (!cancelled) setState({ phase: 'ready', diff, failure: null })
+        if (!cancelled && !controller.signal.aborted)
+          setState({ phase: 'ready', diff, failure: null })
       })
       .catch((failure: unknown) => {
-        if (!cancelled) setState({ phase: 'error', diff: null, failure: toFailure(failure) })
+        if (!cancelled && !controller.signal.aborted)
+          setState({ phase: 'error', diff: null, failure: toFailure(failure) })
       })
     return () => {
       cancelled = true
+      controller.abort()
     }
   }, [call, path, staged, untracked, origPath, commit, revision, reload])
 

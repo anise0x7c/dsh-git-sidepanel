@@ -63,6 +63,10 @@ export interface GraphSectionProps {
   readonly moreLoading?: boolean
   /** Failed earlier page; the shown rows stay visible. */
   readonly moreFailure?: Failure | null
+  /** Whether older commits exist beyond the Host's total history bound. */
+  readonly truncated?: boolean
+  /** Total commits this history allows across all pages. */
+  readonly limit?: number
   /** Load the next page of earlier commits. */
   readonly onLoadMore?: () => void
   /** Whether the section is expanded. */
@@ -210,7 +214,13 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
     )
     const loadMore = typeof props.onLoadMore === 'function' ? props.onLoadMore : null
     const moreFailure = props.moreFailure ?? null
-    if (loadMore !== null && moreFailure !== null) {
+    if (props.truncated === true) {
+      rows.push(
+        <div key='limit' className={states.note}>
+          {t('graph.limitReached', { n: props.limit ?? 0 })}
+        </div>,
+      )
+    } else if (loadMore !== null && moreFailure !== null) {
       rows.push(
         <div key='moreError' className={graph.graphMore}>
           <span className={graph.graphMoreText}>{errorText(t, moreFailure)}</span>

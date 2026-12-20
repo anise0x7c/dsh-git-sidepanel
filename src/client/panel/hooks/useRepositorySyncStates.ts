@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
+import { isCancelledFailure } from '../../data/caller.ts'
 import type {
   RemoteInfo,
   RepositoryEntry,
@@ -33,7 +34,7 @@ export interface RepositoryRowSyncState {
 
 /** Inputs of {@link useRepositorySyncStates}. */
 export interface UseRepositorySyncStatesOptions {
-  /** Session-scoped RPC caller. */
+  /** Session-addressed RPC caller. */
   readonly sessionCall: SessionCall
   /** Discovered repositories in display order. */
   readonly repositories: readonly RepositoryEntry[]
@@ -121,13 +122,18 @@ export function useRepositorySyncStates(
   const guard = useRequestGuard(refs)
 
   useEffect(() => {
-    if (!visible || repositories.length === 0) return
+    if (!visible || repositories.length === 0) return undefined
     const token = guard.begin()
+    const controller = new AbortController()
     const ids = repositories.map((entry) => entry.repoId)
     void (async () => {
       try {
-        const result = await sessionCall('repository-sync-states', { repoIds: ids })
-        if (!guard.isCurrent(token)) return
+        const result = await sessionCall(
+          'repository-sync-states',
+          { repoIds: ids },
+          { signal: controller.signal },
+        )
+        if (controller.signal.aborted || !guard.isCurrent(token)) return
         const next = new Map<string, RepositoryRowSyncState>()
         for (const entry of Array.isArray(result.actions) ? result.actions : []) {
           if (!ids.includes(entry.repoId)) continue
@@ -140,8 +146,9 @@ export function useRepositorySyncStates(
           }
         }
         setStored(next)
-      } catch {
-        if (!guard.isCurrent(token)) return
+      } catch (error) {
+        if (controller.signal.aborted || isCancelledFailure(error) || !guard.isCurrent(token))
+          return
         setStored((previous) => {
           const next = new Map<string, RepositoryRowSyncState>()
           for (const id of ids) {
@@ -152,6 +159,9 @@ export function useRepositorySyncStates(
         })
       }
     })()
+    return () => {
+      controller.abort()
+    }
   }, [guard, repositories, sessionCall, visible])
 
   const selectedState =

@@ -43,6 +43,9 @@ export type {
   DiffHunk,
   DiffLine,
   DiffResult,
+  DiscardEntry,
+  DiscardSide,
+  FileActionEntry,
   GitGraphOperation,
   GitGraphPayloads,
   GitGraphRequest,
@@ -131,13 +134,21 @@ export interface CallerFailure extends Error {
 export type RpcArgs<Payload> =
   Partial<Payload> extends Payload ? [payload?: Payload] : [payload: Payload]
 
+/** Per-request abort and timeout controls the caller accepts. */
+export interface CallOptions {
+  /** Abort the browser request when this signal aborts. */
+  readonly signal?: AbortSignal
+  /** Hard request timeout in milliseconds; a non-positive value disables it. */
+  readonly timeout?: number
+}
+
 /**
- * Call one Session-scoped Host operation: discovery, clone, creation, output
+ * Call one Session-addressed Host operation: discovery, clone, creation, output
  * and the Session-less AI commit helpers.
  */
 export type SessionCall = <Operation extends SessionOperation>(
   operation: Operation,
-  ...args: RpcArgs<SessionPayloads[Operation]>
+  ...args: [...RpcArgs<SessionPayloads[Operation]>, options?: CallOptions]
 ) => Promise<GitGraphRpcValues[Operation]>
 
 /**
@@ -146,7 +157,7 @@ export type SessionCall = <Operation extends SessionOperation>(
  */
 export type RepositoryCall = <Operation extends RepositoryOperation>(
   operation: Operation,
-  ...args: RpcArgs<RepositoryPayloads[Operation]>
+  ...args: [...RpcArgs<RepositoryPayloads[Operation]>, options?: CallOptions]
 ) => Promise<GitGraphRpcValues[Operation]>
 
 /** Repository call alias kept for the request layer's documented name. */

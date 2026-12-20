@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { toFailure } from '../../data/caller.ts'
+import { isCancelledFailure, toFailure } from '../../data/caller.ts'
 import { sortChangeEntries } from '../../git/list.ts'
 import type { CommitFileRow, Failure, RepositoryCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
@@ -58,11 +58,21 @@ const LOADING: CommitExpansion = { loading: true, failure: null, files: [], trun
 export function useCommitExpansion(options: UseCommitExpansionOptions): CommitExpansionState {
   const { call, refs, repoId } = options
   const repoIdRef = useRef(repoId)
-  useLayoutEffect(() => {
-    repoIdRef.current = repoId
-  }, [repoId])
   const [expanded, setExpanded] = useState<ReadonlyMap<string, CommitExpansion>>(() => new Map())
   const guard = useKeyedRequestGuard(refs)
+  const abortLoads = useRef(new Map<string, AbortController>())
+
+  useLayoutEffect(() => {
+    if (repoIdRef.current !== repoId) {
+      for (const controller of abortLoads.current.values()) controller.abort()
+      abortLoads.current.clear()
+    }
+    repoIdRef.current = repoId
+    return () => {
+      for (const controller of abortLoads.current.values()) controller.abort()
+      abortLoads.current.clear()
+    }
+  }, [repoId])
 
   /**
    * Replace one commit's entry, or remove it with null.
@@ -82,19 +92,26 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
     async (oid: string): Promise<void> => {
       const originRepoId = repoIdRef.current
       const token = guard.begin(oid)
+      abortLoads.current.get(oid)?.abort()
+      const controller = new AbortController()
+      abortLoads.current.set(oid, controller)
       const current = (): boolean =>
-        guard.isCurrent(oid, token) && repoIdRef.current === originRepoId
+        !controller.signal.aborted &&
+        guard.isCurrent(oid, token) &&
+        repoIdRef.current === originRepoId
       put(oid, LOADING)
       try {
-        const value = await call('commit-details', { oid })
+        const value = await call('commit-details', { oid }, { signal: controller.signal })
         if (!current()) return
         const files = sortChangeEntries(Array.isArray(value.files) ? value.files : []).map(
           (file): CommitFileRow => ({ ...file, kind: 'commit' }),
         )
         put(oid, { loading: false, failure: null, files, truncated: value.truncated === true })
       } catch (error) {
-        if (!current()) return
+        if (!current() || isCancelledFailure(error)) return
         put(oid, { loading: false, failure: toFailure(error), files: [], truncated: false })
+      } finally {
+        if (abortLoads.current.get(oid) === controller) abortLoads.current.delete(oid)
       }
     },
     [call, guard, put],
@@ -106,6 +123,8 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
       const oid = commit.oid
       if (expanded.has(oid)) {
         guard.invalidate(oid)
+        abortLoads.current.get(oid)?.abort()
+        abortLoads.current.delete(oid)
         put(oid, null)
         return
       }
@@ -124,6 +143,8 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
 
   const reset = useCallback((): void => {
     for (const oid of expanded.keys()) guard.invalidate(oid)
+    for (const controller of abortLoads.current.values()) controller.abort()
+    abortLoads.current.clear()
     setExpanded(new Map())
   }, [expanded, guard])
 

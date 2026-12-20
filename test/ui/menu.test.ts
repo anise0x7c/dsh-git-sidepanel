@@ -114,7 +114,7 @@ test('a menu command stages through the panel like the inline control', async ()
   await runMenuAction(mounted.components, target, 'stage')
   await mounted.harness.flush()
   const stageCall = mounted.calls.find((call) => call.op === 'stage')
-  assert.deepEqual(stageCall?.paths, ['src/app.js'])
+  assert.deepEqual(stageCall?.entries, [{ path: 'src/app.js' }])
   assert.ok(
     mounted.calls.filter((call) => call.op === 'status').length >= 2,
     'the panel refreshes after a menu command',
@@ -423,7 +423,9 @@ test('a menu discard keeps the panel confirmation before calling the Host', asyn
   assert.match(mounted.harness.text(), /confirm\.discardTitle/)
   mounted.harness.click(buttonByText(mounted.harness, 'confirm.discard'))
   await mounted.harness.flush()
-  assert.equal(mounted.calls.find((call) => call.op === 'discard')?.path, 'src/app.js')
+  assert.deepEqual(mounted.calls.find((call) => call.op === 'discard')?.entries, [
+    { path: 'src/app.js', untracked: false },
+  ])
   await mounted.harness.dispose()
 })
 
@@ -444,8 +446,9 @@ test('a group header menu stages every change in the group', async () => {
   await runMenuAction(mounted.components, target, 'stage-all')
   await mounted.harness.flush()
   const stageCall = mounted.calls.find((call) => call.op === 'stage')
-  assert.ok(stageCall?.paths)
-  assert.deepEqual([...stageCall.paths].sort(), ['README.md', 'src/app.js'])
+  const stageEntries = stageCall?.entries
+  assert.ok(stageEntries)
+  assert.deepEqual(stageEntries.map((entry) => entry.path).sort(), ['README.md', 'src/app.js'])
   await mounted.harness.dispose()
 })
 
@@ -733,6 +736,8 @@ test('a menu command from another pane of the same Session is ignored', async ()
   assert.equal(mounted.calls.filter((call) => call.op === 'stage').length, 0)
   await runMenuAction(mounted.components, target, 'stage')
   await mounted.harness.flush()
-  assert.deepEqual(mounted.calls.find((call) => call.op === 'stage')?.paths, ['src/app.js'])
+  assert.deepEqual(mounted.calls.find((call) => call.op === 'stage')?.entries, [
+    { path: 'src/app.js' },
+  ])
   await mounted.harness.dispose()
 })

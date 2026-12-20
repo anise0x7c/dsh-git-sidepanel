@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { toFailure } from '../../data/caller.ts'
+import { isCancelledFailure, toFailure } from '../../data/caller.ts'
 import type {
   ChangedFile,
   CommitDetailsCommit,
@@ -106,11 +106,15 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
   }, [repoId])
   const [snapshot, setSnapshot] = useState<ScopedCommitDetails | null>(null)
   const guard = useRequestGuard(refs)
+  const abortLoad = useRef<AbortController | null>(null)
 
   const load = useCallback(
     async (target: CommitSelection, resetFolders: boolean): Promise<void> => {
       const originRepoId = repoIdRef.current
       const token = guard.begin()
+      abortLoad.current?.abort()
+      const controller = new AbortController()
+      abortLoad.current = controller
       // The new selection's answer replaces whatever the panel showed before;
       // a retry keeps the folder tree the user already collapsed.
       setSnapshot((current) => ({
@@ -124,8 +128,17 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
             : current.collapsedFolders,
       }))
       try {
-        const value = await call('commit-details', { oid: target.commit.oid })
-        if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
+        const value = await call(
+          'commit-details',
+          { oid: target.commit.oid },
+          { signal: controller.signal },
+        )
+        if (
+          controller.signal.aborted ||
+          !guard.isCurrent(token) ||
+          repoIdRef.current !== originRepoId
+        )
+          return
         setSnapshot((current) =>
           current !== null && current.selection === target
             ? {
@@ -140,12 +153,20 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
             : current,
         )
       } catch (error) {
-        if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
+        if (
+          controller.signal.aborted ||
+          isCancelledFailure(error) ||
+          !guard.isCurrent(token) ||
+          repoIdRef.current !== originRepoId
+        )
+          return
         setSnapshot((current) =>
           current !== null && current.selection === target
             ? { ...current, failure: toFailure(error), loading: false }
             : current,
         )
+      } finally {
+        if (abortLoad.current === controller) abortLoad.current = null
       }
     },
     [call, guard],
@@ -162,12 +183,16 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
     if (selection === null) {
       // Drop the closed selection's answer, including one still in flight.
       guard.invalidate()
+      abortLoad.current?.abort()
+      abortLoad.current = null
       setSnapshot(null)
       return undefined
     }
     void load(selection, true)
     return () => {
       guard.invalidate()
+      abortLoad.current?.abort()
+      abortLoad.current = null
     }
   }, [selection, load, guard])
 

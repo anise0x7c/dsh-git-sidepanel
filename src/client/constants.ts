@@ -33,6 +33,8 @@ export const OUTPUT_POLL_INTERVAL_MS = 1_000
 /** Lines the output card keeps in the browser before dropping the oldest. */
 export const MAX_OUTPUT_LINES = 2_000
 export const MAX_RENDERED_DIFF_LINES = 4000
+/** Fallback commit-history bound when a Host does not report its own limit. */
+export const MAX_LOADED_HISTORY_COMMITS = 600
 /**
  * How long the bottom operation prompt takes to rise into place or to leave,
  * in milliseconds. The stylesheet's motion rules use the same duration, so the
@@ -72,14 +74,23 @@ export const CONFIG_ENTRY_ID = 'git-sidepanel'
  */
 export const ROW_CONFIG_KEY = `${PACKAGE_ID}#${CONFIG_ENTRY_ID}`
 
-let panelSequence = 0
-
 /**
- * Identify one mounted panel. The menu commands rely on this id to keep
- * commands addressed to another pane of the same Session out of this one.
+ * Identify one mounted panel with cryptographic randomness, so tabs, frames
+ * and remounts cannot collide on a predictable sequence such as
+ * `git-panel-1`. The menu commands rely on this id to keep commands addressed
+ * to another pane of the same Session out of this one, and the Host keys the
+ * live-update subscription by it.
  * @returns the per-panel id used in menu command addressing
  */
 export function nextPanelId(): string {
-  panelSequence += 1
-  return `git-panel-${panelSequence}`
+  const source = globalThis.crypto
+  if (typeof source?.randomUUID === 'function') return `git-panel-${source.randomUUID()}`
+  if (typeof source?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16)
+    source.getRandomValues(bytes)
+    let token = ''
+    for (const byte of bytes) token += byte.toString(16).padStart(2, '0')
+    return `git-panel-${token}`
+  }
+  throw new Error('A secure random source is required to identify a panel.')
 }

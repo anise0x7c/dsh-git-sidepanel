@@ -19,6 +19,7 @@ import type { TestComponent, TestElement } from '../support/types.ts'
 import type { MountedGit } from '../support/ui-panel.ts'
 import {
   buttonByLabel,
+  buttonByText,
   buttonInside,
   collectElements,
   commitCard,
@@ -384,11 +385,130 @@ test('row actions stage and unstage through the Host', async () => {
   mounted.harness.click(buttonInside(unstagedRow, 'actions.stage'))
   await mounted.harness.flush()
   const stageCall = mounted.calls.find((call) => call.op === 'stage')
-  assert.deepEqual(stageCall?.paths, ['src/app.js'])
+  assert.deepEqual(stageCall?.entries, [{ path: 'src/app.js' }])
   mounted.harness.click(buttonInside(stagedRow, 'actions.unstage'))
   await mounted.harness.flush()
   const unstageCall = mounted.calls.find((call) => call.op === 'unstage')
-  assert.deepEqual(unstageCall?.paths, ['src/app.js'])
+  assert.deepEqual(unstageCall?.entries, [{ path: 'src/app.js' }])
+  await mounted.harness.dispose()
+})
+
+test('row actions carry rename sources for stage, unstage and discard', async () => {
+  const status = createStatus({
+    files: [
+      {
+        kind: 'renamed',
+        x: 'R',
+        y: 'M',
+        path: 'src/new.js',
+        origPath: 'src/old.js',
+        conflict: false,
+        untracked: false,
+      },
+    ],
+  })
+  const mounted = await mountGit({ status })
+  const rows = fileRows(mounted, 'src/old.js → src/new.js')
+  assert.equal(rows.length, 2, 'the renamed file appears staged and unstaged')
+  const stagedRow = rows[0]
+  const changedRow = rows[1]
+  assert.ok(stagedRow)
+  assert.ok(changedRow)
+
+  mounted.harness.click(buttonInside(changedRow, 'actions.stage'))
+  await mounted.harness.flush()
+  assert.deepEqual(mounted.calls.find((call) => call.op === 'stage')?.entries, [
+    { path: 'src/new.js', origPath: 'src/old.js' },
+  ])
+
+  mounted.harness.click(buttonInside(stagedRow, 'actions.unstage'))
+  await mounted.harness.flush()
+  assert.deepEqual(mounted.calls.find((call) => call.op === 'unstage')?.entries, [
+    { path: 'src/new.js', origPath: 'src/old.js' },
+  ])
+
+  mounted.harness.click(buttonInside(changedRow, 'actions.discard'))
+  await mounted.harness.flush()
+  assert.equal(mounted.calls.filter((call) => call.op === 'discard').length, 0)
+  mounted.harness.click(buttonByText(mounted.harness, 'confirm.discard'))
+  await mounted.harness.flush()
+  const discard = mounted.calls.find((call) => call.op === 'discard')
+  assert.equal(discard?.side, 'worktree')
+  assert.deepEqual(discard?.entries, [
+    { path: 'src/new.js', origPath: 'src/old.js', untracked: false },
+  ])
+  await mounted.harness.dispose()
+})
+
+test('discarding all sends one worktree batch with rename sources and refreshes after a partial failure', async () => {
+  const status = createStatus({
+    files: [
+      {
+        kind: 'ordinary',
+        x: 'M',
+        y: 'M',
+        path: 'src/app.js',
+        conflict: false,
+        untracked: false,
+      },
+      {
+        kind: 'renamed',
+        x: 'R',
+        y: 'M',
+        path: 'src/new.js',
+        origPath: 'src/old.js',
+        conflict: false,
+        untracked: false,
+      },
+      {
+        kind: 'untracked',
+        x: '?',
+        y: '?',
+        path: 'README.md',
+        conflict: false,
+        untracked: true,
+      },
+    ],
+  })
+  const mounted = await mountGit({
+    status,
+    failOp: 'discard',
+    failCode: 'discard-partial',
+  })
+  const statusReads = mounted.calls.filter((call) => call.op === 'status').length
+  mounted.harness.click(buttonByLabel(mounted.harness, 'actions.discardAll'))
+  await mounted.harness.flush()
+  assert.equal(mounted.calls.filter((call) => call.op === 'discard').length, 0)
+  assert.match(mounted.harness.text(), /confirm\.discardAllTitle/)
+  mounted.harness.click(buttonByText(mounted.harness, 'confirm.discardAll'))
+  await mounted.harness.flush()
+  const discard = mounted.calls.find((call) => call.op === 'discard')
+  assert.equal(discard?.side, 'worktree')
+  const entries = discard?.entries
+  assert.ok(entries)
+  assert.equal(entries.length, 3)
+  assert.deepEqual(
+    entries.find((entry) => entry.path === 'src/app.js'),
+    { path: 'src/app.js', untracked: false },
+  )
+  assert.deepEqual(
+    entries.find((entry) => entry.path === 'src/new.js'),
+    { path: 'src/new.js', origPath: 'src/old.js', untracked: false },
+  )
+  assert.deepEqual(
+    entries.find((entry) => entry.path === 'README.md'),
+    { path: 'README.md', untracked: true },
+  )
+  assert.ok(
+    mounted.calls.filter((call) => call.op === 'status').length > statusReads,
+    'a partially failed discard refreshes the visible status',
+  )
+  assert.ok(
+    mounted.components.notifications.some(
+      (notification) => !notification.success && notification.text === 'error.discardPartial',
+    ),
+    'the partial failure is reported',
+  )
   await mounted.harness.dispose()
 })
 
@@ -568,7 +688,9 @@ test('a running write serializes every action behind the busy lock', async () =>
     2,
     'the next action runs after the busy lock is released',
   )
-  assert.deepEqual(mounted.calls.filter((call) => call.op === 'stage').at(-1)?.paths, ['README.md'])
+  assert.deepEqual(mounted.calls.filter((call) => call.op === 'stage').at(-1)?.entries, [
+    { path: 'README.md' },
+  ])
   await mounted.harness.dispose()
 })
 

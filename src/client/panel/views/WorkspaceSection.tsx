@@ -20,6 +20,8 @@ export interface WorkspaceSectionProps extends ChangeGroupsProps {
   readonly retainBody: boolean
   /** Repository exists and has no changes. */
   readonly clean: boolean
+  /** Untracked rows are a collapsed folder view because the list was too large. */
+  readonly untrackedCollapsed?: boolean
   /** Source Control menu, rendered in the header's action area. */
   readonly scmMenu?: React.ReactNode
   /** Toggle the section. */
@@ -51,6 +53,9 @@ export function WorkspaceSection(props: WorkspaceSectionProps): React.ReactEleme
       actions={props.scmMenu}
     >
       <div className={chrome.workspaceGroups}>
+        {props.untrackedCollapsed === true ? (
+          <div className={states.note}>{t('workspace.untrackedCollapsed')}</div>
+        ) : null}
         <ChangeGroups {...props} />
         {clean}
       </div>

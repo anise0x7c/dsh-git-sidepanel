@@ -5,11 +5,24 @@
 import { RPC_PATH } from '../constants.ts'
 import type {
   CallerFailure,
+  CallOptions,
   Failure,
   GitGraphOperation,
   RepositoryCall,
   SessionCall,
 } from '../types/domain.ts'
+
+/**
+ * Default hard timeout of one Host request. It is deliberately above every
+ * Host-side command bound (including the 120 s commit and remote limits) so a
+ * slow but working operation is never cancelled by the browser first.
+ */
+export const DEFAULT_CALL_TIMEOUT_MS = 300_000
+
+/** Stable code of a request the caller aborted or timed out. */
+export const CALL_TIMEOUT_CODE = 'timeout'
+/** Stable code of a request cancelled through its AbortSignal. */
+export const CALL_CANCELLED_CODE = 'cancelled'
 
 /** Minimal shape of one Host response body before validation. */
 interface UnknownResponseBody {
@@ -54,10 +67,24 @@ export function toFailure(error: unknown): Failure {
   }
 }
 
+/**
+ * Whether thrown work was cancelled by the browser, not failed by the Host.
+ * @param error - value caught from a caller or hook operation.
+ * @returns true when the failure carries the cancelled code.
+ */
+export function isCancelledFailure(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    (error as { readonly code?: unknown }).code === CALL_CANCELLED_CODE
+  )
+}
+
 /** Send one already-typed operation without exposing the wire identity seam. */
 type SendOperation = <Result>(
   op: GitGraphOperation,
   payload?: Readonly<Record<string, unknown>>,
+  options?: CallOptions,
 ) => Promise<Result>
 
 /** The raw sender behind each Session call, so a repository caller can bind an identity. */
@@ -72,57 +99,99 @@ function createSend(sessionId: string): SendOperation {
   return async function send<Result>(
     op: GitGraphOperation,
     payload?: Readonly<Record<string, unknown>>,
+    options?: CallOptions,
   ): Promise<Result> {
-    let response: Response
+    const externalSignal = options?.signal
+    if (externalSignal?.aborted === true)
+      throw makeFailure(CALL_CANCELLED_CODE, 'The request was cancelled.')
+    const timeoutMs = options?.timeout ?? DEFAULT_CALL_TIMEOUT_MS
+    const controller = new AbortController()
+    let abortReason: typeof CALL_TIMEOUT_CODE | typeof CALL_CANCELLED_CODE | null = null
+    let rejectAbort: ((failure: CallerFailure) => void) | undefined
+    const aborted = new Promise<never>((_resolve, reject) => {
+      rejectAbort = reject
+    })
+    const cancel = (reason: typeof CALL_TIMEOUT_CODE | typeof CALL_CANCELLED_CODE): void => {
+      if (abortReason !== null) return
+      abortReason = reason
+      controller.abort()
+      rejectAbort?.(
+        reason === CALL_TIMEOUT_CODE
+          ? makeFailure(CALL_TIMEOUT_CODE, 'The Host request did not finish in time.')
+          : makeFailure(CALL_CANCELLED_CODE, 'The request was cancelled.'),
+      )
+    }
+    const onExternalAbort = (): void => cancel(CALL_CANCELLED_CODE)
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
+    const timer =
+      Number.isFinite(timeoutMs) && timeoutMs > 0
+        ? setTimeout(() => cancel(CALL_TIMEOUT_CODE), timeoutMs)
+        : undefined
+    const abortedFailure = (): CallerFailure =>
+      abortReason === CALL_TIMEOUT_CODE
+        ? makeFailure(CALL_TIMEOUT_CODE, 'The Host request did not finish in time.')
+        : makeFailure(CALL_CANCELLED_CODE, 'The request was cancelled.')
     try {
-      response = await fetch(RPC_PATH, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-        body: JSON.stringify({ sessionId, op, ...(payload ?? {}) }),
-      })
-    } catch (cause) {
-      throw makeFailure('network', cause instanceof Error ? cause.message : String(cause))
+      let response: Response
+      try {
+        response = await Promise.race([
+          fetch(RPC_PATH, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
+            body: JSON.stringify({ sessionId, op, ...(payload ?? {}) }),
+            signal: controller.signal,
+          }),
+          aborted,
+        ])
+      } catch (cause) {
+        if (abortReason !== null) throw abortedFailure()
+        throw makeFailure('network', cause instanceof Error ? cause.message : String(cause))
+      }
+      let data: unknown
+      try {
+        data = await Promise.race([response.json(), aborted])
+      } catch (error) {
+        if (abortReason !== null) throw abortedFailure()
+        // A proxy error page or a truncated response loses the Host's own
+        // explanation; the status and content type are all that is left to read.
+        console.warn(
+          '[git-sidepanel] the Host answered with a non-JSON response',
+          response.status,
+          response.headers.get('content-type'),
+          error,
+        )
+        throw makeFailure(
+          'bad-response',
+          `The Host answered HTTP ${response.status}.`,
+          response.status,
+        )
+      }
+      if (data === null || typeof data !== 'object')
+        throw makeFailure(
+          'bad-response',
+          `The Host answered HTTP ${response.status}.`,
+          response.status,
+        )
+      const body = data as UnknownResponseBody
+      if (body.ok !== true) {
+        const error = body.error ?? {}
+        throw makeFailure(
+          typeof error.code === 'string' ? error.code : 'internal',
+          typeof error.message === 'string' ? error.message : '',
+          response.status,
+        )
+      }
+      return body.value as Result
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      externalSignal?.removeEventListener('abort', onExternalAbort)
     }
-    let data: unknown
-    try {
-      data = await response.json()
-    } catch (error) {
-      // A proxy error page or a truncated response loses the Host's own
-      // explanation; the status and content type are all that is left to read.
-      console.warn(
-        '[git-sidepanel] the Host answered with a non-JSON response',
-        response.status,
-        response.headers.get('content-type'),
-        error,
-      )
-      throw makeFailure(
-        'bad-response',
-        `The Host answered HTTP ${response.status}.`,
-        response.status,
-      )
-    }
-    if (data === null || typeof data !== 'object')
-      throw makeFailure(
-        'bad-response',
-        `The Host answered HTTP ${response.status}.`,
-        response.status,
-      )
-    const body = data as UnknownResponseBody
-    if (body.ok !== true) {
-      const error = body.error ?? {}
-      throw makeFailure(
-        typeof error.code === 'string' ? error.code : 'internal',
-        typeof error.message === 'string' ? error.message : '',
-        response.status,
-      )
-    }
-    return body.value as Result
   }
 }
 
 /**
- * Build the Session-scoped RPC caller.
+ * Build the RPC caller addressed to one Session identity.
  * @param sessionId - Session whose working directory the Host uses.
  * @returns caller for discovery, clone, creation, output and AI commit helpers.
  */
@@ -130,8 +199,8 @@ export function createCaller(sessionId: string): SessionCall {
   const send = createSend(sessionId)
   const call = (async (
     op: Parameters<SessionCall>[0],
-    ...args: [Record<string, unknown>?]
-  ): Promise<unknown> => send(op, args[0])) as SessionCall
+    ...args: [Record<string, unknown>?, CallOptions?]
+  ): Promise<unknown> => send(op, args[0], args[1])) as SessionCall
   senders.set(call, send)
   return call
 }
@@ -139,7 +208,7 @@ export function createCaller(sessionId: string): SessionCall {
 /**
  * Bind one repository identity to the Session caller, adding `repoId` to every
  * repository-scoped request.
- * @param session - Session-scoped caller with its raw sender.
+ * @param session - Session-addressed caller with its raw sender.
  * @param repoId - Host-assigned repository identity.
  * @param onInvalid - called once when the Host reports the identity is stale.
  * @returns caller for the repository-scoped operations.
@@ -155,10 +224,10 @@ export function bindRepository(
   }
   return (async (
     op: Parameters<RepositoryCall>[0],
-    ...args: [Record<string, unknown>?]
+    ...args: [Record<string, unknown>?, CallOptions?]
   ): Promise<unknown> => {
     try {
-      return await send(op, { ...(args[0] ?? {}), repoId })
+      return await send(op, { ...(args[0] ?? {}), repoId }, args[1])
     } catch (error) {
       if (
         onInvalid !== undefined &&

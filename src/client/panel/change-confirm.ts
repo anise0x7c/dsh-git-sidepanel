@@ -2,11 +2,36 @@
  * Turn one open confirmation into the matching write. The panel owns the
  * prompt surface and the busy lock; this helper names each confirmation once.
  */
-import type { RepositoryCall } from '../types/domain.ts'
+import type { ChangeEntry, DiscardEntry, FileActionEntry, RepositoryCall } from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
 import type { CommitMode } from './commit-mode.ts'
 import type { ConfirmState } from './confirm.ts'
 import type { Perform } from './hooks/useChangeActions.ts'
+
+/**
+ * Map changed rows to file action targets, keeping each rename source.
+ * @param entries - changed-file rows.
+ * @returns stage/unstage wire entries.
+ */
+export function fileActionEntries(entries: readonly ChangeEntry[]): FileActionEntry[] {
+  return entries.map((entry) => ({
+    path: entry.path,
+    ...(entry.origPath === undefined ? {} : { origPath: entry.origPath }),
+  }))
+}
+
+/**
+ * Map changed rows to discard targets, including untracked state and rename source.
+ * @param entries - changed-file rows.
+ * @returns discard wire entries.
+ */
+export function discardEntries(entries: readonly ChangeEntry[]): DiscardEntry[] {
+  return entries.map((entry) => ({
+    path: entry.path,
+    ...(entry.origPath === undefined ? {} : { origPath: entry.origPath }),
+    untracked: entry.untracked === true,
+  }))
+}
 
 /** Inputs of one confirmed write. */
 export interface ConfirmedActionOptions {
@@ -33,17 +58,28 @@ export function runConfirmedAction(options: ConfirmedActionOptions): void {
     return
   }
   if (current.kind === 'discard') {
-    void perform('discard', () =>
-      call('discard', { path: current.entry.path, untracked: current.entry.untracked === true }),
+    void perform(
+      'discard',
+      () =>
+        call('discard', {
+          side: 'worktree',
+          entries: discardEntries([current.entry]),
+        }),
+      { refreshOnFailure: true },
     )
     return
   }
   if (current.kind === 'discardAll') {
     const entries = current.entries
-    void perform('discard', async () => {
-      for (const entry of entries)
-        await call('discard', { path: entry.path, untracked: entry.untracked === true })
-    })
+    void perform(
+      'discard',
+      () =>
+        call('discard', {
+          side: 'worktree',
+          entries: discardEntries(entries),
+        }),
+      { refreshOnFailure: true },
+    )
     return
   }
   if (current.kind === 'undoCommit') {

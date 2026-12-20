@@ -6,6 +6,7 @@
 
 import type { ChangeEntry, Failure } from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
+import { sanitizeFailureText } from './failure-text.ts'
 
 /**
  * Reference family, as Code OSS's Git extension classifies a decoration:
@@ -227,6 +228,10 @@ export function errorText(t: LocaleBinder, failure: Failure | null | undefined):
   if (failure === null || failure === undefined) return t('error.unknown')
   const code = failure.code
   if (code === 'git-unavailable') return t('gitUnavailable.desc')
+  if (code === 'git-timeout') return t('gitTimeout.desc')
+  if (code === 'git-output-limit') return t('gitOutputLimit.desc')
+  if (code === 'timeout') return t('error.timeout')
+  if (code === 'cancelled') return t('error.cancelled')
   if (code === 'network') return t('error.network')
   if (code === 'forbidden') return t('error.forbidden')
   if (code === 'bad-request') return t('error.badRequest')
@@ -238,6 +243,7 @@ export function errorText(t: LocaleBinder, failure: Failure | null | undefined):
   if (code === 'discard-unborn') return t('error.discardUnborn')
   if (code === 'unknown-commit') return t('error.unknownCommit')
   if (code === 'not-untracked') return t('error.notUntracked')
+  if (code === 'discard-partial') return t('error.discardPartial')
   if (code === 'nothing-to-amend') return t('error.nothingToAmend')
   if (code === 'nothing-staged') return t('error.nothingStaged')
   if (code === 'no-upstream') return t('remote.noUpstream')
@@ -252,6 +258,8 @@ export function errorText(t: LocaleBinder, failure: Failure | null | undefined):
   if (code === 'nothing-to-commit') return t('error.suggestNothing')
   if (code === 'no-readable-changes') return t('error.suggestNoReadableChanges')
   if (code === 'model-timeout') return t('error.suggestTimeout')
+  if (code === 'model-output-limit') return t('error.suggestTooLong')
   if (code === 'model-failed') return t('error.suggestFailed')
-  return failure.message || t('error.unknown')
+  const message = typeof failure.message === 'string' ? sanitizeFailureText(failure.message) : ''
+  return message || t('error.unknown')
 }

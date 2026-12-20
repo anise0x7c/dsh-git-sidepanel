@@ -84,22 +84,15 @@ describe('constants', () => {
 })
 
 describe('nextPanelId', () => {
-  test('returns unique sequential panel ids', () => {
-    const ids = Array.from({ length: 5 }, () => nextPanelId())
+  test('returns unique unpredictable panel ids with a readable prefix', () => {
+    const ids = Array.from({ length: 20 }, () => nextPanelId())
     assert.equal(new Set(ids).size, ids.length)
-    for (let index = 0; index < ids.length; index += 1) {
-      const id = ids[index]
-      assert.ok(id, `no panel id at index ${index}`)
-      assert.match(id, /^git-panel-\d+$/)
-      if (index > 0) {
-        const previous = ids[index - 1]
-        assert.ok(previous, `no panel id at index ${index - 1}`)
-        assert.equal(
-          Number(id.slice('git-panel-'.length)),
-          Number(previous.slice('git-panel-'.length)) + 1,
-        )
-      }
+    for (const id of ids) {
+      assert.ok(id, 'every panel gets an id')
+      assert.match(id, /^git-panel-[A-Za-z0-9._:-]{20,}$/)
+      assert.doesNotMatch(id, /^git-panel-\d+$/, 'the id is not a small sequential number')
     }
+    assert.notEqual(ids[0], 'git-panel-1')
   })
 })
 

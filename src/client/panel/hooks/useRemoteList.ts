@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toFailure } from '../../data/caller.ts'
+import { isCancelledFailure, toFailure } from '../../data/caller.ts'
 import type {
   Failure,
   RemoteInfo,
@@ -87,16 +87,34 @@ export function useRemoteList(options: UseRemoteListOptions): RemoteListState {
   const guard = useRequestGuard(refs)
   // The newest in-flight read, kept per generation so a second caller joins it
   // instead of starting a competing read.
-  const request = useRef<{ readonly token: number; readonly promise: Promise<RemoteRead> } | null>(
-    null,
-  )
+  const request = useRef<{
+    readonly token: number
+    readonly controller: AbortController
+    readonly promise: Promise<RemoteRead>
+  } | null>(null)
+
+  const abortActive = useCallback((): void => {
+    const active = request.current
+    if (active === null) return
+    active.controller.abort()
+    request.current = null
+  }, [])
 
   const readRemotes = useCallback(async (): Promise<RemoteRead> => {
     const token = generation.current()
     const active = request.current
-    if (active !== null && active.token === token) return active.promise
-    const entry: { readonly token: number; promise: Promise<RemoteRead> } = {
+    if (active !== null) {
+      if (active.token === token) return active.promise
+      abortActive()
+    }
+    const controller = new AbortController()
+    const entry: {
+      readonly token: number
+      readonly controller: AbortController
+      promise: Promise<RemoteRead>
+    } = {
       token,
+      controller,
       promise: Promise.resolve({ list: null, failure: null }),
     }
     const task = (async (): Promise<RemoteRead> => {
@@ -111,13 +129,16 @@ export function useRemoteList(options: UseRemoteListOptions): RemoteListState {
         )
       }
       try {
-        const value: RemotesResult = await call('remotes')
+        const value: RemotesResult = await call('remotes', undefined, { signal: controller.signal })
         const list = Array.isArray(value.remotes) ? value.remotes : []
         if (guard.mounted() && generation.isCurrent(token)) {
           setCache({ token, remotes: list, failure: null })
         }
         return { list, failure: null }
       } catch (error) {
+        if (controller.signal.aborted || isCancelledFailure(error)) {
+          return { list: null, failure: null }
+        }
         const raw = toFailure(error)
         const failure: Failure =
           raw.message === undefined ? { code: 'remotes', message: t('remote.loadFailed') } : raw
@@ -139,7 +160,7 @@ export function useRemoteList(options: UseRemoteListOptions): RemoteListState {
     entry.promise = task
     request.current = entry
     return task
-  }, [call, generation, guard, t])
+  }, [abortActive, call, generation, guard, t])
 
   const loadRemotes = useCallback(async (): Promise<RemoteInfo[] | null> => {
     const result = await readRemotes()
@@ -152,15 +173,25 @@ export function useRemoteList(options: UseRemoteListOptions): RemoteListState {
   // same token is not retried by the cache update itself.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only an open edge or repository change may start a read.
   useEffect(() => {
-    if (!menuOpen) return
+    if (!menuOpen) return undefined
     const token = generation.current()
     // A cache row with neither a list nor a failure is only the cleared inline
     // state of a read that has not answered yet; it is not a reason to skip.
     const cached =
       cache !== null && cache.token === token && (cache.remotes !== null || cache.failure !== null)
-    if (cached) return
+    if (cached) return undefined
     void readRemotes()
   }, [menuOpen, generation.token])
+
+  // Abort the in-flight list read when the repository generation changes or
+  // the panel unmounts; closing the menu alone must not cancel a publish/remove
+  // read that is already feeding its intent.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the generation token triggers the cleanup.
+  useEffect(() => {
+    return () => {
+      abortActive()
+    }
+  }, [abortActive, generation.token])
 
   const currentCache = cache !== null && cache.token === generation.token ? cache : null
   return {

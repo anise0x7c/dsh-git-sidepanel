@@ -20,6 +20,8 @@ export function usePanelDiffTabs(
 ) {
   const openDiff = useCallback(
     (entry: ChangeEntry, mode: 'staged' | 'changes'): void => {
+      // A collapsed untracked folder has no single file diff to open.
+      if (entry.untrackedDirectory === true) return
       actions.openTab(DIFF_KIND, {
         params: {
           path: entry.path,

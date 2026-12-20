@@ -60,7 +60,7 @@ export type ScmReferenceActions = {
 export interface UseScmCommandsOptions {
   /** Panel RPC caller. */
   readonly call: RepositoryCall
-  /** Session-scoped RPC caller for command contexts. */
+  /** Session-addressed RPC caller for command contexts. */
   readonly sessionCall: SessionCall
   /** Locale binder. */
   readonly t: LocaleBinder

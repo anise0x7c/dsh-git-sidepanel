@@ -4,7 +4,7 @@
  * of the Session directory.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { toFailure } from '../../data/caller.ts'
+import { isCancelledFailure, toFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type { Failure, RepositoryEntry, SessionCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
@@ -13,7 +13,7 @@ import { useRequestGuard } from './guards.ts'
 
 /** Inputs of {@link useRepositoryDiscovery}. */
 export interface UseRepositoryDiscoveryOptions {
-  /** Session-scoped RPC caller. */
+  /** Session-addressed RPC caller. */
   readonly call: SessionCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
@@ -97,16 +97,20 @@ export function useRepositoryDiscovery(
     repositoriesRef.current = repositories
   }, [repositories])
   const pendingMissing = useRef<string | null>(null)
+  const abortRead = useRef<AbortController | null>(null)
 
   const reload = useCallback(
     async (reloadOptions: ReloadRepositoriesOptions = {}): Promise<void> => {
       const token = guard.begin()
+      abortRead.current?.abort()
+      const controller = new AbortController()
+      abortRead.current = controller
       if (guard.mounted()) {
         setLoading(true)
         setFailure(null)
       }
       try {
-        const value = await call('repositories')
+        const value = await call('repositories', undefined, { signal: controller.signal })
         if (!guard.isCurrent(token)) return
         const list = Array.isArray(value.repositories)
           ? [...value.repositories].sort(byRelativePath)
@@ -144,9 +148,11 @@ export function useRepositoryDiscovery(
         }
         setSelectedRepoId(nextSelected)
       } catch (error) {
-        if (!guard.isCurrent(token)) return
+        if (controller.signal.aborted || isCancelledFailure(error) || !guard.isCurrent(token))
+          return
         setFailure(toFailure(error))
       } finally {
+        if (abortRead.current === controller) abortRead.current = null
         if (guard.isCurrent(token)) setLoading(false)
       }
     },
@@ -157,6 +163,13 @@ export function useRepositoryDiscovery(
   useEffect(() => {
     void reload()
   }, [reload])
+  useEffect(
+    () => () => {
+      abortRead.current?.abort()
+      abortRead.current = null
+    },
+    [],
+  )
 
   const select = useCallback(
     (repoId: string): void => {

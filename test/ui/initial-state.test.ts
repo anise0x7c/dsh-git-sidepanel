@@ -48,6 +48,8 @@ test('the first status read shows loading with no action until it settles', asyn
 
 for (const [failCode, title, description] of [
   ['git-unavailable', 'gitUnavailable.title', 'gitUnavailable.desc'],
+  ['git-timeout', 'error.title', 'gitTimeout.desc'],
+  ['git-output-limit', 'error.title', 'gitOutputLimit.desc'],
   ['git-command-failed', 'error.title', 'git said no'],
 ] as const) {
   test(`a first status failure (${failCode}) offers a status-only retry`, async () => {
@@ -289,4 +291,62 @@ test('a pending repository creation rejects Escape and duplicate submission', as
   await mounted.harness.flush()
   await finishMotion(mounted.harness)
   await mounted.harness.dispose()
+})
+
+test('unmounting aborts the pending initial reads without reporting failure', async () => {
+  const statusGate = deferred()
+  const historyGate = deferred()
+  const mounted = await mountGit({
+    statusGates: [statusGate.promise],
+    historyGates: [historyGate.promise],
+  })
+  const statusIndex = mounted.calls.findIndex((call) => call.op === 'status')
+  const historyIndex = mounted.calls.findIndex((call) => call.op === 'history')
+  assert.ok(statusIndex >= 0 && historyIndex >= 0)
+  assert.equal(mounted.signals[statusIndex]?.aborted, false)
+  assert.equal(mounted.signals[historyIndex]?.aborted, false)
+  await mounted.harness.dispose()
+  assert.equal(mounted.signals[statusIndex]?.aborted, true)
+  assert.equal(mounted.signals[historyIndex]?.aborted, true)
+  statusGate.release()
+  historyGate.release()
+  await mounted.harness.flush()
+  assert.equal(mounted.components.notifications.length, 0)
+})
+
+test('a manual refresh aborts the previous repository discovery request', async () => {
+  const first = deferred()
+  const second = deferred()
+  const mounted = await mountGit({ repositoryGates: [first.promise, second.promise] })
+  const firstIndex = mounted.calls.findIndex((call) => call.op === 'repositories')
+  assert.ok(firstIndex >= 0)
+  assert.equal(mounted.signals[firstIndex]?.aborted, false)
+
+  mounted.harness.click(toolbarButton(mounted, 'refresh'))
+  await mounted.harness.flush()
+  assert.equal(mounted.signals[firstIndex]?.aborted, true)
+  assert.equal(opCount(mounted, 'repositories'), 2)
+
+  first.release()
+  second.release()
+  await mounted.harness.flush()
+  assert.ok(mounted.harness.findAll((element) => hasClass(element, 'dshgg-split')).length)
+  assert.equal(
+    mounted.components.notifications.filter((notification) => !notification.success).length,
+    0,
+  )
+  await mounted.harness.dispose()
+})
+
+test('unmounting aborts a pending repository discovery request', async () => {
+  const gate = deferred()
+  const mounted = await mountGit({ repositoryGates: [gate.promise] })
+  const index = mounted.calls.findIndex((call) => call.op === 'repositories')
+  assert.ok(index >= 0)
+  assert.equal(mounted.signals[index]?.aborted, false)
+  await mounted.harness.dispose()
+  assert.equal(mounted.signals[index]?.aborted, true)
+  gate.release()
+  await mounted.harness.flush()
+  assert.equal(mounted.components.notifications.length, 0)
 })

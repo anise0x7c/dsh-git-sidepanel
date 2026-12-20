@@ -54,9 +54,12 @@ export function confirmDescription(t: LocaleBinder, confirm: ConfirmState): stri
       remote: confirm.remote,
       branch: confirm.branch,
     })
-  return confirm.entry.untracked === true
-    ? t('confirm.deleteUntrackedDesc')
-    : t('confirm.discardDesc')
+  if (confirm.entry.untracked === true) {
+    return confirm.entry.untrackedDirectory === true
+      ? t('confirm.deleteUntrackedDirDesc')
+      : t('confirm.deleteUntrackedDesc')
+  }
+  return t('confirm.discardDesc')
 }
 
 /**

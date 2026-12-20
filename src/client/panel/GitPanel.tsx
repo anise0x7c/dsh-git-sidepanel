@@ -592,6 +592,7 @@ export function GitPanel({
                 retainBody={fold.workspaceRetainBody}
                 onToggle={() => toggleSection('workspace')}
                 clean={clean}
+                untrackedCollapsed={status?.untrackedCollapsed === true}
                 mergeRows={mergeRows}
                 stagedRows={stagedRows}
                 changedRows={changedRows}
@@ -639,6 +640,8 @@ export function GitPanel({
                 loading={graphLoading}
                 failure={graphFailure}
                 hasMore={history.hasMore}
+                truncated={history.truncated}
+                limit={history.limit}
                 moreLoading={history.moreLoading}
                 moreFailure={history.moreFailure}
                 onLoadMore={() => {

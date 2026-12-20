@@ -32,6 +32,8 @@ export interface FileRowEntry {
   readonly origPath?: string
   /** Display letter for the row's group. */
   readonly letter?: string
+  /** Whether the row stands for a whole collapsed untracked directory. */
+  readonly untrackedDirectory?: boolean
 }
 
 /** Group a flat file row belongs to. */
@@ -84,6 +86,7 @@ export function FileRow<Entry extends FileRowEntry>(
   const entry = props.entry
   const letter = props.letter
   const { dir, name } = splitPath(entry.path)
+  const displayName = entry.untrackedDirectory === true ? `${name}/` : name
   const actionButtons: React.ReactNode[] = []
   if (props.mode === 'commit') {
     // Historical rows have no staging or discarding actions: the commit is
@@ -163,7 +166,7 @@ export function FileRow<Entry extends FileRowEntry>(
       className={cx(controls.row, controls.fileRow)}
       role='button'
       tabIndex={0}
-      aria-label={`${props.t(statusKey(letter))} ${entry.path}`}
+      aria-label={`${props.t(statusKey(letter))} ${entry.path}${entry.untrackedDirectory === true ? '/' : ''}`}
       title={title}
       onClick={() => props.onOpen(entry)}
       {...rowProps}
@@ -172,7 +175,7 @@ export function FileRow<Entry extends FileRowEntry>(
       <span className={controls.rowIcon}>
         <HostFileIcon path={entry.path} size={16} />
       </span>
-      <span className={controls.fileName}>{name}</span>
+      <span className={controls.fileName}>{displayName}</span>
       {entry.origPath === undefined ? null : (
         <span className={controls.fileArrow} title={entry.origPath}>
           {`\u2190 ${splitPath(entry.origPath).name}`}

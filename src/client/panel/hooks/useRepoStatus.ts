@@ -7,7 +7,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { POLL_INTERVAL_MS } from '../../constants.ts'
-import { toFailure } from '../../data/caller.ts'
+import { isCancelledFailure, toFailure } from '../../data/caller.ts'
 import type { MenuTriggerFactory } from '../../menu/trigger.ts'
 import type { Failure, RepositoryCall, StatusResult } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
@@ -96,6 +96,7 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
   )
   const activeRead = useRef<ActiveStatusRead | null>(null)
   const queuedRead = useRef<QueuedStatusRead | null>(null)
+  const readAbort = useRef<AbortController | null>(null)
 
   const drain = useCallback(
     async (firstSilent: boolean, requestIdentity: string): Promise<void> => {
@@ -105,14 +106,18 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
         for (;;) {
           if (identityRef.current !== requestIdentity) return
           if (!silent) setLoadingAnswer({ identity: requestIdentity, loading: true })
+          const controller = new AbortController()
+          readAbort.current?.abort()
+          readAbort.current = controller
           try {
-            const value = await call('status')
+            const value = await call('status', undefined, { signal: controller.signal })
             if (!refs.mounted.current || identityRef.current !== requestIdentity) return
             setAnswer({ identity: requestIdentity, status: value })
             setFailureAnswer((previous) =>
               previous !== null && previous.identity === requestIdentity ? null : previous,
             )
           } catch (error) {
+            if (controller.signal.aborted || isCancelledFailure(error)) return
             if (!refs.mounted.current || identityRef.current !== requestIdentity) return
             setFailureAnswer({ identity: requestIdentity, failure: toFailure(error) })
           }
@@ -127,6 +132,7 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
         if (activeRead.current?.identity === requestIdentity) {
           activeRead.current = null
           queuedRead.current = null
+          readAbort.current = null
           refs.inFlight.current = false
           if (refs.mounted.current && identityRef.current === requestIdentity) {
             setLoadingAnswer({ identity: requestIdentity, loading: false })
@@ -174,6 +180,10 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
     queuedRead.current = null
     refs.inFlight.current = false
     void loadStatus()
+    return () => {
+      readAbort.current?.abort()
+      readAbort.current = null
+    }
   }, [identity, repoId, loadStatus, refs])
 
   useEffect(() => {

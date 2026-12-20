@@ -13,15 +13,16 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { LIVE_POLL_INTERVAL_MS, POLL_INTERVAL_MS } from '../../constants.ts'
-import type { RepositoryCall, SessionCall, WatchState } from '../../types/domain.ts'
+import { isCancelledFailure } from '../../data/caller.ts'
+import type { RepositoryCall, SessionCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
+import { type SignalBaseline, type SignalHandlers, useWatchPoll } from './useWatchPoll.ts'
 
 /** Inputs of {@link useLiveUpdates}. */
 export interface UseLiveUpdatesOptions {
   /** Repository-scoped RPC caller for the watch counters. */
   readonly call: RepositoryCall
-  /** Session-scoped caller for releasing the panel subscription. */
+  /** Session-addressed caller for releasing the panel subscription. */
   readonly sessionCall: SessionCall
   /** Per-panel identity the Host keys the subscription by. */
   readonly panelId: string
@@ -43,10 +44,37 @@ export interface LiveUpdatesState {
   readonly watching: boolean
 }
 
-/** Counters the hook compares against, remembered between polls. */
-interface SignalBaseline {
-  worktree: number
-  references: number
+/**
+ * Release this panel's Host subscription when the panel truly unmounts.
+ * Repository switches replace the subscription through the new watch call;
+ * releasing from a dependency cleanup would race it with a stale target.
+ * @param sessionCall - Session-addressed RPC caller.
+ * @param panelId - per-panel identity used by the Host subscription.
+ * @param refs - shared panel refs.
+ * @param target - latest repository identity this panel subscribed to.
+ */
+function useReleaseSubscription(
+  sessionCall: SessionCall,
+  panelId: string,
+  refs: PanelRefs,
+  target: { readonly current: string | null },
+): void {
+  useEffect(
+    () => () => {
+      refs.watching.current = false
+      const repoId = target.current
+      if (repoId === null) return
+      void sessionCall('unwatch', { panel: panelId, repoId }).catch((error: unknown) => {
+        if (!isCancelledFailure(error)) {
+          console.warn(
+            '[git-sidepanel] the repository watcher subscription could not be released',
+            error,
+          )
+        }
+      })
+    },
+    [sessionCall, panelId, refs, target],
+  )
 }
 
 /**
@@ -67,12 +95,15 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
   } = options
   const [watching, setWatching] = useState(false)
   const baseline = useRef<SignalBaseline | null>(null)
+  // The latest repository this panel subscribed to, kept for the unmount
+  // release without making the subscription effect clean up on a switch.
+  const target = useRef<string | null>(null)
   // One warning per fallback episode: the poll keeps retrying, so a Host that
   // cannot watch must not print a line every five seconds.
   const fallbackWarned = useRef(false)
   // The command bus pattern: the interval keeps one stable identity and reads
   // the handlers of the newest render through this ref.
-  const handlers = useRef({ onWorktreeChange, onReferencesChange })
+  const handlers = useRef<SignalHandlers>({ onWorktreeChange, onReferencesChange })
   useEffect(() => {
     handlers.current = { onWorktreeChange, onReferencesChange }
   })
@@ -80,121 +111,64 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
   useLayoutEffect(() => {
     refs.watching.current = watching
   }, [refs, watching])
+  useLayoutEffect(() => {
+    if (repoId !== null) target.current = repoId
+  }, [repoId])
+  const mounted = useCallback((): boolean => refs.mounted.current, [refs])
 
-  const subscribe = useCallback(async (): Promise<void> => {
+  useEffect(() => {
     if (repoId === null) {
       baseline.current = null
       refs.watching.current = false
       setWatching(false)
-      return
+      return undefined
     }
-    try {
-      const state = await call('watch', { panel: panelId })
-      if (!refs.mounted.current) return
-      baseline.current = { worktree: state.worktree, references: state.references }
-      refs.watching.current = state.watching === true
-      setWatching(state.watching === true)
-      if (state.watching === true) fallbackWarned.current = false
-    } catch (error) {
-      // An older Host or a failed subscription: keep the periodic fallback.
-      if (!fallbackWarned.current) {
-        fallbackWarned.current = true
-        console.warn('[git-sidepanel] live updates are unavailable; falling back to polling', error)
-      }
-      if (refs.mounted.current) {
-        baseline.current = null
-        refs.watching.current = false
-        setWatching(false)
-      }
-    }
-  }, [call, panelId, refs, repoId])
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: repoId resubscribes when the repository changes.
-  useEffect(() => {
-    void subscribe()
-    return () => {
-      // A dependency change resubscribes; only unmounting the panel stops the
-      // status fallback too.
-      if (!refs.mounted.current) refs.watching.current = false
-      void sessionCall('unwatch', { panel: panelId }).catch((error: unknown) => {
-        console.warn(
-          '[git-sidepanel] the repository watcher subscription could not be released',
-          error,
-        )
-      })
-    }
-  }, [subscribe, sessionCall, panelId, repoId, refs])
-
-  useEffect(() => {
-    if (!visible || repoId === null) return undefined
-    let active = true
-
-    const poll = async (): Promise<void> => {
-      let state: WatchState
+    const controller = new AbortController()
+    const subscribe = async (): Promise<void> => {
       try {
-        state = await call('watch', { panel: panelId })
+        const state = await call('watch', { panel: panelId }, { signal: controller.signal })
+        if (controller.signal.aborted || !refs.mounted.current) return
+        baseline.current = { worktree: state.worktree, references: state.references }
+        refs.watching.current = state.watching === true
+        setWatching(state.watching === true)
+        if (state.watching === true) fallbackWarned.current = false
       } catch (error) {
-        if (active && !fallbackWarned.current) {
+        if (controller.signal.aborted || isCancelledFailure(error)) return
+        // An older Host or a failed subscription: keep the periodic fallback.
+        if (!fallbackWarned.current) {
           fallbackWarned.current = true
           console.warn(
             '[git-sidepanel] live updates are unavailable; falling back to polling',
             error,
           )
         }
-        if (active && refs.mounted.current) {
+        if (refs.mounted.current) {
           baseline.current = null
           refs.watching.current = false
           setWatching(false)
         }
-        return
       }
-      if (!active || !refs.mounted.current) return
-      if (state.watching === true) fallbackWarned.current = false
-      if (state.watching !== true) {
-        baseline.current = null
-        refs.watching.current = false
-        setWatching(false)
-        return
-      }
-      if (!watching) {
-        // The first watch after a fallback period: catch up once, then follow
-        // the counters.
-        baseline.current = { worktree: state.worktree, references: state.references }
-        refs.watching.current = true
-        setWatching(true)
-        await handlers.current.onReferencesChange()
-        return
-      }
-      const previous = baseline.current
-      if (previous === null) {
-        baseline.current = { worktree: state.worktree, references: state.references }
-        return
-      }
-      const worktreeMoved = state.worktree !== previous.worktree
-      const referencesMoved = state.references !== previous.references
-      if (!worktreeMoved && !referencesMoved) return
-      if (refs.inFlight.current || refs.busy.current !== null || refs.confirm.current !== null) {
-        // Leave the baseline alone so the next poll retries once the panel is
-        // idle; a refresh would otherwise be skipped and the change lost.
-        return
-      }
-      baseline.current = { worktree: state.worktree, references: state.references }
-      if (referencesMoved) await handlers.current.onReferencesChange()
-      else await handlers.current.onWorktreeChange()
     }
-
-    const timer = setInterval(
-      () => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-        void poll()
-      },
-      watching ? LIVE_POLL_INTERVAL_MS : POLL_INTERVAL_MS,
-    )
+    void subscribe()
     return () => {
-      active = false
-      clearInterval(timer)
+      controller.abort()
     }
-  }, [visible, watching, call, panelId, refs, repoId])
+  }, [call, panelId, refs, repoId])
+
+  useWatchPoll({
+    call,
+    panelId,
+    visible,
+    repoId,
+    refs,
+    watching,
+    baseline,
+    fallbackWarned,
+    handlers,
+    setWatching,
+    mounted,
+  })
+  useReleaseSubscription(sessionCall, panelId, refs, target)
 
   return { watching }
 }

@@ -311,6 +311,10 @@ describe('errorText', () => {
   test('maps known failure codes to their localized descriptions', () => {
     const { t } = recordingTranslator()
     assert.equal(errorText(t, { code: 'git-unavailable' }), 'T(gitUnavailable.desc)')
+    assert.equal(errorText(t, { code: 'git-timeout' }), 'T(gitTimeout.desc)')
+    assert.equal(errorText(t, { code: 'git-output-limit' }), 'T(gitOutputLimit.desc)')
+    assert.equal(errorText(t, { code: 'timeout' }), 'T(error.timeout)')
+    assert.equal(errorText(t, { code: 'cancelled' }), 'T(error.cancelled)')
     assert.equal(errorText(t, { code: 'network', message: 'ignored' }), 'T(error.network)')
     assert.equal(errorText(t, { code: 'forbidden' }), 'T(error.forbidden)')
     assert.equal(errorText(t, { code: 'not-a-repository' }), 'T(noRepo.title)')
@@ -322,6 +326,10 @@ describe('errorText', () => {
     assert.equal(
       errorText(t, { code: 'nothing-to-amend', message: 'Host detail' }),
       'T(error.nothingToAmend)',
+    )
+    assert.equal(
+      errorText(t, { code: 'model-output-limit', message: 'Host detail' }),
+      'T(error.suggestTooLong)',
     )
   })
 

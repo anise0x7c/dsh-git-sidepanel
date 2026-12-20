@@ -32,7 +32,9 @@ test('without host context menus the inline controls keep working', async () => 
   assert.equal(row.props.onContextMenu, undefined)
   mounted.harness.click(buttonInside(row, 'actions.stage'))
   await mounted.harness.flush()
-  assert.deepEqual(mounted.calls.find((call) => call.op === 'stage')?.paths, ['src/app.js'])
+  assert.deepEqual(mounted.calls.find((call) => call.op === 'stage')?.entries, [
+    { path: 'src/app.js' },
+  ])
   assert.deepEqual(mounted.components.notifications, [], 'staging has no new success feedback')
   await mounted.harness.dispose()
 })

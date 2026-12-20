@@ -132,8 +132,10 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
       t,
       busy: props.busy,
       mode,
-      onOpen: (entry: ChangeRow) =>
-        props.onOpenDiff(entry, mode === 'staged' ? 'staged' : 'changes'),
+      onOpen: (entry: ChangeRow) => {
+        if (entry.untrackedDirectory === true) return
+        props.onOpenDiff(entry, mode === 'staged' ? 'staged' : 'changes')
+      },
       onStage: (entry: ChangeRow) => {
         void props.onStage([entry])
       },

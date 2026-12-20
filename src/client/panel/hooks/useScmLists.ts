@@ -8,8 +8,8 @@
  * leaves the other submenus usable.
  */
 
-import { useCallback, useEffect, useState } from 'react'
-import { toFailure } from '../../data/caller.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isCancelledFailure, toFailure } from '../../data/caller.ts'
 import type { RepositoryCall, RepositoryStatus } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 import {
@@ -56,6 +56,7 @@ export function useScmLists(options: UseScmListsOptions): ScmListsState {
     repoId,
   })
   const guard = useRequestGuard(refs)
+  const abortRound = useRef<AbortController | null>(null)
 
   const dispatch = useCallback((event: ScmListsEvent): void => {
     setLists((current) => scmListsReducer(current, event))
@@ -64,14 +65,18 @@ export function useScmLists(options: UseScmListsOptions): ScmListsState {
   const reload = useCallback((): void => {
     const token = guard.begin()
     const identityToken = generation.current()
-    const alive = (): boolean => guard.isCurrent(token) && generation.isCurrent(identityToken)
+    abortRound.current?.abort()
+    const controller = new AbortController()
+    abortRound.current = controller
+    const alive = (): boolean =>
+      !controller.signal.aborted && guard.isCurrent(token) && generation.isCurrent(identityToken)
     dispatch({ type: 'start' })
 
     // One `branches` read fills both reference lists, and one failure covers
     // both: the submenu shows them as one family.
     const readBranches = async (): Promise<void> => {
       try {
-        const value = await call('branches')
+        const value = await call('branches', undefined, { signal: controller.signal })
         if (!alive()) return
         dispatch({
           type: 'loaded',
@@ -84,7 +89,7 @@ export function useScmLists(options: UseScmListsOptions): ScmListsState {
           items: Array.isArray(value?.remoteBranches) ? value.remoteBranches : [],
         })
       } catch (error) {
-        if (!alive()) return
+        if (!alive() || isCancelledFailure(error)) return
         const failure = toFailure(error)
         dispatch({ type: 'failed', key: 'branches', failure })
         dispatch({ type: 'failed', key: 'remoteBranches', failure })
@@ -93,7 +98,7 @@ export function useScmLists(options: UseScmListsOptions): ScmListsState {
 
     const readTags = async (): Promise<void> => {
       try {
-        const value = await call('tags')
+        const value = await call('tags', undefined, { signal: controller.signal })
         if (!alive()) return
         dispatch({
           type: 'loaded',
@@ -101,14 +106,14 @@ export function useScmLists(options: UseScmListsOptions): ScmListsState {
           items: Array.isArray(value?.tags) ? value.tags : [],
         })
       } catch (error) {
-        if (!alive()) return
+        if (!alive() || isCancelledFailure(error)) return
         dispatch({ type: 'failed', key: 'tags', failure: toFailure(error) })
       }
     }
 
     const readStashes = async (): Promise<void> => {
       try {
-        const value = await call('stashes')
+        const value = await call('stashes', undefined, { signal: controller.signal })
         if (!alive()) return
         dispatch({
           type: 'loaded',
@@ -116,14 +121,14 @@ export function useScmLists(options: UseScmListsOptions): ScmListsState {
           items: Array.isArray(value?.stashes) ? value.stashes : [],
         })
       } catch (error) {
-        if (!alive()) return
+        if (!alive() || isCancelledFailure(error)) return
         dispatch({ type: 'failed', key: 'stashes', failure: toFailure(error) })
       }
     }
 
     const readRemotes = async (): Promise<void> => {
       try {
-        const value = await call('remotes')
+        const value = await call('remotes', undefined, { signal: controller.signal })
         if (!alive()) return
         dispatch({
           type: 'loaded',
@@ -131,7 +136,7 @@ export function useScmLists(options: UseScmListsOptions): ScmListsState {
           items: Array.isArray(value?.remotes) ? value.remotes : [],
         })
       } catch (error) {
-        if (!alive()) return
+        if (!alive() || isCancelledFailure(error)) return
         dispatch({ type: 'failed', key: 'remotes', failure: toFailure(error) })
       }
     }
@@ -148,8 +153,12 @@ export function useScmLists(options: UseScmListsOptions): ScmListsState {
   // a fresh read round. The generation token in the deps catches A -> B -> A.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the open edge and the repository identity may start reads.
   useEffect(() => {
-    if (!open) return
+    if (!open) return undefined
     reload()
+    return () => {
+      abortRound.current?.abort()
+      abortRound.current = null
+    }
   }, [open, generation.token])
 
   return { lists, reload }

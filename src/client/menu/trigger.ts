@@ -18,7 +18,7 @@ export type MenuTargetKind = 'file' | 'section' | 'commit' | 'diff' | 'commitFil
  * fields (`section`, `path`, `cwd`, `panelId`, `busy`, ...).
  */
 export interface MenuTargetValue {
-  /** Session that owns the row. */
+  /** Session label of the row. */
   readonly sessionId: string
   /** Row family. */
   readonly kind: MenuTargetKind
@@ -109,7 +109,7 @@ export function bindMenuTrigger(useContextMenu: unknown): MenuTriggerFactory | n
 
 /**
  * Build one captured context-menu target for a row.
- * @param sessionId - Session that owns the row.
+ * @param sessionId - Session label of the row.
  * @param kind - row family.
  * @param detail - row data merged into the captured value.
  * @returns captured target wrapper.

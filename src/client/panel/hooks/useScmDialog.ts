@@ -21,7 +21,7 @@ import type { Perform } from './useChangeActions.ts'
 export interface UseScmDialogOptions {
   /** Panel RPC caller. */
   readonly call: RepositoryCall
-  /** Session-scoped RPC caller for clone and creation. */
+  /** Session-addressed RPC caller for clone and creation. */
   readonly sessionCall: SessionCall
   /** Refresh the repository list after a successful clone. */
   readonly onRepositoryCloned?: () => void

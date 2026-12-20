@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { toFailure } from '../../data/caller.ts'
+import { isCancelledFailure, toFailure } from '../../data/caller.ts'
 import type {
   BranchInfo,
   Failure,
@@ -41,7 +41,7 @@ export interface PickerState {
 export interface UseBranchesOptions {
   /** Panel RPC caller bound to the applied repository. */
   readonly call: RepositoryCall
-  /** Session-scoped RPC caller for command contexts and other repositories. */
+  /** Session-addressed RPC caller for command contexts and other repositories. */
   readonly sessionCall: SessionCall
   /** Locale binder. */
   readonly t: LocaleBinder
@@ -100,6 +100,7 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   const guard = useRequestGuard(refs)
   const repoIdRef = useRef(repoId)
   const callRef = useRef(call)
+  const abortLoad = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
     repoIdRef.current = repoId
     callRef.current = call
@@ -110,28 +111,53 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
     const originCall = callRef.current
     if (originRepoId === null || originCall === null) return
     const token = guard.begin()
+    abortLoad.current?.abort()
+    const controller = new AbortController()
+    abortLoad.current = controller
     if (guard.mounted()) setBranchLoading(true)
     try {
-      const value = await originCall('branches')
-      if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
+      const value = await originCall('branches', undefined, { signal: controller.signal })
+      if (
+        controller.signal.aborted ||
+        !guard.isCurrent(token) ||
+        repoIdRef.current !== originRepoId
+      )
+        return
       setBranches(Array.isArray(value.branches) ? value.branches : [])
       setRemoteBranches(Array.isArray(value.remoteBranches) ? value.remoteBranches : [])
       setBranchFailure(null)
     } catch (error) {
-      if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
+      if (
+        controller.signal.aborted ||
+        isCancelledFailure(error) ||
+        !guard.isCurrent(token) ||
+        repoIdRef.current !== originRepoId
+      )
+        return
       setBranchFailure(toFailure(error))
     } finally {
+      if (abortLoad.current === controller) abortLoad.current = null
       if (guard.isCurrent(token) && repoIdRef.current === originRepoId) setBranchLoading(false)
     }
   }, [guard])
 
   const resetBranches = useCallback((): void => {
     guard.invalidate()
+    abortLoad.current?.abort()
+    abortLoad.current = null
     setBranches(null)
     setRemoteBranches(null)
     setBranchFailure(null)
     setBranchLoading(false)
   }, [guard])
+
+  useEffect(
+    () => () => {
+      abortLoad.current?.abort()
+      abortLoad.current = null
+    },
+    [],
+  )
 
   // Switching the applied repository swaps the list, so the previous cache
   // and its in-flight read belong to that repository and are dropped first.

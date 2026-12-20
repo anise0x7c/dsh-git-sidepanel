@@ -18,7 +18,7 @@ import type { ScmDialogState } from '../scm-dialog.ts'
 export interface CommandContext {
   /** Panel RPC caller. */
   readonly call: RepositoryCall
-  /** Session-scoped RPC caller for clone, creation and discovery operations. */
+  /** Session-addressed RPC caller for clone, creation and discovery operations. */
   readonly sessionCall: SessionCall
   /** Locale binder. */
   readonly t: LocaleBinder

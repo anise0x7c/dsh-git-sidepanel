@@ -23,7 +23,7 @@ import type { ConfirmState } from './confirm.ts'
 
 /** Wiring one panel derives from its Session and slot hook. */
 export interface PanelMenu {
-  /** Session-scoped RPC caller. */
+  /** Session-addressed RPC caller. */
   readonly call: SessionCall
   /** Host context-menu trigger binding, or null when menus are unavailable. */
   readonly menuTrigger: MenuTriggerFactory | null
@@ -33,14 +33,14 @@ export interface PanelMenu {
 
 /** RPC caller plus context-menu binding shared by the panel and diff tabs. */
 export interface PanelWiring {
-  /** Session-scoped RPC caller. */
+  /** Session-addressed RPC caller. */
   readonly call: SessionCall
   /** Host context-menu trigger binding, or null when menus are unavailable. */
   readonly menuTrigger: MenuTriggerFactory | null
 }
 
 /**
- * Build the Session-scoped caller and context-menu binding without allocating a
+ * Build the Session-addressed caller and context-menu binding without allocating a
  * panel id. A tab without a usable Session id gets no menu trigger.
  * @param options - wiring inputs.
  * @returns caller and trigger binding.
