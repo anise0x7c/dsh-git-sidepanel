@@ -111,79 +111,84 @@ export function RefreshIcon(props: IconProps): React.ReactElement {
   ])
 }
 
-/** Opposing arrows shared by every Sync action. */
+/** Synchronize glyph from Code OSS's `sync` codicon. */
 export function SyncIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 14
   return svgIcon(
     size,
-    [
-      <path key='topStem' d='M2.6 6h10.8' />,
-      <path key='topHead' d='M11 3.6 13.4 6 11 8.4' />,
-      <path key='bottomStem' d='M13.4 10H2.6' />,
-      <path key='bottomHead' d='M5 7.6 2.6 10 5 12.4' />,
-    ],
-    { strokeWidth: 1.25, className: props?.className },
+    <path d='M14 3.5V6.5C14 6.78 13.78 7 13.5 7H10.5C10.22 7 9.99999 6.78 9.99999 6.5C9.99999 6.22 10.22 6 10.5 6H12.58C11.78 4.17 10.01 3 7.99999 3C5.77999 3 3.79999 4.5 3.18999 6.64C3.12999 6.86 2.92999 7 2.70999 7C2.65999 7 2.61999 7 2.56999 6.98C2.29999 6.9 2.14999 6.63 2.22999 6.36C2.95999 3.79 5.32999 2 7.99999 2C10.05 2 11.91 3.02 13 4.69V3.5C13 3.22 13.22 3 13.5 3C13.78 3 14 3.22 14 3.5ZM13.42 9.02C13.16 8.95 12.88 9.1 12.8 9.37C12.19 11.51 10.22 13.01 7.98999 13.01C5.97999 13.01 4.20999 11.84 3.40999 10.01H5.48999C5.76999 10.01 5.98999 9.79 5.98999 9.51C5.98999 9.23 5.76999 9.01 5.48999 9.01H2.48999C2.20999 9.01 1.98999 9.23 1.98999 9.51V12.51C1.98999 12.79 2.20999 13.01 2.48999 13.01C2.76999 13.01 2.98999 12.79 2.98999 12.51V11.32C4.07999 12.98 5.93999 14.01 7.98999 14.01C10.66 14.01 13.03 12.22 13.76 9.65C13.84 9.38 13.68 9.11 13.41 9.03L13.42 9.02Z' />,
+    { fill: 'currentColor', className: props?.className },
   )
 }
 
-/**
- * Fetch from all remotes, after Code OSS's Source Control Graph action: a
- * dashed twin-tail arrow descending into a repository node, so it stays
- * distinguishable from the solid Pull arrow at header size.
- */
+/** Fetch-from-all-remotes glyph from Code OSS's `repo-fetch` codicon. */
 export function RepoFetchIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 14
   return svgIcon(
     size,
     [
-      <path key='tailLeft1' d='M6.3 2.1v2.2' />,
-      <path key='tailLeft2' d='M6.3 5.3v1.4' />,
-      <path key='tailRight1' d='M9.7 2.1v2.2' />,
-      <path key='tailRight2' d='M9.7 5.3v1.4' />,
-      <path key='head' d='M5 7.2 8 10.3 11 7.2' />,
-      <path key='lineLeft' d='M2.2 12.6h3.9' />,
-      <path key='lineRight' d='M9.9 12.6h3.9' />,
-      <circle key='node' cx={8} cy={12.6} r={1.7} />,
+      <path
+        key='tip'
+        d='M7.5 3C7.776 3 8 2.776 8 2.5V1.5C8 1.224 7.776 1 7.5 1C7.224 1 7 1.224 7 1.5V2.5C7 2.776 7.224 3 7.5 3Z'
+      />,
+      <path
+        key='shaft'
+        d='M7.5 10C7.372 10 7.245 9.95 7.15 9.85L4.15 6.85C4.05 6.755 4 6.628 4 6.5C4 6.372 4.05 6.245 4.15 6.15C4.245 6.05 4.373 6 4.5 6C4.627 6 4.755 6.05 4.85 6.15L7 8.29V7.5C7 7.22 7.22 7 7.5 7C7.78 7 8 7.22 8 7.5V8.29L10.15 6.15C10.245 6.05 10.372 6 10.5 6C10.628 6 10.755 6.05 10.85 6.15C10.95 6.245 11 6.373 11 6.5C11 6.627 10.95 6.755 10.85 6.85L7.85 9.85C7.755 9.95 7.628 10 7.5 10Z'
+      />,
+      <path
+        key='node'
+        fillRule='evenodd'
+        clipRule='evenodd'
+        d='M9.95 13H12.5C12.78 13 13 13.22 13 13.5C13 13.78 12.78 14 12.5 14H9.95C9.72 15.14 8.71 16 7.5 16C6.29 16 5.28 15.14 5.05 14H2.5C2.22 14 2 13.78 2 13.5C2 13.22 2.22 13 2.5 13H5.05C5.28 11.86 6.29 11 7.5 11C8.71 11 9.72 11.86 9.95 13ZM7.5 15C8.15 15 8.71 14.58 8.91 14C8.97 13.84 9 13.68 9 13.5C9 13.32 8.97 13.16 8.91 13C8.71 12.42 8.15 12 7.5 12C6.85 12 6.29 12.42 6.09 13C6.03 13.16 6 13.32 6 13.5C6 13.68 6.03 13.84 6.09 14C6.29 14.58 6.85 15 7.5 15Z'
+      />,
+      <path
+        key='dot'
+        d='M8 5.5C8 5.776 7.776 6 7.5 6C7.224 6 7 5.776 7 5.5V4.5C7 4.224 7.224 4 7.5 4C7.776 4 8 4.224 8 4.5V5.5Z'
+      />,
     ],
-    { strokeWidth: 1.1, className: props?.className },
+    { fill: 'currentColor', className: props?.className },
   )
 }
 
-/**
- * Pull the upstream, after Code OSS's Source Control Graph action: an arrow
- * descending into a repository node.
- */
+/** Pull glyph from Code OSS's `repo-pull` codicon. */
 export function RepoPullIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 14
   return svgIcon(
     size,
     [
-      <path key='stem' d='M8 1.9v5.7' />,
-      <path key='head' d='M5.4 7.6 8 10.2 10.6 7.6' />,
-      <path key='lineLeft' d='M2.2 12.6h3.9' />,
-      <path key='lineRight' d='M9.9 12.6h3.9' />,
-      <circle key='node' cx={8} cy={12.6} r={1.7} />,
+      <path
+        key='shaft'
+        d='M4.85 6.15C4.755 6.05 4.627 6 4.5 6C4.372 6 4.245 6.05 4.15 6.15C4.05 6.245 4 6.373 4 6.5C4 6.627 4.05 6.755 4.15 6.85L7.15 9.85C7.245 9.95 7.372 10 7.5 10C7.628 10 7.755 9.95 7.85 9.85L10.85 6.85C10.95 6.755 11 6.628 11 6.5C11 6.372 10.95 6.245 10.85 6.15C10.755 6.05 10.627 6 10.5 6C10.373 6 10.245 6.05 10.15 6.15L8 8.29V1.5C8 1.22 7.78 1 7.5 1C7.22 1 7 1.22 7 1.5V8.29L4.85 6.15Z'
+      />,
+      <path
+        key='node'
+        fillRule='evenodd'
+        clipRule='evenodd'
+        d='M9.95 13H12.5C12.78 13 13 13.22 13 13.5C13 13.78 12.78 14 12.5 14H9.95C9.72 15.14 8.71 16 7.5 16C6.29 16 5.28 15.14 5.05 14H2.5C2.22 14 2 13.78 2 13.5C2 13.22 2.22 13 2.5 13H5.05C5.28 11.86 6.29 11 7.5 11C8.71 11 9.72 11.86 9.95 13ZM6.09 14C6.29 14.58 6.85 15 7.5 15C8.15 15 8.71 14.58 8.91 14C8.97 13.84 9 13.68 9 13.5C9 13.32 8.97 13.16 8.91 13C8.71 12.42 8.15 12 7.5 12C6.85 12 6.29 12.42 6.09 13C6.03 13.16 6 13.32 6 13.5C6 13.68 6.03 13.84 6.09 14Z'
+      />,
     ],
-    { strokeWidth: 1.1, className: props?.className },
+    { fill: 'currentColor', className: props?.className },
   )
 }
 
-/**
- * Push to the upstream, after Code OSS's Source Control Graph action: an arrow
- * rising out of a repository node.
- */
+/** Push glyph from Code OSS's `repo-push` codicon. */
 export function RepoPushIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 14
   return svgIcon(
     size,
     [
-      <path key='stem' d='M8 11.1V5.8' />,
-      <path key='head' d='M5.4 5.8 8 3.2 10.6 5.8' />,
-      <path key='lineLeft' d='M2.2 12.6h3.9' />,
-      <path key='lineRight' d='M9.9 12.6h3.9' />,
-      <circle key='node' cx={8} cy={12.6} r={1.7} />,
+      <path
+        key='shaft'
+        d='M4.85 4.85C4.755 4.95 4.627 5 4.5 5C4.372 5 4.245 4.95 4.15 4.85C4.05 4.755 4 4.627 4 4.5C4 4.373 4.05 4.245 4.15 4.15L7.15 1.15C7.245 1.05 7.372 1 7.5 1C7.628 1 7.755 1.05 7.85 1.15L10.85 4.15C10.95 4.245 11 4.372 11 4.5C11 4.628 10.95 4.755 10.85 4.85C10.755 4.95 10.627 5 10.5 5C10.373 5 10.245 4.95 10.15 4.85L8 2.71V9.5C8 9.78 7.78 10 7.5 10C7.22 10 7 9.78 7 9.5V2.71L4.85 4.85Z'
+      />,
+      <path
+        key='node'
+        fillRule='evenodd'
+        clipRule='evenodd'
+        d='M9.95 13H12.5C12.78 13 13 13.22 13 13.5C13 13.78 12.78 14 12.5 14H9.95C9.72 15.14 8.71 16 7.5 16C6.29 16 5.28 15.14 5.05 14H2.5C2.22 14 2 13.78 2 13.5C2 13.22 2.22 13 2.5 13H5.05C5.28 11.86 6.29 11 7.5 11C8.71 11 9.72 11.86 9.95 13ZM6.09 14C6.29 14.58 6.85 15 7.5 15C8.15 15 8.71 14.58 8.91 14C8.97 13.84 9 13.68 9 13.5C9 13.32 8.97 13.16 8.91 13C8.71 12.42 8.15 12 7.5 12C6.85 12 6.29 12.42 6.09 13C6.03 13.16 6 13.32 6 13.5C6 13.68 6.03 13.84 6.09 14Z'
+      />,
     ],
-    { strokeWidth: 1.1, className: props?.className },
+    { fill: 'currentColor', className: props?.className },
   )
 }
 

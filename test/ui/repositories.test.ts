@@ -860,8 +860,8 @@ test('repository rows omit paths and place an adaptive action left of the menu',
     publishButtons[0] as TestElement,
     (element) => element.type === 'path',
   )
-  assert.match(String(syncGlyph[0]?.props.d), /^M2\.6 6h10\.8/)
-  assert.match(String(publishGlyph[0]?.props.d), /^M8 11\.1V5\.8/)
+  assert.match(String(syncGlyph[0]?.props.d), /^M14 3\.5V6\.5/)
+  assert.match(String(publishGlyph[0]?.props.d), /^M4\.85 4\.85/)
   await mounted.harness.dispose()
 })
 
@@ -898,8 +898,8 @@ test('repository row sync actions show divergence with arrows and counts', async
       String(path.props.d),
     )
     assert.ok(
-      paths.some((d) => /^M2\.6 6h10\.8/.test(d)),
-      'the sync action uses the double-arrow icon',
+      paths.some((d) => /^M14 3\.5V6\.5/.test(d)),
+      'the sync action uses the Code OSS sync codicon',
     )
     assert.ok(
       paths.some((d) => /^M8 12\.8/.test(d)),

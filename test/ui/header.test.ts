@@ -123,6 +123,22 @@ test('the commit graph header runs pull and push', async () => {
   await mounted.harness.dispose()
 })
 
+test('the commit graph header uses the Code OSS repository action codicons', async () => {
+  const mounted = await mountGit()
+  const firstPath = (label: string): string => {
+    const [path] = collectElements(
+      graphHeaderButton(mounted, label),
+      (element) => element.type === 'path',
+    )
+    assert.ok(path, `${label} renders a path`)
+    return String(path.props.d)
+  }
+  assert.match(firstPath('remote.fetch'), /^M7\.5 3C7\.776/)
+  assert.match(firstPath('remote.pull'), /^M4\.85 6\.15/)
+  assert.match(firstPath('remote.push'), /^M4\.85 4\.85/)
+  await mounted.harness.dispose()
+})
+
 test('the commit graph header owns fetch, pull, push and the overflow menu', async () => {
   const mounted = await mountGit()
   for (const label of ['remote.fetch', 'remote.pull', 'remote.push', 'menu.more']) {
