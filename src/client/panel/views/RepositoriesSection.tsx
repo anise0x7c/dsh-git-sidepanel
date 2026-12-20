@@ -6,9 +6,16 @@
 import * as React from 'react'
 import { errorText } from '../../git/format.ts'
 import { buildRepositoryTree } from '../../git/repository-tree.ts'
-import { CheckIcon, FolderIcon } from '../../icons.tsx'
+import {
+  ArchiveIcon,
+  ChevronRightIcon,
+  RepoIcon,
+  RepoSelectedIcon,
+  WorktreeIcon,
+} from '../../icons.tsx'
 import controls from '../../styles/controls.module.css'
 import { cx } from '../../styles/cx.ts'
+import foundation from '../../styles/foundation.module.css'
 import menus from '../../styles/menus.module.css'
 import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
@@ -59,8 +66,19 @@ export interface RepositoriesSectionProps {
  */
 export function RepositoriesSection(props: RepositoriesSectionProps): React.ReactElement {
   const t = props.t
+  const [collapsedRepoIds, setCollapsedRepoIds] = React.useState<ReadonlySet<string>>(
+    () => new Set(),
+  )
   const containsSession = props.repositories.some((entry) => entry.containsSession)
-  const rows = buildRepositoryTree(props.repositories)
+  const rows = buildRepositoryTree(props.repositories, { collapsed: collapsedRepoIds })
+  const toggleCollapsed = (repoId: string): void => {
+    setCollapsedRepoIds((current) => {
+      const next = new Set(current)
+      if (next.has(repoId)) next.delete(repoId)
+      else next.add(repoId)
+      return next
+    })
+  }
   return (
     <div
       className={props.visible ? classes.repositoriesView : classes.repositoriesHidden}
@@ -96,9 +114,23 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
           ) : null}
           {props.repositories.length === 0 ? null : (
             <div className={classes.list} role='listbox' aria-label={t('sections.repositories')}>
-              {rows.map(({ entry, depth }) => {
+              {rows.map(({ entry, depth, hasChildren, collapsed }) => {
                 const selected = entry.repoId === props.selectedRepoId
                 const path = entry.relativePath === '' ? entry.root : entry.relativePath
+                const icon =
+                  entry.kind === 'submodule' ? (
+                    <ArchiveIcon size={16} />
+                  ) : entry.kind === 'worktree' ? (
+                    <WorktreeIcon size={16} />
+                  ) : selected ? (
+                    <RepoSelectedIcon size={16} />
+                  ) : (
+                    <RepoIcon size={16} />
+                  )
+                const disclosureLabel = t(
+                  collapsed ? 'repositories.expand' : 'repositories.collapse',
+                  { name: entry.name },
+                )
                 return (
                   <div
                     key={entry.repoId}
@@ -123,21 +155,37 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                       if (!props.busy) props.onSelect(entry.repoId)
                     }}
                   >
-                    {depth === 0 ? null : (
-                      <span
-                        className={classes.guides}
-                        style={{
-                          left: `${6 + ROW_INDENT}px`,
-                          width: `${depth * ROW_INDENT}px`,
+                    {hasChildren ? (
+                      <button
+                        type='button'
+                        className={classes.disclosure}
+                        style={{ left: `${6 + ROW_INDENT * depth}px` }}
+                        aria-label={disclosureLabel}
+                        aria-expanded={!collapsed}
+                        title={disclosureLabel}
+                        disabled={props.busy}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          if (!props.busy) toggleCollapsed(entry.repoId)
                         }}
-                        aria-hidden='true'
-                      />
-                    )}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return
+                          event.stopPropagation()
+                        }}
+                      >
+                        <span
+                          className={foundation.chevron}
+                          data-open={collapsed ? 'false' : 'true'}
+                        >
+                          <ChevronRightIcon size={12} />
+                        </span>
+                      </button>
+                    ) : null}
                     <span
-                      className={cx(controls.rowIcon, selected && classes.repoMarker)}
+                      className={cx(controls.rowIcon, selected && classes.repoSelectedIcon)}
                       aria-hidden='true'
                     >
-                      {selected ? <CheckIcon size={12} /> : <FolderIcon size={16} />}
+                      {icon}
                     </span>
                     <span className={controls.fileName}>{entry.name}</span>
                     <span className={controls.fileDir}>{path}</span>

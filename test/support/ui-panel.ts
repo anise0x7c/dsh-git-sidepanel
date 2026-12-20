@@ -22,6 +22,7 @@ import type {
   OutputResult,
   RemotesResult,
   RepositoriesResult,
+  RepositoryEntry,
   StashesResult,
   StatusResult,
   TagsResult,
@@ -418,7 +419,14 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
             .split('/')
             .filter((part) => part !== '')
             .at(-1) ?? 'repo'
-        const entry = { repoId, name, root, relativePath: '', containsSession: true }
+        const entry: RepositoryEntry = {
+          repoId,
+          name,
+          root,
+          relativePath: '',
+          containsSession: true,
+          kind: 'repository',
+        }
         liveRepositories = {
           ...liveRepositories,
           repositories: [
@@ -452,7 +460,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         const relativePath = typeof request.path === 'string' ? request.path : 'clone'
         const repoId = 'repo-cloned'
         const base = liveRepositories.sessionDirectory.replace(/\/$/, '')
-        const entry = {
+        const entry: RepositoryEntry = {
           repoId,
           name:
             relativePath
@@ -462,6 +470,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
           root: `${base}/${relativePath}`,
           relativePath,
           containsSession: false,
+          kind: 'repository',
         }
         liveRepositories = {
           ...liveRepositories,

@@ -91,6 +91,9 @@ export interface StatusResult {
 /** Scope of one repository discovery request. */
 export type RepositoryScope = 'current' | 'descendants'
 
+/** What kind of work tree a discovered repository is. */
+export type RepositoryKind = 'repository' | 'submodule' | 'worktree'
+
 /** One repository the Host discovered for a Session. */
 export interface RepositoryEntry {
   /** Opaque Host-assigned identity bound to the Session and canonical root. */
@@ -103,6 +106,8 @@ export interface RepositoryEntry {
   relativePath: string
   /** Whether the repository contains the Session directory. */
   containsSession: boolean
+  /** Whether this is an ordinary repository, a submodule or a linked worktree. */
+  kind: RepositoryKind
 }
 
 /** Value of the `repositories` operation. */

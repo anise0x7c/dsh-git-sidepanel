@@ -24,8 +24,12 @@ already know 😉.
 - **Multiple repositories and views**: the toolbar menu can show a
   **Repositories** partition listing the Session directory's repository and
   work trees up to four levels below it, nested under their nearest enclosing
-  repository with indentation and tree guides (unselected rows show a folder
-  glyph, the selected row a check), and switch the whole panel — status,
+  repository with indentation only. Rows use Code OSS's repository glyph for
+  ordinary repositories, its archive glyph for submodules and its worktree
+  glyph for linked worktrees; a selected ordinary repository shows the tinted
+  selected-repository icon, while selected submodules and worktrees keep their
+  kind glyph tinted. Parent rows also offer a disclosure control
+  to collapse or expand their subtree, and switch the whole panel — status,
   branch, graph, diffs and every Git action — to any discovered repository.
   Each repository row also offers its Source Control actions menu from the
   trailing overflow control or a right-click.

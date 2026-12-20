@@ -37,12 +37,28 @@ be disambiguated by a truncated path. Repository rows SHALL reuse the panel's
 shared compact-row metrics, leading icon slot and name/directory typography
 rather than introducing a separate row style. The list SHALL render as a tree:
 a repository nested below another discovered repository SHALL follow its
-nearest enclosing repository, indented one nesting step per repository level
-with a visible guide for each enclosing level, while top-level repositories
-keep the change-group file rows' indentation; top-level and sibling
-repositories SHALL keep the discovery order. Unselected rows SHALL show a
-folder glyph in the leading icon slot, and the selected repository SHALL
-replace it with a check marker. The header SHALL keep the panels' outer
+nearest enclosing repository, indented one nesting step per repository level,
+while top-level repositories keep the change-group file rows' indentation;
+top-level and sibling repositories SHALL keep the discovery order. A repository that encloses
+another discovered repository SHALL offer a disclosure control in the
+preceding nesting step. Pointer, Enter or Space activation SHALL hide or show
+that repository's subtree without selecting it or running a repository
+operation, and the control SHALL expose its expanded state and a localized
+collapse or expand label to assistive technology. Every repository SHALL start
+expanded; the collapse state SHALL remain while the panel stays mounted,
+including refreshes, hiding Repositories, collapsing the section and switching
+repositories, and a nested repository SHALL keep its own state when an ancestor
+collapses and expands. Collapsing a repository SHALL hide its descendants even
+when one of them is selected; expanding SHALL restore their rows and
+selected-repository icon. The disclosure control SHALL be unavailable while a write runs, like
+row switching. Rows SHALL use Code OSS's repository glyph for an ordinary
+repository, its archive glyph for a submodule and its worktree glyph for a
+linked worktree. An unselected row SHALL use its kind's unselected glyph; the
+selected ordinary repository SHALL show Code OSS's selected-repository icon, a
+selected submodule or worktree SHALL keep its kind glyph, and every selected
+row SHALL tint its glyph with the business-primary color. The glyph SHALL
+remain hidden from assistive technology while the row's selected semantics
+carry the state. The header SHALL keep the panels' outer
 horizontal inset, the list and its notes SHALL align with the Workspace and
 Commit graph content, and repository rows SHALL stack without extra gaps. The
 section SHALL leave a small gap above its header and a hairline divider below
@@ -68,8 +84,10 @@ entries already found and reporting the list as incomplete. A `repositories`
 request SHALL accept only the `current` or `descendants` scope; only the
 descendants scope SHALL be requested when the Repositories view is shown. The
 response SHALL carry the Session directory, canonical entries `{ repoId, name,
-root, relativePath, containsSession }` and whether the list was truncated; root
-and relative paths SHALL be for display and copy only.
+root, relativePath, containsSession, kind }`, each entry's kind being
+`repository`, `submodule` or `worktree` as determined from its `.git` marker,
+and whether the list was truncated; root and relative paths SHALL be for
+display and copy only.
 
 The default selection SHALL be the repository containing the Session directory,
 otherwise the first repository by relative path. When the Session directory is
@@ -154,9 +172,40 @@ repository list and the selected repository's data.
   that repository
 - **WHEN** the user shows Repositories
 - **THEN** the work tree appears under its nearest enclosing repository at the
-  next indentation level, with a guide for each enclosing repository, a folder
-  glyph unless it is selected, and the same path disambiguation as a top-level
-  repository row
+  next indentation level with no guide lines, the Code OSS glyph for its kind,
+  the same path
+  disambiguation as a top-level repository row, and a disclosure control on
+  each repository that encloses another
+
+#### Scenario: Selected repository icon
+
+- **GIVEN** two discovered ordinary repositories
+- **WHEN** the user views the Repositories list with the first repository
+  selected
+- **THEN** the first row shows Code OSS's selected-repository icon in the
+  business-primary color with selected semantics, the second row shows the
+  unselected Code OSS repository icon, and no row draws an indentation guide
+
+#### Scenario: Submodule and worktree icons
+
+- **GIVEN** a Session directory with a submodule and a linked worktree
+  discovered below an ordinary repository
+- **WHEN** the user shows Repositories and then selects the submodule
+- **THEN** the ordinary repository row uses Code OSS's repository glyph, the
+  submodule uses its archive glyph, the linked worktree uses its worktree glyph,
+  and selecting the submodule tints its archive glyph without replacing it with
+  the selected-repository glyph
+
+#### Scenario: Collapsing and expanding repository subtrees
+
+- **GIVEN** a root repository with a child that has its own child, and the
+  middle child is selected
+- **WHEN** the user collapses the child and then the root, and expands them
+  again
+- **THEN** collapsing the child hides only its own child, collapsing the root
+  hides both nested rows, expanding the root restores the child still
+  collapsed, expanding the child restores its child, and the selected
+  repository, discovery order and loaded repository data stay unchanged
 
 #### Scenario: Discovery limits
 

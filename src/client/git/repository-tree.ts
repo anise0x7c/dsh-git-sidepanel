@@ -13,6 +13,16 @@ export interface RepositoryTreeRow {
   readonly entry: RepositoryEntry
   /** Rendered nesting level; top-level repositories are 0. */
   readonly depth: number
+  /** Whether at least one discovered repository is nested below this one. */
+  readonly hasChildren: boolean
+  /** Whether this repository's descendants are hidden. */
+  readonly collapsed: boolean
+}
+
+/** Options for {@link buildRepositoryTree}. */
+export interface RepositoryTreeOptions {
+  /** Repository identities whose descendants are hidden. */
+  readonly collapsed?: ReadonlySet<string>
 }
 
 /** Mutable node used while building the display tree. */
@@ -84,13 +94,19 @@ function parentOf(
 }
 
 /**
- * Build the Repositories display tree. Top-level and sibling repositories
- * keep their input order, while every nested repository follows its nearest
- * enclosing repository before moving to the next sibling.
+ * Build the visible Repositories display tree. Top-level and sibling
+ * repositories keep their input order, while every nested repository follows
+ * its nearest enclosing repository before moving to the next sibling.
+ * Descendants of a repository named by `options.collapsed` stay out of the
+ * result, while the collapsed repository itself keeps its row.
  * @param entries - discovered repositories in display order.
+ * @param options - collapse state and other display options.
  * @returns one row per repository, in depth-first display order.
  */
-export function buildRepositoryTree(entries: readonly RepositoryEntry[]): RepositoryTreeRow[] {
+export function buildRepositoryTree(
+  entries: readonly RepositoryEntry[],
+  options: RepositoryTreeOptions = {},
+): RepositoryTreeRow[] {
   const nodes: RepositoryTreeNode[] = entries.map((entry) => ({ entry, children: [] }))
   const roots: RepositoryTreeNode[] = []
   for (const node of nodes) {
@@ -100,7 +116,10 @@ export function buildRepositoryTree(entries: readonly RepositoryEntry[]): Reposi
   }
   const rows: RepositoryTreeRow[] = []
   const append = (node: RepositoryTreeNode, depth: number): void => {
-    rows.push({ entry: node.entry, depth })
+    const hasChildren = node.children.length > 0
+    const collapsed = hasChildren && options.collapsed?.has(node.entry.repoId) === true
+    rows.push({ entry: node.entry, depth, hasChildren, collapsed })
+    if (collapsed) return
     for (const child of node.children) append(child, depth + 1)
   }
   for (const root of roots) append(root, 0)

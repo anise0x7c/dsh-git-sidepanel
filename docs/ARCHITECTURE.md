@@ -52,7 +52,7 @@ src/
     git/integrate.ts          checkout-ref, merge, rebase, rebase abort, undo and branch rename
     validation.ts             untrusted RPC field validation, including refs, stash selectors, clone targets and init options
     git/status.ts             porcelain parser, repository status and in-progress operation state
-    repositories.ts           filesystem-only repository discovery: containing root, bounded descendants, pruning
+    repositories.ts           filesystem-only repository discovery: containing root, bounded descendants, pruning, repository-kind classification
     repository-directory.ts   bounded per-Session repoId directory, scope rechecks and canonical roots
     git/history.ts            history, commit metadata and changed-file parsing
     git/references.ts         graph references: checked-out, upstream, base
@@ -82,7 +82,7 @@ src/
     host-file-icon.tsx        the host's file-type glyph, resolved softly with the plugin icon as fallback
     toast/                    the single-notice store and the native Toast host with a shared-service fallback
     data/caller.ts            the only fetch layer
-    git/{format,list,tree,repository-tree,graph}.ts pure formatting, selected list ordering, commit-file and repository-containment trees, Code OSS graph port
+    git/{format,list,tree,repository-tree,graph}.ts pure formatting, selected list ordering, commit-file and repository-containment trees with collapse filtering, Code OSS graph port
     menu/                     captured targets and triggers, clipboard, actions, command bus,
                               and the pure popup anchor math
     panel/
@@ -118,7 +118,7 @@ src/
       hooks/useRepositoryDiscovery.ts  repository list, selection, scope and fallback state
       hooks/usePanelViews.ts  profile-backed section visibility with refused-write override
       hooks/useCommitDraft.ts per-repository commit-message drafts
-      views/RepositoriesSection.tsx   collapsible repository list partition and its stylesheet
+      views/RepositoriesSection.tsx   collapsible repository list partition, its subtree disclosures and stylesheet
       hooks/useScmActions.ts  Source Control composer: lists, command entry point and forms
       hooks/useRepositoryMenu.ts  repository-row menu selection and readiness over SCM actions
       hooks/useScmLists.ts, useScmCommands.ts, useScmDialog.ts   the three Source Control slices
@@ -333,12 +333,15 @@ output module follows the overlays module in the assembly.
    keeps only its node and its graph width, and the node gaps are circles in the
    layer's mask that the section closes for the hovered row.
 5. When the Repositories view is shown, a collapsible Repositories partition
-   with the repository count, bounded scrolling list, selected marker and
+   with the repository count, bounded scrolling list, selected repository icon and
    keyboard-switchable rows sits above the content panes, outside their split
    ratio, but inside the panel's content stage so the details and output cards
    cover it with the rest of the content. `git/repository-tree.ts` nests
-   discovered repositories by Session-relative containment for that list, with
-   indentation and guides owned by the section's stylesheet. The Workspace
+   discovered repositories by Session-relative containment for that list and
+   omits the descendants of repositories the section marks collapsed; the
+   section owns that transient collapse set, its indentation, disclosure
+   controls and selected-icon tone, and picks the Code OSS repository, archive
+   or worktree glyph from each entry's Host-classified kind. The Workspace
    section, with its nested change groups, scrolls above
    the graph in its own pane, and `panel/split.ts` owns the 20%–80% ratio mapped
    from pointer and keyboard gestures. The toolbar's **More actions...** menu

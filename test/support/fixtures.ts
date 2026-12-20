@@ -43,6 +43,7 @@ export const REPOSITORY: RepositoryEntry = {
   root: '/repo',
   relativePath: '',
   containsSession: true,
+  kind: 'repository',
 }
 
 /** Default `repositories` response: the Session directory's own repository. */

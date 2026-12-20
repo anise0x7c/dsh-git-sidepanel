@@ -150,6 +150,7 @@ test('discovery reports the containing repository and sorted descendants with st
           assert.equal(containing.name, basename(outer))
           assert.equal(containing.relativePath, '..')
           assert.equal(containing.containsSession, true)
+          assert.equal(containing.kind, 'repository')
           assert.equal(typeof containing.repoId, 'string')
 
           const descendants = await discover(baseUrl, 'session-1', 'descendants')
@@ -228,6 +229,10 @@ test('discovery finds a worktree, a submodule and a depth-four repository while 
           assert.ok(roots.includes(superReal), 'the superproject is found')
           assert.ok(roots.includes(submoduleReal), 'the submodule is found')
           assert.ok(roots.includes(depthFourReal), 'the depth-four worktree is found')
+          assert.equal(entryByRoot(result, linkedReal).kind, 'worktree')
+          assert.equal(entryByRoot(result, submoduleReal).kind, 'submodule')
+          assert.equal(entryByRoot(result, superReal).kind, 'repository')
+          assert.equal(entryByRoot(result, depthFourReal).kind, 'repository')
           assert.ok(!roots.includes(await realpath(outside)), 'the symbolic link is not followed')
           assert.ok(!roots.some((root) => root.includes('/.hidden/')))
           assert.ok(!roots.some((root) => root.includes('/node_modules/')))

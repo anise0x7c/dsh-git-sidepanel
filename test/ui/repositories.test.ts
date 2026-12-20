@@ -49,6 +49,7 @@ const REPO_A: RepositoryEntry = {
   root: '/repo',
   relativePath: '',
   containsSession: true,
+  kind: 'repository',
 }
 const REPO_B: RepositoryEntry = {
   repoId: 'repo-b',
@@ -56,6 +57,7 @@ const REPO_B: RepositoryEntry = {
   root: '/repo/sub',
   relativePath: 'sub',
   containsSession: false,
+  kind: 'repository',
 }
 
 function pages(...repositories: RepositoryEntry[][]): RepositoriesResult[] {
@@ -156,6 +158,29 @@ function repoRow(mounted: MountedGit, repoId: string): TestElement {
 
 function repoMenuButton(mounted: MountedGit, repoId: string): TestElement {
   return buttonInside(repoRow(mounted, repoId), 'repositories.menu')
+}
+
+function repoDisclosure(mounted: MountedGit, repoId: string): TestElement {
+  const [button] = collectElements(
+    repoRow(mounted, repoId),
+    (element) => element.type === 'button' && hasClass(element, 'dshgg-disclosure'),
+  )
+  assert.ok(button, `no disclosure control for ${repoId}`)
+  return button
+}
+
+function repoIconParts(row: TestElement): {
+  icon: TestElement
+  svg: TestElement
+  path: TestElement
+} {
+  const [icon] = collectElements(row, (element) => hasClass(element, 'dshgg-rowIcon'))
+  assert.ok(icon, 'every repository row keeps its leading icon slot')
+  const [svg] = collectElements(icon, (element) => element.type === 'svg')
+  assert.ok(svg, 'every repository icon slot renders one SVG glyph')
+  const [path] = collectElements(svg, (element) => element.type === 'path')
+  assert.ok(path, 'every repository glyph draws one Code OSS path')
+  return { icon, svg, path }
 }
 
 function pane(mounted: MountedGit, which: 'dshgg-paneTop' | 'dshgg-paneBottom'): TestElement {
@@ -406,6 +431,7 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
           root: '/tmp/plain/zeta',
           relativePath: 'zeta',
           containsSession: false,
+          kind: 'repository',
         },
         {
           repoId: 'repo-a',
@@ -413,6 +439,7 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
           root: '/tmp/plain/alpha',
           relativePath: 'alpha',
           containsSession: false,
+          kind: 'repository',
         },
       ],
       truncated: true,
@@ -463,7 +490,7 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
   await mounted.harness.dispose()
 })
 
-test('nested repositories render as an indented tree with guides and a folder glyph', async () => {
+test('nested repositories render as an indented tree with Code OSS repository icons', async () => {
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const deep: RepositoryEntry = {
     repoId: 'repo-deep',
@@ -471,6 +498,7 @@ test('nested repositories render as an indented tree with guides and a folder gl
     root: '/repo/sub/deep',
     relativePath: 'sub/deep',
     containsSession: false,
+    kind: 'repository',
   }
   const mounted = await mountGit({
     preferenceForm: form,
@@ -497,35 +525,203 @@ test('nested repositories render as an indented tree with guides and a folder gl
     ['20px', '34px', '48px'],
     'each repository level adds the shared nesting step',
   )
-  const guideLayers = rows.map((row) =>
-    collectElements(row, (element) => hasClass(element, 'dshgg-guides')),
-  )
   assert.deepEqual(
-    guideLayers.map((layers) => layers.length),
-    [0, 1, 1],
-    'only nested rows carry an indent-guide layer',
-  )
-  assert.deepEqual(
-    guideLayers.map((layers) => layers[0]?.props.style?.width),
-    [undefined, '14px', '28px'],
-    'the guide layer spans one hairline step per enclosing repository',
+    rows.map((row) => collectElements(row, (element) => hasClass(element, 'dshgg-guides')).length),
+    [0, 0, 0],
+    'repository rows draw no indent-guide layer',
   )
   assert.deepEqual(
     rows.map(
-      (row) => collectElements(row, (element) => hasClass(element, 'dshgg-repoMarker')).length,
+      (row) =>
+        collectElements(row, (element) => hasClass(element, 'dshgg-repoSelectedIcon')).length,
     ),
     [1, 0, 0],
-    'only the selected row takes the primary marker tone',
+    'only the selected row takes the primary repository-icon tone',
   )
-  for (const row of rows) {
-    const [icon] = collectElements(row, (element) => hasClass(element, 'dshgg-rowIcon'))
-    assert.ok(icon, 'every repository row keeps its leading icon slot')
-    assert.equal(
-      collectElements(icon, (element) => element.type === 'svg').length,
-      1,
-      'unselected repositories show a folder glyph and the selected one a check',
-    )
+  const disclosures = rows.map((row) =>
+    collectElements(
+      row,
+      (element) => element.type === 'button' && hasClass(element, 'dshgg-disclosure'),
+    ),
+  )
+  assert.deepEqual(
+    disclosures.map((buttons) => buttons.length),
+    [1, 1, 0],
+    'only repositories with descendants offer an expand or collapse control',
+  )
+  for (const buttons of disclosures) {
+    const button = buttons[0]
+    if (button === undefined) continue
+    assert.equal(button.props['aria-expanded'], true)
+    assert.equal(button.props['aria-label'], 'repositories.collapse')
+    assert.notEqual(button.props.disabled, true)
   }
+  const icons = rows.map(repoIconParts)
+  const paths = icons.map(({ path }) => String(path.props.d))
+  assert.match(paths[0] ?? '', /^M12\.5 12C/, 'repository rows use the Code OSS repo glyph')
+  assert.notEqual(paths[0], paths[1], 'the selected row uses the selected repository glyph')
+  assert.equal(paths[1], paths[2], 'unselected rows share the unselected repository glyph')
+  assert.match(paths[0] ?? '', /5\.646 5\.646/, 'the selected glyph carries Code OSS check')
+  for (const { svg } of icons) {
+    assert.equal(svg.props.fill, 'currentColor')
+    assert.equal(svg.props.stroke, 'none')
+  }
+  await mounted.harness.dispose()
+})
+
+test('submodule and worktree repositories use their Code OSS glyphs while selection tints them', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const submodule: RepositoryEntry = {
+    repoId: 'repo-sub',
+    name: 'sub',
+    root: '/repo/libs/core',
+    relativePath: 'libs/core',
+    containsSession: false,
+    kind: 'submodule',
+  }
+  const worktree: RepositoryEntry = {
+    repoId: 'repo-worktree',
+    name: 'linked',
+    root: '/repo/linked',
+    relativePath: 'linked',
+    containsSession: false,
+    kind: 'worktree',
+  }
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, submodule, worktree],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, statusFor('sub-branch', [], '/repo/libs/core')],
+    historyPages: [HISTORY_A, historyFor('Sub commit')],
+  })
+  const rowByText = (text: string): TestElement => {
+    const row = repositoryRows(mounted).find((candidate) => elementText(candidate).includes(text))
+    assert.ok(row, `no repository row containing ${text}`)
+    return row
+  }
+  const pathOf = (row: TestElement): string => String(repoIconParts(row).path.props.d)
+
+  assert.match(pathOf(rowByText('alpha')), /^M12\.5 12C/)
+  assert.match(
+    pathOf(rowByText('alpha')),
+    /5\.646 5\.646/,
+    'the selected repo uses its checked glyph',
+  )
+  assert.match(pathOf(rowByText('sub')), /^M6\.5 8C/, 'a submodule uses the archive glyph')
+  assert.match(pathOf(rowByText('linked')), /^M12\.854 14\.8542/, 'a worktree uses its glyph')
+  assert.deepEqual(
+    repositoryRows(mounted).map(
+      (row) =>
+        collectElements(row, (element) => hasClass(element, 'dshgg-repoSelectedIcon')).length,
+    ),
+    [1, 0, 0],
+  )
+
+  mounted.harness.click(rowByText('sub'))
+  await mounted.harness.flush()
+  const selected = rowByText('sub')
+  assert.equal(selected.props['aria-selected'], true)
+  assert.equal(
+    collectElements(selected, (element) => hasClass(element, 'dshgg-repoSelectedIcon')).length,
+    1,
+    'a selected submodule keeps its archive glyph and takes the selected tone',
+  )
+  assert.match(pathOf(selected), /^M6\.5 8C/)
+  assert.doesNotMatch(
+    pathOf(rowByText('alpha')),
+    /5\.646 5\.646/,
+    'the previous selection returns to the unselected repository glyph',
+  )
+  await mounted.harness.dispose()
+})
+
+test('repository tree disclosure controls collapse and expand subtrees without changing selection or running Git', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const deep: RepositoryEntry = {
+    repoId: 'repo-deep',
+    name: 'deep',
+    root: '/repo/sub/deep',
+    relativePath: 'sub/deep',
+    containsSession: false,
+    kind: 'repository',
+  }
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B, deep],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+  })
+  const rowNames = (): string[] =>
+    repositoryRows(mounted).map((row) => {
+      const [name] = collectElements(row, (element) => hasClass(element, 'dshgg-fileName'))
+      assert.ok(name, 'every repository row keeps its shared name slot')
+      return elementText(name)
+    })
+
+  assert.deepEqual(rowNames(), ['alpha', 'beta', 'deep'])
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], true)
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], true)
+
+  const initialStatus = opCount(mounted, 'status')
+  mounted.harness.click(repoDisclosure(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.deepEqual(rowNames(), ['alpha', 'beta'])
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], false)
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-label'], 'repositories.expand')
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(opCount(mounted, 'status'), initialStatus, 'collapsing does not reload a repository')
+
+  mounted.harness.click(toolbarButton(mounted, 'refresh'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.deepEqual(rowNames(), ['alpha', 'beta'], 'a refresh keeps the collapse state')
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], false)
+
+  mounted.harness.click(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  const before = opCount(mounted, 'status')
+  mounted.harness.click(repoDisclosure(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.deepEqual(rowNames(), ['alpha', 'beta', 'deep'])
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], true)
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(opCount(mounted, 'status'), before)
+
+  mounted.harness.click(repoDisclosure(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.deepEqual(rowNames(), ['alpha', 'beta'])
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], false)
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.deepEqual(rowNames(), ['alpha'], 'a collapsed ancestor hides its whole subtree')
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.deepEqual(
+    rowNames(),
+    ['alpha', 'beta'],
+    'expanding an ancestor preserves the collapse state of its descendants',
+  )
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], false)
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+
+  mounted.harness.click(repoDisclosure(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.deepEqual(rowNames(), ['alpha', 'beta', 'deep'])
+  assert.equal(repoDisclosure(mounted, 'repo-b').props['aria-expanded'], true)
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(opCount(mounted, 'status'), before)
   await mounted.harness.dispose()
 })
 
@@ -762,6 +958,7 @@ test('a running write disables switching and defers hiding Repositories until it
   assert.equal(repoRow(mounted, 'repo-b').props['aria-disabled'], 'true')
   assert.equal(repoRow(mounted, 'repo-b').props.tabIndex, -1)
   assert.equal(repoMenuButton(mounted, 'repo-b').props.disabled, true)
+  assert.equal(repoDisclosure(mounted, 'repo-a').props.disabled, true)
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
   assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
@@ -1007,11 +1204,15 @@ test('hiding Repositories returns the selection to the containing repository and
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const mounted = await mountGit({
     preferenceForm: form,
-    repositoryPages: pages([REPO_A, REPO_B], [REPO_A], [REPO_A]),
+    repositoryPages: pages([REPO_A, REPO_B], [REPO_A], [REPO_A, REPO_B]),
   })
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
   assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 1)
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
 
   await toggleToolbarView(mounted, 'sections.repositories')
   assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], false)
@@ -1023,6 +1224,15 @@ test('hiding Repositories returns the selection to the containing repository and
   await toggleToolbarView(mounted, 'sections.repositories')
   assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], true)
   assert.equal(lastCall(mounted, 'repositories')?.scope, 'descendants')
+  assert.equal(
+    repositoryRows(mounted).length,
+    1,
+    'the collapse state survives hiding and re-showing Repositories',
+  )
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 2)
   await mounted.harness.dispose()
 })
 

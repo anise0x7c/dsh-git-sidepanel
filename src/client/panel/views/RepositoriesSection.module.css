@@ -5,8 +5,8 @@
  * so this module repeats their inset around the notes and list. The shared row
  * primitive supplies the row layout, and the shared file-row classes supply the
  * icon slot and typography; this module adds only the bounded scrolling list,
- * the tree indentation guides, the selected marker tone and the disabled row
- * treatment.
+ * the disclosure controls, the selected repository icon tone and the disabled
+ * row treatment.
  */
 
 .repositoriesView {
@@ -61,20 +61,43 @@
   border: none;
 }
 
-/* One hairline per ancestor repository, aligned under that ancestor's leading
- * icon slot. The overlay is out of the row's flex layout, so the row's own
- * padding and the shared row metrics keep their single owner. */
-.guides {
+/* The twisty sits in the previous nesting step, so every repository keeps the
+ * shared row padding and icon alignment. Its hover layer is inset two pixels
+ * like the other controls that live inside a row. */
+.disclosure {
   position: absolute;
   top: 0;
-  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 22px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+}
+
+.disclosure::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  border-radius: calc(var(--dsw-radius-md) - 2px);
   pointer-events: none;
-  /* ROW_INDENT in rows.tsx: one hairline per 14-pixel nesting step. */
-  background-image: repeating-linear-gradient(
-    to right,
-    var(--dsw-alias-border-l3) 0 0.5px,
-    transparent 0.5px 14px
-  );
+}
+
+@media (hover: hover) {
+  .disclosure:hover:not(:disabled)::before {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.disclosure:disabled {
+  cursor: default;
 }
 
 .repoRow[aria-disabled="true"] {
@@ -82,9 +105,9 @@
   cursor: default;
 }
 
-/* The selected check sits in the same 16-pixel leading icon slot as an
- * unselected repository's folder glyph, with the menu selection's
+/* The selected repository icon shares the 16-pixel leading icon slot with
+ * the unselected repository glyph and takes the menu selection's
  * business-primary tone. */
-.repoMarker {
+.repoSelectedIcon {
   color: var(--dsw-alias-state-business-primary);
 }

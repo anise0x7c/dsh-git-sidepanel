@@ -40,13 +40,28 @@ test('repository rows stretch inside the list without clipping their trailing me
   )
 })
 
-test('nested repository rows draw their indent guides outside the row flex layout', () => {
+test('nested repository rows indent without an auxiliary guide layer', () => {
   const row = declarationsOf('.repoRow')
-  const guides = declarationsOf('.guides')
   assert.match(row, /position:\s*relative\s*;/)
-  assert.match(guides, /position:\s*absolute\s*;/)
-  assert.match(guides, /pointer-events:\s*none\s*;/)
-  assert.match(guides, /repeating-linear-gradient\(/)
-  assert.match(guides, /var\(--dsw-alias-border-l3\)/)
-  assert.match(guides, /14px/)
+  assert.doesNotMatch(css, /\.guides\b/)
+  assert.doesNotMatch(css, /repeating-linear-gradient\(/)
+})
+
+test('repository disclosure controls sit in the previous indent step with an inset hover layer', () => {
+  const disclosure = declarationsOf('.disclosure')
+  const highlight = declarationsOf('.disclosure::before')
+  assert.match(disclosure, /position:\s*absolute\s*;/)
+  assert.match(disclosure, /top:\s*0\s*;/)
+  assert.match(disclosure, /width:\s*14px\s*;/)
+  assert.match(disclosure, /height:\s*22px\s*;/)
+  assert.match(disclosure, /background:\s*transparent\s*;/)
+  assert.match(highlight, /inset:\s*2px\s*;/)
+  assert.match(highlight, /pointer-events:\s*none\s*;/)
+  assert.match(css, /\.disclosure:hover:not\(:disabled\)::before/)
+  assert.match(css, /var\(--dsw-alias-interactive-bg-hover\)/)
+})
+
+test('the selected repository icon takes the primary tone', () => {
+  const selected = declarationsOf('.repoSelectedIcon')
+  assert.match(selected, /color:\s*var\(--dsw-alias-state-business-primary\)\s*;/)
 })

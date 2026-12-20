@@ -199,6 +199,8 @@ export const en = {
   'repositories.loading': 'Loading repositories…',
   'repositories.truncated': 'Repository discovery reached a limit; the list is incomplete.',
   'repositories.backToSession': 'This repository does not contain the Session directory.',
+  'repositories.collapse': 'Collapse {name}',
+  'repositories.expand': 'Expand {name}',
   'repositories.menu': 'More actions for {name}',
   'split.label': 'Resize workspace and graph',
   'split.hint': 'Drag to resize; use the arrow keys when focused',

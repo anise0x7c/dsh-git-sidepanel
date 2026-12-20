@@ -26,6 +26,7 @@ function entry(repoId: string, relativePath: string, containsSession = false): R
     root: `/session/${relativePath}`,
     relativePath,
     containsSession,
+    kind: 'repository',
   }
 }
 
@@ -79,4 +80,57 @@ describe('buildRepositoryTree', () => {
     assert.equal(rows[1]?.entry, entries[1])
     assert.deepEqual(entries, [entry('root', '', true), entry('child', 'child')])
   })
+
+  test('marks parent rows and hides only the collapsed repository subtree', () => {
+    const entries = [
+      entry('root', '', true),
+      entry('core', 'libs/core'),
+      entry('deep', 'libs/core/sub'),
+      entry('lib', 'vendor/lib'),
+    ]
+    const collapsed = new Set(['core'])
+    const rows = buildRepositoryTree(entries, { collapsed })
+    assert.deepEqual(
+      rows.map(
+        ({ entry: row, depth, hasChildren, collapsed: hidden }) =>
+          `${row.repoId}:${depth}:${hasChildren}:${hidden}`,
+      ),
+      ['root:0:true:false', 'core:1:true:true', 'lib:1:false:false'],
+    )
+    assert.deepEqual([...collapsed], ['core'], 'the collapse set is not mutated')
+  })
+
+  test('a collapsed top-level repository hides its whole subtree', () => {
+    const entries = [
+      entry('root', '', true),
+      entry('core', 'libs/core'),
+      entry('deep', 'libs/core/sub'),
+    ]
+    assert.deepEqual(shapeWith(entries, new Set(['root'])), ['root:0'])
+    assert.deepEqual(shapeWith(entries, new Set(['root', 'core'])), ['root:0'])
+  })
+
+  test('leaf repositories stay expanded even when named by the collapse set', () => {
+    const rows = buildRepositoryTree([entry('leaf', 'leaf')], {
+      collapsed: new Set(['leaf']),
+    })
+    assert.deepEqual(
+      rows.map(
+        ({ entry: row, hasChildren, collapsed }) => `${row.repoId}:${hasChildren}:${collapsed}`,
+      ),
+      ['leaf:false:false'],
+    )
+  })
 })
+
+/**
+ * Project tree rows to `repoId:depth` with a collapse set applied.
+ * @param entries - discovered repositories.
+ * @param collapsed - repository identities whose descendants are hidden.
+ * @returns one short string per rendered row.
+ */
+function shapeWith(entries: readonly RepositoryEntry[], collapsed: ReadonlySet<string>): string[] {
+  return buildRepositoryTree(entries, { collapsed }).map(
+    ({ entry, depth }) => `${entry.repoId}:${depth}`,
+  )
+}

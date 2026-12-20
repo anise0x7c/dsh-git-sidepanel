@@ -15,9 +15,17 @@ notice). When shown, a collapsible, height-bounded Repositories list sits above
 the Workspace and Commit graph panes with the repository count, keyboard-
 switchable rows, path disambiguation and the panel's shared compact-row
 typography and insets. Nested repositories are indented beneath their nearest
-enclosing repository with a guide for each level; unselected rows show a folder
-glyph and the selected row a check marker. The list has a small gap above its
-header and a divider below it. The Repositories partition stays mounted beneath
+enclosing repository by indentation alone; unselected rows show Code OSS's
+repository icon, while submodules use its archive icon and linked worktrees its
+worktree icon; the selected ordinary repository shows Code OSS's
+selected-repository icon tinted with the business-primary color, while selected
+submodules and worktrees keep their kind icon tinted. Discovery now reports the
+kind of each repository. Parent rows also carry a disclosure
+control that hides or shows their subtree by pointer, Enter or Space without
+switching repositories; the disclosure exposes its expanded state to assistive
+technology and keeps its state across refreshes, hiding Repositories, section
+collapse and repository switches while the panel stays mounted. The list has a
+small gap above its header and a divider below it. The Repositories partition stays mounted beneath
 the commit details and output cards, which now cover it with the rest of the
 panel content. Each row also carries a trailing actions menu and the
 context-menu gesture with the Source Control operations for that repository

@@ -67,12 +67,13 @@ SOFTWARE.
 - License: CC-BY-4.0 for the icon designs and font, MIT for the build scripts
 
 No codicon font, image or other asset file is distributed with the plugin. The
-branch, remote-branch, tag, target, ellipsis and other glyphs in
-`src/client/icons.tsx` are original inline SVG drawn after the codicon designs,
-with sizes and badge layout adapted to the host's row metrics. Attribution:
+repository, selected-repository, archive and worktree icons in
+`src/client/icons.tsx` reproduce the upstream 16×16 path data inline, while the branch, remote-branch, tag,
+target, ellipsis and other glyphs are drawn after the codicon designs, with
+sizes and badge layout adapted to the host's row metrics. Attribution:
 "Codicons by Microsoft, licensed under CC-BY-4.0 (icons and font) and MIT
-(build scripts)." Changes made: the glyphs were redrawn as inline SVG rather
-than used as the upstream font or assets.
+(build scripts)." Changes made: the glyphs are inline SVG rather than the
+upstream font or image assets, with host-specific sizing.
 
 ## Runtime dependency (installed beside the plugin)
 
