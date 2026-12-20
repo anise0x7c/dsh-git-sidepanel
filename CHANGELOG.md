@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## 1.7.0-dev.0
+## 1.7.0
 
 - Add multi-repository workspaces: a toggleable **Repositories** partition
   lists repositories and work trees discovered around the Session and switches the
