@@ -26,7 +26,7 @@ import { pageGraphOnScroll, panelFoldState, usePanelLayout } from './hooks/usePa
 import { usePanelRepository } from './hooks/usePanelRepository.ts'
 import { usePanelSurfaces } from './hooks/usePanelSurfaces.ts'
 import { useRemoteActions } from './hooks/useRemoteActions.ts'
-import { useRepositoryMenu } from './hooks/useRepositoryMenu.ts'
+import { useRepositoryRows } from './hooks/useRepositoryRows.ts'
 import { createMenuTargets, usePanelRefs } from './menu.ts'
 import type { ViewPreferenceSource } from './view-preference.ts'
 import { BranchHeader } from './views/BranchHeader.tsx'
@@ -259,79 +259,85 @@ export function GitPanel({
     if (isOutput) output.refresh()
   }
   const scmMenuKind = menu === 'workspace' || menu === 'repository' ? menu : null
-  const { scm, selectRepository, toggleRepositoryMenu } = useRepositoryMenu({
-    t,
-    call,
-    sessionCall,
-    repoId: repositories.selectedRepoId,
-    repositoriesVisible: views.repositories,
-    refs,
-    repo,
-    open: scmMenuKind !== null,
-    menu,
-    busy: busy !== null,
-    promptOpen: prompt !== null,
-    loadFailed: loadFailure !== null,
-    selectRepository: repositories.select,
-    dispatch,
-    onOpenChange: (open) => {
-      if (!open) {
-        if (scmMenuKind !== null) dispatch({ type: 'close-menu', menu: scmMenuKind })
-        return
-      }
-      if (scmMenuKind !== 'workspace') dispatch({ type: 'toggle-menu', menu: 'workspace' })
-    },
-    perform,
-    requestCommit,
-    setConfirm: requestConfirmation,
-    onReferencesChanged: branch.resetBranches,
-    stageAll: () => {
-      void actions.stage(changedRows)
-    },
-    unstageAll: () => {
-      void actions.unstage(stagedRows)
-    },
-    discardAll: () => requestConfirmation({ kind: 'discardAll', entries: changedRows }),
-    onShowOutput: () => {
-      setActionFailure(null)
-      dispatch({ type: 'show-output' })
-    },
-    onShowStash: (entry) =>
-      dispatch({
-        type: 'show-details',
-        commit: {
-          oid: entry.oid,
-          shortOid: entry.oid.slice(0, 7),
-          author: entry.author,
-          authoredAt: entry.authoredAt,
-          refs: '',
-          parents: [],
-          subject: entry.message,
-        },
-      }),
-    onView: changeView.setView,
-    onSort: changeView.setSort,
-    remote: {
-      publish: remote.publish,
-      openAddRemote: remote.openAddRemote,
-      openRemoveRemote: remote.openRemoveRemote,
-    },
-    reference: {
-      createBranch: (oid) => requestReference(() => reference.createBranch(oid)),
-      createTag: (oid) => requestReference(() => reference.createTag(oid)),
-      deleteBranch: (name) => requestReference(() => reference.deleteBranch(name)),
-    },
-    dialog: prompt?.kind === 'scm' ? prompt.value : null,
-    openDialog: surfaces.openScm,
-    closeDialog: surfaces.closeScm,
-    updateDialog: surfaces.updateScm,
-    onRepositoryCloned: () => {
-      void repositories.reload()
-    },
-    onRepositoryCreated: (repoId) => {
-      void repositories.reload({ prefer: repoId })
-    },
-  })
+  const { scm, selectRepository, toggleRepositoryMenu, syncRepository, syncActions } =
+    useRepositoryRows({
+      t,
+      call,
+      sessionCall,
+      repoId: repositories.selectedRepoId,
+      repositoriesVisible: views.repositories,
+      refs,
+      repo,
+      open: scmMenuKind !== null,
+      menu,
+      busy: busy !== null,
+      promptOpen: prompt !== null,
+      loadFailed: loadFailure !== null,
+      selectRepository: repositories.select,
+      repositories: repositories.repositories,
+      selectedRepo: repo,
+      selectedRemotes: remote.remotes,
+      runSync: remote.sync,
+      runPublish: remote.publish,
+      dispatch,
+      onOpenChange: (open) => {
+        if (!open) {
+          if (scmMenuKind !== null) dispatch({ type: 'close-menu', menu: scmMenuKind })
+          return
+        }
+        if (scmMenuKind !== 'workspace') dispatch({ type: 'toggle-menu', menu: 'workspace' })
+      },
+      perform,
+      requestCommit,
+      setConfirm: requestConfirmation,
+      onReferencesChanged: branch.resetBranches,
+      stageAll: () => {
+        void actions.stage(changedRows)
+      },
+      unstageAll: () => {
+        void actions.unstage(stagedRows)
+      },
+      discardAll: () => requestConfirmation({ kind: 'discardAll', entries: changedRows }),
+      onShowOutput: () => {
+        setActionFailure(null)
+        dispatch({ type: 'show-output' })
+      },
+      onShowStash: (entry) =>
+        dispatch({
+          type: 'show-details',
+          commit: {
+            oid: entry.oid,
+            shortOid: entry.oid.slice(0, 7),
+            author: entry.author,
+            authoredAt: entry.authoredAt,
+            refs: '',
+            parents: [],
+            subject: entry.message,
+          },
+        }),
+      onView: changeView.setView,
+      onSort: changeView.setSort,
+      remote: {
+        publish: remote.publish,
+        openAddRemote: remote.openAddRemote,
+        openRemoveRemote: remote.openRemoveRemote,
+      },
+      reference: {
+        createBranch: (oid) => requestReference(() => reference.createBranch(oid)),
+        createTag: (oid) => requestReference(() => reference.createTag(oid)),
+        deleteBranch: (name) => requestReference(() => reference.deleteBranch(name)),
+      },
+      dialog: prompt?.kind === 'scm' ? prompt.value : null,
+      openDialog: surfaces.openScm,
+      closeDialog: surfaces.closeScm,
+      updateDialog: surfaces.updateScm,
+      onRepositoryCloned: () => {
+        void repositories.reload()
+      },
+      onRepositoryCreated: (repoId) => {
+        void repositories.reload({ prefer: repoId })
+      },
+    })
   const scmMenuProps = {
     t,
     busy,
@@ -491,12 +497,14 @@ export function GitPanel({
           truncated={repositories.truncated}
           busy={busy !== null}
           menuOpen={menu === 'repository'}
+          syncActions={syncActions}
           menuContent={
             menu === 'repository' ? (
               <ScmMenuRows {...scmMenuProps} includeViewSort={false} includeShowOutput={false} />
             ) : null
           }
           onSelect={selectRepository}
+          onSync={syncRepository}
           onToggleMenu={toggleRepositoryMenu}
           onRetry={() => {
             void repositories.reload()

@@ -61,6 +61,14 @@
   border: none;
 }
 
+.repoActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+  margin-left: auto;
+}
+
 /* The twisty sits in the previous nesting step, so every repository keeps the
  * shared row padding and icon alignment. Its hover layer is inset two pixels
  * like the other controls that live inside a row. */

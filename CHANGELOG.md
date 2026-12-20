@@ -13,8 +13,13 @@ menu open, the defaults keep Repositories hidden, and the choices persist in the
 profile's `views` record (a refused write keeps the local choice and shows a
 notice). When shown, a collapsible, height-bounded Repositories list sits above
 the Workspace and Commit graph panes with the repository count, keyboard-
-switchable rows, path disambiguation and the panel's shared compact-row
-typography and insets. Nested repositories are indented beneath their nearest
+switchable rows and the panel's shared compact-row typography and insets.
+Repository rows omit the path and place an adaptive action immediately left of
+the menu: it is hidden without a remote, a detached HEAD or an unborn branch,
+runs Sync when the branch tracks an upstream, and runs Publish Branch otherwise.
+Activating it on another row selects that repository first; the selected row
+follows its live upstream and remote state after publishing or remote changes.
+Nested repositories are indented beneath their nearest
 enclosing repository by indentation alone; unselected rows show Code OSS's
 repository icon, while submodules use its archive icon and linked worktrees its
 worktree icon; the selected ordinary repository shows Code OSS's
@@ -44,7 +49,10 @@ repository-level operation, including status, history, references, diffs,
 branches, remotes, changes, stash, tags, watching and commit-message generation,
 now requires a Host-assigned `repoId` held in a bounded per-Session directory;
 unknown, foreign or stale identities answer `repository-not-found` without a
-path fallback, and browser-supplied root paths are ignored. The selected
+path fallback, and browser-supplied root paths are ignored. A Session-scoped
+`repository-sync-states` batch read carries only Host-assigned `repoId` values
+and classifies each resolvable repository's adaptive row action, omitting stale
+identities. The selected
 repository drives the whole panel: switching or changing the discovery scope
 closes transient surfaces, reloads status/history/references, keeps commit
 message drafts per repository and drops late answers from the previous one;

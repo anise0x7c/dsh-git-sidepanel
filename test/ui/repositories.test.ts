@@ -454,7 +454,7 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
   const rows = repositoryRows(mounted)
   assert.deepEqual(
     rows.map((row) => elementText(row)),
-    ['alpha alpha', 'zeta zeta'],
+    ['alpha', 'zeta'],
   )
   assert.equal(rows[0]?.props['aria-selected'], true)
   assert.equal(rows[1]?.props['aria-selected'], false)
@@ -469,13 +469,19 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
       '20px',
       'repository rows take the same nesting step as the file rows below',
     )
-    for (const shared of ['dshgg-rowIcon', 'dshgg-fileName', 'dshgg-fileDir']) {
+    for (const shared of ['dshgg-rowIcon', 'dshgg-fileName']) {
       assert.equal(
         collectElements(row, (element) => hasClass(element, shared)).length,
         1,
         `repository row reuses the shared ${shared.replace('dshgg-', '')} slot`,
       )
     }
+    assert.equal(
+      collectElements(row, (element) => hasClass(element, 'dshgg-fileDir')).length,
+      0,
+      'repository rows no longer display a path',
+    )
+    assert.doesNotMatch(elementText(row), /alpha\/|zeta\//)
   }
   const [repoBody] = collectElements(section, (element) => hasClass(element, 'dshgg-repoBody'))
   assert.ok(repoBody, 'repository notes and rows share one inset body')
@@ -795,6 +801,191 @@ test('opening a non-selected repository row menu switches to it and addresses it
   await mounted.harness.dispose()
 })
 
+test('repository rows omit paths and place an adaptive action left of the menu', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    status: STATUS_A,
+    syncActions: { 'repo-a': 'sync', 'repo-b': 'publish' },
+  })
+  assert.equal(elementText(repoRow(mounted, 'repo-a')), 'alpha')
+  assert.equal(elementText(repoRow(mounted, 'repo-b')), 'beta')
+  for (const repoId of ['repo-a', 'repo-b']) {
+    assert.equal(
+      collectElements(repoRow(mounted, repoId), (element) => hasClass(element, 'dshgg-fileDir'))
+        .length,
+      0,
+      'no repository row renders its path',
+    )
+  }
+  const buttonsOf = (repoId: string): TestElement[] =>
+    collectElements(
+      repoRow(mounted, repoId),
+      (element) => element.type === 'button' && hasClass(element, 'dshgg-iconBtn'),
+    )
+  const syncButtons = buttonsOf('repo-a')
+  assert.deepEqual(
+    syncButtons.map((button) => button.props['aria-label']),
+    ['remote.sync', 'repositories.menu'],
+    'the sync control sits immediately left of the row menu',
+  )
+  const publishButtons = buttonsOf('repo-b')
+  assert.deepEqual(
+    publishButtons.map((button) => button.props['aria-label']),
+    ['remote.publishBranch', 'repositories.menu'],
+    'a branch without an upstream offers Publish Branch in the same slot',
+  )
+  const syncGlyph = collectElements(
+    syncButtons[0] as TestElement,
+    (element) => element.type === 'path',
+  )
+  const publishGlyph = collectElements(
+    publishButtons[0] as TestElement,
+    (element) => element.type === 'path',
+  )
+  assert.match(String(syncGlyph[0]?.props.d), /^M13 8a5/)
+  assert.match(String(publishGlyph[0]?.props.d), /^M8 11\.1V5\.8/)
+  await mounted.harness.dispose()
+})
+
+test('a repository without a remote hides its row sync action', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A],
+      truncated: false,
+    },
+    status: createStatus({ repo: createRepo({ upstream: null }) }),
+    syncActions: { 'repo-a': 'none' },
+  })
+  assert.equal(
+    collectElements(
+      repoRow(mounted, 'repo-a'),
+      (element) =>
+        element.type === 'button' &&
+        (element.props['aria-label'] === 'remote.sync' ||
+          element.props['aria-label'] === 'remote.publishBranch'),
+    ).length,
+    0,
+  )
+  assert.ok(repoMenuButton(mounted, 'repo-a'), 'the row menu stays available')
+  await mounted.harness.dispose()
+})
+
+test('a row sync action selects that repository and runs Sync against its identity', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
+    historyPages: [HISTORY_A, HISTORY_B],
+    syncActions: { 'repo-a': 'sync', 'repo-b': 'sync' },
+  })
+  mounted.harness.click(buttonInside(repoRow(mounted, 'repo-b'), 'remote.sync'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  assert.equal(lastCall(mounted, 'sync')?.repoId, 'repo-b')
+  assert.ok(
+    mounted.components.notifications.some(
+      (notification) => notification.success && notification.text === 'remote.syncDone',
+    ),
+  )
+  await mounted.harness.dispose()
+})
+
+test('a row sync action closes the open actions menu before it runs', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A],
+      truncated: false,
+    },
+    status: STATUS_A,
+    syncActions: { 'repo-a': 'sync' },
+  })
+  mounted.harness.click(repoMenuButton(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repoMenuButton(mounted, 'repo-a').props['aria-expanded'], true)
+  mounted.harness.click(buttonInside(repoRow(mounted, 'repo-a'), 'remote.sync'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(lastCall(mounted, 'sync')?.repoId, 'repo-a')
+  assert.equal(
+    repoMenuButton(mounted, 'repo-a').props['aria-expanded'],
+    false,
+    'the row menu retires when its sync action starts',
+  )
+  await mounted.harness.dispose()
+})
+
+test('a row publish action selects that repository, publishes it and flips the row to Sync', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const unpublished = createStatus({
+    repo: createRepo({ root: '/repo/sub', cwd: '/repo/sub', branch: 'feature-b', upstream: null }),
+  })
+  const published = createStatus({
+    repo: createRepo({
+      root: '/repo/sub',
+      cwd: '/repo/sub',
+      branch: 'feature-b',
+      upstream: 'origin/feature-b',
+    }),
+  })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, unpublished, published],
+    historyPages: [HISTORY_A, HISTORY_B, HISTORY_B],
+    syncActions: { 'repo-a': 'sync', 'repo-b': 'publish' },
+  })
+  assert.ok(buttonInside(repoRow(mounted, 'repo-b'), 'remote.publishBranch'))
+  mounted.harness.click(buttonInside(repoRow(mounted, 'repo-b'), 'remote.publishBranch'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  const publishedCall = lastCall(mounted, 'publish')
+  assert.equal(publishedCall?.repoId, 'repo-b')
+  assert.equal(publishedCall?.remote, 'origin')
+  assert.ok(
+    mounted.components.notifications.some(
+      (notification) => notification.success && notification.text === 'remote.publishDone',
+    ),
+  )
+  assert.ok(
+    buttonInside(repoRow(mounted, 'repo-b'), 'remote.sync'),
+    'the selected row follows its live upstream and offers Sync after publishing',
+  )
+  assert.equal(
+    collectElements(
+      repoRow(mounted, 'repo-b'),
+      (element) =>
+        element.type === 'button' && element.props['aria-label'] === 'remote.publishBranch',
+    ).length,
+    0,
+    'the publish action is replaced once the branch has an upstream',
+  )
+  await mounted.harness.dispose()
+})
+
 test('the context-menu gesture on a repository row opens the same actions menu', async () => {
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const mounted = await mountGit({
@@ -945,6 +1136,7 @@ test('a running write disables switching and defers hiding Repositories until it
       repositories: [REPO_A, REPO_B],
       truncated: false,
     },
+    syncActions: { 'repo-a': 'sync', 'repo-b': 'sync' },
     pending: { op: 'stage', until: gate.promise },
   })
   const row = mounted.harness
@@ -958,6 +1150,11 @@ test('a running write disables switching and defers hiding Repositories until it
   assert.equal(repoRow(mounted, 'repo-b').props['aria-disabled'], 'true')
   assert.equal(repoRow(mounted, 'repo-b').props.tabIndex, -1)
   assert.equal(repoMenuButton(mounted, 'repo-b').props.disabled, true)
+  assert.equal(
+    buttonInside(repoRow(mounted, 'repo-b'), 'remote.sync').props.disabled,
+    true,
+    'a running write also disables the row sync action',
+  )
   assert.equal(repoDisclosure(mounted, 'repo-a').props.disabled, true)
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()

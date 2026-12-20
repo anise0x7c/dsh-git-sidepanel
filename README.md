@@ -31,8 +31,12 @@ already know 😉.
   kind glyph tinted. Parent rows also offer a disclosure control
   to collapse or expand their subtree, and switch the whole panel — status,
   branch, graph, diffs and every Git action — to any discovered repository.
-  Each repository row also offers its Source Control actions menu from the
-  trailing overflow control or a right-click.
+  Each repository row omits its path and places an adaptive action immediately
+  left of its Source Control actions menu: the button is hidden without a
+  remote, a detached HEAD or an unborn branch, runs Sync when the branch tracks
+  an upstream, and runs Publish Branch otherwise, selecting that row's
+  repository first when needed. The menu opens from the trailing overflow
+  control or a right-click.
   The row menu omits Show Output, which remains in the toolbar menu.
   Repositories, Workspace and Commit graph can each be shown or hidden
   independently (Repositories is off by default); the choice is stored in the

@@ -25,6 +25,9 @@ Fetch, Fetch (Prune) and Fetch from All Remotes variants described in
 and Push to..., and keeps Pull (Rebase); its **Remotes** submenu owns Add Remote
 and Remove Remote. The graph header's Fetch control keeps the every-remote prune
 behavior above.
+The repository row's adaptive action described in
+[Multi-repository workspaces and view partitions](multi-repository-and-view-partitions.md)
+SHALL run the same Sync or Publish Branch flow for that row's repository.
 
 #### Scenario: Fetch updates remote-tracking state
 

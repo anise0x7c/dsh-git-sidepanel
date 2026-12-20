@@ -32,6 +32,7 @@ export function assertRpcTypes(
     scope: 'descendants',
   })
   void repositories
+  void session('repository-sync-states', { repoIds: ['repo-1'] })
   void session('output')
   void session('output', { since: 12 })
   void session('output', { channel: 'commit' })

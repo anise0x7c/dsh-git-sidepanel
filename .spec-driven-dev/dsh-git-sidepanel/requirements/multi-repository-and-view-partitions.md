@@ -32,9 +32,10 @@ cover it together with the Workspace and Commit graph content.
 Its header SHALL show the repository count, and its list SHALL be bounded in
 height and scrollable. The selected repository SHALL have a visible marker and
 selected semantics for assistive technology; rows SHALL be keyboard-focusable
-and switch on Enter or Space. Long names and equally named repositories SHALL
-be disambiguated by a truncated path. Repository rows SHALL reuse the panel's
-shared compact-row metrics, leading icon slot and name/directory typography
+and switch on Enter or Space. Repository rows SHALL show only the repository
+name, without displaying a path; the row's tooltip may still carry the full
+root. Repository rows SHALL reuse the panel's
+shared compact-row metrics, leading icon slot and name typography
 rather than introducing a separate row style. The list SHALL render as a tree:
 a repository nested below another discovered repository SHALL follow its
 nearest enclosing repository, indented one nesting step per repository level,
@@ -71,6 +72,17 @@ on Escape, an outside press, choosing an action, hiding Repositories or
 changing repository. Opening a row's menu while another repository is selected
 SHALL select that row's repository first and open the menu once its status is
 available.
+
+Immediately left of that trailing actions menu, each repository row SHALL offer
+one adaptive action button. The button SHALL be hidden when the repository has
+no configured remote, when HEAD is detached, or when the current branch has no
+commits. It SHALL offer Sync when the checked-out branch tracks an upstream, and
+Publish Branch when a remote exists and the branch has no upstream. Activating
+it SHALL select that repository first when needed and run Sync or the existing
+Publish Branch flow for that repository. The selected row SHALL follow the
+repository's live upstream and remote state, so a successful Publish Branch
+turns its action into Sync, while list-only rows use a lightweight Host read.
+The action SHALL be unavailable while a write runs.
 
 Repository discovery SHALL run on the Host asynchronously by reading only the
 filesystem, never by running Git. It SHALL include the repository containing the
@@ -111,7 +123,8 @@ commit details, branches, remotes, all change and reference operations, stash,
 tags, diffs, commit-message generation and watching, SHALL require a Host-assigned
 `repoId`; `status` SHALL only read the already resolved repository and SHALL NOT
 carry a no-repository answer. Session-level operations (discovery, output, clone
-and creation) SHALL use a Session-scoped caller; a repository-bound caller SHALL
+and creation, plus the batch read of repository row sync actions) SHALL use a
+Session-scoped caller; a repository-bound caller SHALL
 add the identity automatically. Each Session SHALL keep a bounded directory of
 `repoId` values allocated by the Host for the plugin lifetime and bound to the
 Session and canonical repository root. Every resolution SHALL confirm the target
@@ -122,6 +135,10 @@ without falling back to a path lookup or revealing another directory. Root paths
 supplied by the browser SHALL be ignored; relative file paths SHALL keep their
 literal containment checks. A diff tab opened before **Repositories** was hidden
 SHALL keep reading its original `repoId` while that repository remains allowed.
+A Session-scoped `repository-sync-states` request SHALL carry only Host-assigned
+`repoId` values; the Host SHALL resolve each with the same scope checks and
+answer each resolvable repository's adaptive action (`sync`, `publish` or
+`none`), omitting stale identities and refusing invalid lists.
 
 Switching repository or changing the discovery scope SHALL close menus,
 confirmations, floating forms, commit details, expanded commits and old failure
@@ -163,7 +180,7 @@ repository list and the selected repository's data.
   below it
 - **WHEN** the user shows Repositories
 - **THEN** the header shows two, a "found 2 repositories" note replaces the
-  no-repository error, both rows show their distinct paths, and the first sorted
+  no-repository error, both rows show their names without paths, and the first sorted
   repository is selected
 
 #### Scenario: Nested repositories
@@ -173,8 +190,7 @@ repository list and the selected repository's data.
 - **WHEN** the user shows Repositories
 - **THEN** the work tree appears under its nearest enclosing repository at the
   next indentation level with no guide lines, the Code OSS glyph for its kind,
-  the same path
-  disambiguation as a top-level repository row, and a disclosure control on
+  only its name without a path, and a disclosure control on
   each repository that encloses another
 
 #### Scenario: Selected repository icon
@@ -237,6 +253,29 @@ repository list and the selected repository's data.
 - **THEN** the panel switches to the second repository, the menu lists the
   Source Control actions without View & Sort or Show Output, and choosing Fetch
   sends it with the second repository's identity and closes the menu
+
+#### Scenario: Adaptive repository row actions
+
+- **GIVEN** two discovered repositories, the first tracking an upstream and the
+  second with a configured remote and a born branch without an upstream
+- **WHEN** the user shows the Repositories partition
+- **THEN** both rows omit their paths and show an adaptive action immediately
+  left of the menu: Sync on the first and Publish Branch on the second
+
+#### Scenario: Row action for another repository
+
+- **GIVEN** the first repository is selected and the second is not
+- **WHEN** the user activates the second row's adaptive action
+- **THEN** the panel selects the second repository and runs Sync or Publish
+  Branch for its `repoId`, and the row follows the live result afterward
+
+#### Scenario: Repository without a usable remote action
+
+- **GIVEN** a repository with no configured remote, a detached HEAD or an unborn
+  branch
+- **WHEN** the user shows the Repositories partition
+- **THEN** its row shows no adaptive action button, while the actions menu stays
+  available
 
 #### Scenario: Stale identity and foreign identity
 

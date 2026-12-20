@@ -7,6 +7,7 @@
 /** Operations that address a Session rather than one repository. */
 const SESSION_OPERATIONS = new Set([
   'repositories',
+  'repository-sync-states',
   'ai-commit-prompt',
   'ai-commit-models',
   'clone',

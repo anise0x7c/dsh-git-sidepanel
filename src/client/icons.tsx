@@ -91,6 +91,17 @@ export function RefreshIcon(props: IconProps): React.ReactElement {
   ])
 }
 
+/** Circular pair of arrows for a repository row's Sync action. */
+export function SyncIcon(props: IconProps): React.ReactElement {
+  const size = props?.size ?? 14
+  return svgIcon(size, [
+    <path key='a' d='M13 8a5 5 0 0 1-8.54 3.54' />,
+    <path key='b' d='M2.5 11.5V9h2.8' />,
+    <path key='c' d='M3 8a5 5 0 0 1 8.54-3.54' />,
+    <path key='d' d='M13.5 4.5V7h-2.8' />,
+  ])
+}
+
 /**
  * Fetch from all remotes, after Code OSS's Source Control Graph action: a
  * dashed twin-tail arrow descending into a repository node, so it stays

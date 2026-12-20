@@ -275,6 +275,30 @@ export function repoIdOf(value: unknown): string {
 }
 
 /**
+ * Validate one batch of repository identities.
+ * @param value - untrusted wire value.
+ * @returns unique repository identities in request order.
+ */
+export function repositoryIdsOf(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > 128) {
+    throw new GitGraphError(
+      'bad-request',
+      'A repository identity list of at most 128 entries is required.',
+      400,
+    )
+  }
+  const ids: string[] = []
+  const seen = new Set<string>()
+  for (const item of value) {
+    const id = repoIdOf(item)
+    if (seen.has(id)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  return ids
+}
+
+/**
  * Validate a branch name for creation or deletion.
  * @param root - resolved repository root.
  * @param value - untrusted name.

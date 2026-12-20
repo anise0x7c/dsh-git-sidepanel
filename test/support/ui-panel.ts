@@ -23,6 +23,7 @@ import type {
   RemotesResult,
   RepositoriesResult,
   RepositoryEntry,
+  RepositorySyncAction,
   StashesResult,
   StatusResult,
   TagsResult,
@@ -142,6 +143,8 @@ export interface MountOptions {
   repositoryPages?: RepositoriesResult[]
   /** Default `repositories` response; the fixture carries the Session directory's repository. */
   repositories?: RepositoriesResult
+  /** Adaptive sync actions the fake Host reports for each repository identity. */
+  syncActions?: Readonly<Record<string, RepositorySyncAction>>
   /** Zero-based `repositories` request indexes that answer with a failure. */
   failRepositoryPages?: number[]
   /** Deferred fences awaited before the matching zero-based `repositories` call answers. */
@@ -396,6 +399,22 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
           ok: true,
           status: 200,
           json: async () => ({ ok: true, value: page }),
+        }
+      }
+      if (request.op === 'repository-sync-states') {
+        const repoIds = Array.isArray(request.repoIds) ? request.repoIds : []
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            value: {
+              actions: repoIds.map((repoId) => ({
+                repoId,
+                action: options.syncActions?.[repoId as string] ?? 'none',
+              })),
+            },
+          }),
         }
       }
       if (request.op === 'init') {

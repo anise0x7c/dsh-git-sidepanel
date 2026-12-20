@@ -6,9 +6,10 @@
  * than ordinary repository reads; a killed command leaves no output, so an
  * empty failure is the timeout signal the design maps to `remote-timeout`.
  */
-import type { RemoteInfo } from '../../shared/git.ts'
+import type { RemoteInfo, RepositorySyncAction } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
 import { gitFailure, gitOrThrow, runGit } from './exec.ts'
+import { parseStatus } from './status.ts'
 
 /** Bound for one network-facing Git command. */
 const REMOTE_TIMEOUT_MS = 120_000
@@ -65,6 +66,26 @@ export function parseRemoteVerbose(stdout: string): RemoteInfo[] {
  */
 export async function readRemotes(root: string): Promise<RemoteInfo[]> {
   return parseRemoteVerbose(await gitOrThrow(root, ['remote', '-v']))
+}
+
+/**
+ * Classify the adaptive row action for one repository.
+ *
+ * A repository without a remote, a detached HEAD or an unborn branch has no
+ * usable action. A born branch with a remote tracks its upstream with Sync when
+ * one exists, and Publish Branch when it does not.
+ * @param root - repository root.
+ * @returns the action the repository row should offer.
+ */
+export async function readSyncAction(root: string): Promise<RepositorySyncAction> {
+  const [output, remotes] = await Promise.all([
+    gitOrThrow(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no']),
+    readRemotes(root),
+  ])
+  if (remotes.length === 0) return 'none'
+  const { repo } = parseStatus(output)
+  if (repo.detached || repo.unborn) return 'none'
+  return repo.upstream === null ? 'publish' : 'sync'
 }
 
 /**

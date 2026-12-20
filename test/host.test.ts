@@ -120,6 +120,7 @@ async function request<T>(
 /** Operations that address a Session rather than one repository identity. */
 const SESSION_OPERATIONS = new Set([
   'repositories',
+  'repository-sync-states',
   'ai-commit-prompt',
   'ai-commit-models',
   'clone',
@@ -1402,6 +1403,31 @@ test('remotes lists configured remotes in order with their push URLs', async () 
       { name: 'origin', fetchUrl: fetchRemote, pushUrl: pushRemote },
       { name: 'upstream', fetchUrl: fetchRemote, pushUrl: fetchRemote },
     ])
+  })
+})
+
+test('repository-sync-states classifies sync, publish and none for each identity', async () => {
+  const local = await createRemoteRepository('sync-local-')
+  const bare = await createBareRemote('sync-bare-')
+  await withSessionServer(local, async (baseUrl) => {
+    const listed = await callAt(baseUrl, 'repositories', { scope: 'descendants' })
+    const repoId = listed.body.value.repositories[0]?.repoId
+    assert.ok(repoId)
+    const actionOf = async (): Promise<string | undefined> => {
+      const result = await callAt(baseUrl, 'repository-sync-states', { repoIds: [repoId] })
+      assert.equal(result.status, 200)
+      return result.body.value.actions[0]?.action
+    }
+    assert.equal(await actionOf(), 'none', 'a repository without a remote offers no action')
+    await git(local, 'remote', 'add', 'origin', bare)
+    assert.equal(await actionOf(), 'publish', 'a branch without an upstream publishes')
+    await git(local, 'push', '-q', '-u', 'origin', 'main')
+    assert.equal(await actionOf(), 'sync', 'a branch with an upstream syncs')
+    await git(local, 'checkout', '-q', '--detach')
+    assert.equal(await actionOf(), 'none', 'a detached HEAD offers no action')
+    const bad = await callAt(baseUrl, 'repository-sync-states', { repoIds: 'repo-1' })
+    assert.equal(bad.status, 400)
+    assert.equal(bad.body.ok, false)
   })
 })
 

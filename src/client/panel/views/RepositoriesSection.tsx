@@ -10,7 +10,9 @@ import {
   ArchiveIcon,
   ChevronRightIcon,
   RepoIcon,
+  RepoPushIcon,
   RepoSelectedIcon,
+  SyncIcon,
   WorktreeIcon,
 } from '../../icons.tsx'
 import controls from '../../styles/controls.module.css'
@@ -20,6 +22,8 @@ import menus from '../../styles/menus.module.css'
 import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
+import { IconButton } from '../controls.tsx'
+import type { ActiveRepositorySyncAction } from '../hooks/useRepositorySyncStates.ts'
 import { MoreActionsMenu } from '../menu-popover.tsx'
 import { ROW_INDENT } from '../rows.tsx'
 import { Section } from '../Section.tsx'
@@ -49,10 +53,14 @@ export interface RepositoriesSectionProps {
   readonly busy: boolean
   /** Whether the selected repository's actions menu is open. */
   readonly menuOpen: boolean
+  /** Adaptive sync or publish action keyed by repository identity. */
+  readonly syncActions: ReadonlyMap<string, ActiveRepositorySyncAction>
   /** Menu rows for the selected repository, shown while its menu is open. */
   readonly menuContent?: React.ReactNode
   /** Switch to one repository. */
   readonly onSelect: (repoId: string) => void
+  /** Run the adaptive sync or publish action for one repository. */
+  readonly onSync: (repoId: string) => void
   /** Open or close one repository's actions menu. */
   readonly onToggleMenu: (repoId: string, open: boolean) => void
   /** Retry discovery. */
@@ -116,7 +124,7 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
             <div className={classes.list} role='listbox' aria-label={t('sections.repositories')}>
               {rows.map(({ entry, depth, hasChildren, collapsed }) => {
                 const selected = entry.repoId === props.selectedRepoId
-                const path = entry.relativePath === '' ? entry.root : entry.relativePath
+                const syncAction = props.syncActions.get(entry.repoId)
                 const icon =
                   entry.kind === 'submodule' ? (
                     <ArchiveIcon size={16} />
@@ -188,20 +196,48 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                       {icon}
                     </span>
                     <span className={controls.fileName}>{entry.name}</span>
-                    <span className={controls.fileDir}>{path}</span>
-                    <MoreActionsMenu
-                      t={props.t}
-                      open={selected && props.menuOpen}
-                      onOpenChange={(open) => props.onToggleMenu(entry.repoId, open)}
-                      wrapClassName={cx(menus.viewWrap)}
-                      menuClassName={cx(menus.panelMenu, menus.scmMenu)}
-                      triggerClassName={cx(controls.rowAction)}
-                      triggerLabel={props.t('repositories.menu', { name: entry.name })}
-                      disabled={props.busy}
-                      floating
+                    {/* biome-ignore lint/a11y/noStaticElementInteractions: the action strip only stops its controls' Enter and Space from activating the enclosing row. */}
+                    <div
+                      className={classes.repoActions}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+                      }}
                     >
-                      {selected && props.menuOpen ? props.menuContent : null}
-                    </MoreActionsMenu>
+                      {syncAction === undefined ? null : (
+                        <IconButton
+                          label={
+                            syncAction === 'sync'
+                              ? props.t('remote.sync')
+                              : props.t('remote.publishBranch')
+                          }
+                          className={cx(controls.rowAction)}
+                          disabled={props.busy}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            if (!props.busy) props.onSync(entry.repoId)
+                          }}
+                        >
+                          {syncAction === 'sync' ? (
+                            <SyncIcon size={14} />
+                          ) : (
+                            <RepoPushIcon size={14} />
+                          )}
+                        </IconButton>
+                      )}
+                      <MoreActionsMenu
+                        t={props.t}
+                        open={selected && props.menuOpen}
+                        onOpenChange={(open) => props.onToggleMenu(entry.repoId, open)}
+                        wrapClassName={cx(menus.viewWrap)}
+                        menuClassName={cx(menus.panelMenu, menus.scmMenu)}
+                        triggerClassName={cx(controls.rowAction)}
+                        triggerLabel={props.t('repositories.menu', { name: entry.name })}
+                        disabled={props.busy}
+                        floating
+                      >
+                        {selected && props.menuOpen ? props.menuContent : null}
+                      </MoreActionsMenu>
+                    </div>
                   </div>
                 )
               })}

@@ -9,7 +9,11 @@
  * and none of them run through a shell.
  */
 import { existsSync } from 'node:fs'
-import type { AiCommitSettings, GitGraphRpcValue } from '../shared/git.ts'
+import type {
+  AiCommitSettings,
+  GitGraphRpcValue,
+  RepositorySyncActionEntry,
+} from '../shared/git.ts'
 import { listAiCommitModels } from './ai-commit-models.ts'
 import { normalizeAiCommitSettings, readAiCommitSettings } from './ai-commit-settings.ts'
 import type { PluginConfig } from './config.ts'
@@ -50,6 +54,7 @@ import {
   pushBranch,
   pushTo,
   readRemotes,
+  readSyncAction,
   removeRemote,
   syncBranch,
 } from './git/remotes.ts'
@@ -93,6 +98,7 @@ import {
   remoteNameOf,
   remoteUrlOf,
   repoIdOf,
+  repositoryIdsOf,
   repositoryScopeOf,
   stashRefOf,
   tagMessageOf,
@@ -240,6 +246,28 @@ async function dispatchInSession(
   const op = payload.op
   if (op === 'repositories') {
     return directory.discover(sessionId, cwd, repositoryScopeOf(payload.scope))
+  }
+  if (op === 'repository-sync-states') {
+    const repoIds = repositoryIdsOf(payload.repoIds)
+    const actions: RepositorySyncActionEntry[] = []
+    for (let start = 0; start < repoIds.length; start += 6) {
+      const chunk = repoIds.slice(start, start + 6)
+      const answers = await Promise.all(
+        chunk.map(async (repoId): Promise<RepositorySyncActionEntry | null> => {
+          try {
+            const { root } = await directory.resolve(sessionId, cwd, repoId)
+            return { repoId, action: await readSyncAction(root) }
+          } catch {
+            // Stale identities are omitted; discovery refresh removes their rows.
+            return null
+          }
+        }),
+      )
+      for (const answer of answers) {
+        if (answer !== null) actions.push(answer)
+      }
+    }
+    return { actions }
   }
   if (op === 'clone') {
     // Cloning must run before repository discovery so a Session outside a

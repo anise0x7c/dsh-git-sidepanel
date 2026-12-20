@@ -44,13 +44,13 @@ src/
     git/files.ts              bounded no-follow untracked previews and verified untracked deletion
     git/changes.ts            stage/unstage/discard/ignore file operations
     git/mutations.ts          commit (amend and sign-off) and reference mutations, including remote-branch checkout
-    git/remotes.ts            remote listing/configuration, fetch/pull/push variants and remote-branch deletion
+    git/remotes.ts            remote listing/configuration, fetch/pull/push variants, remote-branch deletion and row sync-action classification
     git/stash.ts              stash listing and push/apply/pop/drop commands
     git/tags.ts               local and remote tag listing, deletion and push
     git/clone.ts              clone into an unused folder inside the Session directory
     git/init.ts               create a repository in the Session directory on a chosen branch with a chosen object hash
     git/integrate.ts          checkout-ref, merge, rebase, rebase abort, undo and branch rename
-    validation.ts             untrusted RPC field validation, including refs, stash selectors, clone targets and init options
+    validation.ts             untrusted RPC field validation, including refs, stash selectors, clone targets, init options and batch repository identities
     git/status.ts             porcelain parser, repository status and in-progress operation state
     repositories.ts           filesystem-only repository discovery: containing root, bounded descendants, pruning, repository-kind classification
     repository-directory.ts   bounded per-Session repoId directory, scope rechecks and canonical roots
@@ -112,15 +112,17 @@ src/
       inert.ts                the `inert` value each supported React line honours
       hooks/                  state/request hooks: repository discovery and selection,
                               history, branches, details, output, expansion, changes, drafts,
-                              change view, commit menu, remotes, SCM actions, live updates,
+                              change view, commit menu, remotes, row sync actions, SCM actions, live updates,
                               failure notices, menu commands, panel views and transient UI
       hooks/guards.ts         the shared mounted/request/repository guards every read goes through
       hooks/useRepositoryDiscovery.ts  repository list, selection, scope and fallback state
       hooks/usePanelViews.ts  profile-backed section visibility with refused-write override
       hooks/useCommitDraft.ts per-repository commit-message drafts
-      views/RepositoriesSection.tsx   collapsible repository list partition, its subtree disclosures and stylesheet
+      views/RepositoriesSection.tsx   collapsible repository list partition, its adaptive row action, subtree disclosures and stylesheet
       hooks/useScmActions.ts  Source Control composer: lists, command entry point and forms
-      hooks/useRepositoryMenu.ts  repository-row menu selection and readiness over SCM actions
+      hooks/useRepositoryMenu.ts  repository-row menu, adaptive sync/publish selection and readiness over SCM actions
+      hooks/useRepositoryRows.ts  repository-row composer over the menu and adaptive sync-state hooks
+      hooks/useRepositorySyncStates.ts  Host-backed adaptive actions for listed repository rows, with live selected-repository overrides
       hooks/useScmLists.ts, useScmCommands.ts, useScmDialog.ts   the three Source Control slices
       hooks/useRemoteList.ts, useRemoteIntents.ts, useRemoteForm.ts   the three remote slices
       hooks/useOutputChannels.ts   the three output channels behind one hook call
@@ -191,7 +193,7 @@ settings/useAiCommitSettings -> { data/caller, panel/async-guard, settings/ai-co
 settings/ai-commit-settings -> types only
 host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       git/files -> { exec, paths, errors, output }; git/changes -> { exec, paths, files, ignore, errors }
-      git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors }
+      git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors, status }
       git/stash -> { exec, shared types }; git/tags -> { errors, exec, remotes }
       git/clone -> { errors, paths, remotes }
       git/init -> { errors, exec }
@@ -341,7 +343,14 @@ output module follows the overlays module in the assembly.
    omits the descendants of repositories the section marks collapsed; the
    section owns that transient collapse set, its indentation, disclosure
    controls and selected-icon tone, and picks the Code OSS repository, archive
-   or worktree glyph from each entry's Host-classified kind. The Workspace
+   or worktree glyph from each entry's Host-classified kind. While the
+   partition is shown, `useRepositorySyncStates` asks the Host's
+   `repository-sync-states` batch read for each row's adaptive action; the
+   selected row overrides that answer with its live status and remote cache, so
+   publishing or remote configuration changes update it immediately. A row
+   action selects its repository first when needed and then runs the same Sync
+   or Publish Branch flow through `useRepositoryMenu`, whose pending selection
+   lifecycle is shared with opening the row menu. The Workspace
    section, with its nested change groups, scrolls above
    the graph in its own pane, and `panel/split.ts` owns the 20%–80% ratio mapped
    from pointer and keyboard gestures. The toolbar's **More actions...** menu
@@ -475,7 +484,8 @@ output module follows the overlays module in the assembly.
    the same menu rows (`ScmMenuRows`) without the Workspace-only View & Sort
    group or the Show Output row, which stays in the toolbar menu: opening a
    row's menu selects that repository first and opens the menu when its status
-   arrives. `clone` is dispatched
+   arrives; the adaptive sync/publish action uses the same readiness wait before
+   running. `clone` is dispatched
    with the Session caller, resolves its destination lexically inside the
    Session working directory, returns the new repository's identity and
    refreshes discovery without switching; `init` returns the created identity
@@ -526,7 +536,11 @@ rebases, Pull from merges one named remote branch, Push to sets the pushed
 branch as its upstream, and Sync stops before pushing when its pull fails.
 `add-remote` and `remove-remote` write repository configuration;
 `checkout-remote` creates or switches to the local branch tracking a listed
-remote branch. `merge` and `rebase` in `git/integrate.ts` resolve their ref to a
+remote branch. `repository-sync-states` resolves each requested `repoId` with
+the same scope checks and classifies its row action from a lightweight status
+read plus `git remote -v`: no action without a remote, a detached HEAD or an
+unborn branch, Sync with an upstream, and Publish Branch otherwise.
+`merge` and `rebase` in `git/integrate.ts` resolve their ref to a
 commit first and reject the checked-out branch; `clone` is dispatched before
 repository discovery so a Session outside a repository can create one, and it
 leaves the panel's current repository unchanged. Successful writes use the same
@@ -554,7 +568,10 @@ fetched refs appear.
   includes the containing repository and descendants up to four levels, skips
   symbolic links, hidden directories, `.git` and `node_modules`, deduplicates by
   canonical root, and stops at 50 repositories or 5000 directories with a
-  truncated flag. Direct filesystem operations reject
+  truncated flag. The Session-scoped `repository-sync-states` operation accepts at most 128
+  unique `repoId` strings, resolves each through that same directory check and
+  omits stale identities from its answer; it never accepts a repository path.
+  Direct filesystem operations reject
   linked parents; untracked previews use a bounded no-follow regular-file handle,
   and both previews and deletion recheck Git's current untracked classification.
   Merge, rebase and Create Branch from... resolve their reference through

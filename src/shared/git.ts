@@ -120,6 +120,23 @@ export interface RepositoriesResult {
   truncated: boolean
 }
 
+/** Remote action the repository-row button can run for one repository. */
+export type RepositorySyncAction = 'sync' | 'publish' | 'none'
+
+/** One repository's adaptive sync action. */
+export interface RepositorySyncActionEntry {
+  /** Host-assigned repository identity. */
+  repoId: string
+  /** What the repository row's action would run, or `none` when unavailable. */
+  action: RepositorySyncAction
+}
+
+/** Value of the `repository-sync-states` operation. */
+export interface RepositorySyncStatesResult {
+  /** One entry for each resolvable requested repository. */
+  actions: RepositorySyncActionEntry[]
+}
+
 /** One commit row of the commit graph. */
 export interface CommitSummary {
   /** Full commit id. */
@@ -535,6 +552,7 @@ export interface AiCommitModelsResult {
 /** Result type of every RPC operation, keyed by operation name. */
 export interface GitGraphRpcValues {
   repositories: RepositoriesResult
+  'repository-sync-states': RepositorySyncStatesResult
   status: StatusResult
   'generate-commit-message': { message: string }
   'ai-commit-prompt': AiCommitPromptPreview
@@ -603,6 +621,7 @@ export type GitGraphRpcValue = GitGraphRpcValues[GitGraphOperation]
 /** Operations that address a Session or one of its non-repository concerns. */
 export type SessionOperation =
   | 'repositories'
+  | 'repository-sync-states'
   | 'ai-commit-prompt'
   | 'ai-commit-models'
   | 'clone'
@@ -618,6 +637,8 @@ export type RepositoryOperation = Exclude<GitGraphOperation, SessionOperation>
 export interface SessionPayloads {
   /** `scope` selects only the containing repository or also descendants. */
   repositories: { scope: RepositoryScope }
+  /** `repoIds` are the Host-assigned identities to classify for row actions. */
+  'repository-sync-states': { repoIds: string[] }
   /** `settings` previews unsaved values; omitted settings use the saved ones. */
   'ai-commit-prompt': { settings?: Partial<AiCommitSettings> }
   'ai-commit-models': Record<never, never>

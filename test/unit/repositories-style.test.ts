@@ -65,3 +65,11 @@ test('the selected repository icon takes the primary tone', () => {
   const selected = declarationsOf('.repoSelectedIcon')
   assert.match(selected, /color:\s*var\(--dsw-alias-state-business-primary\)\s*;/)
 })
+
+test('repository row actions form one right-aligned strip beside the menu', () => {
+  const actions = declarationsOf('.repoActions')
+  assert.match(actions, /display:\s*flex\s*;/)
+  assert.match(actions, /align-items:\s*center\s*;/)
+  assert.match(actions, /gap:\s*0\s*;/)
+  assert.match(actions, /margin-left:\s*auto\s*;/)
+})

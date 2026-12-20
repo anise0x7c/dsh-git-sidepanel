@@ -29,6 +29,10 @@ export interface UseRepositoryMenuOptions extends UseScmActionsOptions {
   readonly loadFailed: boolean
   /** Select one repository row. */
   readonly selectRepository: (repoId: string) => void
+  /** Run Sync on the selected repository. */
+  readonly runSync: () => void
+  /** Start the Publish Branch flow on the selected repository. */
+  readonly runPublish: () => void
   /** Panel surface dispatcher. */
   readonly dispatch: (event: RepositoryMenuEvent) => void
 }
@@ -39,8 +43,18 @@ export interface RepositoryMenuState {
   readonly scm: ScmActionsState
   /** Toggle one row's menu, selecting that row first when needed. */
   readonly toggleRepositoryMenu: (repoId: string, open: boolean) => void
+  /** Run the adaptive sync or publish action for one repository row. */
+  readonly syncRepository: (repoId: string) => void
   /** Select a repository row through the ordinary path, cancelling any pending menu. */
   readonly selectRepository: (repoId: string) => void
+}
+
+/** Work waiting for the row's repository to become selected and ready. */
+interface PendingRepositoryAction {
+  /** Repository the action belongs to. */
+  readonly repoId: string
+  /** Whether the action opens the row menu or runs the remote action. */
+  readonly kind: 'menu' | 'sync'
 }
 
 /**
@@ -60,14 +74,18 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
     repoId,
     repositoriesVisible,
     selectRepository,
+    runSync,
+    runPublish,
   } = options
   const scm = useScmActions(options)
-  const pending = useRef<string | null>(null)
+  const pending = useRef<PendingRepositoryAction | null>(null)
+  const remoteActions = useRef({ runSync, runPublish })
+  remoteActions.current = { runSync, runPublish }
 
   useEffect(() => {
-    const target = pending.current
-    if (target === null) return
-    if (!repositoriesVisible || repoId !== target) {
+    const action = pending.current
+    if (action === null) return
+    if (!repositoriesVisible || repoId !== action.repoId) {
       pending.current = null
       return
     }
@@ -76,10 +94,18 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
       return
     }
     if (repo === null) return
-    pending.current = null
-    if (!busy && menu === null && !promptOpen) {
+    if (action.kind === 'menu') {
+      if (busy || menu !== null || promptOpen) return
+      pending.current = null
       dispatch({ type: 'toggle-menu', menu: 'repository' })
+      return
     }
+    if (busy || promptOpen) return
+    pending.current = null
+    if (menu === 'repository') dispatch({ type: 'close-menu', menu: 'repository' })
+    if (repo.detached === true || repo.unborn === true) return
+    if (repo.upstream !== null) remoteActions.current.runSync()
+    else remoteActions.current.runPublish()
   }, [busy, dispatch, loadFailed, menu, promptOpen, repo, repoId, repositoriesVisible])
 
   const chooseRepository = useCallback(
@@ -102,11 +128,31 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
         if (menu !== 'repository') dispatch({ type: 'toggle-menu', menu: 'repository' })
         return
       }
-      pending.current = next
+      pending.current = { repoId: next, kind: 'menu' }
       selectRepository(next)
     },
     [dispatch, menu, refs, repoId, selectRepository],
   )
 
-  return { scm, selectRepository: chooseRepository, toggleRepositoryMenu }
+  const syncRepository = useCallback(
+    (next: string): void => {
+      if (refs.busy.current !== null || promptOpen || loadFailed) return
+      const run = (): void => {
+        if (repo === null || repo.detached === true || repo.unborn === true) return
+        if (repo.upstream !== null) remoteActions.current.runSync()
+        else remoteActions.current.runPublish()
+      }
+      if (next === repoId && repo !== null) {
+        pending.current = null
+        if (menu === 'repository') dispatch({ type: 'close-menu', menu: 'repository' })
+        run()
+        return
+      }
+      pending.current = { repoId: next, kind: 'sync' }
+      if (next !== repoId) selectRepository(next)
+    },
+    [dispatch, loadFailed, menu, promptOpen, refs, repo, repoId, selectRepository],
+  )
+
+  return { scm, selectRepository: chooseRepository, toggleRepositoryMenu, syncRepository }
 }
