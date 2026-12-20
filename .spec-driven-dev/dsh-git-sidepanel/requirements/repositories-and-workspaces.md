@@ -62,9 +62,15 @@ zero counts; list-only rows use the Host's counts while the selected row
 follows its live status. Activating a row action on another repository SHALL
 select that repository first. Rows, selection controls, disclosures and row
 actions SHALL be unavailable while a write runs.
+A row's adaptive action and divergence SHALL reflect branch, upstream and
+remote configuration changes made in the panel or by Git, while opening or
+refreshing the Repositories partition SHALL keep those row actions current
+without scanning each listed repository's working tree.
 
 Switching the selected repository SHALL close transient surfaces, reload the
-selected repository's data, keep commit-message drafts per repository and
+selected repository's data, hide the previous repository's commit graph and
+references immediately, cancel superseded in-flight reads without reporting the
+cancellation as a failure, keep commit-message drafts per repository and
 prevent a late answer from the previous repository from changing the new one.
 A running write SHALL prevent switching. Hiding or showing the Repositories
 partition SHALL keep the selected repository, loaded list and collapse state
@@ -88,10 +94,14 @@ Why: one Session may contain several work trees, and the selected repository
 must remain the single source of truth for every read and write without
 mixing their state or dropping the user's work.
 
-Boundary: repository identity is assigned by the Host for the Session; the
-panel treats paths as display data and never lets a browser-supplied path
-choose a repository. Stale, foreign or removed repositories are refused
-without falling back to a path lookup.
+Boundary: repository identity is assigned by the Host within the named
+Session's directory namespace; the panel treats paths as display data and never
+lets a browser-supplied path choose a repository. Stale, foreign or removed
+repositories are refused without falling back to a path lookup. A Session
+identity is addressing rather than caller authentication, so a trusted local
+caller that names another Session reaches that Session's directory and
+identities; the per-Session identity table itself keeps one Session's
+repository identity from resolving under another Session label.
 
 #### Scenario: Default selection and no-repository state
 
@@ -108,6 +118,14 @@ without falling back to a path lookup.
   - **THEN** transient surfaces close, the second repository's summary, changes
     and graph load, and returning restores the first repository's draft while
     late answers from either repository are ignored
+
+#### Scenario: New status arrives before history
+
+- **WHEN** the selected repository switches and the new repository's status
+  arrives before its commit history
+- **THEN** the previous repository's graph and reference colors are already
+  gone, the graph pane shows loading, and a late answer from the old history
+  request does not replace it
 
 #### Scenario: Descendant discovery without the Repositories partition
 

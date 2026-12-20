@@ -35,6 +35,11 @@ Toast fades. Notifications SHALL not insert layout into the panel or move its
 lists or split; missing or failing host notifications SHALL not block
 operations or masquerade as Git failures.
 
+Failure notices and panes whose Host failure code has no localized copy SHALL
+display bounded text that omits remote credentials, sensitive query parameters
+and absolute filesystem paths; mapped failure codes SHALL keep their localized
+copy.
+
 A newer remote prompt request, another operation prompt, opening the output
 card, hiding the panel or changing its repository SHALL supersede a pending
 Remove Remote or Publish Branch request. A superseded request SHALL not show a

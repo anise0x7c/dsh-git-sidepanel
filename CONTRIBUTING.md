@@ -95,9 +95,19 @@ Treat every path, diff, filename and model answer as untrusted input.
   [http/trust.ts](src/host/http/trust.ts): the bundle header, an unproxied
   loopback socket, a loopback Host header and same-origin markers. Never add a
   route, proxy path or CORS exception that widens it.
+- **Session ids are addressing, not authorization.** The Host's owner-Peer
+  admission and the local trust fence are the caller boundary. Session ids and
+  Host-assigned repository identities are directory and log namespaces; a
+  trusted local Peer can address any Session it knows, so do not describe them
+  as per-Session authentication or offer the plugin as multi-user isolation on
+  a shared Host. Session labels still separate output rows, watch
+  subscriptions and repository identities to prevent accidental cross-panel
+  interference.
 - **Never accept a repository path from the browser.** The Host resolves the
   repository from the Session, and Git runs through argument vectors, never a
-  shell.
+  shell. The executor discards inherited `GIT_*` variables and disables
+  `core.fsmonitor`; do not add a Git-spawning path that bypasses it. Local
+  hooks, credential helpers and transports remain trusted user configuration.
 - **Repository content stays local** unless the feature is explicitly about
   sending it. That needs the maintainer's agreement, a line in the guides, a
   size cap and a local filter for obvious secret files; the excerpt may leave

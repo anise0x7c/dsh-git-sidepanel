@@ -58,8 +58,17 @@ already know 😉.
 - **AI commit messages**: one click writes a commit message from the changes,
   and the page behind the component's name on DSH's Plugins page configures
   the language, model, described changes and extra instructions.
-- **Restrained on purpose**: Git runs on the Host's RPC route: no shell, no
-  saved credentials.
+- **Restrained on purpose**: Git runs on the Host's RPC route with argument
+  vectors, never through a shell. The plugin stores no credentials, discards
+  inherited Git-specific environment variables, and disables repository
+  fsmonitor commands, including during status polling. Normal local Git
+  configuration still applies and remains trusted: configured hooks, credential
+  helpers and transports can run commands or use stored credentials. The routes
+  sit behind the Host's owner-Peer admission and the local trust fence;
+  Session and repository ids are addressing and directory namespaces, not
+  per-Session authentication, so any trusted local Peer that knows a Session id
+  can address that Session. Do not deploy the plugin as multi-user isolation on
+  a shared Host.
 
 
 

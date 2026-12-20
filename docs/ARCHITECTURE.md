@@ -40,34 +40,37 @@ src/
     context.ts                minimal structural DSH service contracts
     http/respond.ts           JSON response + bounded request-body reader
     http/trust.ts             loopback / same-origin fence
-    git/exec.ts               shell-free literal-path Git execution and repository discovery
+    git/exec.ts               shell-free, environment-isolated literal-path Git execution, failure classification and repository discovery
     git/paths.ts              lexical repository containment, including Windows drive boundaries
-    git/files.ts              bounded no-follow untracked previews and verified untracked deletion
+    git/files.ts              bounded no-follow untracked previews and verified untracked file or directory deletion
     git/changes.ts            stage/unstage/discard/ignore file operations
     git/mutations.ts          commit (amend and sign-off) and reference mutations, including remote-branch checkout
-    git/remotes.ts            remote listing/configuration, fetch/pull/push variants, remote-branch deletion and row sync-state/divergence classification
+    git/remotes.ts            remote listing/configuration, fetch/pull/push variants and remote-branch deletion
+    git/sync-state.ts         lightweight row sync-state reads, TTL/fingerprint cache and write invalidation
     git/stash.ts              stash listing and push/apply/pop/drop commands
     git/tags.ts               local and remote tag listing, deletion and push
     git/clone.ts              clone into an unused, link-free folder inside the Session directory
     git/init.ts               create a repository in the Session directory on a chosen branch with a chosen object hash
     git/integrate.ts          checkout-ref, merge, rebase, rebase abort, undo and branch rename
     validation.ts             untrusted RPC field validation, including refs, stash selectors, clone targets, init options and batch repository identities
-    git/status.ts             porcelain parser, repository status and in-progress operation state
+    git/status.ts             porcelain parser, bounded status with collapsed untracked fallback and in-progress operation state
     repositories.ts           filesystem-only repository discovery: containing root, bounded descendants, pruning, repository-kind classification
     repository-directory.ts   bounded per-Session repoId directory, scope rechecks and canonical roots
-    git/history.ts            history, commit metadata and changed-file parsing
+    git/history.ts            bounded paged history, commit metadata and changed-file parsing
     git/references.ts         graph references: checked-out, upstream, base
     git/branches.ts           local and remote-tracking branch listing, plus branch existence
     git/ignore.ts             literal root-anchored .gitignore rules and append handling
     git/diff.ts               working-tree/commit diffs and unified parser
     watch/classify.ts         watch-event classification (pure)
-    watch/registry.ts         shared repository watchers, subscribed Sessions and change counters
-    output.ts                 Session-private bounded Git, AI commit and plugin channels and failure text
+    watch/registry.ts         shared controlled-directory repository watchers, excluded/budgeted trees, Session/panel subscriptions and change counters
+    output.ts                 Session-keyed bounded Git, AI commit and plugin channels and failure text
+    request-signal.ts         per-request cancellation scope propagated to Git execution
     session.ts                resolve Session working directory
     config.ts                 the loader row's schemastery `Config`: the volatile `aiCommit` and `changes` sections
     ai-commit-settings.ts     settings defaults, limits and tolerant reading (pure)
     ai-commit-models.ts       registered providers and models the settings page offers
     suggest.ts                commit-message prompt, session model route and streaming
+    failure-text.ts           bounded, credential- and path-redacting failure text shared by Host errors, logs and browser responses
     errors.ts                 typed failure normalization
     rpc.ts                    operation dispatch and route constants
   client-entry.ts             browser exports only
@@ -83,6 +86,7 @@ src/
     host-file-icon.tsx        the host's file-type glyph, resolved softly with the plugin icon as fallback
     toast/                    the single-notice store and the native Toast host with a shared-service fallback
     data/caller.ts            the only fetch layer
+    git/failure-text.ts       client mirror of bounded failure-text redaction (pure)
     git/{format,list,tree,repository-tree,graph}.ts pure formatting, selected list ordering, commit-file and repository-containment trees with collapse filtering, Code OSS graph port
     menu/                     captured targets and triggers, clipboard, actions, command bus,
                               and the pure popup anchor math
@@ -117,6 +121,8 @@ src/
                               failure notices, menu commands, panel views and transient UI
       hooks/guards.ts         the shared mounted/request/repository guards every read goes through
       hooks/useRepositoryDiscovery.ts  repository list, selection and fallback state
+      hooks/history-state.ts, useHistoryGraph.ts, useHistoryAux.ts  identity-scoped history state, bounded paging and request loaders
+      hooks/useWatchPoll.ts   in-flight-limited watch counter polling and cancellation
       hooks/usePanelViews.ts  profile-backed section visibility with refused-write override
       hooks/useCommitDraft.ts per-repository commit-message drafts
       views/RepositoriesSection.tsx   collapsible repository list partition, its adaptive row action, subtree disclosures and stylesheet
@@ -184,6 +190,7 @@ panel/views/* -> { panel/FloatingPanel, panel/Section, panel/autosize,
                   git/format, git/graph, git/tree,
                   hooks/useSurfacePresence, type-only hooks/types }
 pure git/menu/locale logic -> no React, no ctx
+git/failure-text -> nothing; git/format -> git/failure-text
 pure panel/commands, panel/async-guard, panel/scm-lists -> no React, no ctx, no requests
 styles/cx -> no React, no ctx; component CSS modules -> build-time resources only
 panel/inert -> no React, no ctx
@@ -195,9 +202,11 @@ settings/AiCommitSettings -> { settings/useAiCommitSettings, settings/fields, st
 settings/fields -> { styles/cx, react } and the page's own class map
 settings/useAiCommitSettings -> { data/caller, panel/async-guard, settings/ai-commit-settings, types }
 settings/ai-commit-settings -> types only
-host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
+failure-text -> nothing; errors -> failure-text
+host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors, failure-text, request-signal }
       git/files -> { exec, paths, errors, output }; git/changes -> { exec, paths, files, ignore, errors }
-      git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors, status }
+      git/mutations -> { exec, branches, errors }; git/remotes -> { exec, errors, failure-text }
+      git/sync-state -> { exec, shared types }
       git/stash -> { exec, shared types }; git/tags -> { errors, exec, remotes }
       git/clone -> { errors, paths, remotes }
       git/init -> { errors, exec }
@@ -207,17 +216,18 @@ host: http/* -> nothing; git/paths -> errors; git/exec -> { output, errors }
       suggest -> { output, errors, git/{diff,exec,status} }
       config -> ai-commit-settings; ai-commit-settings -> config (type-only)
       ai-commit-models -> context (type-only)
-      validation -> { errors, git/exec, git/paths }; output -> shared types only
-      watch/registry -> { git/exec, output, watch/classify }
+      validation -> { errors, git/exec, git/paths }; output -> { failure-text, shared types }
+      watch/registry -> { failure-text, git/exec, output, watch/classify }
       watch/classify -> nothing
       admission -> context (type-only)
       repositories -> { shared types (type-only), node fs/path }
       repository-directory -> { repositories, errors }
       rpc -> { validation, session, errors, output, repository-directory, readers, changes,
-               mutations, remotes, stash, tags, clone, init, integrate,
+               mutations, remotes, sync-state, stash, tags, clone, init, integrate,
                watch (type-only), suggest, ai-commit-models, ai-commit-settings,
                config (type-only) }
-      host-entry -> { rpc, http/*, admission, watch, errors, config }
+      host-entry -> { rpc, http/*, admission, watch, errors, output, request-signal, config }
+      request-signal -> nothing
 either half -- import type --> shared/git
 ```
 
@@ -306,18 +316,28 @@ output module follows the overlays module in the assembly.
 
 1. The keyed `sidebar.right.pane.tab` slot supplies Session identity, translation,
    tab-info and context-menu hooks.
-2. The panel gets a Session-scoped caller for `/api/dsh-git-sidepanel/rpc`
+2. The panel gets a Session-addressed caller for `/api/dsh-git-sidepanel/rpc`
    from `usePanelMenu`. `useRepositoryDiscovery` requests `repositories` on
    open, which always includes the containing repository and descendants, keeps
    the Host-assigned `repoId` selection, and falls back to the containing
    repository (or the first sorted one) when a selection disappears.
    A repository-bound caller adds `repoId` to every repository operation;
    `useRepoStatus` loads status for that identity and ignores answers belonging
-   to an earlier one. `useLiveUpdates` subscribes the selected repository to the
-   Host watch registry by `repoId` on mount and whenever the selection changes;
-   switching replaces the subscription, list-only repositories are never
-   watched, and while the tab is visible the panel polls two in-memory counters
-   (working tree/index and references) about every 700 ms. A working-tree/index move refreshes only the status; a reference move
+   to an earlier one. The browser caller accepts optional `signal` and `timeout`
+   controls after the payload, aborts the fetch on either and rejects with the
+   stable `cancelled` or `timeout` code; read hooks abort superseded, switched
+   or unmounted requests and never report a cancelled read as a failure. Each mounted panel generates a random, unguessable
+   `git-panel-<token>` identity, so two tabs, frames or remounts never collide
+   on a per-page counter. `useLiveUpdates` subscribes the selected repository
+   to the Host watch registry by `repoId` on mount and whenever the selection
+   changes; switching replaces the subscription through the new watch without
+   sending an unwatch, only unmounting releases the current `repoId` target,
+   list-only repositories are never watched, and while the tab is visible the
+   panel polls two in-memory counters (working tree/index and references) about
+   every 700 ms, keeping at most one poll (including its resulting refresh) in
+   flight so ticks during a stalled answer are skipped. Hiding the tab,
+   switching repositories or unmounting aborts the pending poll. A
+   working-tree/index move refreshes only the status; a reference move
    also re-reads the graph references and reloads the newest history page only
    when the checked-out commit is not among the loaded rows. The old 5-second
    status check stays as the fallback while the Host cannot watch and stands
@@ -326,17 +346,46 @@ output module follows the overlays module in the assembly.
    action waits for its post-write read before releasing its busy lock. The
    status read also reports the in-progress merge, rebase, cherry-pick or revert
    (`state`) so the SCM commit menu can gate **Abort Rebase** on a real rebase.
-3. The Host watch registry shares one recursive working-tree watcher, one Git
-   metadata watcher and one refs watcher per repository, coalesces a burst with a
-   short debounce, and releases them when the last panel unsubscribes, its
-   subscription lapses, the Session moves, or the plugin unloads. Watch events
-   only move counters; the Git reads still happen when the browser asks.
-   Per-panel setup identities invalidate cancelled or superseded asynchronous
-   discovery, and registry disposal permanently fences off new watchers. Each
-   subscription records its owning Session: a watcher error is recorded in the
-   plugin channel of every Session currently subscribed to that repository,
-   with known absolute repository paths replaced by `<path>`, and a failure
-   with no subscribed Session is dropped instead of exposed anonymously.
+   A status read requests the full untracked listing first; when that answer
+   exceeds the output bound it retries with Git's collapsed untracked
+   directories, marks the payload `untrackedCollapsed` and the Workspace shows
+   a localized explanation. Collapsed directory rows (marked
+   `untrackedDirectory`, path without the trailing slash) stay safe: staging
+   adds their files and discarding deletes only untracked non-ignored files and
+   prunes empty directories, keeping ignored files; opening such a row starts
+   no single-file diff. If the collapsed read also exceeds the bound, the read
+   answers the shared `git-output-limit` failure.
+3. The Host watch registry shares watchers per repository root: the working
+   tree is watched directory by directory by a bounded walk that skips `.git`,
+   `node_modules` and common build/cache trees (`dist`, `build`, `target`,
+   `out`, `coverage`, `.next`, `.nuxt`, `.svelte-kit`, `.turbo`, `.cache`,
+   `.parcel-cache`, `.venv`, `venv`, `__pycache__`), at most 256 directories
+   and depth 16 (both injectable for tests). A directory created under a
+   watched directory is attached immediately when the budget allows;
+   exceeding the budget closes the worktree watchers, logs a path-free fallback
+   warning and reports `watching:false` while keeping the subscription so the
+   periodic check takes over without repeated probing. Watchers cover the work
+   tree's own Git directory and the
+   common Git directory's metadata, and recursive refs watchers for the work
+   tree's own refs and the common refs tree (deduplicated when an ordinary
+   repository's Git directories coincide). Linked worktrees resolve both Git
+   directories, so shared branch and reference changes reach the panel.
+   Subscriptions are keyed by Session and panel and remember the Host-assigned
+   `repoId` target they watch; a new watch replaces that panel's old
+   subscription and releases a repository with its last subscriber, while a
+   release only removes a subscription whose Session and target match it.
+   Unknown, foreign or stale releases are no-ops, and a release works without
+   resolving the Session directory. Per-panel setup tokens use the same
+   Session/panel key, so cancelled or superseded asynchronous discovery cannot
+   replace a newer subscription. The registry coalesces a burst with a short
+   debounce, and releases watchers when the last panel unsubscribes, its
+   subscription lapses, or the plugin unloads. Watch events only move counters;
+   the Git reads still happen when the browser asks. Disposal permanently
+   fences off new watchers. Each subscription records its owning Session: a
+   watcher error is recorded in the plugin channel of every Session currently
+   subscribed to that repository, with known absolute repository paths replaced
+   by `<path>`, and a failure with no subscribed Session is dropped instead of
+   exposed anonymously.
     The toolbar's single repository and branch picker lists discovered
     repositories and the target repository's branches in two independently
     scrolling columns of one floating panel, stacked when the panel is narrow,
@@ -347,11 +396,21 @@ output module follows the overlays module in the assembly.
     through the surfaces reset, so its branch column follows the applied
     repository.
 4. History loads one page for the selected repository identity on mount or when
-   that identity changes, and loads more on demand. `history` accepts an
+   that identity changes, and loads more on demand. State is tagged with the
+   repository identity, so a switch immediately exposes the empty loading graph
+   and references before the new history arrives; in-flight graph, reference
+   and paging reads are aborted and late answers are dropped. `history` accepts an
    `offset` for earlier pages and returns commits in `--topo-order` with full
    decorations, a `hasMore` flag, and the checked-out, upstream and base
    references; reaching the end of the graph pane (`panel/scroll.ts`) asks the
-   history hook to append the next page. `git/graph.ts` turns the loaded commits
+   history hook to append the next page. The Host bounds the total commits
+   returned across pages (`MAX_HISTORY_COMMITS = 600`, page size 60, injectable
+   in tests): a request at or beyond the bound skips Git and returns an empty
+   page with `hasMore:false` and `truncated:true`; the last page inside the
+   bound reports `truncated:true` when older commits remain, and every answer
+   carries `limit`. The client caps its loaded rows at that limit, drops
+   duplicate commit ids from overlapping pages, stops asking for pages once
+   truncated and renders a localized limit note. `git/graph.ts` turns the loaded commits
    into Code OSS swimlane view models, SVG paths, node shapes and reference
    badges (a port of Code OSS's `scmHistory.ts`, checked against a literal
    transcription in `test/support/code-oss-scm-history.ts`). The lines of the
@@ -380,7 +439,16 @@ output module follows the overlays module in the assembly.
    While the
    partition is shown, `useRepositorySyncStates` asks the Host's
    `repository-sync-states` batch read for each row's adaptive action and
-   upstream divergence; the selected row overrides that answer with its live
+   upstream divergence. The Host resolves repositories through the same
+   identity directory and runs at most four concurrent probes; each probe uses
+   one `git for-each-ref` over local branches and their upstream metadata (no
+   working-tree status scan), adding a names-only `git remote` call only when
+   the current branch has no upstream. Answers are cached per canonical root
+   for five seconds and fingerprinted from `HEAD`, `config`, `packed-refs` and
+   the current and upstream refs on disk, so external branch, upstream or
+   remote changes invalidate immediately; branch/remote/ref-affecting writes
+   also clear the entry, and concurrent reads of one root share a probe. The
+   selected row overrides that answer with its live
    status and remote cache, so publishing or remote configuration changes update
    it immediately. A row
    action selects its repository first when needed and then runs the same Sync
@@ -426,7 +494,8 @@ output module follows the overlays module in the assembly.
    and references, and keeps the commit message draft separately per `repoId`;
    a running write forbids switching. Async reads and generation include the
    repository identity in their guards so late answers from an earlier
-   repository are dropped. Commit/checkout also refresh history. The commit box sizes itself to its
+   repository are dropped; repository switches, unmounts and newer requests
+   abort the superseded reads. Commit/checkout also refresh history. The commit box sizes itself to its
    message (`panel/autosize.ts`): one line at rest, ten at most, re-measured from
    a layout effect per message and from a width watcher when the box rewraps.
    The commit action is a split button: the main control commits, or runs Sync
@@ -489,17 +558,20 @@ output module follows the overlays module in the assembly.
    selected Host channel through `output` and clears this Session's entries in
    that channel through `clear-output`; tabs swap the channel in place without
    leaving the card. `dispatch` tags each request with its Session, `runGit`
-   records one entry per invocation in the Git channel (command line, duration,
-   exit code and the first stderr line, never stdout), the watch registry
+   records one entry per invocation in the Git channel (redacted command line,
+   duration, exit code and the bounded first stderr line, never stdout), the watch registry
    records discovery milestones there, `generateCommitMessage` records its
    route, prompt shape, stream timing and failures in the commit channel, and
    the plugin channel records trust-fence, Host admission, body-reading,
    Session-resolution, dispatch-envelope and watcher failures. Every retained
-   entry belongs to one Session: an event with no Session is dropped instead of
-   stored, and a read or clear never touches another Session's rows. A watcher
+   entry carries one Session label: an event with no Session is dropped instead
+   of stored, and a read or clear selects only rows carrying the named label.
+   That label is a namespace behind the route fence, not caller authentication.
+   A watcher
    error is written once for each Session currently subscribed to the
-   repository, with known absolute repository paths replaced by `<path>`, and
-   is dropped when no Session is subscribed. The card polls the visible channel
+   repository, with known absolute repository paths replaced by `<path>` and
+   credential/path redaction applied, and is dropped when no Session is
+   subscribed. The card polls the visible channel
    while it is open and visible, and shares the details card's overlay surface,
    so only one of the two is ever composed.
 9. The Workspace header's **More actions...** menu is the Source Control menu
@@ -553,7 +625,12 @@ output module follows the overlays module in the assembly.
     user-message skeleton and no repository text — after a short quiet period,
     so typing costs one request per pause — and offers the routes
     `ai-commit-models` lists within one bounded deadline, so a provider that
-    never answers cannot hold the list open. A save sends one `set` operation per changed
+    never answers cannot hold the list open. Commit-message generation reads the
+    model stream under `DEFAULT_SUGGEST_LIMITS`: its deadline races every
+    iterator step so a provider ignoring abort still fails `model-timeout`, and
+    streamed text is capped at 32,000 characters, stopping the iterator and
+    failing `model-output-limit` (502) before the buffer can grow without bound.
+    A save sends one `set` operation per changed
     field with the revision the page read; **Restore defaults** unsets the
     section. The page compares each field of the draft with the saved settings
     and with the defaults (`sameField`, `isDefaultField`), so a field can mark
@@ -565,9 +642,13 @@ output module follows the overlays module in the assembly.
 
 The commit graph header's Fetch, Pull and Push controls, its overflow menu and
 the Source Control menu's Pull, Push and Tags commands call the guarded RPC like
-every other panel action. `remotes` reads `git remote -v` into name, fetch URL
-and push URL; publish uses that list to prefer `origin`, offer a choice, or
-report that none exists. `fetch`, `fetch-prune`, `fetch-all` and
+every other panel action. `remotes` reads `git remote -v` into name and
+display-redacted fetch/push URLs: userinfo becomes `***@`, credential-like
+query parameters are removed, local absolute paths are hidden and paths inside
+the repository show relative. Publish and configuration use remote names only;
+no write path echoes a redacted URL back, so stored configuration and the
+original URLs used by Git fetch, pull and push stay intact. Publish uses that
+list to prefer `origin`, offer a choice, or report that none exists. `fetch`, `fetch-prune`, `fetch-all` and
 `fetch-all-prune` map to `fetchFrom`; `pull`, `pull-from`, `push`, `push-to`,
 `sync`, `publish`, `delete-remote-branch`, `push-tags` and `delete-remote-tag`
 run on the Host with the shared literal argument-vector executor, a longer
@@ -579,9 +660,9 @@ branch as its upstream, and Sync stops before pushing when its pull fails.
 `checkout-remote` creates or switches to the local branch tracking a listed
 remote branch. `repository-sync-states` resolves each requested `repoId` with
 the same scope checks and classifies its row action plus ahead/behind
-divergence from a lightweight status read plus `git remote -v`: no action
-without a remote, a detached HEAD or an unborn branch, Sync with an upstream,
-and Publish Branch otherwise.
+divergence from the lightweight cached branch metadata read described above:
+no action without a remote, a detached HEAD, an unborn branch or a local-only
+upstream, Sync with a remote-tracking upstream, and Publish Branch otherwise.
 `merge` and `rebase` in `git/integrate.ts` resolve their ref to a
 commit first and reject the checked-out branch; `clone` is dispatched before
 repository discovery so a Session outside a repository can create one, and it
@@ -592,6 +673,28 @@ fetched refs appear.
 
 ## Runtime contracts
 
+**Local trust model.** Both routes sit behind the Host admission and
+`http/trust.ts` fence, and that admission is the whole caller boundary. Session
+ids and Host-assigned `repoId` values are addressing and directory namespaces,
+not per-Session authentication. On the supported DSH lines (inspected against
+0.3.0-rc.4), a raw `webServer.register` handler receives only `(request,
+response, peer?)`: the admitted Peer carries a principal such as `owner` for
+the local, Desktop and token providers, but no Session ownership or
+request-to-Session binding. `ctx.sessions.get` and
+`ctx.sessionPersistence.stat` resolve any Session id; DSH's `remoteAccess`
+service decides actions for non-owner principals through registered
+resource-action policies and always allows the owner, and a raw plugin route is
+not a Typert Remote endpoint with a registered action. No reliable Host
+primitive binds this route's HTTP request or connection to one authenticated
+Session, so any trusted local Peer that knows a Session id can resolve that
+Session's directory, repository identities and output label. The plugin is not
+a multi-user or cross-connection isolation boundary on a shared Host. Session
+labels in the output channels, watch registry and repository identity directory
+separate entries, subscriptions and lookups by label; they do not authenticate
+the caller. The dispatcher validates the bounded Session id spelling before
+resolving a directory, rejecting malformed or oversized values as
+`bad-request` and unknown well-formed Sessions as `session-not-found`.
+
 - Routes stay `POST /api/dsh-git-sidepanel/rpc` and
   `GET`/`HEAD /api/dsh-git-sidepanel/health`. Accept only loopback sockets/Host,
   bundle header `x-dsh-git-sidepanel: 1`, no `x-forwarded-for` or
@@ -600,31 +703,124 @@ fetched refs appear.
   the request through `requestRejection`, falling back to `admit`, and its
   rejection is answered before the body is read.
   Git never runs through a shell and file arguments are literal pathspecs.
-  Each command uses an explicit argument vector and a non-interactive
-  environment. On POSIX it starts in its own process group: a timeout or output
-  limit signals the group with `SIGTERM`, waits 500 ms, then sends `SIGKILL`
-  and answers within a bounded settle window even when a hook descendant still
-  holds the output pipes. Windows only guarantees the direct child and the
-  bounded return. Exceeding the output cap sets the max-buffer failure code,
-  which is kept distinct from `timedOut`.
+  Each command uses an explicit argument vector, discards every inherited
+  `GIT_*` environment variable (case-insensitively, so Windows environment
+  casing cannot bypass the filter) and then sets a non-interactive environment:
+  `GIT_TERMINAL_PROMPT=0`, `GIT_MERGE_AUTOEDIT=no`, `GIT_OPTIONAL_LOCKS=0`,
+  `GIT_PAGER=cat` and `LC_ALL`/`LANG=C`. Before every subcommand it passes the
+  global options `--literal-pathspecs` and `-c core.fsmonitor=false`, so
+  repository-configured fsmonitor commands do not run during reads such as
+  status polling. Normal user and repository Git configuration is preserved:
+  hooks (for example `pre-commit`), credential helpers and configured
+  transports remain part of the local trust boundary and may execute commands
+  or use stored credentials; these environment and fsmonitor controls do not
+  disable or sandbox them. On POSIX each command starts in its own process
+  group: a timeout or output limit signals the group with `SIGTERM`, waits
+  500 ms, then sends `SIGKILL` and answers within a bounded settle window even
+  when a hook descendant still holds the output pipes; cancellation follows the
+  same stop path. Windows only guarantees
+  the direct child and the bounded return. The RPC handler creates one
+  `AbortController` per request, attaches `request.on('aborted')` and
+  `response.on('close')` listeners (the latter aborting only before the
+  response ended), and wraps `dispatch` in the `request-signal.ts`
+  `AsyncLocalStorage` scope; the listeners are removed in `finally`, so a
+  completed response never cancels later work. `runGit` reads both an explicit
+  `signal` option and the active request signal, stops the whole process group
+  on abort and returns `cancelled: true` with `failure: 'cancelled'` and
+  `timedOut: false`, logging `(cancelled)` on the Git channel without stdout.
+  Every finished invocation carries a
+  structured `failure` (`spawn`, `timeout`, `output-limit`, `cancelled` or `exit`;
+  undefined on success): `code` keeps the numeric exit code or string spawn
+  error, timeout, output-limit and cancellation stops leave it undefined, and
+  `timedOut` stays true only for timeouts. `gitOrThrow` and `gitFailure` map spawn
+  failures to `git-unavailable` (503), timeouts to `git-timeout` (504, naming
+  the command and that it did not finish in time), output-limit stops to
+  `git-output-limit` (409), cancellation to `git-cancelled` (499) and ordinary
+  non-zero exits to
+  `git-command-failed` (409) with Git's detail. Callers that accept a negative
+  answer check `gitExitCode` first, so spawn failures, timeouts and output
+  limits are never read as an ordinary exit; remote commands keep
+  `remote-timeout` (504) for their own timeout and otherwise use the same
+  classification. Git detail passes through `failure-text.ts` before becoming
+  a failure: text keeps leading bounded lines and characters, replaces URL
+  userinfo with `***@`, strips credential-like query parameters, renders paths
+  under the known repository root relative (the root itself `<repository>`) and
+  replaces other absolute paths with `<path>`. `GitGraphError` and
+  `normalizeFailure` apply the same sanitizer, so a dispatch-level 500 answers
+  and logs bounded redacted text without a raw exception message, stack or
+  absolute path. The browser localizes `git-unavailable`, `git-timeout`,
+  `git-output-limit`, request `timeout` and `cancelled` through its dictionaries
+  and treats only
+  `git-unavailable` as unavailable Git in the initial state; other failures
+  keep the generic error path, and unmapped messages use the browser mirror
+  sanitizer with the same redaction and bounds instead of verbatim text.
+  The browser request layer's `CallOptions` optionally carries `signal` and
+  `timeout` after the payload on both `SessionCall` and `RepositoryCall`;
+  `bindRepository` forwards it beside `repoId`. The default hard timeout is
+  five minutes, above every Host command bound; the caller aborts the fetch on
+  either signal or deadline, rejects with `timeout` or `cancelled`, and races
+  even a transport that ignores its signal so the request always settles.
+  Timers and abort listeners are cleared on completion. Read hooks own one
+  `AbortController` per in-flight read (history graph/references/paging,
+  status, repository discovery, watch subscribe/poll, branch/SCM/remote lists,
+  commit details and expansion, output log, repository sync states and diff
+  tab), aborting on a newer request, repository switch, hidden view or unmount;
+  guards drop late answers and cancelled failures are never set as notices.
+  `stage`, `unstage` and `discard` requests carry `entries` of literal
+  repository-relative `{ path, origPath? }` targets, and `discard` also requires
+  `side: 'worktree' | 'index'`. Worktree discard restores tracked working files
+  from the index (`git restore --worktree`) and deletes only Git-verified
+  untracked paths; index discard restores index entries from HEAD (falling back
+  to `git rm --cached` before the first commit) and leaves working files
+  untouched, matching unstage. Index operations include a rename source; stage
+  includes it only while it is present in the index, so an unstaged rename
+  stages both sides without restaging a recreated old path, and worktree
+  restore includes it only while it is present in the index. A multi-entry
+  discard validates every entry before any mutation, then each entry is attempted
+  even after an earlier failure; failures answer `discard-partial` while
+  completed entries stay applied and the browser refreshes the status. The
+  panel sends staged rows through unstage and unstaged rows through worktree
+  discard, and the confirmation copy states that staged content is kept.
   Browser requests contain Session ids, Host-assigned `repoId` values for
   repository operations, and repository-relative paths, never a reliable
-  repository root. Each Session has a bounded `repoId` directory for the plugin
-  lifetime; every resolution rechecks that the canonical root is still a
-  repository inside the allowed scope (the repository containing the Session
-  directory or one below it), and unknown, foreign or stale identities answer
-  `repository-not-found` without a path fallback. The Session-scoped
-  `repositories` operation takes no caller-supplied scope. Filesystem-only
+  repository root. Each Session label has a bounded `repoId` directory for the
+  plugin lifetime; lookups use the directory of the label the request names, so
+  an identity created under another label is foreign. Every resolution
+  rechecks that the canonical root is still a repository inside the allowed
+  scope (the repository containing the Session directory or one below it), and
+  unknown, foreign or stale identities answer `repository-not-found` without a
+  path fallback; the Session label itself is addressing, not authentication.
+  The Session-addressed `repositories` operation takes no caller-supplied scope.
+  Filesystem-only
   discovery always includes the containing repository and descendants up to four
   levels, skips
   symbolic links, hidden directories, `.git` and `node_modules`, deduplicates by
   canonical root, and stops at 50 repositories or 5000 directories with a
-  truncated flag. The Session-scoped `repository-sync-states` operation accepts at most 128
+  truncated flag. The Session-addressed `repository-sync-states` operation accepts at most 128
   unique `repoId` strings, resolves each through that same directory check and
   omits stale identities from its answer; it never accepts a repository path.
+  It runs at most four concurrent probes per request; each reads local
+  branch/upstream metadata with one `git for-each-ref`, adds a names-only
+  `git remote` call only when the current branch has no upstream, and caches
+  the result per canonical root for five seconds with a filesystem fingerprint
+  over HEAD, config, packed-refs and the current and upstream refs; branch,
+  remote and ref writes clear the entry explicitly.
+  `history` bounds the total commits returned across pages at 600 (page size
+  60); every answer carries `limit`, an offset at or beyond the bound skips
+  Git and returns an empty page with `hasMore:false` and `truncated:true`, and
+  the final page inside the bound reports `truncated:true` when older commits
+  remain.
   Direct filesystem operations reject
   linked parents; untracked previews use a bounded no-follow regular-file handle,
   and both previews and deletion recheck Git's current untracked classification.
+  A status read requests the full untracked listing with an injectable output
+  bound; an output-limit failure retries with `--untracked-files=normal` and
+  answers `untrackedCollapsed:true` with directory rows marked
+  `untrackedDirectory` (path without the trailing slash). Discarding such a
+  directory deletes only its `git ls-files --others --exclude-standard` files,
+  prunes empty directories and keeps ignored files; a directory holding tracked
+  entries is refused as `not-untracked`. If the retry also exceeds the bound,
+  the read answers `git-output-limit`.
   Merge, rebase and Create Branch from... resolve their reference through
   `rev-parse --verify <ref>^{commit}` before the write; checkout-ref does the
   same for a tag or commit but uses the branch path for a local branch, so an
@@ -637,23 +833,33 @@ fetched refs appear.
   inside the real Session root, so a linked component, a linked target or a
   real-path escape is a 400 `path-outside-repository`. A stash selector must
   match `stash@{n}`.
-  Normal Git hooks/configuration and local-account trust remain unchanged; these
-  checks do not sandbox concurrent local replacement of ancestor directories.
+  Local Git hooks, credential helpers, transports and normal configuration
+  remain trusted as described above, and these checks do not sandbox concurrent
+  local replacement of ancestor directories.
 - The output channels are per plugin instance, per Session and per channel
   (`git`, `commit` or `plugin`; an omitted channel means `git`). `output` reads
   entries after a browser cursor without running Git, and `clear-output` removes
-  only the calling Session's entries in the selected channel. Every retained
-  entry has one Session owner: Git and commit entries require the active
-  Session, plugin entries take an explicitly named Session or the active one,
-  and an event with no Session is dropped instead of stored, so no Session can
-  read or clear an anonymous row or another Session's row. Git entries carry
-  command lines, durations, exit codes and the first stderr line; generation
-  entries carry route, counts, timing and failure text; plugin entries carry a
-  stage and a stable reason with a code or size, never a header or body value.
+  only the entries carrying the named Session label in the selected channel.
+  Every retained entry carries one Session label: Git and commit entries take
+  the active Session label, plugin entries take an explicitly named Session or
+  the active one, and an event with no Session is dropped instead of stored, so
+  no anonymous row is ever retained. A read or clear selects only entries
+  carrying the named label; that label is a namespace behind the route fence,
+  not caller authentication, and a trusted local caller can name another
+  Session label. Message text is
+  bounded and passed through the shared redaction before retention or return.
+  Git entries carry redacted command lines, durations, exit codes and the first
+  stderr line; generation entries carry route, counts, timing and failure text;
+  plugin entries carry a stage and a stable reason with a code or size, never a
+  header or body value.
   The watch registry stores the Session on each subscription and records a
   watcher error once per subscribed Session in the plugin channel, replacing
   known absolute repository paths with `<path>` (longest first) before
   clipping the failure text; a watcher failure with no subscriber is dropped.
+  Working-tree watchers open one non-recursive watcher per non-excluded
+  directory up to 256 directories and depth 16 (injectable for tests); a
+  budget overflow closes the opened watchers, reports `watching:false` and
+  records a path-free fallback notice while the periodic check takes over.
   Command stdout, diff text, prompt text, generated messages and absolute
   repository paths are never recorded, and each channel is capped at 1,000
   entries independently. The browser card asks only for its own Session's
@@ -686,7 +892,8 @@ fetched refs appear.
   the only exceptions.
 - Absolute copy paths use `repo.root`, never the possibly nested Session cwd.
 - All static UI copy comes from the bound English/Chinese dictionaries; a Git
-  or Host failure detail whose code has no dictionary entry is shown verbatim.
+  or Host failure detail whose code has no dictionary entry is shown in its
+  bounded, redacted form.
   Styling retains the Host theme tokens and keyboard/menu focus semantics, and
   every local class is scoped to its CSS module with a readable `dshgg-` alias
   in the DOM. The one exception is the commit graph, which uses a restyled
@@ -803,7 +1010,10 @@ and dispatches without a Peer, so after the trust fence the handler reads the
 optional `ctx.connection` and applies the Host's own admission —
 `requestRejection`, falling back to `admit` — answering its 401/403/503 before
 any body read or Git work; a composition without Connection keeps the fence-only
-gate. The fence still requires the bundle header, an unproxied loopback socket
+gate. Neither admission path returns a Session binding: the handler receives
+only the Peer, so the fence remains the caller boundary and Session ids remain
+addressing labels rather than per-Session authorization. The fence still
+requires the bundle header, an unproxied loopback socket
 and Host header, and same-origin browser markers. CI runs the portable gate on
 Node 24 and 26: 24 is the line every supported Host runs (the 0.2.2 line ships
 24.21.0, the 0.2.3 and 0.3 lines 24.22.3) and 26 is the newer line they admit.

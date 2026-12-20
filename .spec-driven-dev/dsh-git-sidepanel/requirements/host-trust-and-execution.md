@@ -11,11 +11,35 @@ Unknown, foreign or removed identities SHALL fail with a dedicated
 repository-not-found result without a path fallback or revealing another
 directory.
 
-The Host MUST run Git without a shell and with argument vectors. Accepted
+The local routes SHALL use the Host's owner-Peer (or equivalent Connection)
+admission and the local trust fence as their caller boundary. Session and
+repository identities are addressing and directory namespaces, not caller
+authentication: a trusted local Peer that can reach the routes MAY address any
+Session whose identity it knows, and the plugin SHALL NOT be presented as
+multi-user or cross-connection isolation on a shared Host. A malformed or
+oversized Session identity SHALL be rejected as a bad request before resolving
+a directory, and a well-formed unknown Session SHALL fail as not found without
+running Git.
+
+Watch subscriptions SHALL be keyed by a Session label and an unguessable panel
+identity. Releasing a subscription SHALL name its Session and current
+subscription target, and unknown, foreign or stale releases SHALL not remove
+another Session label's or a newer subscription, even after the Session's
+directory is gone. The Session label scopes releases and watcher errors; it
+SHALL NOT be presented as caller authentication.
+
+The Host MUST run Git without a shell and with argument vectors, in a
+controlled non-interactive environment that ignores inherited Git-specific
+environment variables. Repository-configured fsmonitor commands MUST NOT run
+when the plugin reads status or runs another Git command. Accepted
 repository-relative file paths for staging, unstaging, discarding and diff
 reads MUST be treated literally rather than as patterns, accepted ordinary
 names beginning with two dots, and rejected when absolute or escaping the
-repository. Untracked preview and deletion MUST verify that the target is
+repository. A staging, unstaging or discarding entry MAY name the file's rename
+source, which MUST pass the same literal repository-relative checks; a discard
+MUST name whether it acts on the working copy or the index, and its untracked
+flag remains only a request that Git's index verifies. Untracked preview and
+deletion MUST verify that the target is
 actually untracked and not ignored, refuse symbolic links, non-regular files
 and symbolic-link parent directories, and delete an untracked symbolic link
 without following or changing its target. Ignore writes MUST refuse a linked
@@ -28,10 +52,24 @@ process is stopped. A timed-out command SHALL stop the process and any
 descendants it started even when a descendant keeps the command's output open,
 and SHALL still answer within a bounded time; on POSIX this covers the
 command's whole process group, while on Windows it guarantees the direct child
-and the bounded answer. An output-limit failure SHALL be reported as such and
-SHALL not be reported as a timeout. A user-added remote URL counts as
-authorized repository configuration; Git's configured transports, credential
-helpers and hooks remain part of the local trust boundary.
+and the bounded answer. A browser cancellation or disconnect SHALL stop the
+Git process group started for that request and classify it as cancelled,
+distinct from a timeout, output limit or ordinary failure; a completed
+response SHALL never cancel later work. An output-limit failure SHALL be
+reported as such and SHALL not be reported as a timeout. Git that cannot start
+SHALL be reported as unavailable Git, a timeout SHALL report its timeout
+reason, and an ordinary non-zero exit SHALL be reported as a command failure;
+these states SHALL remain distinct and SHALL not collapse an output limit,
+timeout or cancellation into unavailable Git or a generic command failure. A
+status read whose complete untracked listing exceeds the output bound SHALL
+retry as a bounded collapsed listing and report explicitly that the list is
+collapsed, rather than failing the whole status; if the collapsed listing also
+exceeds the bound, it SHALL report the output-limit failure. A
+user-added remote URL counts as
+authorized repository configuration, and normal local Git configuration
+remains active; Git's configured transports, credential helpers and hooks
+remain part of the local trust boundary and may execute commands or use
+stored credentials.
 
 Clone destinations SHALL be checked before Git runs: a destination whose
 existing path passes through a symbolic link, including the destination
@@ -47,11 +85,23 @@ without running Git or reading more than the bounded body. Without a
 Connection service, the local trust fence — loopback, bundle header, Host
 header and same-origin markers — remains the gate and SHALL not be widened.
 
-AI requests and logs SHALL stay within the same privacy boundary: only the
-configured model provider receives selected change excerpts, credential-looking
-paths are omitted with a count, and logs omit diff text, prompts, generated
-messages, command stdout and absolute repository paths; a known repository
-path in failure text is redacted.
+AI requests and logs SHALL stay within the same local data-minimization
+boundary: only the configured model provider receives selected change excerpts,
+credential-looking paths are omitted with a count, and logs are keyed by
+Session label and omit diff text, prompts, generated messages, command stdout
+and absolute repository paths; a known repository path in failure text is
+redacted. Stored log entries are separated by Session label, which SHALL NOT be
+presented as caller authentication.
+
+Failure text SHALL be bounded and redacted before it reaches the browser or a
+log: remote URL userinfo and credential-like query parameters are removed or
+replaced with placeholders, paths under a known repository root become
+repository-relative or placeholders, and other absolute filesystem paths
+become placeholders. Unexpected Host exceptions SHALL return and log a
+sanitized, bounded message rather than the raw exception text, stack trace or
+oversized output. Remote lists returned to the browser SHALL use the same
+redaction without changing stored remote configuration or the URLs Git uses
+for network operations.
 
 Why: the plugin handles untrusted paths, filenames, diffs and model input, and
 its browser half must never gain the ability to point Git at an arbitrary
@@ -69,6 +119,13 @@ guarantees.
 - **THEN** literal paths affect only the named file, escaping or linked
   targets are refused, and deleting an untracked link removes only the link
 
+#### Scenario: Rename-aware file actions
+
+- **WHEN** a staging, unstaging or discarding request names a file and its
+  rename source
+- **THEN** both paths are validated as literal repository-relative paths and
+  an option-shaped, malformed or escaping source is refused before Git runs
+
 #### Scenario: Clone destination safety
 
 - **WHEN** a clone names a destination whose existing path passes through a
@@ -83,6 +140,22 @@ guarantees.
 - **THEN** the Host answers repository-not-found without falling back to a
   path or writing to the old directory
 
+#### Scenario: Valid, unknown and malformed Session identities
+
+- **WHEN** a request names a valid Session, a well-formed Session that does not
+  exist, or a malformed or oversized Session identity
+- **THEN** the valid Session is served, the unknown Session fails as not found
+  without running Git, and the malformed identity fails as a bad request before
+  any directory lookup or Git work
+
+#### Scenario: Trusted local Peer addresses a known Session
+
+- **WHEN** a trusted local Peer behind the route admission and trust fence names
+  another existing Session
+- **THEN** the Host serves that Session's working directory and repository
+  identities, because Session identity is addressing rather than per-Session
+  authentication
+
 #### Scenario: Non-interactive remote operation
 
 - **WHEN** a remote operation needs credentials, receives invalid input or
@@ -96,3 +169,38 @@ guarantees.
   descendant keeps the command's output open
 - **THEN** the Host reports a timeout, stops the process as far as the platform
   allows and answers within a bounded time
+
+#### Scenario: Distinct Git failure states
+
+- **WHEN** Git cannot start, exceeds its output bound, times out or exits
+  non-zero
+- **THEN** the Host reports unavailable Git, an output-limit failure, a timeout
+  or a command failure respectively, and the panel localizes the unavailable
+  Git, timeout and output-limit failures without presenting the last two as
+  unavailable Git
+
+#### Scenario: Cancelled request stops its Git process group
+
+- **WHEN** the browser aborts a request or disconnects while its Git command is
+  running
+- **THEN** the Host stops that command's process group, records it as cancelled
+  rather than timed out, never cancels later work after a normal response, and
+  keeps serving other requests
+
+#### Scenario: Inherited environment and repository fsmonitor
+
+- **WHEN** the Host inherits Git-specific environment variables or a repository
+  configures a fsmonitor command
+- **THEN** Git operations act on the resolved repository and do not run that
+  fsmonitor command, while configured hooks, credential helpers and transports
+  remain trusted local behavior
+
+#### Scenario: Redacted and bounded failure text
+
+- **WHEN** a Git, remote or unexpected Host failure carries a URL with
+  credentials, a sensitive query parameter, an absolute path or very long
+  output
+- **THEN** the browser response and Host log contain bounded, redacted text
+  without credentials, sensitive query values or absolute paths, and a
+  remote list shows redacted URLs while the stored remote configuration still
+  carries the real URL

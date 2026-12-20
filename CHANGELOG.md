@@ -5,6 +5,45 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+- Reject malformed or oversized Session identities before resolving a
+  directory, and clarify in the docs that Session and repository identities are
+  addressing namespaces behind the owner-Peer/local trust fence rather than
+  per-Session authentication.
+- Show very large untracked lists as explained collapsed folder rows instead
+  of failing the whole change list; staging or discarding a collapsed folder
+  remains safe and ignored files inside it stay.
+- Keep repository row Sync and Publish actions current with lightweight branch
+  reads and short caching, so opening the Repositories partition no longer
+  scans every listed repository's working tree.
+- Skip `.git`, `node_modules` and common build/cache directories when watching
+  a working tree, fall back to periodic refresh when the directory budget is
+  exceeded, and still watch newly created directories when the budget allows.
+- Cap loaded commit history at a bounded total, explain when older history is
+  not loaded, and skip duplicate rows when pages overlap.
+- Clear the old repository's commit graph and references as soon as the selected
+  repository changes, cancel superseded browser reads and polls, and report
+  hard request timeouts with readable errors instead of stacking stalled polls
+  or showing cancelled requests as failures.
+- Stop a request's Git process group when the browser cancels or disconnects,
+  log it as cancelled rather than timed out, and keep AI commit-message
+  generation on a hard deadline with bounded streamed output even when the
+  provider ignores cancellation.
+- Keep live updates independent across tabs, Sessions and repository switches,
+  so a stale release no longer drops a newer subscription, and watch linked
+  worktrees' shared Git metadata and refs.
+- Run Git with a controlled environment that ignores inherited `GIT_*`
+  variables and disables repository-configured fsmonitor commands, including
+  during status polling; local hooks, credential helpers and transports remain
+  trusted user configuration.
+- Discard unstaged changes from their staged content, keeping staged changes
+  and newly staged files; discarding all continues past a failing item,
+  reports the failure and refreshes the list.
+- Stage, unstage and discard renamed files with their original path, so
+  unstaging a rename no longer leaves a staged deletion beside an untracked
+  file.
+- Show and count diff lines that begin with `--` or `++` as changed content
+  instead of file headers, and truncate oversized diffs only between complete
+  lines.
 - Remove **Show Output** from the Workspace section's Source Control menu; the
   entry stays in the toolbar's **More actions...** menu.
 - Remove the repository icon from the toolbar's repository and branch picker
@@ -14,8 +53,16 @@ is the `engines.dsh` range in `package.json`.
 - Stop timed-out Git commands even when a hook leaves descendants holding
   output open, answer within bounds and report output-limit failures
   separately from timeouts.
-- Keep each Session's output logs private, drop entries with no Session and
-  redact repository paths from watcher logs.
+- Report Git that cannot start, timeouts, output-limit failures and ordinary
+  command failures as distinct states, with localized timeout and output-limit
+  messages, so oversized Git output no longer appears as unavailable Git and
+  timeouts keep their timeout information.
+- Bound and redact Git and plugin failure text so notices and logs hide remote
+  credentials, sensitive query parameters and absolute paths.
+- Show remote lists with redacted URLs without altering the stored remote URLs
+  or fetch/push behavior.
+- Key output logs to the Session that recorded them, drop entries with no
+  Session and redact repository paths from watcher logs.
 - Make the Repositories list accessible and keyboard-friendly with semantic
   list rows, one roving tab stop, arrow-key navigation and automatic expansion
   of the selected repository's ancestors.
@@ -111,7 +158,7 @@ is the `engines.dsh` range in `package.json`.
 
 ## 1.2.0
 
-- Add **Show Output** with bounded, private Git and AI Commit log tabs.
+- Add **Show Output** with bounded, Session-keyed Git and AI Commit log tabs.
 - Add one-click AI commit message generation with undo, late-answer protection
   and credential-path filtering.
 - Remember the change-list view in browser storage; keep AI failures isolated

@@ -24,12 +24,34 @@ its subtree by pointer, Enter or Space, expose its state to assistive
 technology, run no Git and open no diff; folder states survive refreshes and
 switching to the flat list and back.
 
+When a repository has so many untracked files that the complete untracked
+listing would exceed the Host's output bound, the panel SHALL show Git's
+collapsed untracked folder rows instead of failing the whole change list and
+SHALL explain that the untracked folders are collapsed. Staging such a folder
+SHALL stage its files, opening it SHALL not attempt a single-file diff, and
+discarding it SHALL delete only its untracked non-ignored files while ignored
+files inside it remain. If even the collapsed view exceeds the bound, the
+panel SHALL report the bounded output-limit failure.
+
 Staging or unstaging a file or a whole group SHALL refresh grouping, counts
 and empty states; a failure SHALL be reported and never presented as a
-repository change. Discarding SHALL require explicit confirmation, restore
-tracked files and delete untracked files on confirmation, and run nothing on
-cancel. A clean repository SHALL show localized clean-workspace text inside
-the expanded Workspace section, with no icon and no empty groups.
+repository change. Staging, unstaging and discarding SHALL act on both the
+current path and a renamed file's original path, so unstaging a staged rename
+does not leave a staged deletion beside an untracked new path, staging an
+unstaged rename stages both paths, and a staged rename that was also modified
+keeps its staged state when only its unstaged changes are discarded.
+
+Discarding unstaged changes SHALL require explicit confirmation; on
+confirmation, tracked working files return to their staged content when one
+exists and otherwise their committed content, staged content and newly staged
+files stay staged, and untracked files are deleted. Discarding a staged change
+SHALL remove it from the staged state without deleting or changing the working
+file, and never happens implicitly when an unstaged row is discarded. Discarding
+all SHALL apply each confirmed item's own semantics, continue past an item that
+fails, report the failure, refresh the change list, and keep completed items
+completed; cancelling runs nothing. A clean repository SHALL show localized
+clean-workspace text inside the expanded Workspace section, with no icon and no
+empty groups.
 
 The context command for a working-change file SHALL add one root-anchored
 literal rule to the repository's `.gitignore`, avoid duplicate rules, make an
@@ -44,8 +66,8 @@ refreshes and repositories.
 
 Boundary: the view, sort order and folder state are presentation preferences;
 staging, discarding and ignore rules remain the repository's state. File
-actions use literal repository-relative paths, never glob patterns or paths
-outside the repository.
+actions use literal repository-relative paths and each renamed file's original
+path, never glob patterns or paths outside the repository.
 
 #### Scenario: Group and sort changes
 
@@ -56,9 +78,40 @@ outside the repository.
 
 #### Scenario: Discard asks first
 
-- **WHEN** the user discards a tracked or untracked file and cancels
+- **WHEN** the user discards a tracked or untracked file, or all unstaged
+  changes, and cancels
 - **THEN** no Git command runs and the change list is unchanged; confirming
-  restores tracked content or removes the untracked file
+  restores each tracked working file to its staged or committed content while
+  keeping staged content, or removes the untracked file
+
+#### Scenario: Discard unstaged changes of a partially staged file
+
+- **WHEN** a file has staged content and separate unstaged edits and the user
+  discards its unstaged changes
+- **THEN** the working file returns to its staged content, the staged content
+  remains staged, and a newly staged file keeps its staged version and working
+  copy; removing its staged change instead leaves the working file untouched
+
+#### Scenario: Unstage or discard a renamed file
+
+- **WHEN** a staged rename is unstaged or its staged content is discarded
+- **THEN** the original path is no longer staged as a deletion and the working
+  file stays at its current path with its content preserved, including when it
+  was modified after the rename was staged
+
+#### Scenario: Discard all with a failing item
+
+- **WHEN** discarding all unstaged changes and one item fails
+- **THEN** the remaining items complete with their own semantics, the failure
+  is reported, the change list refreshes, and completed items stay completed
+
+#### Scenario: Very large untracked list
+
+- **WHEN** a repository's complete untracked listing exceeds the Host's output
+  bound
+- **THEN** the change list shows collapsed untracked folder rows with an
+  explanation, staging or discarding a folder acts safely on its files, and a
+  collapsed view that still exceeds the bound reports the output-limit failure
 
 #### Scenario: Ignore a nested working-change file
 

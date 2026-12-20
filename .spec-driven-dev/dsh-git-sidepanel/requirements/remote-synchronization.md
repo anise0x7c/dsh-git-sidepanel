@@ -30,6 +30,12 @@ only after configuring the remote. Remove asks for confirmation, removes only
 the chosen remote, and reports a failure without pretending it was removed.
 Cancelling either form SHALL run no Git.
 
+The remote list SHALL show display-redacted URLs: userinfo and sensitive query
+parameters are removed and local absolute paths are hidden. Redaction SHALL NOT
+change stored remote configuration or the URLs Git uses for fetch, pull, push
+and publish; the panel never writes a displayed redacted URL back over the
+stored remote.
+
 The branch section of the toolbar picker panel SHALL list remote-tracking branches separately as
 `remote/branch`, excluding symbolic remote `HEAD` pointers, with the current
 local branch marked and independent loading, failure and empty states for
@@ -72,3 +78,11 @@ action.
 - **THEN** a warning notice names the failure, no success appears, and the
   refreshed change list shows conflicted files or leaves the repository
   unchanged
+
+#### Scenario: Redacted remote list
+
+- **GIVEN** a configured remote URL contains userinfo, a sensitive query
+  parameter or a local absolute path
+- **WHEN** the panel reads the remote list and then fetch or push runs
+- **THEN** the browser sees a redacted URL, the stored configuration keeps the
+  original URL and the Git operation still uses it

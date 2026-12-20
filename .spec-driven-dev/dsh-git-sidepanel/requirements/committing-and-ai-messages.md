@@ -39,7 +39,10 @@ skipped files. A clean workspace, nothing to describe, busy panel, missing
 model route, empty or over-limit answer, timeout or failure SHALL be reported
 without changing existing text. The waiting control SHALL keep its sparkle
 icon and report generation to assistive technology, and reduced motion SHALL
-hold it still.
+hold it still. The generation deadline SHALL hold even when the model provider
+ignores cancellation, and a streamed answer that exceeds the Host's bounded
+output size SHALL be stopped and reported as an over-limit failure without
+changing existing text.
 
 The plugin's settings page on the Plugins page SHALL configure language, model
 route, described scope and extra instructions. It SHALL preview the prompt for
@@ -80,3 +83,11 @@ receives the selected change excerpt.
 - **WHEN** the user types before the answer arrives
 - **THEN** the typed message stays, and an answer arriving after a commit is
   discarded instead of refilling the box
+
+#### Scenario: Stalled or oversized generation
+
+- **WHEN** a model provider ignores cancellation or keeps streaming beyond the
+  Host's output bound
+- **THEN** generation returns promptly as a timeout or over-limit failure,
+  leaves the commit message unchanged, and does not buffer the stream without
+  limit

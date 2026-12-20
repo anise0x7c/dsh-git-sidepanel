@@ -23,6 +23,11 @@ connect across pages, no further page is offered at the end, a failed page
 keeps loaded rows and offers retry, and refresh starts over. The graph header
 SHALL be collapsible, offer a **More actions...** menu containing the remote
 actions and **Refresh history**, show no commit count and open no context menu.
+History loading SHALL be bounded to a maximum total number of commits across
+pages: when that bound is reached the panel SHALL offer no further page, SHALL
+state that older history is not loaded, and a later or repeated page request
+SHALL add nothing and report no further page; refresh SHALL start over within
+the bound and duplicate rows from overlapping pages SHALL not appear.
 
 Activating a commit row SHALL expand or collapse its changed files inline
 below the row with file icons, names, directories, status letters, loading,
@@ -56,6 +61,13 @@ topology, continuity, legibility, paging and action safety.
 - **WHEN** the user scrolls to the end of the graph or activates load earlier
 - **THEN** earlier commits append below the loaded rows without moving them,
   their lines connect, and the end of history offers no further page
+
+#### Scenario: History bound reached
+
+- **WHEN** the loaded history reaches the maximum number of commits the panel
+  will load across pages
+- **THEN** no further page is offered or loaded, the panel explains that older
+  history is not loaded, and a refresh starts over from the newest commit
 
 #### Scenario: Act on a past commit
 

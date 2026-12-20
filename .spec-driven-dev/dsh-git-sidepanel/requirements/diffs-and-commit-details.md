@@ -6,7 +6,11 @@ when applicable. A staged entry compares against the committed version, an
 unstaged entry against the index, an untracked entry shows its content as
 added lines, and a past-commit entry compares that commit with its first
 parent or with the empty tree for a root commit and identifies the commit.
-Binary and over-large files SHALL be identified rather than rendered.
+Every line inside a hunk SHALL stay in its hunk as context, deletion or
+addition with its own text, even when that text begins with `--` or `++`, and
+SHALL not replace the compared file's path. Binary files SHALL be identified
+rather than rendered, and an over-large diff SHALL be marked truncated and
+keep only complete lines that fit within the limit.
 Opening another file SHALL reuse the open diff tab. A diff tab SHALL remain
 bound to the repository it was opened from when the selection or view changes,
 and SHALL show a retryable failure if that repository becomes unavailable.
@@ -39,6 +43,20 @@ another path or repository.
 - **WHEN** the user opens a staged, unstaged, untracked or committed file
 - **THEN** the diff shows the matching comparison and commit identity, with
   line numbers and added/removed markers
+
+#### Scenario: Header-like changed lines stay in the diff
+
+- **WHEN** a hunk deletes a line beginning with `--` or adds a line beginning
+  with `++`
+- **THEN** the line stays in its hunk as a deletion or addition with its text
+  intact, counts toward the change totals, and the diff still names the
+  compared file
+
+#### Scenario: Over-large diff keeps complete lines
+
+- **WHEN** a diff exceeds the size limit
+- **THEN** it is marked truncated and contains only complete lines and
+  characters that fit within the limit
 
 #### Scenario: Reuse and bind the diff tab
 
