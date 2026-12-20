@@ -35,16 +35,22 @@ already know 😉.
   left of its Source Control actions menu: the button is hidden without a
   remote, a detached HEAD or an unborn branch, runs Sync when the branch tracks
   an upstream, and runs Publish Branch otherwise, selecting that row's
-  repository first when needed. The toolbar branch selector and a tracked row's
-  Sync action show ahead and behind with up and down arrows and counts; all Sync
+   repository first when needed. The toolbar picker's branch summary and a
+   tracked row's Sync action show ahead and behind with up and down arrows and
+   counts; all Sync
   actions share a double-arrow icon, while Refresh keeps a single arrow. The
   menu opens from the trailing overflow control or a right-click.
   The row menu omits Show Output, which remains in the toolbar menu.
   Discovery runs even while the Repositories partition is hidden, so a Session
   directory outside a repository opens on the first repository discovered
-  below it instead of the no-repository state. The toolbar shows the selected
-  repository beside the branch selector and switches between discovered
-  repositories from its repository picker.
+   below it instead of the no-repository state. The toolbar shows the selected
+   repository and branch in one picker whose floating panel lists discovered
+   repositories and the target repository's branches in two independently
+   scrolling columns, stacking them when the panel is narrow. A filter narrows
+   both columns, the arrow keys move through each list, and the applied
+   repository and current branch are marked. Choosing a repository or branch
+   applies it at once while the panel stays open; Close or Escape only closes
+   the panel.
   Repositories, Workspace and Commit graph can each be shown or hidden
   independently (Repositories is off by default); the choice is stored in the
   profile, and all repository operations are addressed by Host-assigned IDs.

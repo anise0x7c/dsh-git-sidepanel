@@ -1,19 +1,26 @@
 ### Requirement: Prompts, confirmations and notifications
 
-Discard, stage-all-and-commit, naming and deletion prompts SHALL appear in one
-bottom-anchored floating surface within the Git panel, overlaying the content
-without resizing or scrolling the panes. The surface SHALL follow host theme,
-motion and reduced-motion preferences, keep a readable solid fallback when
-backdrop filtering is unavailable, accept no input while leaving, and show
-only one prompt at a time; a newer idle prompt SHALL replace an older one
-without running its command and a leaving prompt SHALL run no Git.
+Discard, stage-all-and-commit, naming, deletion and the toolbar
+repository/branch picker prompts SHALL appear in one bottom-anchored floating
+surface within the Git panel, overlaying the content without resizing or
+scrolling the panes. The toolbar picker SHALL use this same surface for its
+repository and branch lists in two independently scrolling columns (stacked
+when the panel is narrow), with a filter field and Close but no confirm action:
+switching a repository or checking out a branch SHALL apply at once while the
+surface stays open, and Close or Escape SHALL only close it. The surface SHALL
+follow host theme, motion and reduced-motion preferences, keep a readable solid
+fallback when backdrop filtering is unavailable, accept no input while leaving,
+and show only one prompt at a time; a newer idle prompt SHALL replace an older
+one without running its command and a leaving prompt SHALL run no Git.
 
 The floating surface SHALL separate its copy and fields from its action
 footer. Long text and labels SHALL wrap, excess content SHALL scroll while the
 actions stay reachable, and a failed reference operation SHALL keep its
-entered values and failure visible. It SHALL expose a named dialog with a
-description for assistive technology. Plain confirmations SHALL focus Cancel,
-while creation and reference forms focus their first field. Escape SHALL
+entered values and failure visible. It SHALL expose a named dialog and, when it
+carries explanatory copy, associate that copy as its description for assistive
+technology; the toolbar picker has no body copy. Plain confirmations SHALL focus Cancel,
+while creation and reference forms focus their first field, and the toolbar
+picker SHALL focus its filter field. Escape SHALL
 cancel an idle prompt without running Git, a busy prompt SHALL reject
 cancellation and duplicate submission, and closing SHALL restore focus to the
 originating control or row. A tag annotation SHALL accept ordinary Enter as a

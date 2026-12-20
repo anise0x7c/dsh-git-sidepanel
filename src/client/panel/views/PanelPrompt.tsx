@@ -7,6 +7,7 @@ import type { CommitMenuActionsState } from '../hooks/useCommitMenuActions.ts'
 import type { RemoteActionsState } from '../hooks/useRemoteActions.ts'
 import type { ScmPromptModel } from '../hooks/useScmActions.ts'
 import { CommitMenuDialog } from './CommitMenuDialog.tsx'
+import { PickerPanel, type PickerPanelModel } from './PickerPanel.tsx'
 import { RemoteDialog } from './RemoteDialog.tsx'
 import { ScmDialog } from './ScmDialog.tsx'
 
@@ -35,6 +36,7 @@ type PanelPromptProps = SharedProps &
     | { readonly kind: 'reference'; readonly model: ReferencePromptProps }
     | { readonly kind: 'remote'; readonly model: RemotePromptProps; readonly branch: string }
     | { readonly kind: 'scm'; readonly model: ScmPromptModel }
+    | { readonly kind: 'picker'; readonly model: PickerPanelModel }
   )
 
 /** Render the one prompt selected by the panel's transition rules. */
@@ -105,6 +107,8 @@ export function PanelPrompt(props: PanelPromptProps): React.ReactElement | null 
         />
       )
     }
+    case 'picker':
+      return <PickerPanel t={t} busy={busy !== null} model={props.model} />
     case 'confirm': {
       const confirm = props.value
       return (

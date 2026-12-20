@@ -40,7 +40,7 @@ component that owns them.
 | --- | --- |
 | `styles/foundation.module.css` | Panel root, stage/content box, scroll frame, tab titles, disclosure chevron |
 | `styles/controls.module.css` | Icon/text buttons, links, the compact row family (file, folder, status), row-action variant |
-| `styles/chrome.module.css` | Section headers and bodies, toolbar, repository and branch summary, split panes and divider |
+| `styles/chrome.module.css` | Section headers and bodies, toolbar, combined repository and branch picker summary, split panes and divider |
 | `styles/menus.module.css` | Dropdown surface, rows, groups, separators, trigger wrappers, commit/SCM/panel menu variants |
 | `styles/forms.module.css` | Dialog fields, labels, hints, inputs and selects |
 | `styles/states.module.css` | Empty, clean and note states |
@@ -50,6 +50,7 @@ component that owns them.
 | `panel/views/SyncStatus.module.css` | Shared up/down arrow and count divergence display |
 | `panel/views/RepositoriesSection.module.css` | Repository header gap, body inset, bottom divider, bounded scrolling list, subtree disclosure controls, selected repository-icon tone and disabled row treatment |
 | `panel/views/OutputPanel.module.css` | Output tabs, log rows and the output-card modifier |
+| `panel/views/PickerPanel.module.css` | Toolbar picker side-by-side columns, headings, independently scrolling lists, rows, check slot and notes |
 | `panel/views/graph/graph.module.css` | Graph palette, line layer, node cell, commit rows, badges, expanded change rows, paging |
 | `diff/DiffPanel.module.css` | Diff header, path/badge, line grid and notes |
 | `settings/AiCommitSettings.module.css` | AI commit settings page: head, groups and cards, field rows, segmented choices, notes, counter, prompt preview and the action bar |

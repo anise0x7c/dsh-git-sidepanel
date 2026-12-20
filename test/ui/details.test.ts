@@ -19,6 +19,7 @@ import {
   elementText,
   escapeKeydown,
   finishMotion,
+  floatingPanel,
   graphRows,
   hasClass,
   lastTarget,
@@ -28,6 +29,7 @@ import {
   mountGit,
   openCommitDetails,
   openToolbarMenu,
+  pickerChip,
   runMenuAction,
   toolbarButton,
 } from '../support/ui-panel.ts'
@@ -420,31 +422,37 @@ test('Escape closes the commit details without calling Git', async (t) => {
   assert.match(mounted.harness.text(), /sections\.changes/, 'the split is revealed in place')
 })
 
-test('Escape leaves an owned branch menu and a consumed host key alone', async (t) => {
+test('Escape closes the toolbar picker panel without closing commit details', async (t) => {
   const mounted = await mountGit()
   t.after(() => mounted.harness.dispose())
   const wrappers = (): TestElement[] =>
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion'))
-  const branchChip = (): TestElement => {
-    const [chip] = mounted.harness.findAll(
-      (element) => element.type === 'button' && hasClass(element, 'dshgg-branchChip'),
-    )
-    assert.ok(chip, 'no branch chip rendered')
-    return chip
-  }
+  const chip = (): TestElement => pickerChip(mounted)
   await openCommitDetails(mounted)
-  mounted.harness.click(branchChip())
+  mounted.harness.click(chip())
   await mounted.harness.flush()
-  assert.equal(branchChip().props['aria-expanded'], true, 'the branch menu is open')
+  assert.equal(chip().props['aria-expanded'], true, 'the toolbar picker is open')
 
-  const branchEscape = escapeKeydown()
+  const { dialog } = floatingPanel(mounted.harness, false, 1)
+  let prevented = false
+  let stopped = false
+  mounted.harness.keydown(dialog, {
+    key: 'Escape',
+    preventDefault: () => {
+      prevented = true
+    },
+    stopPropagation: () => {
+      stopped = true
+    },
+  })
   await mounted.harness.flush()
-  assert.equal(branchEscape.prevented, false, 'the details card does not consume this Escape')
-  assert.equal(branchChip().props['aria-expanded'], false, 'the branch menu closes instead')
+  assert.ok(prevented && stopped, 'the floating picker owns this Escape')
+  assert.equal(chip().props['aria-expanded'], false, 'the toolbar picker closes')
   assert.equal(wrappers().length, 1, 'the details card stays open')
   assert.equal(wrappers()[0]?.props['data-phase'], 'enter')
+  await finishMotion(mounted.harness)
 
-  // The toolbar's More actions menu owns the key the same way.
+  // The toolbar's More actions menu still owns Escape through the shared dismissal.
   await openToolbarMenu(mounted)
   assert.equal(toolbarButton(mounted, 'menu.more').props['aria-expanded'], true)
   const toolbarEscape = escapeKeydown()

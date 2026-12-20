@@ -1,7 +1,7 @@
 /**
- * Upstream divergence display shared by the toolbar branch chip and the
- * repository rows: an up arrow with the ahead count and a down arrow with the
- * behind count.
+ * Upstream divergence display shared by the toolbar picker's branch summary
+ * and the repository rows: an up arrow with the ahead count and a down arrow
+ * with the behind count.
  */
 
 import * as React from 'react'

@@ -13,9 +13,10 @@ export interface FloatingPanelProps {
   readonly title: string
   /** Optional explanatory copy; empty descriptions have no ARIA reference. */
   readonly description?: string
-  /** Localized cancel and submit labels. */
+  /** Localized cancel label. */
   readonly cancelLabel: string
-  readonly submitLabel: string
+  /** Localized primary action label; omit for a close-only panel. */
+  readonly submitLabel?: string
   /** Keep controls focusable but reject interaction during a write. */
   readonly busy: boolean
   /** Whether the current form can be submitted. */
@@ -27,7 +28,8 @@ export interface FloatingPanelProps {
   readonly progress?: string
   /** Idle-only callbacks; the owning hook retains the operation's busy lock. */
   readonly onCancel: () => void
-  readonly onSubmit: () => void
+  /** Run the primary action; required whenever submitLabel is present. */
+  readonly onSubmit?: () => void
 }
 
 /** Return whether a key belongs to an in-progress IME composition. */
@@ -42,6 +44,8 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
   const composing = useRef(false)
   const hasDescription = props.description !== undefined && props.description.trim() !== ''
   const canSubmit = props.canSubmit !== false
+  const submitLabel = props.submitLabel
+  const onSubmit = props.onSubmit
   return (
     <div className={overlays.floatingPanelLayer}>
       <div
@@ -67,14 +71,16 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
         }}
       >
         <div className={overlays.floatingPanelBody}>
-          <div id={titleId} className={overlays.confirmTitle}>
-            {props.title}
-          </div>
-          {hasDescription ? (
-            <div id={descriptionId} className={overlays.confirmDesc}>
-              {props.description}
+          <div className={overlays.floatingPanelHeader}>
+            <div id={titleId} className={overlays.confirmTitle}>
+              {props.title}
             </div>
-          ) : null}
+            {hasDescription ? (
+              <div id={descriptionId} className={overlays.confirmDesc}>
+                {props.description}
+              </div>
+            ) : null}
+          </div>
           {props.children}
           {props.busy && props.progress ? (
             <div className={forms.dialogHint} role='status'>
@@ -95,17 +101,19 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
           >
             {props.cancelLabel}
           </button>
-          <button
-            type='button'
-            className={cx(controls.btn, controls.btnPrimary, overlays.footerButton)}
-            disabled={!props.busy && !canSubmit}
-            aria-disabled={props.busy || !canSubmit ? 'true' : undefined}
-            onClick={() => {
-              if (!props.busy && canSubmit) props.onSubmit()
-            }}
-          >
-            {props.submitLabel}
-          </button>
+          {submitLabel === undefined || onSubmit === undefined ? null : (
+            <button
+              type='button'
+              className={cx(controls.btn, controls.btnPrimary, overlays.footerButton)}
+              disabled={!props.busy && !canSubmit}
+              aria-disabled={props.busy || !canSubmit ? 'true' : undefined}
+              onClick={() => {
+                if (!props.busy && canSubmit) onSubmit()
+              }}
+            >
+              {submitLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>

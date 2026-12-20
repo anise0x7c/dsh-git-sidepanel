@@ -30,13 +30,14 @@ only after configuring the remote. Remove asks for confirmation, removes only
 the chosen remote, and reports a failure without pretending it was removed.
 Cancelling either form SHALL run no Git.
 
-The branch picker SHALL list remote-tracking branches separately as
+The branch section of the toolbar picker panel SHALL list remote-tracking branches separately as
 `remote/branch`, excluding symbolic remote `HEAD` pointers, with the current
 local branch marked and independent loading, failure and empty states for
-local and remote groups. Selecting a remote branch SHALL check out a
-same-named local branch, creating it with that remote branch as upstream when
-missing and leaving an existing local branch's upstream unchanged; failure
-keeps the current branch and reports Git's message.
+local and remote groups. Choosing a remote branch SHALL only mark it pending;
+confirming the toolbar picker SHALL check out a same-named local branch,
+creating it with that remote branch as upstream when missing and leaving an
+existing local branch's upstream unchanged; failure keeps the current branch
+and reports Git's message.
 
 Only one remote operation SHALL run at a time. Success SHALL show a localized
 success notice and refresh summary and graph; failure SHALL use the warning

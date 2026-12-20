@@ -188,8 +188,7 @@
   min-width: 0;
 }
 
-.repoChip,
-.branchChip {
+.pickerChip {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -205,24 +204,24 @@
   cursor: pointer;
 }
 
-.repoChip {
+.pickerChip {
   flex: 0 1 auto;
 }
 
-.repoChip:disabled,
-.branchChip:disabled {
+.pickerChip:disabled {
   color: var(--dsw-alias-label-tertiary);
   cursor: default;
 }
 
-.repoChip > svg:first-child,
-.branchChip > svg:first-child {
+.pickerChip > svg:first-child {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-state-business-primary);
 }
 
-.repoChip > svg:first-child {
-  color: var(--dsw-alias-state-business-primary);
+.branchGlyph {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .repoName,
@@ -250,8 +249,7 @@
 }
 
 @media (hover: hover) {
-  .repoChip:hover:not(:disabled),
-  .branchChip:hover:not(:disabled) {
+  .pickerChip:hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }

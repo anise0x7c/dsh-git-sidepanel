@@ -75,6 +75,11 @@ export function GitPanel({
   const surfaces = usePanelSurfaces(refs, visible, views)
   const { state, dispatch } = surfaces
   const { menu, prompt, card, channel } = state
+  const pickerOpen = prompt?.kind === 'picker'
+  const closePicker = (): void => {
+    dispatch({ type: 'close-prompt', kind: 'picker' })
+    queueMicrotask(() => refs.pickerTrigger.current?.focus())
+  }
   const changeView = useChangeView(changePreference)
   const {
     statusState,
@@ -131,8 +136,9 @@ export function GitPanel({
     repo,
     repoId: repositories.selectedRepoId,
     perform,
-    open: menu === 'branch',
-    closeMenu: surfaces.closeBranchMenu,
+    open: pickerOpen,
+    closePicker,
+    selectRepository: repositories.select,
   })
   const reference = useCommitMenuActions({
     call,
@@ -396,6 +402,27 @@ export function GitPanel({
           ? t('branch.unborn')
           : repo.branch
   const ahead = repo?.ahead ?? 0
+  const pickerModel = {
+    repositories: repositories.repositories,
+    selectedRepoId: branch.picker.repoId,
+    repositoryLoading: repositories.loading,
+    repositoryFailure: repositories.failure,
+    repositoryTruncated: repositories.truncated,
+    hasRepository: branch.picker.hasRepository,
+    branches: branch.branches,
+    remoteBranches: branch.remoteBranches,
+    branchLoading: branch.branchLoading,
+    branchFailure: branch.branchFailure,
+    onSelectRepository: branch.picker.chooseRepository,
+    onRetryRepositories: (): void => {
+      void repositories.reload()
+    },
+    onSelectBranch: branch.picker.chooseBranch,
+    onRetryBranches: (): void => {
+      void branch.loadBranches()
+    },
+    onClose: closePicker,
+  }
   const fold = panelFoldState(openSections, changeGroups)
   const discoveryFailure =
     repositories.failure !== null &&
@@ -454,39 +481,21 @@ export function GitPanel({
     <div className='dshgg-root' data-dsh-git-sidepanel='' ref={root}>
       <RepoHeader
         t={t}
-        wrapRef={refs.wrap}
+        triggerRef={refs.pickerTrigger}
         repo={repo}
         repositories={repositories.repositories}
         selectedRepoId={repositories.selectedRepoId}
-        repoLoading={repositories.loading}
         repoFailure={repositories.failure}
-        repoTruncated={repositories.truncated}
-        repoMenu={menu === 'repo-picker'}
-        onToggleRepoMenu={() => dispatch({ type: 'toggle-menu', menu: 'repo-picker' })}
-        onCloseRepoMenu={() => dispatch({ type: 'close-menu', menu: 'repo-picker' })}
-        onSelectRepository={(repoId) => {
-          repositories.select(repoId)
-          dispatch({ type: 'close-menu', menu: 'repo-picker' })
-        }}
-        onRetryRepositories={() => {
-          void repositories.reload()
+        pickerOpen={pickerOpen}
+        onTogglePicker={() => {
+          if (pickerOpen) closePicker()
+          else dispatch({ type: 'open-prompt', prompt: { kind: 'picker' } })
         }}
         branchLabel={branchLabel}
         ahead={ahead}
         behind={repo?.behind ?? 0}
         busy={busy}
         progress={progress}
-        branchMenu={menu === 'branch'}
-        branches={branch.branches}
-        remoteBranches={branch.remoteBranches}
-        branchLoading={branch.branchLoading}
-        branchFailure={branch.branchFailure}
-        onToggleMenu={() => dispatch({ type: 'toggle-menu', menu: 'branch' })}
-        onPickBranch={branch.checkout}
-        onPickRemote={branch.checkoutRemote}
-        onRetryBranches={() => {
-          void branch.loadBranches()
-        }}
         onRefresh={refreshAll}
         toolbarMenu={menu === 'toolbar'}
         onToggleToolbarMenu={() => dispatch({ type: 'toggle-menu', menu: 'toolbar' })}
@@ -683,7 +692,7 @@ export function GitPanel({
               submit={() => {
                 actions.confirmAction()
                 // A confirmed write may delete a remote branch or undo a
-                // commit, so the branch picker's lazy cache is stale now.
+                // commit, so the toolbar picker's lazy branch cache is stale now.
                 branch.resetBranches()
               }}
             />
@@ -691,6 +700,8 @@ export function GitPanel({
             <PanelPrompt t={t} busy={busy} kind='reference' model={reference} />
           ) : prompt.kind === 'scm' ? (
             <PanelPrompt t={t} busy={busy} kind='scm' model={scm.form} />
+          ) : prompt.kind === 'picker' ? (
+            <PanelPrompt t={t} busy={busy} kind='picker' model={pickerModel} />
           ) : (
             <PanelPrompt
               t={t}

@@ -35,7 +35,7 @@ export const HOOK_FUNCTION_LINES: Readonly<Record<string, number>> = {
 /** Recorded widest-return member counts of the hooks over {@link HOOK_LIMITS}. */
 export const HOOK_RETURN_MEMBERS: Readonly<Record<string, number>> = {
   'src/client/panel/hooks/useChangeActions.ts': 13,
-  'src/client/panel/hooks/usePanelSurfaces.ts': 20,
+  'src/client/panel/hooks/usePanelSurfaces.ts': 19,
   'src/client/panel/hooks/useRemoteActions.ts': 21,
 }
 

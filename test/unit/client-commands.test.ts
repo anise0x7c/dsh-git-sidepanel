@@ -75,7 +75,9 @@ function recordingPanel(options: { repo?: RepositoryStatus | null; busy?: string
     confirm: { current: null },
     mounted: { current: true },
     watching: { current: false },
-    wrap: { current: null },
+    setBusy: () => {},
+    subscribeBusy: () => () => {},
+    pickerTrigger: { current: null },
   } as PanelRefs
   const t: LocaleBinder = (key, params) =>
     params === undefined ? key : `${key}:${JSON.stringify(params)}`

@@ -1,6 +1,7 @@
 /**
- * Branch picker state: local and remote-tracking branch lists, their
- * loading/failure flags, and the checkouts its rows run.
+ * Branch picker state: the toolbar picker's repository and branch choices, the
+ * applied repository's local and remote-tracking branch lists, and the
+ * checkouts those choices run.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -14,19 +15,33 @@ import type {
   SessionCall,
 } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { CHECKOUT_COMMANDS } from '../commands/checkout.ts'
 import type { CommandContext, CommandSurface } from '../commands/context.ts'
-import { runCommand } from '../commands/run.ts'
 import type { PanelRefs } from '../menu.ts'
-import { useMenuDismiss } from '../menu-popover.tsx'
+import {
+  checkoutChoice,
+  createCheckoutRunners,
+  type PickerBranchChoice,
+} from '../picker-branches.ts'
 import { useRequestGuard } from './guards.ts'
 import type { Perform } from './useChangeActions.ts'
 
+/** Choices the toolbar picker applies at once while its panel stays open. */
+export interface PickerState {
+  /** Repository the picker targets, or null without one. */
+  readonly repoId: string | null
+  /** Whether the target repository can show branches. */
+  readonly hasRepository: boolean
+  /** Switch the applied repository; the picker panel stays open. */
+  readonly chooseRepository: (repoId: string) => void
+  /** Check out one branch in the applied repository; the picker panel stays open. */
+  readonly chooseBranch: (branch: PickerBranchChoice) => void
+}
+
 /** Inputs of {@link useBranches}. */
 export interface UseBranchesOptions {
-  /** Panel RPC caller. */
+  /** Panel RPC caller bound to the applied repository. */
   readonly call: RepositoryCall
-  /** Session-scoped RPC caller for command contexts. */
+  /** Session-scoped RPC caller for command contexts and other repositories. */
   readonly sessionCall: SessionCall
   /** Locale binder. */
   readonly t: LocaleBinder
@@ -34,14 +49,16 @@ export interface UseBranchesOptions {
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
-  /** Selected repository identity; the cached list resets on a switch. */
+  /** Applied repository identity; the cached list resets on a switch. */
   readonly repoId: string | null
   /** Busy-locked action wrapper. */
   readonly perform: Perform
-  /** Whether the panel shows this dropdown open. */
+  /** Whether the panel shows this picker panel open. */
   readonly open: boolean
-  /** Ask the panel to close the dropdown. */
-  readonly closeMenu: () => void
+  /** Ask the panel to close the picker panel. */
+  readonly closePicker: () => void
+  /** Apply one repository selection to the panel. */
+  readonly selectRepository: (repoId: string) => void
 }
 
 /** Branch-picker state and handlers. */
@@ -54,26 +71,28 @@ export interface BranchesState {
   readonly branchLoading: boolean
   /** Failed branch-list read. */
   readonly branchFailure: Failure | null
-  /** Load the branch list. */
+  /** Load the applied repository's branch list. */
   readonly loadBranches: () => Promise<void>
-  /** Check out one local branch. */
+  /** Check out one local branch in the applied repository. */
   readonly checkout: (branch: string) => void
-  /** Check out a local branch for one remote-tracking branch. */
-  readonly checkoutRemote: (remote: string, branch: string) => void
   /** Discard the cached branch list after a reference mutation. */
   readonly resetBranches: () => void
+  /** Repository and branch choices of the toolbar picker. */
+  readonly picker: PickerState
 }
 
 /**
- * Own the branch dropdown. The list loads lazily on first open, and a checkout
- * runs through the shared command runner so it gets the guard, the busy lock
- * and the refresh; the picker keeps its own follow-up work and stays silent on
- * a local checkout, because the dropdown itself already reports the choice.
+ * Own the toolbar picker's repository and branch choices. The applied
+ * repository's list loads lazily, and each choice applies at once: a
+ * repository row switches the panel and a branch row checks out, while the
+ * floating panel stays open so the next choice can follow. Every write runs
+ * through the shared command runner and the panel's busy lock.
  * @param options - hook inputs.
  * @returns branch state and handlers.
  */
 export function useBranches(options: UseBranchesOptions): BranchesState {
-  const { call, sessionCall, t, refs, repo, repoId, perform, open, closeMenu } = options
+  const { call, sessionCall, t, refs, repo, repoId, perform, open, closePicker, selectRepository } =
+    options
   const [branches, setBranches] = useState<BranchInfo[] | null>(null)
   const [remoteBranches, setRemoteBranches] = useState<RemoteBranchInfo[] | null>(null)
   const [branchLoading, setBranchLoading] = useState(false)
@@ -81,13 +100,17 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   const guard = useRequestGuard(refs)
   const repoIdRef = useRef(repoId)
   repoIdRef.current = repoId
+  const callRef = useRef(call)
+  callRef.current = call
 
   const loadBranches = useCallback(async (): Promise<void> => {
     const originRepoId = repoIdRef.current
+    const originCall = callRef.current
+    if (originRepoId === null || originCall === null) return
     const token = guard.begin()
     if (guard.mounted()) setBranchLoading(true)
     try {
-      const value = await call('branches')
+      const value = await originCall('branches')
       if (!guard.isCurrent(token) || repoIdRef.current !== originRepoId) return
       setBranches(Array.isArray(value.branches) ? value.branches : [])
       setRemoteBranches(Array.isArray(value.remoteBranches) ? value.remoteBranches : [])
@@ -98,59 +121,56 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
     } finally {
       if (guard.isCurrent(token) && repoIdRef.current === originRepoId) setBranchLoading(false)
     }
-  }, [call, guard])
-
-  useMenuDismiss({
-    open,
-    wrapRef: refs.wrap,
-    onClose: closeMenu,
-  })
-
-  // Opening is the only load trigger. The effect deliberately watches just the
-  // open edge, so a failed read is not retried by a state update and resetting
-  // the cache (checkout) does not start a read while the menu is already open.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only the open edge may start a read.
-  useEffect(() => {
-    if (!open) return
-    if (branches !== null || branchFailure !== null) return
-    void loadBranches()
-  }, [open])
+  }, [guard])
 
   const resetBranches = useCallback((): void => {
     guard.invalidate()
     setBranches(null)
     setRemoteBranches(null)
     setBranchFailure(null)
+    setBranchLoading(false)
   }, [guard])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a repository switch resets the cached branch list.
+  // Switching the applied repository swaps the list, so the previous cache
+  // and its in-flight read belong to that repository and are dropped first.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the cached list belongs to the applied repository, so it resets when the repository changes.
   useEffect(() => {
     resetBranches()
   }, [repoId, resetBranches])
 
+  // Load lazily for the applied repository. A repository change resets the
+  // list first, so this effect starts one read per repository and does not
+  // retry a failure from its own state update.
+  useEffect(() => {
+    if (!open || repoId === null) return
+    if (branches !== null || branchFailure !== null) return
+    void loadBranches()
+  }, [open, repoId, branches, branchFailure, loadBranches])
+
+  // A picker checkout keeps the panel open, so the visible list refreshes in
+  // place instead of emptying while the new answer arrives.
+  const refreshBranches = useCallback((): void => {
+    void loadBranches()
+  }, [loadBranches])
+
   const context: CommandContext = { call, sessionCall, t, repo, refs }
-  const surface: CommandSurface = { prepare: closeMenu, perform }
-  // The picker never refuses a row itself: it closes and lets the shared busy
-  // lock decide, exactly as its dropdown always did.
-  const picker = { guard: 'none' } as const
-  const checkout = (branch: string): void => {
-    runCommand(CHECKOUT_COMMANDS.checkout, context, surface, branch, {
-      ...picker,
-      silent: true,
-      after: resetBranches,
-    })
+  const menuSurface: CommandSurface = { prepare: closePicker, perform }
+  const pickerSurface: CommandSurface = { prepare: () => {}, perform }
+  const menuCheckouts = createCheckoutRunners(context, menuSurface, resetBranches)
+  const pickerCheckouts = createCheckoutRunners(context, pickerSurface, refreshBranches)
+
+  const chooseRepository = (nextRepoId: string): void => {
+    if (nextRepoId === repoId) return
+    selectRepository(nextRepoId)
   }
-  const checkoutRemote = (remote: string, branch: string): void => {
-    runCommand(
-      CHECKOUT_COMMANDS.checkoutTracking,
-      context,
-      surface,
-      { remote, branch },
-      {
-        ...picker,
-        after: resetBranches,
-      },
-    )
+
+  const chooseBranch = (branch: PickerBranchChoice): void => {
+    if (checkoutChoice(branch, branches) === null) return
+    pickerCheckouts.apply(branch, 'repository')
+  }
+
+  const checkout = (branch: string): void => {
+    menuCheckouts.local(branch)
   }
 
   return {
@@ -160,7 +180,12 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
     branchFailure,
     loadBranches,
     checkout,
-    checkoutRemote,
     resetBranches,
+    picker: {
+      repoId,
+      hasRepository: repoId !== null,
+      chooseRepository,
+      chooseBranch,
+    },
   }
 }

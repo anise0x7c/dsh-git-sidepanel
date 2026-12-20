@@ -12,9 +12,12 @@ is the `engines.dsh` range in `package.json`.
   Repositories partition is hidden, opening on the first discovered repository
   instead of the no-repository state and without rediscovering when the
   partition is shown.
-- Show the selected repository beside the toolbar branch selector and switch
-  between discovered repositories from the same toolbar control, even while
-  the Repositories partition is hidden.
+- Show the selected repository and branch in one toolbar picker whose floating
+  panel lists repositories and branches in independently scrolling columns,
+  stacked on narrow panels. Choices apply at once while the panel stays open,
+  a filter narrows both columns, arrow keys move through each list, and the
+  applied repository and current branch are marked; Close or Escape only closes
+  the panel, even while the Repositories partition is hidden.
 - Add independently toggleable **Repositories**, **Workspace** and **Commit
   graph** views, persisted in the active profile without losing hidden state.
 - Give each repository row a Source Control menu and an adaptive Sync or
@@ -23,9 +26,9 @@ is the `engines.dsh` range in `package.json`.
 - Indent repository rows one nesting step inside the Repositories section
   header, like the Workspace's nested groups, and give disclosure controls a
   square hit area.
-- Show ahead and behind counts with up and down arrows in the toolbar branch
-  selector and each tracked repository row's Sync action, unify Sync actions on
-  a double-arrow icon and keep Refresh a single arrow.
+- Show ahead and behind counts with up and down arrows in the toolbar picker's
+  branch summary and each tracked repository row's Sync action, unify Sync
+  actions on a double-arrow icon and keep Refresh a single arrow.
 - Keep commit drafts per repository, drop late answers after switching and keep
   open diff tabs bound to their original repository.
 

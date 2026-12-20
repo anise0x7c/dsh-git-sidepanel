@@ -82,7 +82,7 @@ export interface UseScmActionsOptions {
   readonly requestCommit: (mode: CommitMode) => void
   /** Ask the panel to show a confirmation. */
   readonly setConfirm: (confirm: ConfirmState) => void
-  /** Discard cached reference lists after a menu write (the branch picker). */
+  /** Discard cached reference lists after a menu write (the toolbar picker). */
   readonly onReferencesChanged?: () => void
   /** Stage every unstaged change, through the panel's existing action. */
   readonly stageAll: () => void
@@ -130,7 +130,7 @@ export interface ScmActionsState {
  * Every command closes the menu before it starts (a form prompt closes it and
  * then opens), guards the shared busy lock again, and reports success through
  * the same `perform` wrapper as the inline controls. Reference writes also
- * clear the branch picker's lazy cache, so every menu write goes through one
+ * clear the toolbar picker's lazy branch cache, so every menu write goes through one
  * wrapper here.
  * @param options - panel wiring, repository summary and the borrowed commands.
  * @returns the menu's lists, form bindings and command entry point.
@@ -163,7 +163,7 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
     })
   }
 
-  // Reference writes clear the branch picker's lazy cache as well; every menu
+  // Reference writes clear the toolbar picker's lazy branch cache as well; every menu
   // write uses this wrapper, so a fetch that changes nothing only costs one
   // later read.
   const run: Perform = (name, operation, actionOptions) =>

@@ -1,0 +1,177 @@
+/*
+ * Repository and branch lists inside the toolbar picker's floating panel.
+ * Both columns keep their heading fixed and scroll their own bounded list; the
+ * shared row primitive supplies each row's layout, hover surface and focus
+ * ring, while this module adds the filter, section frames, icon and check
+ * slots, truncating labels and notes around them. A narrow panel stacks the
+ * two columns so names keep their width.
+ */
+
+.pickerBody {
+  container-type: inline-size;
+}
+
+.pickerFilter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+
+.pickerInput {
+  height: 28px;
+  padding: 4px 30px 4px 8px;
+}
+
+.pickerClear {
+  position: absolute;
+  right: 2px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.pickerColumns {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pickerSection {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pickerSection + .pickerSection {
+  padding-left: 8px;
+  border-left: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.pickerHeading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 4px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-12);
+  overflow-wrap: anywhere;
+}
+
+.pickerCount {
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pickerList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  max-height: 220px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pickerGroup {
+  padding: 4px 6px 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+  overflow-wrap: anywhere;
+}
+
+.pickerRow {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: none;
+}
+
+.pickerRow:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pickerRow[aria-current="true"] {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.pickerIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.pickerName {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--dsw-font-xs-13);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pickerPath {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pickerCheck {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  width: 14px;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.pickerNote {
+  padding: 4px 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 360px) {
+  .pickerColumns {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pickerSection {
+    flex: 0 0 auto;
+  }
+
+  .pickerSection + .pickerSection {
+    padding-top: 10px;
+    padding-left: 0;
+    border-top: 0.5px solid var(--dsw-alias-border-l3);
+    border-left: 0;
+  }
+
+  .pickerList {
+    max-height: 176px;
+  }
+
+  .pickerSection:first-child .pickerList {
+    max-height: 88px;
+  }
+}

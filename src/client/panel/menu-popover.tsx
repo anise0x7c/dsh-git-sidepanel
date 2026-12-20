@@ -2,7 +2,7 @@
  * Shared plumbing for the panel's own dropdown menus.
  *
  * One trigger/popup pair (`MoreActionsMenu`) serves the branch toolbar, the
- * commit graph header and the Workspace header, and the branch picker and
+ * commit graph header and the Workspace header, and the toolbar picker and
  * commit action menu share the row primitives and the dismissal rule. The
  * wrapper and popup classes stay unchanged, so the stylesheet and the rendered
  * UI tests keep addressing the same markup.

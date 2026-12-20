@@ -15,6 +15,7 @@ type Prompt =
   | { readonly kind: 'reference'; readonly value: ReferencePrompt }
   | { readonly kind: 'remote'; readonly value: RemoteDialogState }
   | { readonly kind: 'scm'; readonly value: ScmDialogState }
+  | { readonly kind: 'picker' }
 
 type State = PanelSurfaces<Prompt, CommitSummary, OutputChannel>
 type Event = SurfaceEvent<Prompt, CommitSummary, OutputChannel>
@@ -61,10 +62,6 @@ export function usePanelSurfaces(refs: PanelRefs, visible: boolean, views: ViewP
     dispatch({ type: 'close-menu', menu: 'repository' })
   }, [views.repositories, dispatch])
 
-  const closeBranchMenu = useCallback(
-    () => dispatch({ type: 'close-menu', menu: 'branch' }),
-    [dispatch],
-  )
   const closeCommitMenu = useCallback(
     () => dispatch({ type: 'close-menu', menu: 'commit' }),
     [dispatch],
@@ -83,7 +80,6 @@ export function usePanelSurfaces(refs: PanelRefs, visible: boolean, views: ViewP
   return {
     state,
     dispatch,
-    closeBranchMenu,
     closeCommitMenu,
     closeRemoteMenu,
     prepareRemote,

@@ -112,10 +112,23 @@ test('floating CSS fills the pane with equal gutters while preserving content an
   const actions = declarations('.footerButton')
   assert.match(layer, /\binset:\s*4px\s*;/, 'left, right and bottom gutters stay equal')
   assert.match(layer, /\bjustify-content:\s*flex-end\s*;/)
-  assert.match(body, /\bpadding:\s*12px\s+8px\s*;/)
-  assert.match(footer, /\bpadding:\s*10px\s+8px\s*;/)
+  assert.match(body, /\bpadding:\s*14px\s+12px\s*;/)
+  assert.match(footer, /\bpadding:\s*10px\s+12px\s*;/)
   assert.match(actions, /\bpadding:\s*6px\s+12px\s*;/)
   assert.match(actions, /\bmin-height:\s*28px\s*;/)
+})
+
+test('floating CSS gives every prompt title the same weight and heading spacing', () => {
+  const header = declarations('.floatingPanelHeader')
+  const title = declarations('.confirmTitle')
+  const description = declarations('.confirmDesc')
+  assert.match(header, /\bdisplay:\s*flex\s*;/)
+  assert.match(header, /\bflex-direction:\s*column\s*;/)
+  assert.match(header, /\bgap:\s*4px\s*;/)
+  assert.match(header, /\bmargin-bottom:\s*8px\s*;/)
+  assert.match(title, /\bfont:\s*var\(--dsw-font-s-strong-14\)\s*;/)
+  assert.match(title, /\bfont-weight:\s*600\s*;/)
+  assert.doesNotMatch(description, /\bmargin-top\s*:/, 'the heading gap spaces the copy')
 })
 
 test('floating CSS has native frosted enhancement and a solid theme fallback', () => {

@@ -1,5 +1,5 @@
 /**
- * Graph header controls, toolbar progress and the branch picker.
+ * Graph header controls, toolbar progress and the repository/branch picker.
  *
  * Mounts the built bundle over the shared mini React harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
@@ -10,14 +10,18 @@ import { afterEach, test } from 'node:test'
 import { createBranches, createRepo, createStatus } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import {
+  buttonByLabel,
   buttonContaining,
   buttonInside,
   collectElements,
   deferred,
+  dialogInput,
   dispatchDocumentPointerdown,
   disposeUiLifetimes,
   elementText,
   escapeKeydown,
+  finishMotion,
+  floatingPanel,
   graphHeaderButton,
   graphSection,
   hasClass,
@@ -26,6 +30,9 @@ import {
   openRemoteMenu,
   openToolbarMenu,
   openWorkspaceMenu,
+  pickerChip,
+  pickerList,
+  pickerRows,
   toolbarButton,
   workspaceButton,
 } from '../support/ui-panel.ts'
@@ -34,31 +41,49 @@ afterEach(disposeUiLifetimes)
 
 await loadUiPanel()
 
-test('the branch menu loads local branches and checks one out', async () => {
+test('the toolbar picker applies a branch at once and stays open until Close', async () => {
   const mounted = await mountGit()
-  const chip = mounted.harness.findAll(
-    (element) =>
-      element.type === 'button' && String(element.props.className).includes('dshgg-branchChip'),
-  )[0]
-  assert.ok(chip)
-  mounted.harness.click(chip)
+  mounted.harness.click(pickerChip(mounted))
   await mounted.harness.flush()
   assert.ok(mounted.calls.some((call) => call.op === 'branches'))
+  mounted.harness.click(buttonContaining(mounted.harness, 'main'))
+  await mounted.harness.flush()
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'checkout').length,
+    0,
+    'choosing the checked-out branch runs no checkout',
+  )
+  const branchReads = mounted.calls.filter((call) => call.op === 'branches').length
   const feature = buttonContaining(mounted.harness, 'feature/sidebar')
   mounted.harness.click(feature)
   await mounted.harness.flush()
+  assert.equal(
+    pickerChip(mounted).props['aria-expanded'],
+    true,
+    'choosing a branch keeps the panel open',
+  )
   const checkoutCall = mounted.calls.find((call) => call.op === 'checkout')
   assert.equal(checkoutCall?.branch, 'feature/sidebar')
+  assert.equal(checkoutCall?.repoId, 'repo-1')
+  assert.ok(
+    mounted.calls.filter((call) => call.op === 'branches').length > branchReads,
+    'the branch list refreshes after the checkout',
+  )
+  assert.ok(buttonContaining(mounted.harness, 'feature/sidebar'), 'the list stays visible')
+  mounted.harness.click(buttonContaining(mounted.harness, 'action.close'))
+  await mounted.harness.flush()
+  assert.equal(pickerChip(mounted).props['aria-expanded'], false, 'Close dismisses the panel')
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'checkout').length,
+    1,
+    'Close runs no Git command',
+  )
   await mounted.harness.dispose()
 })
 
-test('the toolbar branch chip shows divergence with arrows and counts', async () => {
+test('the toolbar picker branch summary shows divergence with arrows and counts', async () => {
   const mounted = await mountGit()
-  const [chip] = mounted.harness.findAll(
-    (element) =>
-      element.type === 'button' && String(element.props.className).includes('dshgg-branchChip'),
-  )
-  assert.ok(chip)
+  const chip = pickerChip(mounted)
   const [status] = collectElements(chip, (element) => hasClass(element, 'dshgg-syncStatus'))
   assert.ok(status, 'the branch chip renders the shared sync status')
   assert.equal(elementText(status), '2 1', 'the ahead and behind counts stay visible')
@@ -82,7 +107,7 @@ test('the toolbar branch chip shows divergence with arrows and counts', async ()
   await mounted.harness.dispose()
 })
 
-test('the toolbar repository picker switches repositories while Repositories stays hidden', async () => {
+test('the toolbar picker switches repositories at once and keeps the panel open', async () => {
   const alpha = {
     repoId: 'repo-a',
     name: 'alpha',
@@ -105,6 +130,10 @@ test('the toolbar repository picker switches repositories while Repositories sta
       repositories: [alpha, beta],
       truncated: false,
     },
+    branchesByRepo: {
+      'repo-a': createBranches(['main', 'feature/sidebar'], 'main'),
+      'repo-b': createBranches(['beta-main', 'beta-feature'], 'beta-main'),
+    },
     statusPages: [
       createStatus({
         repo: createRepo({ root: '/repo/alpha', cwd: '/repo/alpha', branch: 'alpha-branch' }),
@@ -115,84 +144,171 @@ test('the toolbar repository picker switches repositories while Repositories sta
     ],
   })
   const chip = (): TestElement => {
-    const [element] = mounted.harness.findAll(
-      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-repoChip'),
-    )
-    assert.ok(element, 'no repository chip rendered')
-    return element
+    return pickerChip(mounted)
   }
   assert.match(elementText(chip()), /alpha/)
   assert.match(mounted.harness.text(), /alpha-branch/)
 
   mounted.harness.click(chip())
   await mounted.harness.flush()
-  assert.equal(chip().props['aria-expanded'], true, 'the repository menu opens')
-  const items = mounted.harness.findAll(
-    (element) => element.type === 'button' && hasClass(element, 'dshgg-menuItem'),
-  )
+  assert.equal(chip().props['aria-expanded'], true, 'the picker panel opens')
+  const items = pickerRows(mounted, 'sections.repositories')
   assert.deepEqual(
     items.map((item) => elementText(item)),
     ['alpha', 'beta'],
     'the picker lists every discovered repository in order',
   )
-  assert.equal(items[0]?.props['aria-checked'], true, 'the selected repository is marked')
-  assert.equal(items[0]?.props.disabled, true, 'the selected repository row is not actionable')
+  assert.deepEqual(
+    pickerRows(mounted, 'branch.heading').map((item) => elementText(item)),
+    ['main', 'feature/sidebar'],
+    'the same picker lists the selected repository branches',
+  )
+  assert.equal(items[0]?.props['aria-current'], 'true', 'the selected repository is marked')
+  assert.equal(items[1]?.props['aria-current'], undefined, 'only the applied repository is marked')
+  assert.notEqual(items[0]?.props.disabled, true, 'the selected repository row stays focusable')
 
   const betaItem = items[1]
   assert.ok(betaItem)
   mounted.harness.click(betaItem)
   await mounted.harness.flush()
-  assert.equal(chip().props['aria-expanded'], false, 'choosing a repository closes the menu')
-  assert.match(elementText(chip()), /beta/)
-  assert.equal(mounted.calls.filter((call) => call.op === 'status').at(-1)?.repoId, 'repo-b')
-  assert.equal(mounted.calls.filter((call) => call.op === 'history').at(-1)?.repoId, 'repo-b')
+  await mounted.harness.flush()
+  assert.equal(chip().props['aria-expanded'], true, 'choosing a repository keeps the panel open')
+  assert.match(elementText(chip()), /beta/, 'the toolbar follows the applied repository at once')
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'status').at(-1)?.repoId,
+    'repo-b',
+    'choosing a repository reads the new repository status',
+  )
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'history').at(-1)?.repoId,
+    'repo-b',
+    'the commit graph follows the applied repository',
+  )
+  const appliedRepositories = pickerRows(mounted, 'sections.repositories')
+  assert.equal(
+    appliedRepositories[1]?.props['aria-current'],
+    'true',
+    'the applied repository is marked',
+  )
+  assert.deepEqual(
+    pickerRows(mounted, 'branch.heading').map((item) => elementText(item)),
+    ['beta-main', 'beta-feature'],
+    'the branch column shows the applied repository branches',
+  )
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'branches').at(-1)?.repoId,
+    'repo-b',
+    'switching a repository reads its branch list',
+  )
+
+  const betaBranch = pickerRows(mounted, 'branch.heading')[1]
+  assert.ok(betaBranch)
+  mounted.harness.click(betaBranch)
+  await mounted.harness.flush()
+  assert.equal(chip().props['aria-expanded'], true, 'choosing a branch keeps the panel open')
+  const checkoutCall = mounted.calls.filter((call) => call.op === 'checkout').at(-1)
+  assert.equal(checkoutCall?.repoId, 'repo-b', 'the checkout runs in the applied repository')
+  assert.equal(checkoutCall?.branch, 'beta-feature', 'the chosen branch is checked out at once')
   assert.match(mounted.harness.text(), /beta-branch/)
   assert.equal(
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-repositoriesHidden')).length,
     1,
     'the Repositories partition stays hidden',
   )
+  mounted.harness.click(buttonContaining(mounted.harness, 'action.close'))
+  await mounted.harness.flush()
+  assert.equal(chip().props['aria-expanded'], false, 'Close dismisses the panel')
   await mounted.harness.dispose()
 })
 
-test('the toolbar repository picker and branch picker exclude each other', async () => {
+test('the toolbar picker opens the shared floating panel with both groups', async () => {
   const mounted = await mountGit()
-  const repoChip = (): TestElement => {
-    const [element] = mounted.harness.findAll(
-      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-repoChip'),
-    )
-    assert.ok(element, 'no repository chip rendered')
-    return element
-  }
-  const branchChip = (): TestElement => {
-    const [element] = mounted.harness.findAll(
-      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-branchChip'),
-    )
-    assert.ok(element, 'no branch chip rendered')
-    return element
-  }
-  mounted.harness.click(repoChip())
+  assert.equal(
+    mounted.harness.findAll(
+      (element) =>
+        element.type === 'button' &&
+        (hasClass(element, 'dshgg-repoChip') || hasClass(element, 'dshgg-branchChip')),
+    ).length,
+    0,
+    'the separate repository and branch triggers are gone',
+  )
+  assert.equal(pickerChip(mounted).props['aria-haspopup'], 'dialog')
+  assert.equal(
+    pickerChip(mounted).children.filter(
+      (child): child is TestElement =>
+        child !== null &&
+        typeof child === 'object' &&
+        !Array.isArray(child) &&
+        child.type === 'svg',
+    ).length,
+    1,
+    'the picker trigger draws its repository icon without a dropdown chevron',
+  )
+  mounted.harness.click(pickerChip(mounted))
   await mounted.harness.flush()
-  assert.equal(repoChip().props['aria-expanded'], true)
-  mounted.harness.click(branchChip())
+  assert.equal(pickerChip(mounted).props['aria-expanded'], true, 'the combined picker opens')
+  const { dialog, footer } = floatingPanel(mounted.harness, false, 1)
+  assert.equal(dialog.props['aria-label'], 'picker.label')
+  assert.equal(
+    mounted.harness.findAll((element) => element.props.role === 'menu').length,
+    0,
+    'the picker no longer renders a dropdown menu',
+  )
+  assert.match(elementText(footer), /action\.close/, 'the panel offers a close action')
+  assert.doesNotMatch(elementText(footer), /action\.confirm/, 'choices apply without confirm')
+  const filter = dialogInput(mounted, 'picker.filter')
+  assert.ok(filter, 'the panel opens with a filter field')
+  assert.equal(filter.props.autoFocus, true, 'the filter field takes focus instead of Close')
+  const [columns] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-pickerColumns'))
+  assert.ok(columns, 'the picker lays its sections out in columns')
+  assert.equal(
+    collectElements(columns, (element) => hasClass(element, 'dshgg-pickerList')).length,
+    2,
+    'repositories and branches keep separate scrolling lists',
+  )
+  assert.deepEqual(
+    pickerRows(mounted, 'sections.repositories').map((item) => elementText(item)),
+    ['repo'],
+  )
+  assert.deepEqual(
+    pickerRows(mounted, 'branch.heading').map((item) => elementText(item)),
+    ['main', 'feature/sidebar'],
+  )
+  mounted.harness.click(pickerChip(mounted))
   await mounted.harness.flush()
-  assert.equal(branchChip().props['aria-expanded'], true, 'the branch picker opens')
-  assert.equal(repoChip().props['aria-expanded'], false, 'the repository picker closes')
-  mounted.harness.click(repoChip())
-  await mounted.harness.flush()
-  assert.equal(repoChip().props['aria-expanded'], true, 'the repository picker opens')
-  assert.equal(branchChip().props['aria-expanded'], false, 'the branch picker closes')
+  assert.equal(pickerChip(mounted).props['aria-expanded'], false, 'the combined picker closes')
+  await finishMotion(mounted.harness)
+  assert.equal(
+    mounted.harness.findAll((element) => element.props.role === 'alertdialog').length,
+    0,
+    'the closed picker panel leaves after its animation',
+  )
   await mounted.harness.dispose()
 })
 
-test('the toolbar repository picker offers retry when discovery fails', async () => {
+test('Close dismisses the toolbar picker without running Git', async () => {
+  const mounted = await mountGit()
+  mounted.harness.click(pickerChip(mounted))
+  await mounted.harness.flush()
+  floatingPanel(mounted.harness, false, 1)
+  const callsBeforeClose = [...mounted.calls]
+  mounted.harness.click(buttonContaining(mounted.harness, 'action.close'))
+  await mounted.harness.flush()
+  assert.equal(pickerChip(mounted).props['aria-expanded'], false, 'the picker panel closes')
+  assert.deepEqual(mounted.calls, callsBeforeClose, 'closing the picker runs no Git command')
+  await finishMotion(mounted.harness)
+  assert.equal(
+    mounted.harness.findAll((element) => element.props.role === 'alertdialog').length,
+    0,
+    'the closed picker panel leaves after its animation',
+  )
+  await mounted.harness.dispose()
+})
+
+test('the toolbar picker offers repository retry when discovery fails', async () => {
   const mounted = await mountGit({ failRepositoryPages: [0] })
   const chip = (): TestElement => {
-    const [element] = mounted.harness.findAll(
-      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-repoChip'),
-    )
-    assert.ok(element, 'no repository chip rendered')
-    return element
+    return pickerChip(mounted)
   }
   assert.equal(chip().props.disabled, false, 'a failed discovery stays reachable for retry')
   mounted.harness.click(chip())
@@ -399,57 +515,37 @@ test('Escape and an outside press close the toolbar menu', async () => {
   await mounted.harness.dispose()
 })
 
-test('the toolbar menu and the branch picker exclude each other', async () => {
+test('the toolbar menu and the picker exclude each other', async () => {
   const mounted = await mountGit()
-  const chip = (): TestElement => {
-    const [found] = mounted.harness.findAll(
-      (element) => element.type === 'button' && hasClass(element, 'dshgg-branchChip'),
-    )
-    assert.ok(found, 'no branch chip rendered')
-    return found
-  }
+  const chip = (): TestElement => pickerChip(mounted)
   await openToolbarMenu(mounted)
   mounted.harness.click(chip())
   await mounted.harness.flush()
   assert.equal(
     toolbarButton(mounted, 'menu.more').props['aria-expanded'],
     false,
-    'opening the branch picker closes the toolbar menu',
+    'opening the picker closes the toolbar menu',
   )
-  assert.equal(chip().props['aria-expanded'], true, 'the branch picker stays open')
+  assert.equal(chip().props['aria-expanded'], true, 'the picker stays open')
   await openToolbarMenu(mounted)
-  assert.equal(
-    chip().props['aria-expanded'],
-    false,
-    'opening the toolbar menu closes the branch picker',
-  )
+  assert.equal(chip().props['aria-expanded'], false, 'opening the toolbar menu closes the picker')
   await mounted.harness.dispose()
 })
 
-test('the Workspace menu and the branch picker exclude each other', async () => {
+test('the Workspace menu and the picker exclude each other', async () => {
   const mounted = await mountGit()
-  const chip = (): TestElement => {
-    const [found] = mounted.harness.findAll(
-      (element) => element.type === 'button' && hasClass(element, 'dshgg-branchChip'),
-    )
-    assert.ok(found, 'no branch chip rendered')
-    return found
-  }
+  const chip = (): TestElement => pickerChip(mounted)
   await openWorkspaceMenu(mounted)
   mounted.harness.click(chip())
   await mounted.harness.flush()
   assert.equal(
     workspaceButton(mounted, 'menu.more').props['aria-expanded'],
     false,
-    'opening the branch picker closes the Workspace menu',
+    'opening the picker closes the Workspace menu',
   )
-  assert.equal(chip().props['aria-expanded'], true, 'the branch picker stays open')
+  assert.equal(chip().props['aria-expanded'], true, 'the picker stays open')
   await openWorkspaceMenu(mounted)
-  assert.equal(
-    chip().props['aria-expanded'],
-    false,
-    'opening the Workspace menu closes the branch picker',
-  )
+  assert.equal(chip().props['aria-expanded'], false, 'opening the Workspace menu closes the picker')
   await mounted.harness.dispose()
 })
 
@@ -596,7 +692,7 @@ test('the overflow menu keeps only actions that are not in the header', async ()
   await mounted.harness.dispose()
 })
 
-test('the branch picker lists remote branches and checks one out', async () => {
+test('the toolbar picker lists remote branches and checks one out at once', async () => {
   const remotes = [
     { name: 'origin/main', remote: 'origin', branch: 'main' },
     { name: 'origin/release/1.0', remote: 'origin', branch: 'release/1.0' },
@@ -604,17 +700,8 @@ test('the branch picker lists remote branches and checks one out', async () => {
   const mounted = await mountGit({
     branches: createBranches(['main', 'feature/sidebar'], 'main', remotes),
   })
-  const chip = (): TestElement => {
-    const [element] = mounted.harness.findAll(
-      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-branchChip'),
-    )
-    assert.ok(element, 'no branch chip rendered')
-    return element
-  }
-  const items = (): TestElement[] =>
-    mounted.harness.findAll(
-      (element) => element.type === 'button' && hasClass(element, 'dshgg-menuItem'),
-    )
+  const chip = (): TestElement => pickerChip(mounted)
+  const items = (): TestElement[] => pickerRows(mounted, 'branch.heading')
   mounted.harness.click(chip())
   await mounted.harness.flush()
   assert.match(mounted.harness.text(), /branch\.remoteHeading/)
@@ -644,12 +731,107 @@ test('the branch picker lists remote branches and checks one out', async () => {
     mounted.calls.filter((call) => call.op === 'history').length > historyBefore,
     'a remote checkout refreshes the graph',
   )
-  mounted.harness.click(chip())
-  await mounted.harness.flush()
   assert.ok(
     mounted.calls.filter((call) => call.op === 'branches').length > branchReads,
     'the branch list is read again after a remote checkout',
   )
+  assert.equal(chip().props['aria-expanded'], true, 'choosing a remote branch keeps the panel open')
+  mounted.harness.click(buttonContaining(mounted.harness, 'action.close'))
+  await finishMotion(mounted.harness)
+  assert.equal(chip().props['aria-expanded'], false, 'Close dismisses the panel')
+  await mounted.harness.dispose()
+})
+
+test('the toolbar picker filters both columns and rows are one keyboard stop each', async () => {
+  const remotes = [
+    { name: 'origin/main', remote: 'origin', branch: 'main' },
+    { name: 'origin/feature/remote', remote: 'origin', branch: 'feature/remote' },
+  ]
+  const mounted = await mountGit({
+    branches: createBranches(['main', 'feature/sidebar', 'release/1.0'], 'main', remotes),
+  })
+  const chip = (): TestElement => pickerChip(mounted)
+  const branches = (): TestElement[] => pickerRows(mounted, 'branch.heading')
+  mounted.harness.click(chip())
+  await mounted.harness.flush()
+  assert.equal(
+    branches().find((row) => elementText(row) === 'main')?.props['aria-current'],
+    'true',
+    'the checked-out branch is marked',
+  )
+  assert.deepEqual(
+    branches().map((row) => row.props.tabIndex),
+    [0, -1, -1, -1, -1],
+    'the branch list is one tab stop with one active row',
+  )
+
+  const input = dialogInput(mounted, 'picker.filter')
+  assert.ok(input)
+  mounted.harness.change(input, 'feat')
+  await mounted.harness.flush()
+  assert.deepEqual(
+    branches().map((row) => elementText(row)),
+    ['feature/sidebar', 'origin/feature/remote'],
+    'the filter narrows the branch column',
+  )
+  assert.match(
+    mounted.harness.text(),
+    /branch\.remoteHeading/,
+    'matching remotes keep their group label',
+  )
+  assert.equal(pickerRows(mounted, 'sections.repositories').length, 0)
+  assert.match(mounted.harness.text(), /picker\.noMatches/, 'an unmatched column says so')
+  mounted.harness.click(buttonByLabel(mounted.harness, 'picker.clear'))
+  await mounted.harness.flush()
+  assert.equal(branches().length, 5, 'clearing the filter restores both groups')
+  assert.equal(dialogInput(mounted, 'picker.filter')?.props.value, '')
+
+  const changed = dialogInput(mounted, 'picker.filter')
+  assert.ok(changed)
+  mounted.harness.change(changed, 'nope')
+  await mounted.harness.flush()
+  assert.equal(branches().length, 0)
+  assert.equal(pickerRows(mounted, 'sections.repositories').length, 0)
+  assert.match(mounted.harness.text(), /picker\.noMatches/, 'an empty result explains itself')
+
+  const cleared = dialogInput(mounted, 'picker.filter')
+  assert.ok(cleared)
+  mounted.harness.change(cleared, '')
+  await mounted.harness.flush()
+  assert.ok(pickerList(mounted, 'branch.heading'), 'the branch column keeps its scrolling list')
+  const active = (): number => branches().findIndex((row) => row.props.tabIndex === 0)
+  const activeRow = (): TestElement => {
+    const row = branches()[active()]
+    assert.ok(row, 'no active picker row')
+    return row
+  }
+  let prevented = false
+  mounted.harness.keydown(activeRow(), {
+    key: 'ArrowDown',
+    preventDefault: () => {
+      prevented = true
+    },
+  })
+  await mounted.harness.flush()
+  assert.ok(prevented, 'arrow keys stay inside the list')
+  assert.equal(active(), 1, 'ArrowDown moves the active row')
+  mounted.harness.keydown(activeRow(), { key: 'End' })
+  await mounted.harness.flush()
+  assert.equal(active(), 4, 'End jumps to the last row')
+  mounted.harness.keydown(activeRow(), { key: 'Home' })
+  await mounted.harness.flush()
+  assert.equal(active(), 0, 'Home returns to the first row')
+  let returned = false
+  mounted.harness.keydown(activeRow(), {
+    key: 'ArrowUp',
+    preventDefault: () => {
+      returned = true
+    },
+  })
+  await mounted.harness.flush()
+  assert.ok(returned, 'ArrowUp from the first row is handled')
+  assert.equal(active(), 0, 'ArrowUp from the first row stays there')
+  mounted.harness.click(buttonContaining(mounted.harness, 'action.close'))
   await mounted.harness.dispose()
 })
 
@@ -657,11 +839,7 @@ test('an empty local branch group still shows the remote group', async () => {
   const mounted = await mountGit({
     branches: createBranches([], '', [{ name: 'origin/main', remote: 'origin', branch: 'main' }]),
   })
-  mounted.harness.click(
-    mounted.harness.findAll(
-      (element) => element.type === 'button' && hasClass(element, 'dshgg-branchChip'),
-    )[0],
-  )
+  mounted.harness.click(pickerChip(mounted))
   await mounted.harness.flush()
   assert.match(mounted.harness.text(), /branch\.remoteHeading/)
   assert.ok(buttonContaining(mounted.harness, 'origin/main'))

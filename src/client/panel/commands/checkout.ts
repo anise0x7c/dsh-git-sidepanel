@@ -1,17 +1,17 @@
 /**
- * Checkout commands of the branch picker and the Source Control menu.
+ * Checkout commands of the toolbar picker's branch section and the Source Control menu.
  *
  * Checking out a local branch is one declaration both surfaces use; the branch
- * picker adds its own follow-up work and stays silent, because its dropdown
- * already closes on the write. Checking out a remote-tracking branch keeps two
- * declarations: the picker names the remote and branch it listed, the menu
- * hands the Host the row it read.
+ * picker adds its own follow-up work and stays silent, refreshing its open
+ * list in place. Checking out a remote-tracking branch keeps two declarations:
+ * the picker names the remote and branch it listed, the menu hands the Host
+ * the row it read.
  */
 
 import type { RemoteBranchInfo } from '../../types/domain.ts'
 import type { NoArgs, PanelCommand } from './context.ts'
 
-/** One remote-tracking branch as the branch picker lists it. */
+/** One remote-tracking branch as the toolbar picker lists it. */
 export interface TrackingBranch {
   /** Remote the branch lives on. */
   readonly remote: string

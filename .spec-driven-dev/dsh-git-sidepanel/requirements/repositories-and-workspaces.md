@@ -2,13 +2,28 @@
 
 The panel SHALL summarize the selected repository with its current branch,
 whether HEAD is detached or has no commits yet, its upstream, and its ahead and
-behind counts. The toolbar branch selector SHALL show nonzero ahead and behind
-counts as up-arrow and down-arrow indicators paired with the counts. The
-toolbar SHALL show the selected repository beside its branch selector and let
-the user switch to any discovered repository from that control, even while the
-Repositories partition is hidden; choosing a repository there SHALL behave
-like choosing its row in the partition. When no repository is discovered for
-the Session, the panel SHALL explain that and offer **New Repository...**,
+behind counts. The toolbar SHALL show the selected repository and branch in one
+picker, showing nonzero ahead and behind counts as up-arrow and down-arrow
+indicators paired with the counts. Opening that picker SHALL present the
+discovered repository choices and the applied repository's branches in one
+bottom-anchored floating panel like the operation prompts, laid out in two
+independently scrolling columns when the panel is wide enough and stacked when
+it is narrow. A filter field SHALL narrow both columns at once, each column
+SHALL show its row count, and the applied repository and checked-out branch
+SHALL be marked; a repository row SHALL show its kind glyph and, for a nested
+repository, its parent path. Choosing a repository or branch there SHALL apply
+at once: a repository row switches the panel to that repository, a branch row
+checks out that local or remote-tracking branch, and choosing the
+already-checked-out branch SHALL run no Git. The panel SHALL stay open after
+either choice and its branch list SHALL refresh in place; it SHALL have no
+confirm action, and **Close** or Escape SHALL only close it and return focus to
+the picker trigger. The user SHALL be able to switch to any discovered
+repository, even while the Repositories partition is hidden, and a repository
+switch there SHALL behave like choosing its row in the partition. Opening the
+picker SHALL focus its filter field, each column SHALL be one keyboard stop
+whose rows the arrow keys, Home and End move through, and rows SHALL be
+unavailable while a write runs. When no repository is discovered for the
+Session, the panel SHALL explain that and offer **New Repository...**,
 **Clone...** and **Refresh** instead of change actions.
 
 The Repositories partition SHALL list the repository containing the Session
@@ -100,10 +115,34 @@ without falling back to a path lookup.
 
 - **GIVEN** the Repositories partition is hidden and two repositories are
   discovered
-- **WHEN** the user picks the second repository from the toolbar repository
-  picker
+- **WHEN** the user picks the second repository from the repository column of
+  the single toolbar picker
 - **THEN** the panel switches its status, branch and graph to that repository
-  while the partition stays hidden
+  at once while the partition stays hidden and the picker stays open
+
+#### Scenario: Repository and branch choices share one picker
+
+- **GIVEN** a repository is selected and the toolbar picker is closed
+- **WHEN** the user opens the toolbar picker
+- **THEN** one floating panel shows the discovered repositories and the applied
+  repository's local and remote-tracking branches in independently scrolling
+  columns, with a filter field and a single Close action
+
+#### Scenario: Choices apply at once and the panel stays open
+
+- **GIVEN** the toolbar picker panel is open with its applied repository and
+  branch
+- **WHEN** the user chooses another repository or branch
+- **THEN** the repository switch or branch checkout runs at once, the row is
+  marked applied, the panel stays open and the branch column refreshes
+- **AND** the checked-out branch runs no checkout when chosen again
+
+#### Scenario: Close the toolbar picker
+
+- **GIVEN** the toolbar picker panel is open
+- **WHEN** the user presses Escape or activates Close
+- **THEN** the panel closes without running Git and focus returns to the toolbar
+  picker trigger
 
 #### Scenario: Create a repository in place
 
@@ -115,7 +154,7 @@ without falling back to a path lookup.
 #### Scenario: Sync divergence indicators
 
 - **GIVEN** a branch tracks an upstream with commits ahead and behind
-- **WHEN** the toolbar branch selector and the repository rows are shown
-- **THEN** the toolbar branch selector shows the ahead and behind counts with
+- **WHEN** the toolbar picker and the repository rows are shown
+- **THEN** the toolbar picker shows the ahead and behind counts with
   up and down arrows, and the tracked row's Sync action shows the same arrows
   and counts

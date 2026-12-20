@@ -1,12 +1,5 @@
 /** The locally drawn menus that share an opening slot. */
-export type PanelMenuKind =
-  | 'branch'
-  | 'commit'
-  | 'remote'
-  | 'repo-picker'
-  | 'repository'
-  | 'toolbar'
-  | 'workspace'
+export type PanelMenuKind = 'commit' | 'remote' | 'repository' | 'toolbar' | 'workspace'
 
 /** One independent menu, operation prompt, and covering card. */
 export interface PanelSurfaces<Prompt extends { readonly kind: string }, Commit, Channel> {
@@ -44,12 +37,17 @@ export function transitionSurfaces<Prompt extends { readonly kind: string }, Com
   event: SurfaceEvent<Prompt, Commit, Channel>,
 ): PanelSurfaces<Prompt, Commit, Channel> {
   switch (event.type) {
-    case 'toggle-menu':
-      return { ...current, menu: current.menu === event.menu ? null : event.menu }
+    case 'toggle-menu': {
+      const menu = current.menu === event.menu ? null : event.menu
+      const prompt = current.prompt?.kind === 'picker' ? null : current.prompt
+      return menu === current.menu && prompt === current.prompt
+        ? current
+        : { ...current, menu, prompt }
+    }
     case 'close-menu':
       return current.menu === event.menu ? { ...current, menu: null } : current
     case 'open-prompt':
-      return { ...current, prompt: event.prompt, remoteIntent: null }
+      return { ...current, menu: null, prompt: event.prompt, remoteIntent: null }
     case 'update-prompt':
       return current.prompt?.kind === event.prompt.kind
         ? { ...current, prompt: event.prompt }
@@ -66,7 +64,7 @@ export function transitionSurfaces<Prompt extends { readonly kind: string }, Com
     case 'prepare-remote':
       return {
         ...current,
-        menu: current.menu === 'branch' || current.menu === 'remote' ? null : current.menu,
+        menu: current.menu === 'remote' ? null : current.menu,
         prompt: null,
         remoteIntent: null,
       }
@@ -91,12 +89,14 @@ export function transitionSurfaces<Prompt extends { readonly kind: string }, Com
       return current.card?.kind === event.kind ? { ...current, card: null } : current
     case 'reset': {
       const card = current.card?.kind === 'output' ? current.card : null
+      // The picker follows the applied repository, so a switch keeps it open.
+      const prompt = current.prompt?.kind === 'picker' ? current.prompt : null
       return current.menu === null &&
-        current.prompt === null &&
+        current.prompt === prompt &&
         current.card === card &&
         current.remoteIntent === null
         ? current
-        : { ...current, menu: null, prompt: null, card, remoteIntent: null }
+        : { ...current, menu: null, prompt, card, remoteIntent: null }
     }
   }
 }

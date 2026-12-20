@@ -103,8 +103,7 @@ src/
       Section.tsx             collapsible section header
       feedback.tsx            empty states
       FloatingPanel.tsx       shared panel-local floating operation surface and actions
-      BranchMenu.tsx          branch picker
-      RepoMenu.tsx            repository picker for the toolbar
+      picker-branches.ts      toolbar picker branch-choice checks and checkout command helpers
       menu-popover.tsx        shared More actions trigger, menu rows and dismissal
       confirm.ts              confirmation wording
       menu.ts                 panel-scoped command wiring
@@ -136,6 +135,7 @@ src/
                               the three-channel output card and the split view; each
                               feature surface keeps its stylesheet beside it
         ScmToolbar.tsx, ScmDialog.tsx Source Control menu rows and the shared SCM forms
+        PickerPanel.tsx       toolbar repository and branch picker floating panel
         graph/                shared SVG artwork, commit row/badge and expanded change-row presentation
       surfaces.ts            pure menu, operation prompt and covering-card transitions
       GitPanel.tsx            Host slot, command and view assembly
@@ -176,7 +176,7 @@ GitPanel -> panel/hooks/* -> { data/caller, panel/menu, panel/menu-popover, pane
 panel/commands/* -> { panel/confirm, panel/scm-dialog, panel/remote-dialog (type-only),
                       hooks/useChangeActions (type-only), panel/menu (type-only) }
 panel/async-guard -> types only; panel/scm-lists -> types only
-panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/RepoMenu, panel/autosize,
+panel/views/* -> { panel/FloatingPanel, panel/Section, panel/autosize,
                   panel/change-groups, panel/change-view, panel/commit-mode, panel/controls,
                   panel/feedback, panel/menu-popover, panel/scm-menu, panel/scm-dialog,
                   panel/rows, panel/split, icons, host-file-icon, menu/trigger,
@@ -324,9 +324,15 @@ output module follows the overlays module in the assembly.
    only move counters; the Git reads still happen when the browser asks.
    Per-panel setup identities invalidate cancelled or superseded asynchronous
    discovery, and registry disposal permanently fences off new watchers.
-   The toolbar's repository picker sits beside the branch picker and switches
-   the same Host-assigned selection whether or not the Repositories partition
-   is shown.
+    The toolbar's single repository and branch picker lists discovered
+    repositories and the target repository's branches in two independently
+    scrolling columns of one floating panel, stacked when the panel is narrow,
+    with a filter field above them. Row choices apply at once: a repository row
+    runs the Host-assigned repository switch, a branch row runs its checkout,
+    and the panel stays open until Close or Escape, whether or not the
+    Repositories partition is shown. A repository switch keeps the picker prompt
+    through the surfaces reset, so its branch column follows the applied
+    repository.
 4. History loads one page for the selected repository identity on mount or when
    that identity changes, and loads more on demand. `history` accepts an
    `offset` for earlier pages and returns commits in `--topo-order` with full
@@ -409,8 +415,8 @@ output module follows the overlays module in the assembly.
    `useChangeActions` runs every variant (Commit, Amend, Commit and Push, Commit
    and Sync) through the same busy lock, committing first and treating a failed
    push or sync as a reported failure that keeps the commit.
-   `FloatingPanel` owns the presentation shared by discard/commit confirmations
-   and reference forms: a non-modal absolute layer anchored inside the panel,
+   `FloatingPanel` owns the presentation shared by discard/commit confirmations,
+   reference forms and the toolbar picker: a non-modal absolute layer anchored inside the panel,
    with native frosted surface tokens, a height-bounded scrolling content area,
    and a separate wrapping action footer. It does not enter the split's flex
     layout. `panel/surfaces.ts` gives menus, operation prompts and the covering
@@ -429,8 +435,10 @@ output module follows the overlays module in the assembly.
    trigger sits inside a scrolling pane opts into the viewport-fixed anchor, so
    the pane's overflow cannot clip its lower rows.
     The five panel-level menus are controlled by the transition rules. The
-    Workspace Source Control menu retains local state and the Host owns its
-    context menu.
+    toolbar picker is an operation prompt instead of a menu: opening a prompt
+    closes any open menu, and opening a menu closes the toolbar picker prompt
+    without dismissing other prompts. The Workspace Source Control menu retains
+    local state and the Host owns its context menu.
     The card's Escape handler preserves menu/prompt priority and does not react
     to an already handled key, a hidden tab or a key in another pane.
    Success and failure notices use a stable callback passed through the Git and
@@ -479,7 +487,7 @@ output module follows the overlays module in the assembly.
    command by name through `panel/commands/run.ts`, which checks the guard,
    retires the menu and then acts, so the same busy lock, Toast and status
    refresh apply as on the inline controls; writes that move references also
-   clear the branch picker's cached lists. The command tables are shared with
+   clear the toolbar picker's cached branch lists. The command tables are shared with
    the graph header's remote menu, so Fetch, Pull, Pull (Rebase), Push, Sync and
    the tag push send one request per command from either surface. Commit
    variants reuse `useChangeActions`: only the plain and combined variants keep

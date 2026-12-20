@@ -18,6 +18,7 @@ import { css as commitBox } from '../panel/views/CommitBox.module.css'
 import { css as commitDetails } from '../panel/views/CommitDetails.module.css'
 import { css as graph } from '../panel/views/graph/graph.module.css'
 import { css as output } from '../panel/views/OutputPanel.module.css'
+import { css as pickerPanel } from '../panel/views/PickerPanel.module.css'
 import { css as repositories } from '../panel/views/RepositoriesSection.module.css'
 import { css as syncStatus } from '../panel/views/SyncStatus.module.css'
 import { css as aiCommitSettings } from '../settings/AiCommitSettings.module.css'
@@ -40,6 +41,7 @@ export const CSS = [
   overlays,
   commitBox,
   commitDetails,
+  pickerPanel,
   syncStatus,
   repositories,
   output,

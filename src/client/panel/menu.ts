@@ -89,8 +89,8 @@ export interface PanelRefs {
   readonly setBusy: (name: string | null) => void
   /** Observe busy operation changes without re-rendering the panel entry. */
   readonly subscribeBusy: (listener: (name: string | null) => void) => () => void
-  /** Branch chip wrapper used for menu dismissal. */
-  readonly wrap: MutableRefObject<HTMLDivElement | null>
+  /** Toolbar picker trigger, restored when its floating panel closes. */
+  readonly pickerTrigger: MutableRefObject<HTMLButtonElement | null>
 }
 
 /**
@@ -104,6 +104,7 @@ export function usePanelRefs(): PanelRefs {
   const confirm = useRef<ConfirmState | null>(null)
   const mounted = useRef(true)
   const watching = useRef(false)
+  const pickerTrigger = useRef<HTMLButtonElement | null>(null)
   const busyListeners = useRef(new Set<(name: string | null) => void>()).current
   const setBusy = useCallback(
     (name: string | null): void => {
@@ -121,7 +122,6 @@ export function usePanelRefs(): PanelRefs {
     },
     [busyListeners],
   )
-  const wrap = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -129,7 +129,7 @@ export function usePanelRefs(): PanelRefs {
     }
   }, [])
   return useMemo(
-    () => ({ inFlight, busy, confirm, mounted, watching, setBusy, subscribeBusy, wrap }),
+    () => ({ inFlight, busy, confirm, mounted, watching, setBusy, subscribeBusy, pickerTrigger }),
     // Every field is a ref or a stable callback, so the identity stays stable.
     [setBusy, subscribeBusy],
   )

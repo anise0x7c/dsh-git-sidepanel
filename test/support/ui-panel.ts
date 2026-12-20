@@ -105,6 +105,8 @@ export interface MountOptions {
   /** Deferred fences awaited before the matching zero-based `history` call answers. */
   historyGates?: (Promise<void> | undefined)[]
   branches?: BranchesResult
+  /** Branch answers by Host-assigned repository identity; falls back to `branches`. */
+  branchesByRepo?: Readonly<Record<string, BranchesResult>>
   commitDetails?: CommitDetails
   /** Message the fake Host returns for `generate-commit-message`. */
   commitMessage?: string
@@ -651,10 +653,17 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
           }),
         }
       }
+      const branchValue =
+        request.op === 'branches' && typeof request.repoId === 'string'
+          ? options.branchesByRepo?.[request.repoId]
+          : undefined
       return {
         ok: true,
         status: 200,
-        json: async () => ({ ok: true, value: responses[request.op] ?? { ok: true } }),
+        json: async () => ({
+          ok: true,
+          value: branchValue ?? responses[request.op] ?? { ok: true },
+        }),
       }
     },
     component: null,
@@ -1043,6 +1052,49 @@ export function toolbarButton(mounted: MountedGit, label: string): TestElement {
   return buttonInside(toolbar, label)
 }
 
+/** Find the toolbar's combined repository and branch picker trigger. */
+export function pickerChip(mounted: MountedGit): TestElement {
+  const [chip] = mounted.harness.findAll(
+    (element) => element.type === 'button' && hasClass(element, 'dshgg-pickerChip'),
+  )
+  assert.ok(chip, 'no toolbar picker rendered')
+  return chip
+}
+
+/** Find one labelled group in the open toolbar picker. */
+export function pickerGroup(mounted: MountedGit, label: string): TestElement {
+  const [group] = mounted.harness.findAll(
+    (element) =>
+      (element.props.role === 'group' || element.type === 'fieldset') &&
+      element.props['aria-label'] === label,
+  )
+  assert.ok(group, `no picker group labelled "${label}"`)
+  return group
+}
+
+/** List the rows of one group in the open toolbar picker panel. */
+export function pickerRows(mounted: MountedGit, label: string): TestElement[] {
+  return collectElements(
+    pickerGroup(mounted, label),
+    (element) => element.type === 'button' && hasClass(element, 'dshgg-pickerRow'),
+  )
+}
+
+/** Find the scrolling list of one group in the open toolbar picker panel. */
+export function pickerList(mounted: MountedGit, label: string): TestElement {
+  const [list] = collectElements(pickerGroup(mounted, label), (element) =>
+    hasClass(element, 'dshgg-pickerList'),
+  )
+  assert.ok(list, `no picker list in the group labelled "${label}"`)
+  return list
+}
+
+/** Open the toolbar picker panel and let its branch read settle. */
+export async function openPickerPanel(mounted: MountedGit): Promise<void> {
+  mounted.harness.click(pickerChip(mounted))
+  await mounted.harness.flush()
+}
+
 /** Find the Workspace section. */
 export function workspaceSection(mounted: MountedGit): TestElement {
   const [section] = mounted.harness.findAll(
@@ -1171,6 +1223,7 @@ export function commitMenuItem(mounted: MountedGit, action: string): TestElement
 export function floatingPanel(
   harness: TestHarness,
   description = true,
+  actions = 2,
 ): {
   dialog: TestElement
   body: TestElement
@@ -1195,7 +1248,11 @@ export function floatingPanel(
   assert.ok(dialog.children.includes(body) && dialog.children.includes(footer))
   assert.ok(dialog.children.indexOf(body) < dialog.children.indexOf(footer))
   assert.equal(collectElements(body, (element) => element === footer).length, 0)
-  assert.equal(collectElements(footer, (element) => element.type === 'button').length, 2)
+  assert.equal(
+    collectElements(footer, (element) => element.type === 'button').length,
+    actions,
+    'the prompt footer exposes its expected actions',
+  )
   const describedBy = dialog.props['aria-describedby']
   if (description) {
     assert.equal(typeof describedBy, 'string', 'copy is associated with the dialog')

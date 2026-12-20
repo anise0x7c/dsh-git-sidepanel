@@ -34,6 +34,7 @@ import {
   openToolbarGroup,
   openWorkspaceMenu,
   outputCard,
+  pickerChip,
   remoteMenuItem,
   remotesCalls,
 } from '../support/ui-panel.ts'
@@ -252,20 +253,14 @@ test('Escape and an outside pointerdown close the remote menu', async () => {
   await mounted.harness.dispose()
 })
 
-test('the branch picker and remote menu never stay open together', async () => {
+test('the toolbar picker and remote menu never stay open together', async () => {
   const mounted = await mountGit()
-  const chip = (): TestElement => {
-    const [element] = mounted.harness.findAll(
-      (element) => element.type === 'button' && hasClass(element, 'dshgg-branchChip'),
-    )
-    assert.ok(element, 'no branch chip rendered')
-    return element
-  }
+  const chip = (): TestElement => pickerChip(mounted)
   mounted.harness.click(chip())
   await mounted.harness.flush()
   assert.equal(chip().props['aria-expanded'], true)
   await openRemoteMenu(mounted)
-  assert.equal(chip().props['aria-expanded'], false, 'the remote menu closes the branch picker')
+  assert.equal(chip().props['aria-expanded'], false, 'the remote menu closes the toolbar picker')
   assert.ok(mounted.harness.findAll((element) => hasClass(element, 'dshgg-menuItem')).length > 0)
   mounted.harness.click(chip())
   await mounted.harness.flush()
@@ -278,7 +273,7 @@ test('the branch picker and remote menu never stay open together', async () => {
         elementText(element) === 'remote.sync',
     ).length,
     0,
-    'the branch picker closes the remote menu',
+    'the toolbar picker closes the remote menu',
   )
   await mounted.harness.dispose()
 })
