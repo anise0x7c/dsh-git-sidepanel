@@ -47,7 +47,7 @@ test('nested repository rows indent without an auxiliary guide layer', () => {
   assert.doesNotMatch(css, /repeating-linear-gradient\(/)
 })
 
-test('repository disclosure controls are square and sit in the previous indent step with an inset hover layer', () => {
+test('repository disclosure controls are square and sit in the reserved disclosure column with an inset hover layer', () => {
   const disclosure = declarationsOf('.disclosure')
   const highlight = declarationsOf('.disclosure::before')
   assert.match(disclosure, /position:\s*absolute\s*;/)

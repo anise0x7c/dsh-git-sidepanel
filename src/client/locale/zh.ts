@@ -189,7 +189,7 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'sections.graph': '提交图',
   'views.notSaved': '视图选择未保存到配置，但在此面板内仍然生效。',
   'repositories.missing': '之前选择的存储库已不可用。',
-  'repositories.discovered': '发现 {n} 个仓库',
+  'repositories.discovered': '工作区下发现 {n} 个仓库，工作区本身没有仓库',
   'repositories.picker': '切换存储库',
   'picker.label': '切换存储库和分支',
   'picker.filter': '搜索存储库和分支',

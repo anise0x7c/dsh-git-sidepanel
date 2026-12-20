@@ -31,12 +31,11 @@ directory and repositories below it as a tree indented under their nearest
 enclosing repository. Rows SHALL show the repository name and kind, mark and
 focus the selected repository, and switch on pointer, Enter or Space;
 repositories that enclose others SHALL offer a disclosure that hides or shows
-their subtree without selecting it. Top-level repository rows SHALL sit one
-nesting step inside the section header's title inset, like the Workspace's
-nested groups, so section content never sits to the left of the header; each
-nested level adds the shared nesting step. A repository's disclosure control
-SHALL offer a square hit area that keeps its twisty in the preceding nesting
-  column. A Session directory that is not itself a
+their subtree without selecting it. Top-level repository rows SHALL use the shared
+row padding with no extra inset, and a nested repository list SHALL reserve a
+disclosure column so each nested level adds the shared nesting step. A
+repository's disclosure control SHALL offer a square hit area that keeps its
+twisty in the reserved disclosure column. A Session directory that is not itself a
   repository SHALL show the found count in the Repositories partition and
   select the default repository when descendants exist; only zero repositories
   show the empty state. Discovery SHALL include the containing repository and

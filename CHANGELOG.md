@@ -23,9 +23,9 @@ is the `engines.dsh` range in `package.json`.
 - Give each repository row a Source Control menu and an adaptive Sync or
   Publish Branch action, and address all repository operations by Host-assigned
   identity.
-- Indent repository rows one nesting step inside the Repositories section
-  header, like the Workspace's nested groups, and give disclosure controls a
-  square hit area.
+- Start top-level repository rows at the shared row padding without the
+  section-header indent, reserve the disclosure column only when repositories
+  are nested, and give disclosure controls a square hit area.
 - Show ahead and behind counts with up and down arrows in the toolbar picker's
   branch summary and each tracked repository row's Sync action, unify Sync
   actions on a double-arrow icon and keep Refresh a single arrow.

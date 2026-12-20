@@ -196,7 +196,8 @@ export const en = {
   'sections.graph': 'Commit graph',
   'views.notSaved': 'The view choice was not saved to the profile; it still applies in this panel.',
   'repositories.missing': 'The previously selected repository is no longer available.',
-  'repositories.discovered': 'Found {n} repositories',
+  'repositories.discovered':
+    'Found {n} repositories under the workspace; the workspace itself is not a repository',
   'repositories.picker': 'Switch repository',
   'picker.label': 'Switch repository and branch',
   'picker.filter': 'Filter repositories and branches',
