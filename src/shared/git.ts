@@ -88,9 +88,6 @@ export interface StatusResult {
   files: ChangeEntry[]
 }
 
-/** Scope of one repository discovery request. */
-export type RepositoryScope = 'current' | 'descendants'
-
 /** What kind of work tree a discovered repository is. */
 export type RepositoryKind = 'repository' | 'submodule' | 'worktree'
 
@@ -643,8 +640,7 @@ export type RepositoryOperation = Exclude<GitGraphOperation, SessionOperation>
 
 /** Operation arguments of the Session-scoped operations. */
 export interface SessionPayloads {
-  /** `scope` selects only the containing repository or also descendants. */
-  repositories: { scope: RepositoryScope }
+  repositories: Record<never, never>
   /** `repoIds` are the Host-assigned identities to classify for row actions. */
   'repository-sync-states': { repoIds: string[] }
   /** `settings` previews unsaved values; omitted settings use the saved ones. */

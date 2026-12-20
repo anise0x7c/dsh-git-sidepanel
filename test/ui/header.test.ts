@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { createBranches } from '../support/fixtures.ts'
+import { createBranches, createRepo, createStatus } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
 import {
   buttonContaining,
@@ -79,6 +79,129 @@ test('the toolbar branch chip shows divergence with arrows and counts', async ()
     paths.some((d) => /^M8 3\.2v9\.3/.test(d)),
     'a down arrow marks the behind count',
   )
+  await mounted.harness.dispose()
+})
+
+test('the toolbar repository picker switches repositories while Repositories stays hidden', async () => {
+  const alpha = {
+    repoId: 'repo-a',
+    name: 'alpha',
+    root: '/repo/alpha',
+    relativePath: 'alpha',
+    containsSession: false,
+    kind: 'repository' as const,
+  }
+  const beta = {
+    repoId: 'repo-b',
+    name: 'beta',
+    root: '/repo/beta',
+    relativePath: 'beta',
+    containsSession: false,
+    kind: 'repository' as const,
+  }
+  const mounted = await mountGit({
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [alpha, beta],
+      truncated: false,
+    },
+    statusPages: [
+      createStatus({
+        repo: createRepo({ root: '/repo/alpha', cwd: '/repo/alpha', branch: 'alpha-branch' }),
+      }),
+      createStatus({
+        repo: createRepo({ root: '/repo/beta', cwd: '/repo/beta', branch: 'beta-branch' }),
+      }),
+    ],
+  })
+  const chip = (): TestElement => {
+    const [element] = mounted.harness.findAll(
+      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-repoChip'),
+    )
+    assert.ok(element, 'no repository chip rendered')
+    return element
+  }
+  assert.match(elementText(chip()), /alpha/)
+  assert.match(mounted.harness.text(), /alpha-branch/)
+
+  mounted.harness.click(chip())
+  await mounted.harness.flush()
+  assert.equal(chip().props['aria-expanded'], true, 'the repository menu opens')
+  const items = mounted.harness.findAll(
+    (element) => element.type === 'button' && hasClass(element, 'dshgg-menuItem'),
+  )
+  assert.deepEqual(
+    items.map((item) => elementText(item)),
+    ['alpha', 'beta'],
+    'the picker lists every discovered repository in order',
+  )
+  assert.equal(items[0]?.props['aria-checked'], true, 'the selected repository is marked')
+  assert.equal(items[0]?.props.disabled, true, 'the selected repository row is not actionable')
+
+  const betaItem = items[1]
+  assert.ok(betaItem)
+  mounted.harness.click(betaItem)
+  await mounted.harness.flush()
+  assert.equal(chip().props['aria-expanded'], false, 'choosing a repository closes the menu')
+  assert.match(elementText(chip()), /beta/)
+  assert.equal(mounted.calls.filter((call) => call.op === 'status').at(-1)?.repoId, 'repo-b')
+  assert.equal(mounted.calls.filter((call) => call.op === 'history').at(-1)?.repoId, 'repo-b')
+  assert.match(mounted.harness.text(), /beta-branch/)
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-repositoriesHidden')).length,
+    1,
+    'the Repositories partition stays hidden',
+  )
+  await mounted.harness.dispose()
+})
+
+test('the toolbar repository picker and branch picker exclude each other', async () => {
+  const mounted = await mountGit()
+  const repoChip = (): TestElement => {
+    const [element] = mounted.harness.findAll(
+      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-repoChip'),
+    )
+    assert.ok(element, 'no repository chip rendered')
+    return element
+  }
+  const branchChip = (): TestElement => {
+    const [element] = mounted.harness.findAll(
+      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-branchChip'),
+    )
+    assert.ok(element, 'no branch chip rendered')
+    return element
+  }
+  mounted.harness.click(repoChip())
+  await mounted.harness.flush()
+  assert.equal(repoChip().props['aria-expanded'], true)
+  mounted.harness.click(branchChip())
+  await mounted.harness.flush()
+  assert.equal(branchChip().props['aria-expanded'], true, 'the branch picker opens')
+  assert.equal(repoChip().props['aria-expanded'], false, 'the repository picker closes')
+  mounted.harness.click(repoChip())
+  await mounted.harness.flush()
+  assert.equal(repoChip().props['aria-expanded'], true, 'the repository picker opens')
+  assert.equal(branchChip().props['aria-expanded'], false, 'the branch picker closes')
+  await mounted.harness.dispose()
+})
+
+test('the toolbar repository picker offers retry when discovery fails', async () => {
+  const mounted = await mountGit({ failRepositoryPages: [0] })
+  const chip = (): TestElement => {
+    const [element] = mounted.harness.findAll(
+      (candidate) => candidate.type === 'button' && hasClass(candidate, 'dshgg-repoChip'),
+    )
+    assert.ok(element, 'no repository chip rendered')
+    return element
+  }
+  assert.equal(chip().props.disabled, false, 'a failed discovery stays reachable for retry')
+  mounted.harness.click(chip())
+  await mounted.harness.flush()
+  assert.match(mounted.harness.text(), /git said no/)
+  mounted.harness.click(buttonContaining(mounted.harness, 'retry'))
+  await mounted.harness.flush()
+  assert.match(elementText(chip()), /repo/)
+  assert.equal(mounted.calls.filter((call) => call.op === 'repositories').length, 2)
   await mounted.harness.dispose()
 })
 

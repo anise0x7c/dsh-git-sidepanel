@@ -1,30 +1,65 @@
 /**
- * Panel toolbar: the branch chip with its picker dropdown and the refresh
- * control.
+ * Panel toolbar: the repository and branch pickers with their dropdowns, and
+ * the refresh control.
  */
 
 import * as React from 'react'
-import { ChevronDownIcon, GitBranchIcon, RefreshIcon } from '../../icons.tsx'
+import {
+  ArchiveIcon,
+  ChevronDownIcon,
+  GitBranchIcon,
+  RefreshIcon,
+  RepoIcon,
+  RepoSelectedIcon,
+  WorktreeIcon,
+} from '../../icons.tsx'
 import chrome from '../../styles/chrome.module.css'
 import { cx } from '../../styles/cx.ts'
 import foundation from '../../styles/foundation.module.css'
 import menus from '../../styles/menus.module.css'
-import type { BranchInfo, Failure, RemoteBranchInfo, RepositoryStatus } from '../../types/domain.ts'
+import type {
+  BranchInfo,
+  Failure,
+  RemoteBranchInfo,
+  RepositoryEntry,
+  RepositoryStatus,
+} from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { BranchMenu } from '../BranchMenu.tsx'
 import { IconButton } from '../controls.tsx'
-import { MenuItem, MenuSeparator, MoreActionsMenu } from '../menu-popover.tsx'
+import { MenuItem, MenuSeparator, MoreActionsMenu, useMenuDismiss } from '../menu-popover.tsx'
+import { RepoMenu } from '../RepoMenu.tsx'
 import type { ViewName, ViewPreference } from '../view-preference.ts'
 import { SyncStatus } from './SyncStatus.tsx'
 
 /** Props of the panel toolbar. */
-export interface BranchHeaderProps {
+export interface RepoHeaderProps {
   /** Locale binder. */
   readonly t: LocaleBinder
-  /** Ref for the chip wrapper (outside-click dismissal). */
+  /** Ref for the picker wrapper (outside-click dismissal). */
   readonly wrapRef: React.RefObject<HTMLDivElement | null>
   /** Repository record, or null. */
   readonly repo: RepositoryStatus | null
+  /** Discovered repositories in display order. */
+  readonly repositories: readonly RepositoryEntry[]
+  /** Selected Host-assigned identity, or null. */
+  readonly selectedRepoId: string | null
+  /** Repository discovery loading state. */
+  readonly repoLoading: boolean
+  /** Failed repository discovery, if any. */
+  readonly repoFailure: Failure | null
+  /** Whether repository discovery left the list incomplete. */
+  readonly repoTruncated: boolean
+  /** Whether the repository picker is open. */
+  readonly repoMenu: boolean
+  /** Open or close the repository picker. */
+  readonly onToggleRepoMenu: () => void
+  /** Close the repository picker. */
+  readonly onCloseRepoMenu: () => void
+  /** Switch to one discovered repository. */
+  readonly onSelectRepository: (repoId: string) => void
+  /** Retry repository discovery. */
+  readonly onRetryRepositories: () => void
   /** Resolved branch label. */
   readonly branchLabel: string | null
   /** Commits ahead of upstream. */
@@ -74,12 +109,61 @@ export interface BranchHeaderProps {
  * @param props - toolbar props.
  * @returns toolbar element.
  */
-export function BranchHeader(props: BranchHeaderProps): React.ReactElement {
+export function RepoHeader(props: RepoHeaderProps): React.ReactElement {
   const t = props.t
   const repo = props.repo
+  const selectedEntry = props.repositories.find((entry) => entry.repoId === props.selectedRepoId)
+  useMenuDismiss({
+    open: props.repoMenu,
+    wrapRef: props.wrapRef,
+    onClose: props.onCloseRepoMenu,
+  })
+  const repoDisabled =
+    props.busy !== null || (props.repositories.length === 0 && props.repoFailure === null)
+  const repoTitle =
+    selectedEntry === undefined
+      ? t('noRepo.title')
+      : `${selectedEntry.name} \u00b7 ${t('repositories.picker')}`
   return (
     <div className={chrome.toolbar}>
-      <div className={chrome.branchWrap} ref={props.wrapRef}>
+      <div className={chrome.repoWrap} ref={props.wrapRef}>
+        <button
+          type='button'
+          className={chrome.repoChip}
+          onClick={props.onToggleRepoMenu}
+          disabled={repoDisabled}
+          aria-haspopup='menu'
+          aria-expanded={props.repoMenu}
+          aria-label={selectedEntry?.name ?? t('noRepo.title')}
+          title={repoTitle}
+        >
+          {selectedEntry === undefined ? (
+            <RepoIcon size={14} />
+          ) : selectedEntry.kind === 'submodule' ? (
+            <ArchiveIcon size={14} />
+          ) : selectedEntry.kind === 'worktree' ? (
+            <WorktreeIcon size={14} />
+          ) : (
+            <RepoSelectedIcon size={14} />
+          )}
+          {selectedEntry === undefined ? null : (
+            <span className={chrome.repoName}>{selectedEntry.name}</span>
+          )}
+          <ChevronDownIcon size={12} />
+        </button>
+        {props.repoMenu ? (
+          <RepoMenu
+            t={t}
+            repositories={props.repositories}
+            selectedRepoId={props.selectedRepoId}
+            loading={props.repoLoading}
+            failure={props.repoFailure}
+            truncated={props.repoTruncated}
+            busy={props.busy !== null}
+            onSelect={props.onSelectRepository}
+            onRetry={props.onRetryRepositories}
+          />
+        ) : null}
         <button
           type='button'
           className={chrome.branchChip}

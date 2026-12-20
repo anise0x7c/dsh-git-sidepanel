@@ -29,7 +29,6 @@ import { useRemoteActions } from './hooks/useRemoteActions.ts'
 import { useRepositoryRows } from './hooks/useRepositoryRows.ts'
 import { createMenuTargets, usePanelRefs } from './menu.ts'
 import type { ViewPreferenceSource } from './view-preference.ts'
-import { BranchHeader } from './views/BranchHeader.tsx'
 import { CommitBox } from './views/CommitBox.tsx'
 import { CommitDetails } from './views/CommitDetails.tsx'
 import { GraphSection } from './views/GraphSection.tsx'
@@ -38,6 +37,7 @@ import { OutputPanel } from './views/OutputPanel.tsx'
 import { PanelStage, PromptLayer } from './views/PanelLayers.tsx'
 import { PanelPrompt } from './views/PanelPrompt.tsx'
 import { PanelRemoteControls } from './views/PanelRemoteControls.tsx'
+import { RepoHeader } from './views/RepoHeader.tsx'
 import { RepositoriesSection } from './views/RepositoriesSection.tsx'
 import { ScmMenuRows, ScmToolbar } from './views/ScmToolbar.tsx'
 import { SplitView } from './views/SplitView.tsx'
@@ -96,11 +96,10 @@ export function GitPanel({
     refs,
     graphPane,
     sort: changeView.sort,
-    repositoriesVisible: views.repositories,
     notify,
     t,
-    onRepositoryChanged: (reason) => {
-      dispatch({ type: 'reset', ...(reason === 'scope' ? { keepMenu: 'toolbar' } : {}) })
+    onRepositoryChanged: () => {
+      dispatch({ type: 'reset' })
       actions.setActionFailure(null)
       expansion.reset()
       branch.resetBranches()
@@ -453,10 +452,25 @@ export function GitPanel({
 
   return (
     <div className='dshgg-root' data-dsh-git-sidepanel='' ref={root}>
-      <BranchHeader
+      <RepoHeader
         t={t}
         wrapRef={refs.wrap}
         repo={repo}
+        repositories={repositories.repositories}
+        selectedRepoId={repositories.selectedRepoId}
+        repoLoading={repositories.loading}
+        repoFailure={repositories.failure}
+        repoTruncated={repositories.truncated}
+        repoMenu={menu === 'repo-picker'}
+        onToggleRepoMenu={() => dispatch({ type: 'toggle-menu', menu: 'repo-picker' })}
+        onCloseRepoMenu={() => dispatch({ type: 'close-menu', menu: 'repo-picker' })}
+        onSelectRepository={(repoId) => {
+          repositories.select(repoId)
+          dispatch({ type: 'close-menu', menu: 'repo-picker' })
+        }}
+        onRetryRepositories={() => {
+          void repositories.reload()
+        }}
         branchLabel={branchLabel}
         ahead={ahead}
         behind={repo?.behind ?? 0}

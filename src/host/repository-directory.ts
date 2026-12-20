@@ -9,7 +9,7 @@
  */
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { RepositoriesResult, RepositoryScope } from '../shared/git.ts'
+import type { RepositoriesResult } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import {
   directoryContains,
@@ -37,14 +37,9 @@ export interface RepositoryDirectory {
    * Discover repositories for one Session and assign identities to each.
    * @param sessionId - Session identity.
    * @param sessionDirectory - absolute Session working directory.
-   * @param scope - discovery scope.
    * @returns the wire repository list.
    */
-  discover(
-    sessionId: string,
-    sessionDirectory: string,
-    scope: RepositoryScope,
-  ): Promise<RepositoriesResult>
+  discover(sessionId: string, sessionDirectory: string): Promise<RepositoriesResult>
   /**
    * Return the identity of an existing repository after clone or creation.
    * @param sessionId - Session identity.
@@ -179,8 +174,8 @@ export function createRepositoryDirectory(): RepositoryDirectory {
   }
 
   return {
-    async discover(sessionId, sessionDirectory, scope) {
-      const result = await discoverRepositories(sessionDirectory, scope)
+    async discover(sessionId, sessionDirectory) {
+      const result = await discoverRepositories(sessionDirectory)
       const session = sessionOf(sessionId, true) as SessionRepositories
       return {
         sessionDirectory,

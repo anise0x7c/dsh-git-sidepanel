@@ -146,7 +146,7 @@ async function repositoryIdFor(baseUrl: string, sessionId: string): Promise<stri
   if (known !== undefined) return known
   const result = await request<GitGraphRpcValues['repositories']>(
     `${baseUrl}/api/dsh-git-sidepanel/rpc`,
-    { sessionId, op: 'repositories', scope: 'current' },
+    { sessionId, op: 'repositories' },
   )
   if (!result.body.ok) return null
   const entry =
@@ -386,7 +386,7 @@ test('the output channel opens outside a repository and rejects a bad cursor', a
   const outside = join(tmpRoot, 'output-plain')
   await mkdir(outside, { recursive: true })
   const result = await withSessionServer(outside, async (url) => {
-    const discovery = await callAt(url, 'repositories', { scope: 'current' })
+    const discovery = await callAt(url, 'repositories')
     assert.equal(discovery.status, 200)
     assert.ok(discovery.body.ok)
     assert.deepEqual(discovery.body.value.repositories, [])
@@ -442,7 +442,7 @@ test('an unexpected dispatch failure is recorded in the plugin channel', async (
   await new Promise<void>((resolve) => extra.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${serverPort(extra)}`
   try {
-    const failed = await callAt(url, 'repositories', { scope: 'current' })
+    const failed = await callAt(url, 'repositories')
     assert.equal(failed.status, 500)
     assert.equal(failed.body.ok, false)
     assert.equal(failed.body.error.code, 'internal')
@@ -1189,7 +1189,7 @@ test('a directory outside a repository reports no repository', async () => {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-      body: JSON.stringify({ sessionId: 'session-1', op: 'repositories', scope: 'current' }),
+      body: JSON.stringify({ sessionId: 'session-1', op: 'repositories' }),
     })
     const body = (await response.json()) as RpcReply<GitGraphRpcValues['repositories']>
     assert.equal(body.ok, true)
@@ -1350,7 +1350,7 @@ test('watch reports that a directory outside a repository is not watched', async
   const outside = join(tmpRoot, 'plain-watch')
   await mkdir(outside, { recursive: true })
   await withSessionServer(outside, async (baseUrl) => {
-    const discovery = await callAt(baseUrl, 'repositories', { scope: 'current' })
+    const discovery = await callAt(baseUrl, 'repositories')
     assert.equal(discovery.body.ok, true)
     assert.deepEqual(discovery.body.value.repositories, [])
     const state = await callAt(baseUrl, 'watch', { panel: 'plain-panel', repoId: 'repo-missing' })
@@ -1410,7 +1410,7 @@ test('repository-sync-states classifies sync, publish and none with upstream div
   const local = await createRemoteRepository('sync-local-')
   const bare = await createBareRemote('sync-bare-')
   await withSessionServer(local, async (baseUrl) => {
-    const listed = await callAt(baseUrl, 'repositories', { scope: 'descendants' })
+    const listed = await callAt(baseUrl, 'repositories')
     const repoId = listed.body.value.repositories[0]?.repoId
     assert.ok(repoId)
     const stateOf = async () => {

@@ -6,13 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
-import type {
-  CommitSummary,
-  Failure,
-  GraphReferences,
-  RepositoryCall,
-  RepositoryScope,
-} from '../../types/domain.ts'
+import type { CommitSummary, Failure, GraphReferences, RepositoryCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useRequestGuard } from './guards.ts'
 
@@ -24,8 +18,6 @@ export interface UseHistoryOptions {
   readonly refs: PanelRefs
   /** Selected repository identity, or null when none is selected. */
   readonly repoId: string | null
-  /** Applied discovery scope; a scope change reloads history. */
-  readonly scope: RepositoryScope
 }
 
 /** Commit-history state and its loaders. */
@@ -69,7 +61,7 @@ function isReferences(value: unknown): value is GraphReferences {
  * @returns history state and its loaders.
  */
 export function useHistory(options: UseHistoryOptions): HistoryState {
-  const { call, refs, repoId, scope } = options
+  const { call, refs, repoId } = options
   const [graph, setGraph] = useState<CommitSummary[] | null>(null)
   const [references, setReferences] = useState<GraphReferences | null>(null)
   const [graphLoading, setGraphLoading] = useState(false)
@@ -83,7 +75,7 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
   const offset = useRef(0)
   const moreInFlight = useRef(false)
   const guard = useRequestGuard(refs)
-  const identity = `${repoId ?? ''}\u0000${scope}`
+  const identity = repoId ?? ''
   const identityRef = useRef(identity)
   identityRef.current = identity
   const repoIdRef = useRef(repoId)

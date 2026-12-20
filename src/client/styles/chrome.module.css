@@ -179,13 +179,16 @@
   }
 }
 
-.branchWrap {
+.repoWrap {
   position: relative;
   display: flex;
   flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
 }
 
+.repoChip,
 .branchChip {
   display: flex;
   align-items: center;
@@ -202,16 +205,27 @@
   cursor: pointer;
 }
 
+.repoChip {
+  flex: 0 1 auto;
+}
+
+.repoChip:disabled,
 .branchChip:disabled {
   color: var(--dsw-alias-label-tertiary);
   cursor: default;
 }
 
+.repoChip > svg:first-child,
 .branchChip > svg:first-child {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
 }
 
+.repoChip > svg:first-child {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.repoName,
 .branchName {
   flex: 0 1 auto;
   min-width: 0;
@@ -236,6 +250,7 @@
 }
 
 @media (hover: hover) {
+  .repoChip:hover:not(:disabled),
   .branchChip:hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
   }

@@ -14,7 +14,7 @@ export const VIEW_PREFERENCE_SECTION = 'views'
 
 /** Visibility of the three fixed-order panel partitions. */
 export interface ViewPreference {
-  /** Show the Repositories partition and enable descendant discovery. */
+  /** Show the Repositories partition. */
   readonly repositories: boolean
   /** Show the Workspace partition. */
   readonly workspace: boolean

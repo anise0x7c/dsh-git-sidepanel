@@ -3,10 +3,13 @@
 The panel SHALL summarize the selected repository with its current branch,
 whether HEAD is detached or has no commits yet, its upstream, and its ahead and
 behind counts. The toolbar branch selector SHALL show nonzero ahead and behind
-counts as up-arrow and down-arrow indicators paired with the counts. When no
-repository is discovered for the Session, the panel SHALL explain that and
-offer **New Repository...**, **Clone...** and **Refresh** instead of change
-actions.
+counts as up-arrow and down-arrow indicators paired with the counts. The
+toolbar SHALL show the selected repository beside its branch selector and let
+the user switch to any discovered repository from that control, even while the
+Repositories partition is hidden; choosing a repository there SHALL behave
+like choosing its row in the partition. When no repository is discovered for
+the Session, the panel SHALL explain that and offer **New Repository...**,
+**Clone...** and **Refresh** instead of change actions.
 
 The Repositories partition SHALL list the repository containing the Session
 directory and repositories below it as a tree indented under their nearest
@@ -18,14 +21,17 @@ nesting step inside the section header's title inset, like the Workspace's
 nested groups, so section content never sits to the left of the header; each
 nested level adds the shared nesting step. A repository's disclosure control
 SHALL offer a square hit area that keeps its twisty in the preceding nesting
-column. A Session directory that is not itself a
-repository SHALL show the found count and select the default repository when
-descendants exist; only zero repositories show the empty state. Discovery
-SHALL read only the filesystem, never run Git, stay bounded, not follow
-symbolic links, skip hidden directories, `.git` and `node_modules`, and report
-a truncated list rather than scanning without limit. It SHALL run when the
-partition is shown, on manual refresh and after the panel creates or clones a
-repository; list-only repositories are not watched.
+  column. A Session directory that is not itself a
+  repository SHALL show the found count in the Repositories partition and
+  select the default repository when descendants exist; only zero repositories
+  show the empty state. Discovery SHALL include the containing repository and
+  descendants regardless of whether the Repositories partition is shown, so a
+  Session directory outside a repository directly shows the first discovered
+  repository. Discovery SHALL read only the filesystem, never run Git, stay bounded, not follow
+  symbolic links, skip hidden directories, `.git` and `node_modules`, and report
+  a truncated list rather than scanning without limit. It SHALL run when the
+  panel opens, on manual refresh and after the panel creates or clones a
+  repository; list-only repositories are not watched.
 
 Every repository row SHALL open the Source Control actions for that
 repository, and an adaptive row action SHALL be present only when a branch has
@@ -37,13 +43,13 @@ follows its live status. Activating a row action on another repository SHALL
 select that repository first. Rows, disclosures and row actions SHALL be
 unavailable while a write runs.
 
-Switching or changing the repository scope SHALL close transient surfaces,
-reload the selected repository's data, keep commit-message drafts per
-repository and prevent a late answer from the previous repository from
-changing the new one. A running write SHALL prevent switching, and hiding the
-Repositories partition SHALL return selection to the containing repository
-after the write ends. An open diff tab SHALL stay bound to the repository it
-opened from.
+Switching the selected repository SHALL close transient surfaces, reload the
+selected repository's data, keep commit-message drafts per repository and
+prevent a late answer from the previous repository from changing the new one.
+A running write SHALL prevent switching. Hiding or showing the Repositories
+partition SHALL keep the selected repository, loaded list and collapse state
+without rediscovering or blocking on a running write. An open diff tab SHALL
+stay bound to the repository it opened from.
 
 **New Repository...** SHALL ask only for the initial branch and object hash
 algorithm (SHA-1 by default, SHA-256 offered), write only Git metadata without
@@ -77,9 +83,27 @@ without falling back to a path lookup.
 
 - **GIVEN** two discovered repositories and a draft in the first
 - **WHEN** the user selects the second repository
-- **THEN** transient surfaces close, the second repository's summary, changes
-  and graph load, and returning restores the first repository's draft while
-  late answers from either repository are ignored
+  - **THEN** transient surfaces close, the second repository's summary, changes
+    and graph load, and returning restores the first repository's draft while
+    late answers from either repository are ignored
+
+#### Scenario: Descendant discovery without the Repositories partition
+
+- **GIVEN** the Session directory is not a repository and a descendant
+  repository exists, with the Repositories partition hidden
+- **WHEN** the panel opens and later shows the Repositories partition
+- **THEN** the first discovered repository is selected and shown without
+  offering repository creation, and showing the partition neither rediscovers
+  nor changes the selection
+
+#### Scenario: Switch repositories from the toolbar
+
+- **GIVEN** the Repositories partition is hidden and two repositories are
+  discovered
+- **WHEN** the user picks the second repository from the toolbar repository
+  picker
+- **THEN** the panel switches its status, branch and graph to that repository
+  while the partition stays hidden
 
 #### Scenario: Create a repository in place
 

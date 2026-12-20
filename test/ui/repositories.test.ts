@@ -508,6 +508,58 @@ test('descendant discovery shows the count hint, sorts entries and selects the f
   await mounted.harness.dispose()
 })
 
+test('descendant discovery selects and displays the first repository while Repositories is hidden', async () => {
+  const mounted = await mountGit({
+    repositories: {
+      sessionDirectory: '/tmp/plain',
+      repositories: [
+        {
+          repoId: 'repo-z',
+          name: 'zeta',
+          root: '/tmp/plain/zeta',
+          relativePath: 'zeta',
+          containsSession: false,
+          kind: 'repository',
+        },
+        {
+          repoId: 'repo-a',
+          name: 'alpha',
+          root: '/tmp/plain/alpha',
+          relativePath: 'alpha',
+          containsSession: false,
+          kind: 'repository',
+        },
+      ],
+      truncated: false,
+    },
+    status: statusFor('alpha-branch', [], '/tmp/plain/alpha'),
+    history: historyFor('Alpha commit'),
+  })
+  assert.equal(opCount(mounted, 'repositories'), 1)
+  assert.equal(
+    mounted.calls.find((call) => call.op === 'repositories')?.scope,
+    undefined,
+    'discovery does not vary with the Repositories partition',
+  )
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
+  assert.equal(lastCall(mounted, 'history')?.repoId, 'repo-a')
+  assert.equal(mounted.harness.text().includes('noRepo.title'), false)
+  assert.equal(mounted.harness.text().includes('scm.init'), false)
+  assert.match(mounted.harness.text(), /alpha-branch/)
+  assert.match(mounted.harness.text(), /Alpha commit/)
+
+  await toggleToolbarView(mounted, 'sections.repositories')
+  assert.equal(
+    opCount(mounted, 'repositories'),
+    1,
+    'showing the Repositories partition does not rediscover',
+  )
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.match(elementText(repositorySection(mounted)), /repositories\.discovered:.*2|discovered/)
+  await mounted.harness.dispose()
+})
+
 test('nested repositories render as an indented tree with Code OSS repository icons', async () => {
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const deep: RepositoryEntry = {
@@ -1191,7 +1243,7 @@ test('switching repositories reloads data, resets transient surfaces and restore
   await mounted.harness.dispose()
 })
 
-test('a running write disables switching and defers hiding Repositories until it finishes', async () => {
+test('a running write disables switching and hiding Repositories does not rediscover', async () => {
   const gate = deferred()
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const mounted = await mountGit({
@@ -1226,8 +1278,7 @@ test('a running write disables switching and defers hiding Repositories until it
   assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
 
   await toggleToolbarView(mounted, 'sections.repositories')
-  const before = opCount(mounted, 'repositories')
-  assert.equal(before, 1, 'the scope change waits for the running write')
+  assert.equal(opCount(mounted, 'repositories'), 1, 'hiding the partition does not rediscover')
   assert.equal(
     mounted.harness.findAll((element) => hasClass(element, 'dshgg-repositoriesHidden')).length,
     1,
@@ -1237,8 +1288,9 @@ test('a running write disables switching and defers hiding Repositories until it
   gate.release()
   await mounted.harness.flush()
   await mounted.harness.flush()
-  assert.ok(opCount(mounted, 'repositories') > before)
-  assert.equal(lastCall(mounted, 'repositories')?.scope, 'current')
+  assert.equal(opCount(mounted, 'repositories'), 1, 'finishing the write does not rediscover')
+  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
   await mounted.harness.dispose()
 })
 
@@ -1462,14 +1514,33 @@ test('discovery failures show a retryable state and keep an existing list and se
   await second.harness.dispose()
 })
 
-test('hiding Repositories returns the selection to the containing repository and stops descendants', async () => {
+test('hiding Repositories keeps the selected repository and discovered descendants without rediscovering', async () => {
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const mounted = await mountGit({
     preferenceForm: form,
-    repositoryPages: pages([REPO_A, REPO_B], [REPO_A], [REPO_A, REPO_B]),
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A, REPO_B],
+      truncated: false,
+    },
+    statusPages: [STATUS_A, STATUS_B],
   })
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+  const beforeRepositories = opCount(mounted, 'repositories')
+  const beforeStatus = opCount(mounted, 'status')
+
+  await toggleToolbarView(mounted, 'sections.repositories')
+  assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], false)
+  assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
+  assert.equal(opCount(mounted, 'status'), beforeStatus)
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
+
+  await toggleToolbarView(mounted, 'sections.repositories')
+  assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], true)
+  assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
+  assert.equal(opCount(mounted, 'status'), beforeStatus)
   assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
   mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
   await mounted.harness.flush()
@@ -1477,15 +1548,9 @@ test('hiding Repositories returns the selection to the containing repository and
   assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
 
   await toggleToolbarView(mounted, 'sections.repositories')
-  assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], false)
-  assert.equal(repoRow(mounted, 'repo-a').props['aria-selected'], true)
-  assert.equal(repositoryRows(mounted).length, 1)
-  assert.equal(lastCall(mounted, 'repositories')?.scope, 'current')
-  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
-
+  assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
   await toggleToolbarView(mounted, 'sections.repositories')
-  assert.equal(toolbarItem(mounted, 'sections.repositories').props['aria-checked'], true)
-  assert.equal(lastCall(mounted, 'repositories')?.scope, 'descendants')
+  assert.equal(opCount(mounted, 'repositories'), beforeRepositories)
   assert.equal(
     repositoryRows(mounted).length,
     1,
@@ -1495,6 +1560,7 @@ test('hiding Repositories returns the selection to the containing repository and
   mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
   await mounted.harness.flush()
   assert.equal(repositoryRows(mounted).length, 2)
+  assert.equal(repoRow(mounted, 'repo-b').props['aria-selected'], true)
   await mounted.harness.dispose()
 })
 

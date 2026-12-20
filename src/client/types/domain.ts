@@ -68,7 +68,6 @@ export type {
   RepositoryOperation,
   RepositoryOperationState,
   RepositoryPayloads,
-  RepositoryScope,
   RepositoryStatus,
   RepositorySyncAction,
   RepositorySyncActionEntry,

@@ -6,8 +6,15 @@ is the `engines.dsh` range in `package.json`.
 ## 1.7.0-dev.0
 
 - Add multi-repository workspaces: a toggleable **Repositories** partition
-  discovers repositories and work trees around the Session and switches the
+  lists repositories and work trees discovered around the Session and switches the
   whole panel between them.
+- Discover repositories below the Session directory even while the
+  Repositories partition is hidden, opening on the first discovered repository
+  instead of the no-repository state and without rediscovering when the
+  partition is shown.
+- Show the selected repository beside the toolbar branch selector and switch
+  between discovered repositories from the same toolbar control, even while
+  the Repositories partition is hidden.
 - Add independently toggleable **Repositories**, **Workspace** and **Commit
   graph** views, persisted in the active profile without losing hidden state.
 - Give each repository row a Source Control menu and an adaptive Sync or

@@ -189,6 +189,7 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'views.notSaved': '视图选择未保存到配置，但在此面板内仍然生效。',
   'repositories.missing': '之前选择的存储库已不可用。',
   'repositories.discovered': '发现 {n} 个仓库',
+  'repositories.picker': '切换存储库',
   'repositories.loading': '正在加载存储库…',
   'repositories.truncated': '存储库发现达到上限，列表可能不完整。',
   'repositories.backToSession': '该存储库不包含会话目录。',

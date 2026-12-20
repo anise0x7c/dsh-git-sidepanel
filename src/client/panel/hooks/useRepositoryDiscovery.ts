@@ -1,12 +1,12 @@
 /**
  * Repository discovery state for one panel: the list, the selected identity,
- * loading and failure, truncation, and the fixed scope that decides whether
- * descendants are requested.
+ * loading and failure, and truncation. Discovery always includes descendants
+ * of the Session directory.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
-import type { Failure, RepositoryEntry, RepositoryScope, SessionCall } from '../../types/domain.ts'
+import type { Failure, RepositoryEntry, SessionCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useRequestGuard } from './guards.ts'
@@ -19,8 +19,6 @@ export interface UseRepositoryDiscoveryOptions {
   readonly refs: PanelRefs
   /** Whether the tab is visible; retained for symmetry with the other hooks. */
   readonly visible: boolean
-  /** Whether the Repositories partition is shown. */
-  readonly repositoriesVisible: boolean
   /** Native Toast delivery. */
   readonly notify: Notify
   /** Locale binder. */
@@ -47,9 +45,7 @@ export interface RepositoryDiscoveryState {
   readonly failure: Failure | null
   /** Whether a discovery limit left the list incomplete. */
   readonly truncated: boolean
-  /** Scope the current list was requested with. */
-  readonly scope: RepositoryScope
-  /** Discover again for the current scope. */
+  /** Discover again. */
   readonly reload: (options?: ReloadRepositoriesOptions) => Promise<void>
   /** Switch the selected repository; ignored while a write is running. */
   readonly select: (repoId: string) => void
@@ -83,10 +79,7 @@ function byRelativePath(left: RepositoryEntry, right: RepositoryEntry): number {
 export function useRepositoryDiscovery(
   options: UseRepositoryDiscoveryOptions,
 ): RepositoryDiscoveryState {
-  const { call, refs, repositoriesVisible, notify, t } = options
-  const desired: RepositoryScope = repositoriesVisible ? 'descendants' : 'current'
-  const [scope, setScope] = useState<RepositoryScope>(desired)
-  const [busy, setBusy] = useState<string | null>(refs.busy.current)
+  const { call, refs, notify, t } = options
   const [sessionDirectory, setSessionDirectory] = useState<string | null>(null)
   const [repositories, setRepositories] = useState<readonly RepositoryEntry[]>([])
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null)
@@ -101,29 +94,15 @@ export function useRepositoryDiscovery(
   repositoriesRef.current = repositories
   const pendingMissing = useRef<string | null>(null)
 
-  useEffect(() => refs.subscribeBusy(setBusy), [refs])
-
-  // The applied scope changes only when no write is running; hiding the
-  // partition returns the selection to the containing repository first.
-  useEffect(() => {
-    if (busy !== null || scope === desired) return
-    if (desired === 'current') {
-      const containing = repositoriesRef.current.find((entry) => entry.containsSession)
-      setSelectedRepoId(containing?.repoId ?? null)
-    }
-    setScope(desired)
-  }, [busy, desired, scope])
-
   const reload = useCallback(
     async (reloadOptions: ReloadRepositoriesOptions = {}): Promise<void> => {
       const token = guard.begin()
-      const requestScope = scope
       if (guard.mounted()) {
         setLoading(true)
         setFailure(null)
       }
       try {
-        const value = await call('repositories', { scope: requestScope })
+        const value = await call('repositories')
         if (!guard.isCurrent(token)) return
         const list = Array.isArray(value.repositories)
           ? [...value.repositories].sort(byRelativePath)
@@ -167,10 +146,10 @@ export function useRepositoryDiscovery(
         if (guard.isCurrent(token)) setLoading(false)
       }
     },
-    [call, guard, notify, t, scope],
+    [call, guard, notify, t],
   )
 
-  // The panel opening and each applied scope change start one discovery.
+  // The panel opening starts one discovery.
   useEffect(() => {
     void reload()
   }, [reload])
@@ -200,7 +179,6 @@ export function useRepositoryDiscovery(
     loading,
     failure,
     truncated,
-    scope,
     reload,
     select,
     invalidate,

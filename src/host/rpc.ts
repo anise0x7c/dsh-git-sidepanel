@@ -99,7 +99,6 @@ import {
   remoteUrlOf,
   repoIdOf,
   repositoryIdsOf,
-  repositoryScopeOf,
   stashRefOf,
   tagMessageOf,
   tagNameOf,
@@ -245,7 +244,7 @@ async function dispatchInSession(
 ): Promise<GitGraphRpcValue> {
   const op = payload.op
   if (op === 'repositories') {
-    return directory.discover(sessionId, cwd, repositoryScopeOf(payload.scope))
+    return directory.discover(sessionId, cwd)
   }
   if (op === 'repository-sync-states') {
     const repoIds = repositoryIdsOf(payload.repoIds)

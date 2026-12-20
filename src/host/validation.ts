@@ -7,7 +7,7 @@
  */
 
 import { isAbsolute, resolve } from 'node:path'
-import type { InitObjectFormat, OutputChannel, RepositoryScope } from '../shared/git.ts'
+import type { InitObjectFormat, OutputChannel } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { runGit } from './git/exec.ts'
 import { isOutsideRoot } from './git/paths.ts'
@@ -246,20 +246,6 @@ export function panelOf(payload: Record<string, unknown>): string {
     throw new GitGraphError('bad-request', 'A panel identity is required.', 400)
   }
   return panel
-}
-
-/**
- * Read the discovery scope of a `repositories` request.
- * @param value - untrusted wire value.
- * @returns the validated scope.
- */
-export function repositoryScopeOf(value: unknown): RepositoryScope {
-  if (value === 'current' || value === 'descendants') return value
-  throw new GitGraphError(
-    'bad-request',
-    'The repository scope must be "current" or "descendants".',
-    400,
-  )
 }
 
 /**

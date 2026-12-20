@@ -40,7 +40,7 @@ component that owns them.
 | --- | --- |
 | `styles/foundation.module.css` | Panel root, stage/content box, scroll frame, tab titles, disclosure chevron |
 | `styles/controls.module.css` | Icon/text buttons, links, the compact row family (file, folder, status), row-action variant |
-| `styles/chrome.module.css` | Section headers and bodies, toolbar, branch summary, split panes and divider |
+| `styles/chrome.module.css` | Section headers and bodies, toolbar, repository and branch summary, split panes and divider |
 | `styles/menus.module.css` | Dropdown surface, rows, groups, separators, trigger wrappers, commit/SCM/panel menu variants |
 | `styles/forms.module.css` | Dialog fields, labels, hints, inputs and selects |
 | `styles/states.module.css` | Empty, clean and note states |

@@ -28,9 +28,7 @@ export function assertRpcTypes(
   void repository('remove-remote', { name: 'origin' })
   void repository('checkout-remote', { remote: 'origin', branch: 'main' })
 
-  const repositories: Promise<RepositoriesResult> = session('repositories', {
-    scope: 'descendants',
-  })
+  const repositories: Promise<RepositoriesResult> = session('repositories')
   void repositories
   void session('repository-sync-states', { repoIds: ['repo-1'] })
   void session('output')
@@ -49,9 +47,6 @@ export function assertRpcTypes(
   void repository('output')
   // @ts-expect-error Repository operations cannot use the Session caller.
   void repository('clone', { url: 'https://example.test/repo.git', path: 'repo' })
-  // @ts-expect-error Discovery only accepts the two fixed scopes.
-  void session('repositories', { scope: 'all' })
-
   // @ts-expect-error Unknown operation names must not reach the wire.
   void repository('rebase')
   // @ts-expect-error Each operation accepts only its own argument shape.
@@ -78,11 +73,7 @@ export function assertRpcTypes(
   const invalidSession: GitGraphRequest = { sessionId: 42, op: 'status', repoId: 'repo-1' }
   // @ts-expect-error A stage request cannot omit the paths field.
   const invalidStage: GitGraphRequest = { sessionId: 'session-1', op: 'stage', repoId: 'repo-1' }
-  const sessionRequest: GitGraphRequest = {
-    sessionId: 'session-1',
-    op: 'repositories',
-    scope: 'current',
-  }
+  const sessionRequest: GitGraphRequest = { sessionId: 'session-1', op: 'repositories' }
   void sessionRequest
   // @ts-expect-error Session operations carry no repository identity.
   const invalidOutput: GitGraphRequest = { sessionId: 'session-1', op: 'output', repoId: 'r' }

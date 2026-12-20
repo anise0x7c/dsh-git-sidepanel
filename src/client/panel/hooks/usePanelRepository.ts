@@ -43,14 +43,12 @@ export interface UsePanelRepositoryOptions {
   readonly graphPane: RefObject<HTMLDivElement | null>
   /** Display order of the change groups; defaults to the path order. */
   readonly sort?: ChangeSort
-  /** Whether the Repositories partition is shown. */
-  readonly repositoriesVisible: boolean
   /** Native Toast delivery for repository fallback notices. */
   readonly notify: Notify
   /** Locale binder. */
   readonly t: LocaleBinder
-  /** Reset repository-owned surfaces after a switch or scope change. */
-  readonly onRepositoryChanged: (reason: 'selection' | 'scope') => void
+  /** Reset repository-owned surfaces after a switch. */
+  readonly onRepositoryChanged: () => void
 }
 
 /** Repository status, history, discovery and the rows derived from them. */
@@ -92,8 +90,7 @@ const noRepositoryCall = (async () => {
  * @returns repository state, discovery state and derived rows.
  */
 export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRepositoryState {
-  const { sessionId, useContextMenu, visible, refs, graphPane, repositoriesVisible, notify, t } =
-    options
+  const { sessionId, useContextMenu, visible, refs, graphPane, notify, t } = options
   const sort = options.sort ?? 'path'
   const menu = usePanelMenu({ sessionId, useContextMenu })
   const { call: sessionCall, menuTrigger, panelId } = menu
@@ -101,13 +98,12 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
     call: sessionCall,
     refs,
     visible,
-    repositoriesVisible,
     notify,
     t,
   })
   const invalidateRef = useRef<() => void>(() => {})
   invalidateRef.current = repositories.invalidate
-  const { selectedRepoId, scope } = repositories
+  const { selectedRepoId } = repositories
   const repositoryCall = useMemo<RepositoryCall>(
     () =>
       selectedRepoId === null
@@ -118,14 +114,13 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
   const statusState = useRepoStatus({
     call: repositoryCall,
     repoId: selectedRepoId,
-    scope,
     menuTrigger,
     panelId,
     visible,
     refs,
   })
   const { status, loadStatus } = statusState
-  const history = useHistory({ call: repositoryCall, refs, repoId: selectedRepoId, scope })
+  const history = useHistory({ call: repositoryCall, refs, repoId: selectedRepoId })
   const { graph, refreshReferences, loadGraph } = history
 
   const reloadHistory = useCallback(async (): Promise<void> => {
@@ -133,24 +128,16 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
     if (graphPane.current !== null) graphPane.current.scrollTop = 0
   }, [loadGraph, graphPane])
 
-  // A repository switch or a discovery scope change closes the previous
-  // repository's surfaces; the first render has none to close.
+  // A repository switch closes the previous repository's surfaces; the first
+  // render has none to close.
   const resetRef = useRef(options.onRepositoryChanged)
   resetRef.current = options.onRepositoryChanged
   const previousSelected = useRef(selectedRepoId)
-  const previousScope = useRef(scope)
   useEffect(() => {
-    if (previousScope.current !== scope) {
-      previousScope.current = scope
-      previousSelected.current = selectedRepoId
-      resetRef.current('scope')
-      return
-    }
-    if (previousSelected.current !== selectedRepoId) {
-      previousSelected.current = selectedRepoId
-      resetRef.current('selection')
-    }
-  }, [selectedRepoId, scope])
+    if (previousSelected.current === selectedRepoId) return
+    previousSelected.current = selectedRepoId
+    resetRef.current()
+  }, [selectedRepoId])
 
   const repo = status?.repo ?? null
   const sessionDirectory = repositories.sessionDirectory ?? undefined

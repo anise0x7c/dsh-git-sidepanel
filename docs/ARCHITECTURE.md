@@ -104,6 +104,7 @@ src/
       feedback.tsx            empty states
       FloatingPanel.tsx       shared panel-local floating operation surface and actions
       BranchMenu.tsx          branch picker
+      RepoMenu.tsx            repository picker for the toolbar
       menu-popover.tsx        shared More actions trigger, menu rows and dismissal
       confirm.ts              confirmation wording
       menu.ts                 panel-scoped command wiring
@@ -116,7 +117,7 @@ src/
                               change view, commit menu, remotes, row sync actions, SCM actions, live updates,
                               failure notices, menu commands, panel views and transient UI
       hooks/guards.ts         the shared mounted/request/repository guards every read goes through
-      hooks/useRepositoryDiscovery.ts  repository list, selection, scope and fallback state
+      hooks/useRepositoryDiscovery.ts  repository list, selection and fallback state
       hooks/usePanelViews.ts  profile-backed section visibility with refused-write override
       hooks/useCommitDraft.ts per-repository commit-message drafts
       views/RepositoriesSection.tsx   collapsible repository list partition, its adaptive row action, subtree disclosures and stylesheet
@@ -175,7 +176,7 @@ GitPanel -> panel/hooks/* -> { data/caller, panel/menu, panel/menu-popover, pane
 panel/commands/* -> { panel/confirm, panel/scm-dialog, panel/remote-dialog (type-only),
                       hooks/useChangeActions (type-only), panel/menu (type-only) }
 panel/async-guard -> types only; panel/scm-lists -> types only
-panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/autosize,
+panel/views/* -> { panel/FloatingPanel, panel/Section, panel/BranchMenu, panel/RepoMenu, panel/autosize,
                   panel/change-groups, panel/change-view, panel/commit-mode, panel/controls,
                   panel/feedback, panel/menu-popover, panel/scm-menu, panel/scm-dialog,
                   panel/rows, panel/split, icons, host-file-icon, menu/trigger,
@@ -297,10 +298,10 @@ output module follows the overlays module in the assembly.
 1. The keyed `sidebar.right.pane.tab` slot supplies Session identity, translation,
    tab-info and context-menu hooks.
 2. The panel gets a Session-scoped caller for `/api/dsh-git-sidepanel/rpc`
-   from `usePanelMenu`. `useRepositoryDiscovery` requests `repositories` with
-   `current` scope on open and `descendants` only while the Repositories view is
-   shown, keeps the Host-assigned `repoId` selection, and falls back to the
-   containing repository (or the first sorted one) when a selection disappears.
+   from `usePanelMenu`. `useRepositoryDiscovery` requests `repositories` on
+   open, which always includes the containing repository and descendants, keeps
+   the Host-assigned `repoId` selection, and falls back to the containing
+   repository (or the first sorted one) when a selection disappears.
    A repository-bound caller adds `repoId` to every repository operation;
    `useRepoStatus` loads status for that identity and ignores answers belonging
    to an earlier one. `useLiveUpdates` subscribes the selected repository to the
@@ -323,8 +324,11 @@ output module follows the overlays module in the assembly.
    only move counters; the Git reads still happen when the browser asks.
    Per-panel setup identities invalidate cancelled or superseded asynchronous
    discovery, and registry disposal permanently fences off new watchers.
+   The toolbar's repository picker sits beside the branch picker and switches
+   the same Host-assigned selection whether or not the Repositories partition
+   is shown.
 4. History loads one page for the selected repository identity on mount or when
-   that identity or the discovery scope changes, and loads more on demand. `history` accepts an
+   that identity changes, and loads more on demand. `history` accepts an
    `offset` for earlier pages and returns commits in `--topo-order` with full
    decorations, a `hasMore` flag, and the checked-out, upstream and base
    references; reaching the end of the graph pane (`panel/scroll.ts`) asks the
@@ -389,7 +393,7 @@ output module follows the overlays module in the assembly.
    graph-placeholder lanes through the inserted rows (the node lane in a
    separate three-pixel element).
 6. Change actions share a busy lock, failure handling, confirmation and refresh
-   path. Switching repository or discovery scope closes menus, prompts, floating
+   path. Switching repository closes menus, prompts, floating
    forms, details, expanded commits and old failures, reloads status, history
    and references, and keeps the commit message draft separately per `repoId`;
    a running write forbids switching. Async reads and generation include the
@@ -568,8 +572,10 @@ fetched refs appear.
   lifetime; every resolution rechecks that the canonical root is still a
   repository inside the allowed scope (the repository containing the Session
   directory or one below it), and unknown, foreign or stale identities answer
-  `repository-not-found` without a path fallback. Filesystem-only discovery
-  includes the containing repository and descendants up to four levels, skips
+  `repository-not-found` without a path fallback. The Session-scoped
+  `repositories` operation takes no caller-supplied scope. Filesystem-only
+  discovery always includes the containing repository and descendants up to four
+  levels, skips
   symbolic links, hidden directories, `.git` and `node_modules`, deduplicates by
   canonical root, and stops at 50 repositories or 5000 directories with a
   truncated flag. The Session-scoped `repository-sync-states` operation accepts at most 128

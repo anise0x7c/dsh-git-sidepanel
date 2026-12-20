@@ -30,7 +30,7 @@ export async function discoverRepositoryId(
   const response = await fetch(`${baseUrl}/api/dsh-git-sidepanel/rpc`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-    body: JSON.stringify({ sessionId, op: 'repositories', scope: 'current' }),
+    body: JSON.stringify({ sessionId, op: 'repositories' }),
   })
   const body = (await response.json()) as {
     ok?: boolean

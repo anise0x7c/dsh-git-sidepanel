@@ -196,6 +196,7 @@ export const en = {
   'views.notSaved': 'The view choice was not saved to the profile; it still applies in this panel.',
   'repositories.missing': 'The previously selected repository is no longer available.',
   'repositories.discovered': 'Found {n} repositories',
+  'repositories.picker': 'Switch repository',
   'repositories.loading': 'Loading repositories…',
   'repositories.truncated': 'Repository discovery reached a limit; the list is incomplete.',
   'repositories.backToSession': 'This repository does not contain the Session directory.',

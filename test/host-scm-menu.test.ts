@@ -673,7 +673,7 @@ test('clone creates a repository inside the Session directory and refuses escape
   const sessionDirectory = await mkdtemp(join(tmpRoot, 'clone-session-'))
 
   await withSessionServer(sessionDirectory, async (baseUrl) => {
-    const before = await callAt(baseUrl, 'repositories', { scope: 'current' })
+    const before = await callAt(baseUrl, 'repositories')
     assert.ok(before.body.ok)
     assert.deepEqual(before.body.value.repositories, [], 'the Session starts outside a repository')
 
@@ -683,7 +683,7 @@ test('clone creates a repository inside the Session directory and refuses escape
     assert.equal(cloned.body.value.ok, true)
     assert.equal(cloned.body.value.path, 'cloned')
     assert.equal(typeof cloned.body.value.repoId, 'string')
-    const after = await callAt(baseUrl, 'repositories', { scope: 'descendants' })
+    const after = await callAt(baseUrl, 'repositories')
     assert.ok(after.body.ok)
     const discovered = after.body.value.repositories.find(
       (entry) => entry.relativePath === 'cloned',

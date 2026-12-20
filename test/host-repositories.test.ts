@@ -65,12 +65,8 @@ async function rpc<T>(baseUrl: string, payload: Record<string, unknown>): Promis
   return { status: response.status, body: (await response.json()) as RpcReply<T> }
 }
 
-async function discover(
-  baseUrl: string,
-  sessionId: string,
-  scope: 'current' | 'descendants',
-): Promise<RepositoriesResult> {
-  const reply = await rpc<RepositoriesResult>(baseUrl, { sessionId, op: 'repositories', scope })
+async function discover(baseUrl: string, sessionId: string): Promise<RepositoriesResult> {
+  const reply = await rpc<RepositoriesResult>(baseUrl, { sessionId, op: 'repositories' })
   assert.equal(reply.status, 200)
   assert.equal(reply.body.ok, true)
   if (!reply.body.ok) throw new Error('discovery failed')
@@ -140,37 +136,30 @@ test('discovery reports the containing repository and sorted descendants with st
       void (async () => {
         try {
           const baseUrl = `http://127.0.0.1:${serverPort(server)}`
-          const current = await discover(baseUrl, 'session-1', 'current')
-          assert.equal(current.sessionDirectory, sessionDirectory)
-          assert.equal(current.truncated, false)
-          assert.equal(current.repositories.length, 1)
-          const containing = current.repositories[0]
-          assert.ok(containing)
+          const discovered = await discover(baseUrl, 'session-1')
+          assert.equal(discovered.sessionDirectory, sessionDirectory)
+          assert.equal(discovered.truncated, false)
+          assert.deepEqual(
+            discovered.repositories.map((entry) => entry.relativePath),
+            ['..', 'alpha', 'zeta', 'zeta/grandchild'],
+            'entries sort by their path relative to the Session directory',
+          )
+          const containing = entryByRoot(discovered, outerReal)
           assert.equal(containing.root, outerReal)
           assert.equal(containing.name, basename(outer))
           assert.equal(containing.relativePath, '..')
           assert.equal(containing.containsSession, true)
           assert.equal(containing.kind, 'repository')
           assert.equal(typeof containing.repoId, 'string')
+          assert.equal(entryByRoot(discovered, middleReal).containsSession, false)
+          assert.equal(entryByRoot(discovered, alphaReal).relativePath, 'alpha')
+          assert.equal(entryByRoot(discovered, nestedReal).relativePath, 'zeta/grandchild')
 
-          const descendants = await discover(baseUrl, 'session-1', 'descendants')
-          assert.equal(descendants.truncated, false)
-          assert.deepEqual(
-            descendants.repositories.map((entry) => entry.relativePath),
-            ['..', 'alpha', 'zeta', 'zeta/grandchild'],
-            'entries sort by their path relative to the Session directory',
-          )
-          assert.equal(entryByRoot(descendants, outerReal).repoId, containing.repoId)
-          assert.equal(entryByRoot(descendants, outerReal).containsSession, true)
-          assert.equal(entryByRoot(descendants, middleReal).containsSession, false)
-          assert.equal(entryByRoot(descendants, alphaReal).relativePath, 'alpha')
-          assert.equal(entryByRoot(descendants, nestedReal).relativePath, 'zeta/grandchild')
-
-          const repeated = await discover(baseUrl, 'session-1', 'descendants')
-          for (const entry of descendants.repositories) {
+          const repeated = await discover(baseUrl, 'session-1')
+          for (const entry of discovered.repositories) {
             assert.equal(entryByRoot(repeated, entry.root).repoId, entry.repoId)
           }
-          assert.equal(new Set(descendants.repositories.map((entry) => entry.repoId)).size, 4)
+          assert.equal(new Set(discovered.repositories.map((entry) => entry.repoId)).size, 4)
           assert.equal(sessionReal, join(outerReal, 'nested'))
         } catch (error) {
           reject(error)
@@ -222,7 +211,7 @@ test('discovery finds a worktree, a submodule and a depth-four repository while 
       void (async () => {
         try {
           const baseUrl = `http://127.0.0.1:${serverPort(server)}`
-          const result = await discover(baseUrl, 'session-1', 'descendants')
+          const result = await discover(baseUrl, 'session-1')
           assert.equal(result.truncated, false)
           const roots = result.repositories.map((entry) => entry.root)
           assert.ok(roots.includes(linkedReal), 'the linked worktree is found')
@@ -285,13 +274,13 @@ test('discovery limits retain the found list and mark it incomplete', async () =
       void (async () => {
         try {
           const baseUrl = `http://127.0.0.1:${serverPort(server)}`
-          const repositories = await discover(baseUrl, 'session-1', 'descendants')
+          const repositories = await discover(baseUrl, 'session-1')
           assert.equal(repositories.repositories.length, 50)
           assert.equal(repositories.truncated, true)
           assert.equal(repositories.repositories[0]?.relativePath, 'repo-00')
           assert.equal(repositories.repositories.at(-1)?.relativePath, 'repo-49')
 
-          const directories = await discover(baseUrl, 'session-2', 'descendants')
+          const directories = await discover(baseUrl, 'session-2')
           assert.equal(directories.repositories.length, 0)
           assert.equal(directories.truncated, true)
         } catch (error) {
@@ -324,8 +313,8 @@ test('identities are isolated, stale and never resolved by a supplied path', asy
       void (async () => {
         try {
           const baseUrl = `http://127.0.0.1:${serverPort(server)}`
-          const discoveredA = await discover(baseUrl, 'session-1', 'current')
-          const discoveredB = await discover(baseUrl, 'session-2', 'current')
+          const discoveredA = await discover(baseUrl, 'session-1')
+          const discoveredB = await discover(baseUrl, 'session-2')
           const idA = discoveredA.repositories[0]?.repoId
           const idB = discoveredB.repositories[0]?.repoId
           assert.ok(idA && idB)
@@ -379,7 +368,7 @@ test('identities are isolated, stale and never resolved by a supplied path', asy
           if (!stale.body.ok) assert.equal(stale.body.error.code, 'repository-not-found')
 
           await git(repoA, 'init', '-q', '-b', 'main')
-          const rediscovered = await discover(baseUrl, 'session-1', 'current')
+          const rediscovered = await discover(baseUrl, 'session-1')
           const fresh = rediscovered.repositories[0]?.repoId
           assert.ok(fresh)
           assert.notEqual(fresh, idA, 'a recreated repository receives a new identity')
@@ -415,7 +404,7 @@ test('repository operations read and write the repository named by repoId and di
       void (async () => {
         try {
           const baseUrl = `http://127.0.0.1:${serverPort(server)}`
-          const result = await discover(baseUrl, 'session-1', 'descendants')
+          const result = await discover(baseUrl, 'session-1')
           const a = entryByRoot(result, await realpath(repoA))
           const b = entryByRoot(result, await realpath(repoB))
 
@@ -534,7 +523,7 @@ test('watching is scoped to the selected repository identity and switches with i
       void (async () => {
         try {
           const baseUrl = `http://127.0.0.1:${serverPort(server)}`
-          const result = await discover(baseUrl, 'session-1', 'descendants')
+          const result = await discover(baseUrl, 'session-1')
           const a = entryByRoot(result, await realpath(repoA))
           const b = entryByRoot(result, await realpath(repoB))
           const panel = 'scoped-panel'
@@ -610,7 +599,7 @@ test('clone and init return addressable repository identities', async () => {
   const source = await createRepository(tmpRoot, 'clone-source')
   const sessionDirectory = await mkdtemp(join(tmpRoot, 'create-session-'))
   await withSessionServerAsync(sessionDirectory, async (baseUrl) => {
-    const before = await discover(baseUrl, 'session-1', 'current')
+    const before = await discover(baseUrl, 'session-1')
     assert.deepEqual(before.repositories, [])
 
     const initialized = await rpc<{ ok: true; branch: string; repoId: string }>(baseUrl, {
@@ -622,7 +611,7 @@ test('clone and init return addressable repository identities', async () => {
     assert.equal(initialized.body.ok, true)
     if (!initialized.body.ok) return
     assert.equal(initialized.body.value.branch, 'trunk')
-    const afterInit = await discover(baseUrl, 'session-1', 'current')
+    const afterInit = await discover(baseUrl, 'session-1')
     assert.equal(afterInit.repositories[0]?.repoId, initialized.body.value.repoId)
     assert.equal(afterInit.repositories[0]?.containsSession, true)
     const status = await rpc<StatusResult>(baseUrl, {
@@ -643,7 +632,7 @@ test('clone and init return addressable repository identities', async () => {
     assert.equal(cloned.body.ok, true)
     if (!cloned.body.ok) return
     assert.equal(cloned.body.value.path, 'cloned')
-    const afterClone = await discover(baseUrl, 'session-1', 'descendants')
+    const afterClone = await discover(baseUrl, 'session-1')
     const entry = afterClone.repositories.find((candidate) => candidate.relativePath === 'cloned')
     assert.ok(entry)
     assert.equal(entry.repoId, cloned.body.value.repoId)

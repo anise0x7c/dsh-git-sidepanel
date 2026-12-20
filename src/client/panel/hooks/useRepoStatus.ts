@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { POLL_INTERVAL_MS } from '../../constants.ts'
 import { toFailure } from '../../data/caller.ts'
 import type { MenuTriggerFactory } from '../../menu/trigger.ts'
-import type { Failure, RepositoryCall, RepositoryScope, StatusResult } from '../../types/domain.ts'
+import type { Failure, RepositoryCall, StatusResult } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
 
 /** Inputs of {@link useRepoStatus}. */
@@ -18,8 +18,6 @@ export interface UseRepoStatusOptions {
   readonly call: RepositoryCall
   /** Selected repository identity, or null when none is selected. */
   readonly repoId: string | null
-  /** Applied discovery scope; a scope change reloads the status. */
-  readonly scope: RepositoryScope
   /** Host context-menu trigger binding, or null. */
   readonly menuTrigger: MenuTriggerFactory | null
   /** Per-panel id. */
@@ -74,16 +72,16 @@ export interface RepoStatusState {
 
 /**
  * Load the repository status for one selected repository identity, then keep
- * it fresh. A switch of identity or scope immediately hides the previous
- * answer and drops its in-flight read. Explicit requests that arrive while a
+ * it fresh. A switch of identity immediately hides the previous answer and
+ * drops its in-flight read. Explicit requests that arrive while a
  * read is in flight fold into at most one follow-up read, and every caller
  * receives a promise that settles after the read satisfying its request.
  * @param options - hook inputs.
  * @returns status state, its loader and the panel wiring.
  */
 export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
-  const { call, repoId, scope, menuTrigger, panelId, visible, refs } = options
-  const identity = `${repoId ?? ''}\u0000${scope}`
+  const { call, repoId, menuTrigger, panelId, visible, refs } = options
+  const identity = repoId ?? ''
   const identityRef = useRef(identity)
   identityRef.current = identity
   const [answer, setAnswer] = useState<{ identity: string; status: StatusResult } | null>(null)
@@ -158,8 +156,8 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
     [drain, identity, repoId],
   )
 
-  // Switching repository or scope hides the previous answer immediately, drops
-  // its queued work and reads the new identity once.
+  // Switching repository hides the previous answer immediately, drops its
+  // queued work and reads the new identity once.
   useEffect(() => {
     setAnswer(null)
     setFailureAnswer(null)

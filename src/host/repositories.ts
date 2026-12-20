@@ -10,7 +10,7 @@
 import type { Dirent } from 'node:fs'
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { RepositoryKind, RepositoryScope } from '../shared/git.ts'
+import type { RepositoryKind } from '../shared/git.ts'
 
 /** Largest number of repositories one discovery answer carries. */
 export const MAX_REPOSITORIES = 50
@@ -150,13 +150,9 @@ async function childDirectories(directory: string): Promise<Dirent[]> {
 /**
  * Discover repositories for one Session directory.
  * @param sessionDirectory - absolute Session working directory.
- * @param scope - `current` only the containing repository, `descendants` also work trees below.
  * @returns discovered repositories and whether a limit truncated the result.
  */
-export async function discoverRepositories(
-  sessionDirectory: string,
-  scope: RepositoryScope,
-): Promise<DiscoveryResult> {
+export async function discoverRepositories(sessionDirectory: string): Promise<DiscoveryResult> {
   const sessionReal = await canonicalDirectory(sessionDirectory)
   if (sessionReal === null) return { repositories: [], truncated: false }
 
@@ -172,8 +168,6 @@ export async function discoverRepositories(
       kind: containing.kind,
     })
   }
-  if (scope === 'current') return { repositories, truncated: false }
-
   interface PendingDirectory {
     /** Canonical directory to scan. */
     readonly directory: string

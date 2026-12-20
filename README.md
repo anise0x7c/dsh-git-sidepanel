@@ -40,6 +40,11 @@ already know 😉.
   actions share a double-arrow icon, while Refresh keeps a single arrow. The
   menu opens from the trailing overflow control or a right-click.
   The row menu omits Show Output, which remains in the toolbar menu.
+  Discovery runs even while the Repositories partition is hidden, so a Session
+  directory outside a repository opens on the first repository discovered
+  below it instead of the no-repository state. The toolbar shows the selected
+  repository beside the branch selector and switches between discovered
+  repositories from its repository picker.
   Repositories, Workspace and Commit graph can each be shown or hidden
   independently (Repositories is off by default); the choice is stored in the
   profile, and all repository operations are addressed by Host-assigned IDs.
