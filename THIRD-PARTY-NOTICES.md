@@ -37,6 +37,14 @@ The reference badges, action structure, status letters and merge-base
 resolution follow Code OSS's Git and Source Control Graph behavior as
 observable behavior, without copying further source files.
 
+Repository watching in `src/host/watch/registry.ts` and
+`src/host/watch/classify.ts` follows the same observable design as Code OSS's
+Git extension: the working tree and the Git metadata (`HEAD`, index, packed
+refs) are watched separately, the refs tree is watched recursively, and bursts
+of events are coalesced with a debounce before the panel re-reads Git. The
+implementation is independent, built on Node's `fs.watch`, and copies no Code
+OSS watcher source.
+
 ```text
 MIT License
 
