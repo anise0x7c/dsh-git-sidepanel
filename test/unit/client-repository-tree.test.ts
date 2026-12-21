@@ -10,6 +10,10 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { buildRepositoryTree } from '../../src/client/git/repository-tree.ts'
+import {
+  repositoryParentId,
+  selectedRepositoryAncestors,
+} from '../../src/client/panel/repository-tree-state.ts'
 import type { RepositoryEntry } from '../../src/client/types/domain.ts'
 
 /**
@@ -134,3 +138,32 @@ function shapeWith(entries: readonly RepositoryEntry[], collapsed: ReadonlySet<s
     ({ entry, depth }) => `${entry.repoId}:${depth}`,
   )
 }
+
+describe('repository tree display state', () => {
+  const entries = [
+    entry('root', '', true),
+    entry('core', 'libs/core'),
+    entry('deep', 'libs/core/sub'),
+    entry('lib', 'vendor/lib'),
+  ]
+
+  test('the selected repository keeps all of its ancestors expanded', () => {
+    assert.deepEqual([...selectedRepositoryAncestors(entries, 'deep')], ['root', 'core'])
+    assert.deepEqual([...selectedRepositoryAncestors(entries, 'root')], [])
+    assert.deepEqual([...selectedRepositoryAncestors(entries, 'missing')], [])
+    assert.deepEqual([...selectedRepositoryAncestors(entries, null)], [])
+  })
+
+  test('parent lookup finds the nearest visible ancestor within the rendered rows', () => {
+    const rows = buildRepositoryTree(entries)
+    assert.equal(
+      rows.map((row, index) => `${row.entry.repoId}:${repositoryParentId(rows, index)}`).join(','),
+      'root:null,core:root,deep:core,lib:root',
+    )
+    const collapsed = buildRepositoryTree(entries, { collapsed: new Set(['core']) })
+    assert.deepEqual(
+      collapsed.map((row, index) => `${row.entry.repoId}:${repositoryParentId(collapsed, index)}`),
+      ['root:null', 'core:root', 'lib:root'],
+    )
+  })
+})

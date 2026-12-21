@@ -4,10 +4,11 @@
  */
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import { createElement, type ReactElement } from 'react'
 import type { RemotesResult, RepositoriesResult, RepositoryEntry } from '../../src/shared/git.ts'
 import { createConfigForm, translate } from '../support/fake-ctx.ts'
 import { COMMIT_DETAILS, createRepo, createStatus, HISTORY, STATUS } from '../support/fixtures.ts'
-import type { TestElement, TestEvent } from '../support/types.ts'
+import type { TestComponent, TestElement } from '../support/types.ts'
 import {
   buttonByLabel,
   buttonByText,
@@ -176,8 +177,8 @@ function repoSelected(mounted: MountedGit, repoId: string): boolean {
   return repoSelect(mounted, repoId).props['aria-current'] === 'true'
 }
 
-function documentFocus(): unknown {
-  return (globalThis.document as unknown as { activeElement?: unknown }).activeElement
+function documentFocus(): Element | null {
+  return globalThis.document.activeElement
 }
 
 function activeRepoName(mounted: MountedGit): string {
@@ -230,7 +231,7 @@ function repoIconParts(row: TestElement): {
 /** Assert one decorative glyph's accessible and drawing contract. */
 function assertDecorativeSvg(svg: TestElement, label: string): void {
   assert.equal(svg.type, 'svg', `${label} draws an inline SVG glyph`)
-  assert.equal(svg.props['aria-hidden'], true, `${label} stays hidden from assistive technology`)
+  assert.equal(svg.props['aria-hidden'], 'true', `${label} stays hidden from assistive technology`)
   assert.equal(svg.props.focusable, false, `${label} is not an extra tab stop`)
   assert.ok(
     collectElements(svg, (element) => element.type === 'path' || element.type === 'circle').length >
@@ -455,13 +456,15 @@ test('view choices persist in the profile and hot updates reach the mounted pane
   await openToolbarMenu(second)
   assert.equal(toolbarItem(second, 'sections.repositories').props['aria-checked'], true)
   const snapshot = form.form.getSnapshot()
-  form.publish({
-    ...snapshot,
-    value: {
-      ...(snapshot.value as Record<string, unknown>),
-      views: { repositories: true, workspace: false, graph: true },
-    },
-    revision: (snapshot.revision ?? 0) + 1,
+  second.harness.act(() => {
+    form.publish({
+      ...snapshot,
+      value: {
+        ...(snapshot.value as Record<string, unknown>),
+        views: { repositories: true, workspace: false, graph: true },
+      },
+      revision: (snapshot.revision ?? 0) + 1,
+    })
   })
   await second.harness.flush()
   assert.equal(toolbarItem(second, 'sections.workspace').props['aria-checked'], false)
@@ -1299,7 +1302,7 @@ test('repository rows switch repositories on Enter and Space', async () => {
   const selectB = repoSelect(mounted, 'repo-b')
   mounted.harness.focus(selectB)
   assert.equal(focusedElement(), selectB, 'focus lands on the row selection control')
-  assert.equal(documentFocus(), selectB, 'document.activeElement follows that focus')
+  assert.equal(documentFocus(), selectB.domNode, 'document.activeElement follows that focus')
   mounted.harness.keydown(selectB, { key: 'Enter' })
   await mounted.harness.flush()
   assert.equal(repoSelected(mounted, 'repo-b'), true)
@@ -1394,7 +1397,7 @@ test('repository rows use one roving tab stop with arrow, Home, End and Left/Rig
   assert.ok(prevented, 'arrow keys stay inside the repository list')
   assert.equal(activeRepoName(mounted), 'beta')
   assert.equal(focusedElement(), repoSelect(mounted, 'repo-b'), 'ArrowDown moves focus')
-  assert.equal(documentFocus(), repoSelect(mounted, 'repo-b'))
+  assert.equal(documentFocus(), repoSelect(mounted, 'repo-b').domNode)
   assert.equal(repoSelected(mounted, 'repo-a'), true, 'moving the active row does not select it')
 
   await press('End')
@@ -1777,7 +1780,7 @@ test('switching repositories keeps the live subscription and unmount releases it
   assert.equal(releases[0]?.repoId, 'repo-b', 'the release names the current subscription target')
 })
 
-test('a running write disables switching and hiding Repositories does not rediscover', async () => {
+test('a running write disables switching but keeps repository disclosures usable and hiding Repositories does not rediscover', async () => {
   const gate = deferred()
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const mounted = await mountGit({
@@ -1798,7 +1801,12 @@ test('a running write disables switching and hiding Repositories does not redisc
   assert.ok(row)
   mounted.harness.click(buttonInside(row, 'actions.stage'))
   await mounted.harness.flush()
-  assert.equal(repoRow(mounted, 'repo-b').props['aria-disabled'], 'true')
+  assert.equal(
+    repoRow(mounted, 'repo-b').props['aria-disabled'],
+    undefined,
+    'a busy row is not marked wholly disabled because its disclosure stays available',
+  )
+  assert.equal(repoRow(mounted, 'repo-b').props['data-busy'], 'true')
   assert.equal(repoSelect(mounted, 'repo-b').props.disabled, true)
   assert.equal(repoSelect(mounted, 'repo-b').props.tabIndex, -1)
   assert.equal(repoMenuButton(mounted, 'repo-b').props.disabled, true)
@@ -1813,7 +1821,17 @@ test('a running write disables switching and hiding Repositories does not redisc
     -1,
     'a running write also removes the row actions from the Tab order',
   )
-  assert.equal(repoDisclosure(mounted, 'repo-a').props.disabled, true)
+  const busyDisclosure = repoDisclosure(mounted, 'repo-a')
+  assert.notEqual(
+    busyDisclosure.props.disabled,
+    true,
+    'a running write leaves the disclosure enabled',
+  )
+  assert.equal(
+    busyDisclosure.props.tabIndex,
+    0,
+    'a running write makes the disclosure keyboard-reachable',
+  )
   mounted.harness.click(repoRow(mounted, 'repo-b'))
   await mounted.harness.flush()
   assert.equal(repoSelected(mounted, 'repo-a'), true)
@@ -1831,6 +1849,74 @@ test('a running write disables switching and hiding Repositories does not redisc
     true,
     'keyboard activation is unavailable while busy',
   )
+  mounted.harness.contextmenu(repoRow(mounted, 'repo-b'))
+  await mounted.harness.flush()
+  assert.equal(
+    repoMenuButton(mounted, 'repo-b').props['aria-expanded'],
+    false,
+    'the row context menu stays unavailable while busy',
+  )
+
+  const callsBeforeDisclosure = mounted.calls.length
+  mounted.harness.focus(busyDisclosure)
+  assert.equal(
+    focusedElement(),
+    busyDisclosure,
+    'the disclosure takes focus while the row selection control is disabled',
+  )
+  assert.equal(documentFocus(), busyDisclosure.domNode)
+  mounted.harness.keydown(busyDisclosure, { key: 'ArrowLeft' })
+  await mounted.harness.flush()
+  assert.deepEqual(
+    repositoryRows(mounted).map((repoRowElement) => {
+      const [name] = collectElements(repoRowElement, (element) =>
+        hasClass(element, 'dshgg-fileName'),
+      )
+      assert.ok(name)
+      return elementText(name)
+    }),
+    ['alpha'],
+    'ArrowLeft on the focused disclosure hides the subtree while busy',
+  )
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  assert.equal(
+    mounted.calls.length,
+    callsBeforeDisclosure,
+    'keyboard collapse while busy runs no Git',
+  )
+  assert.equal(
+    focusedElement(),
+    repoDisclosure(mounted, 'repo-a'),
+    'collapsing from the disclosure keeps focus on it',
+  )
+  mounted.harness.keydown(repoDisclosure(mounted, 'repo-a'), { key: 'ArrowRight' })
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 2, 'ArrowRight restores the subtree while busy')
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  assert.equal(
+    mounted.calls.length,
+    callsBeforeDisclosure,
+    'keyboard expand while busy runs no Git',
+  )
+
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 1, 'clicking the disclosure collapses while busy')
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  assert.equal(
+    mounted.calls.length,
+    callsBeforeDisclosure,
+    'pointer collapse while busy runs no Git',
+  )
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 2, 'clicking the disclosure expands while busy')
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], true)
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  assert.equal(mounted.calls.length, callsBeforeDisclosure, 'pointer expand while busy runs no Git')
 
   await toggleToolbarView(mounted, 'sections.repositories')
   assert.equal(opCount(mounted, 'repositories'), 1, 'hiding the partition does not rediscover')
@@ -1846,6 +1932,11 @@ test('a running write disables switching and hiding Repositories does not redisc
   assert.equal(opCount(mounted, 'repositories'), 1, 'finishing the write does not rediscover')
   assert.equal(repoSelected(mounted, 'repo-a'), true)
   assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a')
+  assert.equal(
+    repoDisclosure(mounted, 'repo-a').props.tabIndex,
+    -1,
+    'finishing the write restores the single roving tab stop model',
+  )
   await mounted.harness.dispose()
 })
 
@@ -2239,13 +2330,15 @@ test('hiding Workspace or Commit graph closes the transient surfaces they own', 
   await openDiscard(mounted)
   floatingPanel(mounted.harness)
   const first = form.form.getSnapshot()
-  form.publish({
-    ...first,
-    value: {
-      ...(first.value as Record<string, unknown>),
-      views: { repositories: false, workspace: false, graph: true },
-    },
-    revision: (first.revision ?? 0) + 1,
+  mounted.harness.act(() => {
+    form.publish({
+      ...first,
+      value: {
+        ...(first.value as Record<string, unknown>),
+        views: { repositories: false, workspace: false, graph: true },
+      },
+      revision: (first.revision ?? 0) + 1,
+    })
   })
   await mounted.harness.flush()
   await finishMotion(mounted.harness)
@@ -2254,13 +2347,15 @@ test('hiding Workspace or Commit graph closes the transient surfaces they own', 
   await openCommitDetails(mounted)
   commitCard(mounted.harness)
   const second = form.form.getSnapshot()
-  form.publish({
-    ...second,
-    value: {
-      ...(second.value as Record<string, unknown>),
-      views: { repositories: false, workspace: false, graph: false },
-    },
-    revision: (second.revision ?? 0) + 1,
+  mounted.harness.act(() => {
+    form.publish({
+      ...second,
+      value: {
+        ...(second.value as Record<string, unknown>),
+        views: { repositories: false, workspace: false, graph: false },
+      },
+      revision: (second.revision ?? 0) + 1,
+    })
   })
   await mounted.harness.flush()
   await finishMotion(mounted.harness)
@@ -2344,172 +2439,200 @@ test('returning to a repository advances its generation and drops the older answ
   await mounted.harness.dispose()
 })
 
-test('the mini React host models focus, bubbling, currentTarget and default prevention', async () => {
-  const log: string[] = []
-  const seen: Array<{
-    handler: string
-    target: unknown
-    currentTarget: unknown
-    prevented: boolean
-  }> = []
-  const first = {
-    type: 'button',
-    props: {
-      onFocus: () => log.push('first-focus'),
-      onBlur: () => log.push('first-blur'),
-      onClick: (event: TestEvent) => {
-        log.push('first-click')
-        seen.push({
-          handler: 'first-click',
-          target: event.target,
-          currentTarget: event.currentTarget,
-          prevented: event.defaultPrevented === true,
-        })
-        event.stopPropagation()
-      },
-      onKeyDown: (event: TestEvent) => {
-        log.push('first-key')
-        event.stopPropagation()
-      },
-    },
-    children: ['first'],
-  }
-  const second = {
-    type: 'button',
-    props: {
-      onClick: (event: TestEvent) => {
-        log.push('second-click')
-        seen.push({
-          handler: 'second-click',
-          target: event.target,
-          currentTarget: event.currentTarget,
-          prevented: event.defaultPrevented === true,
-        })
-        event.preventDefault()
-      },
-      onKeyDown: (event: TestEvent) => {
-        log.push('second-key')
-        seen.push({
-          handler: 'second-key',
-          target: event.target,
-          currentTarget: event.currentTarget,
-          prevented: event.defaultPrevented === true,
-        })
-        event.preventDefault()
-      },
-    },
-    children: ['second'],
-  }
-  const tree = {
-    type: 'div',
-    props: {
-      onClick: (event: TestEvent) => {
+/** One handler observation recorded by the event-bubbling probe. */
+interface BubbleSeen {
+  readonly handler: string
+  readonly target: string
+  readonly currentTarget: string
+  readonly prevented: boolean
+}
+
+/** Props of the event-bubbling probe rendered through the real harness. */
+interface EventBubbleTreeProps {
+  readonly log: string[]
+  readonly seen: BubbleSeen[]
+}
+
+/** A nested tree whose handlers observe real DOM targets and bubbling. */
+function EventBubbleTree(props: EventBubbleTreeProps): ReactElement {
+  const { log, seen } = props
+  return createElement(
+    'div',
+    {
+      id: 'root',
+      onClick: (event) => {
         log.push('root-click')
         seen.push({
           handler: 'root-click',
-          target: event.target,
-          currentTarget: event.currentTarget,
-          prevented: event.defaultPrevented === true,
+          target: (event.target as HTMLElement).id,
+          currentTarget: (event.currentTarget as HTMLElement).id,
+          prevented: event.defaultPrevented,
         })
       },
-      onKeyDown: (event: TestEvent) => {
+      onKeyDown: (event) => {
         log.push('root-key')
         seen.push({
           handler: 'root-key',
-          target: event.target,
-          currentTarget: event.currentTarget,
-          prevented: event.defaultPrevented === true,
+          target: (event.target as HTMLElement).id,
+          currentTarget: (event.currentTarget as HTMLElement).id,
+          prevented: event.defaultPrevented,
         })
       },
     },
-    children: [{ type: 'section', props: {}, children: [first, second] }],
-  }
+    createElement(
+      'section',
+      { id: 'section' },
+      createElement(
+        'button',
+        {
+          id: 'first',
+          type: 'button',
+          onFocus: () => log.push('first-focus'),
+          onBlur: () => log.push('first-blur'),
+          onClick: (event) => {
+            log.push('first-click')
+            seen.push({
+              handler: 'first-click',
+              target: (event.target as HTMLElement).id,
+              currentTarget: (event.currentTarget as HTMLElement).id,
+              prevented: event.defaultPrevented,
+            })
+            event.stopPropagation()
+          },
+          onKeyDown: (event) => {
+            log.push('first-key')
+            event.stopPropagation()
+          },
+        },
+        'first',
+      ),
+      createElement(
+        'button',
+        {
+          id: 'second',
+          type: 'button',
+          onClick: (event) => {
+            log.push('second-click')
+            seen.push({
+              handler: 'second-click',
+              target: (event.target as HTMLElement).id,
+              currentTarget: (event.currentTarget as HTMLElement).id,
+              prevented: event.defaultPrevented,
+            })
+            event.preventDefault()
+          },
+          onKeyDown: (event) => {
+            log.push('second-key')
+            seen.push({
+              handler: 'second-key',
+              target: (event.target as HTMLElement).id,
+              currentTarget: (event.currentTarget as HTMLElement).id,
+              prevented: event.defaultPrevented,
+            })
+            event.preventDefault()
+          },
+        },
+        'second',
+      ),
+    ),
+  )
+}
+
+test('the real DOM harness models focus, bubbling, currentTarget and default prevention', async () => {
+  const log: string[] = []
+  const seen: Array<{
+    handler: string
+    target: string
+    currentTarget: string
+    prevented: boolean
+  }> = []
   const harness = createHarness({
     fetch: async () => {
       throw new Error('the host contract test never calls fetch')
     },
-    component: () => tree,
+    component: null,
     props: {},
   })
-  await harness.render()
-  const doc = globalThis.document as unknown as {
-    body?: unknown
-    addEventListener(type: string, listener: unknown, capture?: boolean): void
-    removeEventListener(type: string, listener: unknown, capture?: boolean): void
-  }
-  const documentSeen: Array<{ key: string; currentTarget: unknown; prevented: boolean }> = []
-  const documentListener = (event: TestEvent): void => {
-    documentSeen.push({
-      key: event.key ?? '',
-      currentTarget: event.currentTarget,
-      prevented: event.defaultPrevented === true,
-    })
-  }
+  harness.setComponent(EventBubbleTree as unknown as TestComponent, { log, seen })
   try {
-    const [a, b] = harness.findAll((element) => element.type === 'button')
-    const rootElement = harness.findAll((element) => element.type === 'div')[0]
-    assert.ok(a)
-    assert.ok(b)
-    assert.ok(rootElement)
-    assert.equal(a.parentElement?.type, 'section', 'parentElement links to the rendered parent')
-    assert.equal(a.isConnected, true, 'committed elements report themselves connected')
-
-    a.focus?.()
-    assert.equal(documentFocus(), a, 'focus sets document.activeElement')
-    assert.equal(focusedElement(), a)
-    assert.deepEqual(log, ['first-focus'])
-    a.blur?.()
-    assert.equal(focusedElement(), null, 'blur returns focus to the document body')
-    assert.equal(documentFocus(), doc.body)
-    assert.deepEqual(log, ['first-focus', 'first-blur'])
-    harness.focus(a)
-    assert.equal(focusedElement(), a)
-
-    harness.click(a)
-    assert.equal(log.at(-1), 'first-click')
-    assert.deepEqual(seen.at(-1), {
-      handler: 'first-click',
-      target: a,
-      currentTarget: a,
-      prevented: false,
-    })
-    assert.equal(
-      seen.some((entry) => entry.handler === 'root-click'),
-      false,
-      'stopPropagation keeps the click from its ancestors',
-    )
-
-    harness.click(b)
-    assert.deepEqual(log.slice(-2), ['second-click', 'root-click'])
-    const secondClick = seen.find((entry) => entry.handler === 'second-click')
-    const rootClick = seen.find((entry) => entry.handler === 'root-click')
-    assert.equal(secondClick?.target, b)
-    assert.equal(secondClick?.currentTarget, b)
-    assert.equal(secondClick?.prevented, false)
-    assert.equal(rootClick?.target, b)
-    assert.equal(rootClick?.currentTarget, rootElement)
-    assert.equal(rootClick?.prevented, true, 'preventDefault is visible to later handlers')
-
+    await harness.render()
+    const doc = globalThis.document
+    const documentSeen: Array<{ key: string; currentTarget: unknown; prevented: boolean }> = []
+    const documentListener = (event: KeyboardEvent): void => {
+      documentSeen.push({
+        key: event.key,
+        currentTarget: event.currentTarget,
+        prevented: event.defaultPrevented,
+      })
+    }
     doc.addEventListener('keydown', documentListener)
-    harness.keydown(b, { key: 'Escape' })
-    assert.deepEqual(log.slice(-2), ['second-key', 'root-key'])
-    const rootKey = seen.find((entry) => entry.handler === 'root-key')
-    assert.equal(rootKey?.target, b)
-    assert.equal(rootKey?.currentTarget, rootElement)
-    assert.equal(rootKey?.prevented, true)
-    assert.deepEqual(documentSeen, [{ key: 'Escape', currentTarget: doc, prevented: true }])
+    try {
+      const [a, b] = harness.findAll((element) => element.type === 'button')
+      const rootElement = harness.findAll((element) => element.type === 'div')[0]
+      assert.ok(a)
+      assert.ok(b)
+      assert.ok(rootElement)
+      assert.equal(a.parentElement?.type, 'section', 'parentElement links to the rendered parent')
+      assert.equal(a.isConnected, true, 'committed elements report themselves connected')
+      assert.equal(a.domNode?.parentElement, rootElement.domNode?.querySelector('section'))
 
-    const rootKeyCount = seen.filter((entry) => entry.handler === 'root-key').length
-    harness.keydown(a, { key: 'Escape' })
-    assert.equal(log.at(-1), 'first-key')
-    assert.equal(
-      seen.filter((entry) => entry.handler === 'root-key').length,
-      rootKeyCount,
-      'stopPropagation keeps the key from its ancestors',
-    )
-    assert.equal(documentSeen.length, 1, 'stopPropagation keeps the key from document listeners')
+      a.focus?.()
+      assert.equal(focusedElement(), a, 'focus sets document.activeElement')
+      assert.equal(documentFocus(), a.domNode)
+      assert.deepEqual(log, ['first-focus'])
+      a.blur?.()
+      assert.equal(focusedElement(), null, 'blur returns focus to the document body')
+      assert.equal(documentFocus(), doc.body)
+      assert.deepEqual(log, ['first-focus', 'first-blur'])
+      harness.focus(a)
+      assert.equal(focusedElement(), a)
+
+      harness.click(a)
+      assert.equal(log.at(-1), 'first-click')
+      assert.deepEqual(seen.at(-1), {
+        handler: 'first-click',
+        target: 'first',
+        currentTarget: 'first',
+        prevented: false,
+      })
+      assert.equal(
+        seen.some((entry) => entry.handler === 'root-click'),
+        false,
+        'stopPropagation keeps the click from its ancestors',
+      )
+
+      harness.click(b)
+      assert.deepEqual(log.slice(-2), ['second-click', 'root-click'])
+      const secondClick = seen.find((entry) => entry.handler === 'second-click')
+      const rootClick = seen.find((entry) => entry.handler === 'root-click')
+      assert.equal(secondClick?.target, 'second')
+      assert.equal(secondClick?.currentTarget, 'second')
+      assert.equal(secondClick?.prevented, false)
+      assert.equal(rootClick?.target, 'second')
+      assert.equal(rootClick?.currentTarget, 'root')
+      assert.equal(rootClick?.prevented, true, 'preventDefault is visible to later handlers')
+
+      harness.keydown(b, { key: 'Escape' })
+      assert.deepEqual(log.slice(-2), ['second-key', 'root-key'])
+      const rootKey = seen.find((entry) => entry.handler === 'root-key')
+      assert.equal(rootKey?.target, 'second')
+      assert.equal(rootKey?.currentTarget, 'root')
+      assert.equal(rootKey?.prevented, true)
+      assert.deepEqual(documentSeen, [{ key: 'Escape', currentTarget: doc, prevented: true }])
+
+      const rootKeyCount = seen.filter((entry) => entry.handler === 'root-key').length
+      harness.keydown(a, { key: 'Escape' })
+      assert.equal(log.at(-1), 'first-key')
+      assert.equal(
+        seen.filter((entry) => entry.handler === 'root-key').length,
+        rootKeyCount,
+        'stopPropagation keeps the key from its ancestors',
+      )
+      assert.equal(documentSeen.length, 1, 'stopPropagation keeps the key from document listeners')
+    } finally {
+      doc.removeEventListener('keydown', documentListener)
+    }
   } finally {
-    doc.removeEventListener('keydown', documentListener)
     await harness.dispose()
   }
 })

@@ -151,7 +151,10 @@
   cursor: default;
 }
 
-.repoRow[aria-disabled="true"] {
+/* A busy write dims only the unavailable selection content and row actions;
+ * the disclosure stays at full opacity and keeps its pointer cursor. */
+.repoRow[data-busy="true"] .repoSelect,
+.repoRow[data-busy="true"] .repoActions {
   opacity: 0.4;
   cursor: default;
 }
