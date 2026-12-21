@@ -9,6 +9,7 @@
 import { useRef } from 'react'
 import type { RepositoryCall } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
+import { resolveFocusOrigin, restoreFocus as restoreFocusOrigin } from '../focus-origin.ts'
 import type { PanelRefs } from '../menu.ts'
 import { useRequestGuard } from './guards.ts'
 import type { Perform } from './useChangeActions.ts'
@@ -124,19 +125,11 @@ export function useCommitMenuActions(options: UseCommitMenuActionsOptions): Comm
     const recorded = pendingInvoker.current
     pendingInvoker.current = null
     if (recorded !== null) return recorded
-    if (typeof document === 'undefined') return null
-    // A non-browser test runtime has no HTMLElement; the row fallback is then
-    // simply absent, exactly as when no element holds focus.
-    if (typeof HTMLElement === 'undefined') return null
-    const active = document.activeElement
-    return active instanceof HTMLElement ? active : null
+    return resolveFocusOrigin()
   }
 
   const restoreFocus = (element: CommitMenuInvoker | null): void => {
-    if (element === null) return
-    queueMicrotask(() => {
-      if (guard.mounted() && element.isConnected !== false) element.focus()
-    })
+    restoreFocusOrigin(element, () => guard.mounted())
   }
 
   const openDialog = (next: CommitMenuDialog): void => {

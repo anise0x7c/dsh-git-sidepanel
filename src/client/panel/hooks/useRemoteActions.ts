@@ -7,6 +7,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
+import { useRef } from 'react'
 import type {
   Failure,
   RemoteInfo,
@@ -18,6 +19,7 @@ import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommandContext, CommandSurface } from '../commands/context.ts'
 import { REMOTE_COMMANDS } from '../commands/remote.ts'
 import { runCommand } from '../commands/run.ts'
+import { type FocusTarget, resolveFocusOrigin, restoreFocus } from '../focus-origin.ts'
 import type { PanelRefs } from '../menu.ts'
 import type { RemoteDialogState } from '../remote-dialog.ts'
 import type { Perform } from './useChangeActions.ts'
@@ -67,8 +69,8 @@ export interface UseRemoteActionsOptions {
   readonly finishIntent: (intent: symbol) => void
 }
 
-/** Remote menu, remote list and remote form state and handlers. */
-export interface RemoteActionsState {
+/** Remote overflow-menu state and its dismissal. */
+export interface RemoteMenuState {
   /** Whether the overflow menu is open. */
   readonly menuOpen: boolean
   /** Configured remotes, or null before the current repository has loaded them. */
@@ -77,16 +79,16 @@ export interface RemoteActionsState {
   readonly remotesLoading: boolean
   /** Failed remote-list read for the current repository. */
   readonly remotesFailure: Failure | null
-  /** Open add/remove/publish form, or null. */
-  readonly dialog: RemoteDialogState | null
+  /** Close the overflow menu. */
+  readonly closeMenu: () => void
+}
+
+/** Remote branch commands offered by the header and the Source Control menu. */
+export interface RemoteBranchActions {
   /** Whether the current branch can start a remote operation. */
   readonly canUseBranch: boolean
   /** Whether the current branch tracks an upstream. */
   readonly hasUpstream: boolean
-  /** Close the overflow menu. */
-  readonly closeMenu: () => void
-  /** Close the open remote form without running Git. */
-  readonly closeDialog: () => void
   /** Fetch from every configured remote, even on a detached or unborn HEAD. */
   readonly fetch: () => void
   /** Merge the upstream into the current branch. */
@@ -99,6 +101,14 @@ export interface RemoteActionsState {
   readonly sync: () => void
   /** Start the publish flow. */
   readonly publish: () => void
+}
+
+/** Remote add/remove/publish form state and its handlers. */
+export interface RemoteFormActions {
+  /** Open add/remove/publish form, or null. */
+  readonly dialog: RemoteDialogState | null
+  /** Close the open remote form without running Git. */
+  readonly closeDialog: () => void
   /** Open the Add Remote form. */
   readonly openAddRemote: () => void
   /** Read the remotes, then open the Remove Remote form. */
@@ -111,6 +121,16 @@ export interface RemoteActionsState {
   readonly submitDialog: () => void
   /** Read the configured remotes, reusing one in-flight read. */
   readonly loadRemotes: () => Promise<RemoteInfo[] | null>
+}
+
+/** Remote menu, branch command and form state and handlers. */
+export interface RemoteActionsState {
+  /** Overflow-menu open state and cached remotes. */
+  readonly menu: RemoteMenuState
+  /** Branch-level remote commands. */
+  readonly branch: RemoteBranchActions
+  /** Add/remove/publish form state and handlers. */
+  readonly form: RemoteFormActions
 }
 
 /**
@@ -142,6 +162,16 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
     finishIntent,
   } = options
   const list = useRemoteList({ call, refs, t, repo, repoId: options.repoId, menuOpen })
+  const formOrigin = useRef<FocusTarget | null>(null)
+  const captureFormOrigin = (): void => {
+    formOrigin.current = resolveFocusOrigin()
+  }
+  const closeForm = (): void => {
+    const origin = formOrigin.current
+    formOrigin.current = null
+    closeDialog()
+    restoreFocus(origin, () => refs.mounted.current)
+  }
   const intents = useRemoteIntents({
     call,
     t,
@@ -156,7 +186,7 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
     finishIntent,
     setActionFailure,
     openDialog,
-    closeDialog,
+    closeDialog: closeForm,
   })
   const form = useRemoteForm({
     call,
@@ -164,7 +194,7 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
     refs,
     perform,
     dialog,
-    closeDialog,
+    closeDialog: closeForm,
     updateDialog,
     loadRemotes: list.loadRemotes,
     runPublish: intents.runPublish,
@@ -184,42 +214,57 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
 
   const openAddRemote = (): void => {
     if (refs.busy.current !== null) return
+    captureFormOrigin()
     closeMenu()
     clearForAction()
     openDialog({ kind: 'add', name: '', url: '' })
   }
+  const publish = (): void => {
+    captureFormOrigin()
+    intents.publish()
+  }
+  const openRemoveRemote = (): void => {
+    captureFormOrigin()
+    intents.openRemoveRemote()
+  }
 
   return {
-    menuOpen,
-    remotes: list.remotes,
-    remotesLoading: list.remotesLoading,
-    remotesFailure: list.remotesFailure,
-    dialog,
-    canUseBranch,
-    hasUpstream,
-    closeMenu,
-    closeDialog,
-    fetch: () => {
-      runCommand(REMOTE_COMMANDS.fetchAllPrune, context, surface, undefined)
+    menu: {
+      menuOpen,
+      remotes: list.remotes,
+      remotesLoading: list.remotesLoading,
+      remotesFailure: list.remotesFailure,
+      closeMenu,
     },
-    pull: () => {
-      runCommand(REMOTE_COMMANDS.pull, context, surface, undefined)
+    branch: {
+      canUseBranch,
+      hasUpstream,
+      fetch: () => {
+        runCommand(REMOTE_COMMANDS.fetchAllPrune, context, surface, undefined)
+      },
+      pull: () => {
+        runCommand(REMOTE_COMMANDS.pull, context, surface, undefined)
+      },
+      pullRebase: () => {
+        runCommand(REMOTE_COMMANDS.pullRebase, context, surface, undefined)
+      },
+      push: () => {
+        runCommand(REMOTE_COMMANDS.push, context, surface, undefined)
+      },
+      sync: () => {
+        runCommand(REMOTE_COMMANDS.sync, context, surface, undefined)
+      },
+      publish,
     },
-    pullRebase: () => {
-      runCommand(REMOTE_COMMANDS.pullRebase, context, surface, undefined)
+    form: {
+      dialog,
+      closeDialog: closeForm,
+      openAddRemote,
+      openRemoveRemote,
+      setName: form.setName,
+      setUrl: form.setUrl,
+      submitDialog: form.submitDialog,
+      loadRemotes: list.loadRemotes,
     },
-    push: () => {
-      runCommand(REMOTE_COMMANDS.push, context, surface, undefined)
-    },
-    sync: () => {
-      runCommand(REMOTE_COMMANDS.sync, context, surface, undefined)
-    },
-    publish: intents.publish,
-    openAddRemote,
-    openRemoveRemote: intents.openRemoveRemote,
-    setName: form.setName,
-    setUrl: form.setUrl,
-    submitDialog: form.submitDialog,
-    loadRemotes: list.loadRemotes,
   }
 }

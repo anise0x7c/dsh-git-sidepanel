@@ -1,11 +1,12 @@
-/** Shared nonmodal, panel-scoped surface for operation prompts. */
+/** Shared modal, panel-scoped surface for operation prompts. */
 
 import * as React from 'react'
-import { useId, useRef } from 'react'
+import { useContext, useId, useLayoutEffect, useRef } from 'react'
 import controls from '../styles/controls.module.css'
 import { cx } from '../styles/cx.ts'
 import forms from '../styles/forms.module.css'
 import overlays from '../styles/overlays.module.css'
+import { isMenuEscape } from './menu-popover.tsx'
 
 /** Props of the shared floating operation panel. */
 export interface FloatingPanelProps {
@@ -32,16 +33,124 @@ export interface FloatingPanelProps {
   readonly onSubmit?: () => void
 }
 
-/** Return whether a key belongs to an in-progress IME composition. */
-export function isCompositionKey(event: React.KeyboardEvent<HTMLElement>): boolean {
-  return event.nativeEvent?.isComposing === true || event.keyCode === 229
+let dialogActivityContext: React.Context<boolean> | null = null
+
+/**
+ * Whether the enclosing prompt layer still owns an active prompt. The context
+ * is created lazily so registration without React rendering never touches it.
+ * @returns the shared dialog activity context.
+ */
+export function getDialogActivityContext(): React.Context<boolean> {
+  if (dialogActivityContext === null) dialogActivityContext = React.createContext(true)
+  return dialogActivityContext
 }
 
-/** Render a bottom-anchored prompt without a modal backdrop or focus trap. */
+/** Return whether a key belongs to an in-progress IME composition. */
+export function isCompositionKey(event: {
+  readonly nativeEvent?: { readonly isComposing?: boolean }
+  readonly isComposing?: boolean
+  readonly keyCode?: number
+}): boolean {
+  return (
+    event.nativeEvent?.isComposing === true || event.isComposing === true || event.keyCode === 229
+  )
+}
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'iframe',
+  'object',
+  'embed',
+  'summary',
+  '[contenteditable="true"]',
+  '[tabindex]',
+].join(', ')
+
+/** Whether an element is hidden from interaction inside the dialog. */
+function isHiddenControl(element: HTMLElement, container: HTMLElement): boolean {
+  const hidden = element.closest('[hidden], [inert], [aria-hidden="true"]')
+  return hidden !== null && container.contains(hidden)
+}
+
+/** Whether one element can take focus inside the dialog. */
+function isFocusableControl(element: HTMLElement, container: HTMLElement): boolean {
+  if (element === container) return false
+  if (element.hasAttribute('disabled')) return false
+  if ((element as HTMLButtonElement).disabled === true) return false
+  if (element.tagName.toLowerCase() === 'input' && (element as HTMLInputElement).type === 'hidden')
+    return false
+  if (element.hasAttribute('tabindex')) {
+    const tabIndex = Number.parseInt(element.getAttribute('tabindex') ?? '', 10)
+    if (!Number.isFinite(tabIndex) || tabIndex < 0) return false
+  }
+  if (isHiddenControl(element, container)) return false
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const style = window.getComputedStyle(element)
+    if (style.display === 'none' || style.visibility === 'hidden') return false
+  }
+  return true
+}
+
+/** The dialog's tab-stop controls in DOM order. */
+function focusableControls(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((element) =>
+    isFocusableControl(element, container),
+  )
+}
+
+/** Render a bottom-anchored modal prompt with a focus trap and document Escape. */
 export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
   const titleId = useId()
   const descriptionId = useId()
   const composing = useRef(false)
+  const active = useContext(getDialogActivityContext())
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  const callbacks = useRef({ busy: props.busy, onCancel: props.onCancel })
+  useLayoutEffect(() => {
+    callbacks.current = { busy: props.busy, onCancel: props.onCancel }
+  }, [props.busy, props.onCancel])
+  useLayoutEffect(() => {
+    if (!active) return undefined
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Tab') {
+        if (event.ctrlKey || event.metaKey || event.altKey) return
+        const dialog = dialogRef.current
+        if (dialog === null) return
+        const controls = focusableControls(dialog)
+        event.preventDefault()
+        if (controls.length === 0) {
+          dialog.focus()
+          return
+        }
+        const focused = document.activeElement
+        const current = focused instanceof HTMLElement ? controls.indexOf(focused) : -1
+        const backward = event.shiftKey
+        const next =
+          current < 0
+            ? backward
+              ? controls.length - 1
+              : 0
+            : (current + (backward ? -1 : 1) + controls.length) % controls.length
+        controls[next]?.focus()
+        return
+      }
+      if (event.key !== 'Escape') return
+      if (isMenuEscape(event)) return
+      event.stopPropagation()
+      // Preserve the IME's candidate dismissal without closing the dock.
+      if (composing.current || isCompositionKey(event)) return
+      event.preventDefault()
+      if (callbacks.current.busy) return
+      callbacks.current.onCancel()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [active])
   const hasDescription = props.description !== undefined && props.description.trim() !== ''
   const canSubmit = props.canSubmit !== false
   const submitLabel = props.submitLabel
@@ -49,8 +158,11 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
   return (
     <div className={overlays.floatingPanelLayer}>
       <div
+        ref={dialogRef}
         className={overlays.floatingPanel}
         role='alertdialog'
+        aria-modal='true'
+        tabIndex={-1}
         aria-label={props.title}
         aria-labelledby={titleId}
         aria-describedby={hasDescription ? descriptionId : undefined}
@@ -60,14 +172,6 @@ export function FloatingPanel(props: FloatingPanelProps): React.ReactElement {
         }}
         onCompositionEnd={() => {
           composing.current = false
-        }}
-        onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
-          if (event.key !== 'Escape') return
-          event.stopPropagation()
-          // Preserve the IME's candidate dismissal without closing the dock.
-          if (composing.current || isCompositionKey(event)) return
-          event.preventDefault()
-          if (!props.busy) props.onCancel()
         }}
       >
         <div className={overlays.floatingPanelBody}>

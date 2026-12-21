@@ -1,7 +1,7 @@
 /**
  * Remote menu, network actions and remote configuration.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -23,6 +23,7 @@ import {
   escapeKeydown,
   finishMotion,
   floatingPanel,
+  focusedElement,
   graphHeaderButton,
   hasClass,
   loadUiPanel,
@@ -365,7 +366,7 @@ test('Add Remote submits the name and URL, closes and refreshes the list', async
   const url = dialogInput(mounted, 'remote.urlField')
   assert.ok(name, 'the form shows the name field')
   assert.ok(url, 'the form shows the URL field')
-  assert.equal(name.props.autoFocus, true, 'the name field takes focus')
+  assert.equal(focusedElement(), name, 'the name field takes focus')
   const submit = buttonContaining(mounted.harness, 'remote.addAction')
   assert.equal(submit.props.disabled, true, 'empty fields cannot be submitted')
   mounted.harness.change(name, 'upstream')
@@ -435,7 +436,7 @@ test('Remove Remote lists the remotes, confirms and refreshes', async () => {
   assert.ok(select, 'the remove form offers a remote select')
   assert.equal(select.props.value, 'origin', 'the first configured remote is selected')
   const footerButtons = collectElements(footer, (element) => element.type === 'button')
-  assert.equal(footerButtons[0]?.props.autoFocus, true, 'Cancel takes focus on a destructive form')
+  assert.equal(focusedElement(), footerButtons[0], 'Cancel takes focus on a destructive form')
   const before = remotesCalls(mounted)
   mounted.harness.click(buttonContaining(mounted.harness, 'remote.removeAction'))
   await mounted.harness.flush()

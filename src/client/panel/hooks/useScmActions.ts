@@ -20,6 +20,7 @@ import type {
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import type { ConfirmState } from '../confirm.ts'
+import { type FocusTarget, resolveFocusOrigin, restoreFocus } from '../focus-origin.ts'
 import type { PanelRefs } from '../menu.ts'
 import type { ScmDialogState } from '../scm-dialog.ts'
 import type { ScmMenuData } from '../scm-lists.ts'
@@ -35,21 +36,6 @@ import { type ScmListsState, useScmLists } from './useScmLists.ts'
 
 export type { ScmListState, ScmMenuData } from '../scm-lists.ts'
 export type { ScmFormState } from './useScmDialog.ts'
-
-/** Element that can take focus back when an idle SCM form is cancelled. */
-interface ScmFocusTarget {
-  focus(): void
-  readonly isConnected?: boolean
-}
-
-/** Read the currently focused document element when it can regain focus. */
-function activeFocusTarget(): ScmFocusTarget | null {
-  if (typeof document === 'undefined') return null
-  const active = document.activeElement as unknown as Partial<ScmFocusTarget> | null
-  return active !== null && active !== undefined && typeof active.focus === 'function'
-    ? (active as ScmFocusTarget)
-    : null
-}
 
 /** The prompt-layer subset of {@link ScmActionsState}. */
 export type ScmPromptModel = ScmFormState
@@ -139,28 +125,20 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
   const { t, call, sessionCall, refs, repo, open, onOpenChange, perform, onReferencesChanged } =
     options
   const lists: ScmListsState = useScmLists({ call, refs, repo, repoId: options.repoId, open })
-  const formTrigger = useRef<ScmFocusTarget | null>(null)
+  const formTrigger = useRef<FocusTarget | null>(null)
 
   // Every SCM form opens through one entry point, so it can remember the
   // control that held focus before the menu retired or the prompt took over.
   const openForm = (dialog: ScmDialogState): void => {
-    formTrigger.current = activeFocusTarget()
+    formTrigger.current = resolveFocusOrigin()
     options.openDialog(dialog)
   }
 
-  const closeFormAfterSubmit = (): void => {
-    formTrigger.current = null
-    options.closeDialog()
-  }
-
-  const cancelForm = (): void => {
+  const closeForm = (): void => {
     const target = formTrigger.current
     formTrigger.current = null
     options.closeDialog()
-    if (target === null) return
-    queueMicrotask(() => {
-      if (target.isConnected !== false) target.focus()
-    })
+    restoreFocus(target, () => refs.mounted.current)
   }
 
   // Reference writes clear the toolbar picker's lazy branch cache as well; every menu
@@ -208,7 +186,7 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
     repo,
     perform: run,
     dialog: options.dialog,
-    closeDialog: closeFormAfterSubmit,
+    closeDialog: closeForm,
     updateDialog: options.updateDialog,
     ...(options.onRepositoryCloned === undefined
       ? {}
@@ -221,7 +199,7 @@ export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
   return {
     lists: lists.lists,
     reload: lists.reload,
-    form: { ...form, closeDialog: cancelForm },
+    form: { ...form, closeDialog: closeForm },
     commands,
   }
 }

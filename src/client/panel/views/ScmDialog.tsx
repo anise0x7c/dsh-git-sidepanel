@@ -3,7 +3,7 @@
  * current branch and delete one tag from one remote.
  *
  * The forms reuse the shared floating operation panel, so they keep its
- * nonmodal layer, scrolling body, wrapping footer and Escape/IME behavior. The
+ * modal layer, scrolling body, wrapping footer and Escape/IME behavior. The
  * owning hook keeps every value and runs the write; this view only reports
  * edits and the submit intent.
  */

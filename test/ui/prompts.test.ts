@@ -1,7 +1,7 @@
 /**
  * Floating confirmations and reference forms.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { translate } from '../support/fake-ctx.ts'
 import { createStatus, HISTORY } from '../support/fixtures.ts'
-import type { TestElement, TestEventTarget } from '../support/types.ts'
+import type { TestElement } from '../support/types.ts'
 import {
   buttonByText,
   buttonContaining,
@@ -19,6 +19,7 @@ import {
   elementText,
   finishMotion,
   floatingPanel,
+  focusedElement,
   graphMenuTarget,
   hasClass,
   loadUiPanel,
@@ -77,7 +78,11 @@ test('floating discard focuses Cancel and Escape preserves the split without Git
   const beforeCalls = [...mounted.calls]
   await openDiscard(mounted)
   const { dialog, footer } = floatingPanel(mounted.harness)
-  assert.equal(buttonByText(mounted.harness, 'action.cancel').props.autoFocus, true)
+  assert.equal(
+    focusedElement(),
+    buttonByText(mounted.harness, 'action.cancel'),
+    'Cancel takes initial focus',
+  )
   assert.match(elementText(footer), /confirm\.discard/)
   const [split] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-split'))
   assert.equal(collectElements(split, (element) => element === dialog).length, 0)
@@ -158,7 +163,11 @@ test('floating stage-all confirmation has no empty or dangling description', asy
   const { body, footer } = floatingPanel(mounted.harness, false)
   assert.match(elementText(body), /commit\.emptyConfirm/)
   assert.match(elementText(footer), /commit\.stageAll/)
-  assert.equal(buttonByText(mounted.harness, 'action.cancel').props.autoFocus, true)
+  assert.equal(
+    focusedElement(),
+    buttonByText(mounted.harness, 'action.cancel'),
+    'Cancel takes initial focus',
+  )
   mounted.harness.click(buttonByText(mounted.harness, 'action.cancel'))
   await mounted.harness.flush()
   assert.deepEqual(mounted.calls, beforeCalls)
@@ -174,16 +183,8 @@ test('floating prompts replace each other in both directions and never resurface
   })
   t.after(() => mounted.harness.dispose())
   const beforeCalls = [...mounted.calls]
-  let focusRestores = 0
-  const invoker: TestEventTarget = {
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 22, bottom: 22 }),
-    isConnected: true,
-    focus: () => {
-      focusRestores += 1
-    },
-  }
   const createTag = async () => {
-    await runMenuAction(mounted.components, graphMenuTarget(mounted, invoker), 'create-tag')
+    await runMenuAction(mounted.components, graphMenuTarget(mounted), 'create-tag')
     await mounted.harness.flush()
   }
   const commitAll = async () => {
@@ -206,14 +207,15 @@ test('floating prompts replace each other in both directions and never resurface
   assert.equal(floatingPanel(mounted.harness).dialog.props['aria-label'], 'menu.createTag')
   await cancel()
   await createTag()
-  const focusBeforeReplacement = focusRestores
   await openDiscard(mounted)
-  assert.equal(
-    focusRestores,
-    focusBeforeReplacement,
+  const replacement = floatingPanel(mounted.harness).dialog
+  assert.equal(replacement.props['aria-label'], 'confirm.discardTitle')
+  const focused = focusedElement()
+  assert.ok(focused, 'replacement keeps focus inside the new prompt')
+  assert.ok(
+    replacement.contains?.(focused),
     'replacement must not focus the old graph row over the new Cancel',
   )
-  assert.equal(floatingPanel(mounted.harness).dialog.props['aria-label'], 'confirm.discardTitle')
   await cancel()
   await createTag()
   await commitAll()
@@ -316,11 +318,15 @@ for (const operation of ['create-branch', 'create-tag', 'delete-branch']) {
       (element) => element.props['aria-label'] === 'menu.referenceName',
     )
     if (operation !== 'delete-branch') {
-      assert.equal(name?.props.autoFocus, true, 'reference creation keeps focus on its name')
+      assert.equal(focusedElement(), name, 'reference creation keeps focus on its name')
       mounted.harness.change(name, 'new-reference')
       await mounted.harness.flush()
     } else {
-      assert.equal(buttonByText(mounted.harness, 'action.cancel').props.autoFocus, true)
+      assert.equal(
+        focusedElement(),
+        buttonByText(mounted.harness, 'action.cancel'),
+        'Cancel takes initial focus',
+      )
     }
     const label =
       operation === 'create-branch'
