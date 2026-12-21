@@ -18,17 +18,38 @@ DeepSeek Harness (DSH) Web GUI.
 pnpm install --frozen-lockfile  # Linux sandbox prefix: XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"
 pnpm build                      # generate index.js and client.js (ignored by Git)
 pnpm check                      # typecheck, Biome, node:test, build freshness (read-only)
-pnpm test                       # build, then unit/UI/Host tests
+pnpm test                       # build, then run the portable test suite
+pnpm test:dsh                   # real-DSH Host integration (needs dedicated DSH, see below)
 pnpm e2e:install                # once: Chromium into .temp/cache/ms-playwright
-pnpm test:e2e                   # rebuild artifacts/harness, then Playwright Chromium E2E
-pnpm verify:contract --profile 0.2.2   # needs --dsh-root <path> or DSH_ROOT; also 0.3
+pnpm test:e2e                   # rebuild artifacts, then real-DSH Chromium E2E
+pnpm verify:contract --profile 0.3   # needs --dsh-root <path> or DSH_ROOT
 ```
 
 `pnpm check` never rebuilds, so run `pnpm build` first. After a registration,
-context-menu or Slot change, prepare each profile with
-`node --import tsx scripts/prepare-contract.ts --profile <id>` and point
-`DSH_ROOT` at `.temp/dsh-contract/<id>`. Report a check you could not run as
-unverified. Keep scratch output under `.temp/` (`.temp/cache/`, `.temp/e2e/`).
+context-menu or Slot change, prepare the 0.3 profile with
+`node --import tsx scripts/prepare-contract.ts --profile 0.3` and point
+`DSH_ROOT` at `.temp/dsh-contract/0.3`. Report a check you could not run as
+unverified.
+
+`pnpm test:dsh` and `pnpm test:e2e` run against a dedicated real DSH 0.3.x
+installation and need `DSH_TEST_INSTALL_DIR` (dedicated read-only 0.3.x copy
+containing `node_modules/@deepseek-ai/dsh/lib/bin.js`) and `DSH_TEST_HOME`
+(dedicated data root). Provision a copy from an existing installation; the
+source is only read and the default destination is `<DSH_TEST_HOME>/../install`:
+
+```bash
+node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <DSH install root>
+```
+
+`--install`, `--home` and `--force` override the copy location or replace a
+provisioned copy. Missing variables, a version outside 0.3.x, or paths pointing
+at the daily installation or `~/.dsh` must fail loudly with instructions; never
+fall back or skip silently, and never point either variable at the daily
+installation or `~/.dsh`. Optional variables are `DSH_TEST_NODE` (or
+`DSH_NODE_EXECUTABLE`), `DSH_TEST_KEEP=1`,
+`DSH_TEST_STARTUP_TIMEOUT_MS` and `DSH_TEST_STOP_TIMEOUT_MS`. Keep scratch
+output under `.temp/` (`.temp/cache/`, `.temp/dsh-test/{install,home,repos}` with
+per-run directories under `<DSH_TEST_HOME>/runs`, `.temp/e2e/`).
 
 ## Code conventions
 
@@ -49,26 +70,41 @@ unverified. Keep scratch output under `.temp/` (`.temp/cache/`, `.temp/e2e/`).
   latest-value refs and generations in layout effects. Use the shared async
   guards in `src/client/panel/hooks/guards.ts`, and keep menu triggers
   keyboard-accessible.
-- Verify changed interactions in the existing Web GUI; inspect `/plugins/events`
-  when a refresh shows stale behavior instead of starting another server. Do not
-  log repository contents or send them off the machine.
+- Verify changed interactions in the existing Web GUI instead of starting
+  another server. When a refresh shows stale behavior, inspect the authenticated
+  `pluginEvents/follow` stream; `/plugins/events` returns 404 on DSH 0.3.0-rc.4.
+  Use `pluginInventory/list` to confirm the plugin's loaded entry. Do not log
+  repository contents or send them off the machine.
 
 ## Tests
 
-- Use `node:test`; do not add another test runner. Pure unit tests need no build,
-  DOM or Git process. Host tests use real temporary Git repositories and clean up
-  in `after()` hooks.
-- Rendered-UI tests mount the built bundle with real React 19 + ReactDOM
-  (`createRoot`/`act`) in a real jsdom document through
-  [ui-panel](test/support/ui-panel.ts) and
-  [react-harness](test/support/react-harness.ts); extend those helpers instead of
-  faking React state. Assert roles, ARIA, focus and DOM behavior, not source text.
-- Real-browser layout, computed styles, themes, hover/focus, reduced motion and
-  native interactions live in Playwright `test/e2e/*.spec.ts`; add assertions
-  there instead of grepping CSS. CSS Module compilation is covered by
-  `test/css-modules.test.ts`.
-- Contract profiles live in `scripts/contract/<profile>/` as committed
-  `package.json` and `package-lock.json` templates; update a profile and its
+- Use `node:test`; do not add another test runner. The suite has four layers:
+  - **Pure unit:** no build, DOM or Git process. Portable Host-route tests run the
+    route in-process with real temporary Git repositories and clean up in
+    `after()`.
+  - **jsdom rendered UI:** `test/ui/*.test.ts` mounts the built bundle with real
+    React 19 + ReactDOM (`createRoot`/`act`) in a real jsdom document. Assert
+    roles, ARIA, focus and DOM behavior, not source text. Keep test doubles only
+    for deterministic failure and race injection where the real Host cannot be
+    driven into the state on demand; do not fake React state or use doubles to
+    replace real Host behavior. jsdom menu tests keep only the minimal
+    recorder/capture seam and plugin pure logic; real Host menu gestures,
+    ordering, disabled rows, focus restoration and native Toasts are covered by
+    `test/e2e/menus.spec.ts` and `test/e2e/panel.spec.ts`.
+    `test/support/fixtures.ts` only supplies render inputs for jsdom tests.
+  - **Real-DSH Host integration:** `test/dsh/*.test.ts` (`pnpm test:dsh`) runs
+    `node:test`, with each test file starting its own dedicated real DSH 0.3.x
+    instance, a `git-sidepanel-test` profile linking this checkout, and real
+    temporary Git repositories cleaned up in `after()`. It needs the required
+    dedicated-DSH variables above and must run after `pnpm build`.
+  - **Real-DSH end-to-end:** `test/e2e/*.spec.ts` (`pnpm test:e2e`) drives the
+    real DSH page, theme and menus in Playwright with real Chromium; each spec
+    starts its own dedicated DSH instance and temporary Git repositories. Cover
+    layout, computed styles, hover/focus, reduced motion and native
+    interactions there instead of grepping CSS; CSS Module compilation stays in
+    `test/css-modules.test.ts`.
+- Contract profile `0.3` lives in `scripts/contract/0.3/` as committed
+  `package.json` and `package-lock.json` templates; update the profile and its
   lockfile together. Keep scripts and tests working on Linux, Windows and macOS.
 - Prefer a failing regression test first, and do not weaken behavioral assertions.
   Do not commit, push or bump versions unless explicitly asked.

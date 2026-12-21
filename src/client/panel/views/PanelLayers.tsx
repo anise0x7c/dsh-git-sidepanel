@@ -7,11 +7,9 @@ import overlays from '../../styles/overlays.module.css'
 import { getDialogActivityContext } from '../FloatingPanel.tsx'
 import { promptActivityChanged } from '../focus-origin.ts'
 import { useSurfacePresence } from '../hooks/useSurfacePresence.ts'
-import { inertValue } from '../inert.ts'
 import outputStyles from './OutputPanel.module.css'
 
-const INERT = inertValue(React.version)
-const INACTIVE = { 'aria-hidden': 'true', inert: INERT } as const
+const INACTIVE = { 'aria-hidden': 'true', inert: true } as const
 
 interface PanelStageProps {
   readonly children: React.ReactNode

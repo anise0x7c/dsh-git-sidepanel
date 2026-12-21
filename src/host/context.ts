@@ -1,13 +1,12 @@
 /**
  * Minimal structural view of the Host context this bundle uses.
  *
- * The Host half is loaded by DSH's Cordis loader, but it needs only four
+ * The Host half is loaded by DSH's Cordis loader, but it needs only three
  * capabilities: `ctx.effect` for scoped cleanup, `ctx.webServer.register` for
- * the guarded route family, `ctx.get` for Session working-directory lookup,
- * and the optional Connection service that admits a route request when a
- * 0.2.2 Host dispatches without admitting a Peer. Declaring just those keeps
- * the source independent of the runtime's full Context and service class
- * generics, while still matching the live services structurally.
+ * the guarded route family, and `ctx.get` for the Host services it reads.
+ * Declaring just those keeps the source independent of the runtime's full
+ * Context and service class generics, while still matching the live services
+ * structurally.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -15,10 +14,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 export type RequestHandler = (
   request: IncomingMessage,
   response: ServerResponse,
-  /**
-   * Admitted Peer a 0.2.3-or-newer Host passes before the handler runs; a
-   * 0.2.2 Host ignores `auth` and passes no Peer.
-   */
+  /** Admitted Peer the Host passes after enforcing the route's auth policy. */
   peer?: unknown,
 ) => void | Promise<void>
 
@@ -31,10 +27,7 @@ export interface WebServerRoute {
   kind: 'exact' | 'prefix'
   /** Absolute route path. */
   path: string
-  /**
-   * Admitted-Peer policy; a 0.2.3-or-newer Host defaults an omitted policy to
-   * `required`, and a 0.2.2 Host ignores the field.
-   */
+  /** Admitted-Peer policy; the Host defaults an omitted policy to `required`. */
   auth?: WebAuthPolicy
   /** Handler owned by the registering plugin. */
   handler: RequestHandler
@@ -44,30 +37,6 @@ export interface WebServerRoute {
 export interface WebServerService {
   /** Register one route; returns the disposer that removes it. */
   register(route: WebServerRoute): () => void
-}
-
-/** Request facts Connection reads to admit one route request. */
-export interface ConnectionTrustRequest {
-  /** Node request headers. */
-  readonly headers: IncomingMessage['headers']
-}
-
-/** Status refusing one request before dispatch, or undefined when admitted. */
-export type ConnectionRejection = 401 | 403 | undefined
-
-/** Peer admission result the newer Connection entry point reports. */
-export type PeerAdmission = { readonly peer: unknown } | { readonly rejection: 401 | 403 | 503 }
-
-/**
- * The subset of the Host Connection service used only when a WebServer
- * dispatches a route without admitting a Peer. The 0.2.2 line exposes
- * `requestRejection`; a build that dropped that alias still exposes `admit`.
- */
-export interface ConnectionService {
-  /** Pre-dispatch refusal status, or undefined when the request may enter. */
-  requestRejection?(request: ConnectionTrustRequest): ConnectionRejection
-  /** Admit one request and return its Peer or the refusal status. */
-  admit?(request: ConnectionTrustRequest): PeerAdmission
 }
 
 /** The Session header fields used for working-directory fallback. */
@@ -140,25 +109,15 @@ export interface SessionProjectionSnapshot {
 }
 
 /**
- * The subset of the Session projection service the bundle reads.
- *
- * 0.3.0 renamed the read face to `getProjections`: `snapshot` survives only as
- * a deprecated forwarder, so a newer Host may drop it. Both faces return the
- * same record, and a 0.2.2 Host has only `snapshot`.
+ * The subset of the Session projection service the bundle reads. DSH 0.3
+ * exposes the read face as `getProjections`; its deprecated `snapshot` forwarder
+ * is not used.
  */
 export interface SessionProjectionsService {
   /** Read one projection snapshot for a Session the registry returned. */
-  getProjections?: (
+  getProjections: (
     subject: SessionLike,
     keys?: readonly string[],
-  ) => SessionProjectionSnapshot | undefined
-  /**
-   * Read one projection snapshot for a Session the registry returned.
-   * @deprecated 0.3.0 forwards this to `getProjections`; read that face first.
-   */
-  snapshot?: (
-    session: SessionLike,
-    keys: readonly string[],
   ) => SessionProjectionSnapshot | undefined
 }
 
@@ -243,8 +202,6 @@ export interface HostContext {
   effect(setup: () => EffectCleanup, label?: string): () => void
   /** Host web server service. */
   readonly webServer: WebServerService
-  /** Host Connection service; missing outside a Web composition. */
-  get(name: 'connection'): ConnectionService | undefined
   /** Live Session registry. */
   get(name: 'sessions'): SessionsService | undefined
   /** Session working-directory service. */

@@ -29,9 +29,6 @@ import type {
   LlmService,
   LlmStreamChunk,
   ModelRoute,
-  SessionLike,
-  SessionProjectionSnapshot,
-  SessionProjectionsService,
 } from './context.ts'
 import { GitGraphError } from './errors.ts'
 import { readDiff } from './git/diff.ts'
@@ -215,26 +212,6 @@ function routeOf(value: unknown): ModelRoute | undefined {
 }
 
 /**
- * Read one Session projection through the face the installed Host provides.
- *
- * 0.3.0 renamed the read face to `getProjections` and keeps `snapshot` only as
- * a deprecated forwarder, so a newer Host may drop it; a 0.2.2 Host has only
- * `snapshot`. Reading the supported face first keeps both lines working.
- * @param service - Session projection service.
- * @param session - live Session the registry returned.
- * @returns the projection snapshot, or undefined when the Host offers no face.
- */
-function readProjection(
-  service: SessionProjectionsService,
-  session: SessionLike,
-): SessionProjectionSnapshot | undefined {
-  if (service.getProjections !== undefined) {
-    return service.getProjections(session, ['modelSelection'])
-  }
-  return service.snapshot?.(session, ['modelSelection'])
-}
-
-/**
  * Read the model route the Session itself is using.
  *
  * A Session's projection carries the selection of the current conversation,
@@ -249,7 +226,7 @@ function sessionRoute(ctx: HostContext, sessionId: unknown): ModelRoute | undefi
   const projections = ctx.get('sessionProjections')
   if (session === undefined || projections === undefined) return undefined
   try {
-    const projected = readProjection(projections, session)
+    const projected = projections.getProjections(session, ['modelSelection'])
     return routeOf(projected?.values?.modelSelection?.next)
   } catch (error) {
     // The projection service is expected to answer; a throw here used to look

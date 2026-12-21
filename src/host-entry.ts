@@ -3,18 +3,16 @@
  *
  * The browser half is a pure renderer: it asks this half for structured
  * repository state and operations over one guarded `/api/dsh-git-sidepanel` route
- * family. Both routes declare `auth: 'required'`: a 0.2.3-or-newer Host turns
- * that into an owner-Peer admission step before the fence below runs, while a
- * 0.2.2 Host ignores the field and passes no Peer, so the handler applies the
- * Host Connection admission step itself after the fence. Every Git command
- * runs in the Session's working directory, with the workspace filesystem's
- * permissions, and never through a shell.
+ * family. Both routes declare `auth: 'required'`, so the Host admits an owner
+ * Peer before the handler runs; the handler applies the local trust fence
+ * before reading a body or dispatching work. Every Git command runs in the
+ * Session's working directory, with the workspace filesystem's permissions,
+ * and never through a shell.
  *
  * This entry owns only the guard, the HTTP method checks, and the wire
  * envelope; the operations themselves live under `src/host/`.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { requestAdmissionRejection } from './host/admission.ts'
 import type { PluginConfig } from './host/config.ts'
 import type { HostContext } from './host/context.ts'
 import { GitGraphError, normalizeFailure } from './host/errors.ts'
@@ -34,56 +32,36 @@ import { createRepositoryWatchRegistry } from './host/watch/registry.ts'
 export { Config } from './host/config.ts'
 
 /**
- * Host services this bundle cannot run without. Connection is read through
- * `ctx.get` instead of injected because it is optional: a composition without
- * it keeps the local trust fence as the gate.
+ * Host services this bundle cannot run without. The Host admits the route's
+ * owner Peer itself, so the local trust fence is the only additional gate.
  */
 export const inject = ['webServer'] as const
 
 /**
- * Answer a request the trust fence or the Host admission step refused.
+ * Answer a request the local trust fence refused.
  * @param response - Node response.
- * @param status - HTTP status to answer with.
  */
-function refuse(response: ServerResponse, status = 403): void {
-  sendJson(response, status, {
+function refuse(response: ServerResponse): void {
+  sendJson(response, 403, {
     ok: false,
     error: { code: 'forbidden', message: 'Request refused.' },
   })
 }
 
 /**
- * Run the guard both routes share: the local trust fence first, then the Host
- * Connection admission a 0.2.2 WebServer leaves to the handler.
+ * Run the guard both routes share: the local trust fence. The Host's owner-Peer
+ * admission already ran before the handler.
  *
- * Every refusal that is not a plain rejection is recorded in the plugin
- * channel. The raw Host and Origin values never are: they are attacker
- * controlled, and the reason code is enough to tell a malformed request from a
- * cross-origin one.
- * @param ctx - Host context.
+ * A malformed Host or Origin is recorded in the plugin channel. The raw header
+ * values never are: they are attacker controlled, and the reason code is
+ * enough to tell a malformed request from a cross-origin one.
  * @param request - Node request.
  * @param response - Node response, answered when the request is refused.
- * @param peer - Peer the WebServer admitted, when it did.
  * @returns true when the request was refused and the response is complete.
  */
-function guardRequest(
-  ctx: HostContext,
-  request: IncomingMessage,
-  response: ServerResponse,
-  peer: unknown,
-): boolean {
+function guardRequest(request: IncomingMessage, response: ServerResponse): boolean {
   if (!isTrustedRequest(request, (reason) => logPluginWarning('trust', reason))) {
     refuse(response)
-    return true
-  }
-  const rejection = requestAdmissionRejection(
-    ctx.get('connection'),
-    request,
-    peer,
-    (reason, detail) => logPluginWarning('admission', reasonLine(reason, detail)),
-  )
-  if (rejection !== undefined) {
-    refuse(response, rejection)
     return true
   }
   return false
@@ -112,8 +90,8 @@ export function apply(ctx: HostContext, config?: PluginConfig): () => void {
         kind: 'exact',
         path: HEALTH_PATH,
         auth: 'required',
-        handler: (request, response, peer) => {
-          if (guardRequest(ctx, request, response, peer)) return
+        handler: (request, response) => {
+          if (guardRequest(request, response)) return
           if (request.method !== 'GET' && request.method !== 'HEAD') {
             response.writeHead(405, { allow: 'GET, HEAD' })
             response.end()
@@ -131,8 +109,8 @@ export function apply(ctx: HostContext, config?: PluginConfig): () => void {
         kind: 'exact',
         path: RPC_PATH,
         auth: 'required',
-        handler: async (request, response, peer) => {
-          if (guardRequest(ctx, request, response, peer)) return
+        handler: async (request, response) => {
+          if (guardRequest(request, response)) return
           if (request.method !== 'POST') {
             response.writeHead(405, { allow: 'POST' })
             response.end()

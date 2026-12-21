@@ -9,6 +9,7 @@ is the `engines.dsh` range in `package.json`.
   files.
 - Report repository-exists without writing anything when New Repository...
   targets a folder with existing or broken `.git` metadata.
+- Drop support for DSH 0.2; the plugin now requires DSH 0.3 and React 19.
 - Keep repository identities stable while a plugin instance is loaded, rediscover
   once after a plugin reload without losing the selected repository, draft, open
   surfaces or open diff tabs, and drop the client-side identity-remapping

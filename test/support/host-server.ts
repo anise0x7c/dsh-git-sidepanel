@@ -12,7 +12,6 @@ import { createServer, type Server } from 'node:http'
 import type { PluginConfig } from '../../src/host/config.ts'
 import type {
   AgentDefaultModelService,
-  ConnectionService,
   HostContext,
   LlmService,
   ModelRoute,
@@ -45,20 +44,12 @@ export interface FakeModelServices {
   readonly sessionSelection?: ModelRoute
   /** Failure a broken Session projection service throws instead of answering. */
   readonly sessionSelectionError?: Error
-  /**
-   * Projection face the fake service exposes: 0.3.0's `getProjections` (the
-   * default) or the 0.2.2 line's deprecated `snapshot`. The fake exposes one
-   * face only, so a route read that names the other one fails the test.
-   */
-  readonly sessionSelectionFace?: 'getProjections' | 'snapshot'
   /** Failure a broken default-model service throws instead of answering. */
   readonly defaultSelectionError?: Error
 }
 
 /** Optional Host services beyond the Session and model ones. */
 export interface FakeHostServices {
-  /** Connection service the 0.2.2 admission fallback reads. */
-  readonly connection?: ConnectionService | undefined
   /**
    * Failure the Session registry throws instead of answering, once. The next
    * lookup succeeds, so a test can record an unexpected dispatch failure and
@@ -71,7 +62,6 @@ export interface FakeHostServices {
 
 /** Every service the fake context's `get` may return. */
 type FakeService =
-  | ConnectionService
   | SessionsService
   | WorkingDirectoryService
   | SessionPersistenceService
@@ -96,23 +86,12 @@ class FakeProjectionService implements SessionProjectionsService {
   }
 }
 
-/** A 0.2.2 projection service: only the deprecated `snapshot` face exists. */
-class FakeLegacyProjectionService implements SessionProjectionsService {
-  readonly #read: () => SessionProjectionSnapshot | undefined
-  constructor(read: () => SessionProjectionSnapshot | undefined) {
-    this.#read = read
-  }
-  snapshot(): SessionProjectionSnapshot | undefined {
-    return this.#read()
-  }
-}
-
 /**
  * Build a fake Host context and register the bundle's routes with it.
  * @param cwd - Session working directory the fake services report.
  * @param models - optional model services, so suggestion tests can stream a
  * deterministic completion instead of calling a provider.
- * @param services - optional Connection service the admission fallback reads.
+ * @param services - optional Session and working-directory overrides.
  * @param config - resolved configuration the plugin instance is applied with.
  * @returns the registered routes and their disposer.
  */
@@ -128,7 +107,6 @@ export function createFakeContext(
     ...Object.entries(services.sessionDirectories ?? {}),
   ])
   let sessionsFailure = services.sessionsError
-  function get(name: 'connection'): ConnectionService | undefined
   function get(name: 'sessions'): SessionsService | undefined
   function get(name: 'workingDirectory'): WorkingDirectoryService | undefined
   function get(name: 'sessionPersistence'): SessionPersistenceService | undefined
@@ -137,7 +115,6 @@ export function createFakeContext(
   function get(name: 'llm'): LlmService | undefined
   function get(name: string): unknown
   function get(name: string): FakeService | undefined {
-    if (name === 'connection') return services.connection
     if (name === 'sessions')
       return {
         get: (id: string) => {
@@ -170,9 +147,7 @@ export function createFakeContext(
           ? undefined
           : { values: { modelSelection: { next: selection } } }
       }
-      return models.sessionSelectionFace === 'snapshot'
-        ? new FakeLegacyProjectionService(read)
-        : new FakeProjectionService(read)
+      return new FakeProjectionService(read)
     }
     if (name === 'agentDefaultModel')
       if (models.defaultSelectionError !== undefined) {
@@ -215,7 +190,7 @@ export function createFakeContext(
 /**
  * Serve the registered routes through a real loopback server.
  * @param routes - routes returned by `createFakeContext`.
- * @param peer - Peer a 0.2.3-style Host passes to the handler; omit for 0.2.2.
+ * @param peer - Peer the Host passes to the handler; omitted in Hosts without one.
  * @returns the unstarted server.
  */
 export function routeServer(routes: Map<string, WebServerRoute>, peer?: unknown): Server {

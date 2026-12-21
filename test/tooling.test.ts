@@ -149,13 +149,12 @@ test('the maintenance gate checks without rebuilding or rewriting sources', () =
   assert.deepEqual(manifest.dependencies, { '@deepseek-ai/schemastery': '~3.19.0' })
 })
 
-test('the published DSH range admits the 0.2.2 and 0.3 lines and matches the READMEs', async () => {
-  // The lower bound is a decision, not a detail: 0.2.2-rc.5 is the stable line
-  // users run, and its Host ignores the routes' `auth` field. The upper bound
-  // admits the 0.3 line, which keeps every service and registry this bundle
-  // uses. Tighten either end only together with the compatibility statement in
-  // the changelog and guides.
-  assert.equal(manifest.engines.dsh, '>=0.2.2-rc.5 <0.4.0-0')
+test('the published DSH range admits the 0.3 line and matches the READMEs', async () => {
+  // The lower bound admits the 0.3 release candidate the Host ships and the
+  // upper bound keeps the whole 0.3 line, which keeps every service and
+  // registry this bundle uses. Tighten either end only together with the
+  // compatibility statement in the changelog and guides.
+  assert.equal(manifest.engines.dsh, '>=0.3.0-rc.4 <0.4.0-0')
   assert.equal(
     manifest.peerDependencies['@deepseek-ai/dsh-client-ui-primitives'],
     manifest.engines.dsh,
@@ -181,11 +180,10 @@ test('the manifest names the client host module the bundle requires at runtime',
   }
 })
 
-test('the react peer admits both Host lines and the types follow the newer one', () => {
-  // A 0.2.2 Host puts React 18.3 in the module table and a 0.2.3 Host puts
-  // React 19.3. The bundle bundles neither copy, so one source must serve
-  // both; compile against the newer line so a React 19-only API cannot slip in.
-  assert.equal(manifest.peerDependencies.react, '^18.2.0 || ^19.3.1')
+test('the react peer admits the React 19 line the Host seeds', () => {
+  // A 0.3 Host puts React 19.3 in the module table and the bundle bundles no
+  // copy of its own, so the peer range follows the Host's seeded line.
+  assert.equal(manifest.peerDependencies.react, '^19.3.1')
   assert.match(manifest.devDependencies?.['@types/react'] ?? '', /^~19\.3/)
 })
 
@@ -307,11 +305,7 @@ test('generated entries ship in the package while local maps stay out of it', as
   const contract = workflow.indexOf('run: pnpm verify:contract')
   assert.ok(gate !== -1 && prepare !== -1 && contract !== -1)
   assert.ok(gate < prepare && prepare < contract, 'CI runs the real DSH contract check')
-  assert.match(
-    workflow,
-    /profile: \['0\.2\.2', '0\.3'\]/,
-    'CI runs both supported DSH contract profiles',
-  )
+  assert.match(workflow, /profile: \['0\.3'\]/, 'CI runs the supported DSH contract profile')
   assert.match(
     workflow,
     /prepare-contract\.ts --profile \$\{\{ matrix\.profile \}\}/,
@@ -329,6 +323,28 @@ test('generated entries ship in the package while local maps stay out of it', as
   )
   assert.match(workflow, /pnpm e2e:install/, 'CI installs the pinned Playwright Chromium')
   assert.match(workflow, /pnpm test:e2e/, 'CI runs the real-browser E2E job')
+  const provision = workflow.indexOf('scripts/dsh-test/provision.ts')
+  const hostSuite = workflow.indexOf('run: pnpm test:dsh')
+  const e2eSuite = workflow.indexOf('run: pnpm test:e2e')
+  assert.ok(
+    provision !== -1 && provision < hostSuite && provision < e2eSuite,
+    'CI provisions a dedicated DSH 0.3.x copy before the real-DSH suites',
+  )
+  assert.match(
+    workflow,
+    /@deepseek-ai\/dsh@0\.3\./,
+    'CI installs a DSH 0.3.x installation for the real-DSH suites',
+  )
+  assert.match(
+    workflow,
+    /DSH_TEST_INSTALL_DIR: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-test\/install/,
+    'CI points the real-DSH suites at the provisioned installation',
+  )
+  assert.match(
+    workflow,
+    /DSH_TEST_HOME: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-test\/home/,
+    'CI points the real-DSH suites at a dedicated data root',
+  )
   assert.doesNotMatch(workflow, /continue-on-error/, 'a failing contract or E2E check blocks CI')
   // A manual publish must ship current entries too, not whatever a checkout
   // happened to build last, and run the same read-only gate before uploading.
@@ -478,8 +494,8 @@ test('the release workflow creates the GitHub Release for the tagged version', a
   }
   assert.ok(build < gate, 'the ignored artifacts are built before the read-only gate')
   assert.ok(contractJob !== -1 && contractJob < prepare, 'the release has a contract matrix job')
-  assert.match(workflow, /needs: contracts/, 'the release waits for both contract profiles')
-  assert.match(workflow, /profile: \['0\.2\.2', '0\.3'\]/)
+  assert.match(workflow, /needs: contracts/, 'the release waits for the supported contract profile')
+  assert.match(workflow, /profile: \['0\.3'\]/)
   assert.ok(prepare < contract, 'the release prepares the real DSH contract')
   assert.ok(contract < release, 'a red gate or contract check stops the release')
   assert.match(
@@ -490,7 +506,7 @@ test('the release workflow creates the GitHub Release for the tagged version', a
   assert.match(
     workflow,
     /verify:contract --profile \$\{\{ matrix\.profile \}\}/,
-    'the release checks both contract profiles',
+    'the release checks the supported contract profile',
   )
   assert.doesNotMatch(workflow, /continue-on-error/)
   assert.ok(notes < release, 'the release body is the composed notes file')

@@ -12,7 +12,6 @@ import assert from 'node:assert/strict'
 import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
 import { describe, test } from 'node:test'
-import { requestAdmissionRejection } from '../../src/host/admission.ts'
 import type {
   AgentDefaultModelService,
   HostContext,
@@ -142,7 +141,6 @@ interface SessionServices {
  * @returns a Host context for the lookup.
  */
 function contextWith(services: SessionServices): HostContext {
-  function get(name: 'connection'): undefined
   function get(name: 'sessions'): SessionsService | undefined
   function get(name: 'workingDirectory'): WorkingDirectoryService | undefined
   function get(name: 'sessionPersistence'): SessionPersistenceService | undefined
@@ -151,7 +149,6 @@ function contextWith(services: SessionServices): HostContext {
   function get(name: 'llm'): LlmService | undefined
   function get(name: string): unknown
   function get(name: string): unknown {
-    if (name === 'connection') return undefined
     if (name === 'sessions') return services.sessions
     if (name === 'workingDirectory') return services.workingDirectory
     if (name === 'sessionPersistence') return services.sessionPersistence
@@ -387,52 +384,6 @@ describe('readJsonBody', () => {
       },
     )
     assert.deepEqual(reported, [])
-  })
-})
-
-describe('requestAdmissionRejection', () => {
-  const request = requestWith()
-
-  test('reports a Connection that throws and still refuses the request', () => {
-    const reported: string[] = []
-    const status = requestAdmissionRejection(
-      {
-        requestRejection: () => {
-          throw new Error('credential store unreadable')
-        },
-      },
-      request,
-      undefined,
-      (reason, detail) => reported.push(`${reason}|${detail}`),
-    )
-    assert.equal(status, 403)
-    assert.deepEqual(reported, ['connection-failed|Error: credential store unreadable'])
-  })
-
-  test('reports a Connection service with neither entry point', () => {
-    const reported: string[] = []
-    const status = requestAdmissionRejection({}, request, undefined, (reason) =>
-      reported.push(reason),
-    )
-    assert.equal(status, 403)
-    assert.deepEqual(reported, ['connection-unusable'])
-  })
-
-  test('does not report an admitted Peer or a normal rejection', () => {
-    const reported: string[] = []
-    const report = (reason: string): void => {
-      reported.push(reason)
-    }
-    assert.equal(
-      requestAdmissionRejection({ requestRejection: () => 401 }, request, {}, report),
-      undefined,
-    )
-    assert.equal(
-      requestAdmissionRejection({ requestRejection: () => 401 }, request, undefined, report),
-      401,
-    )
-    assert.equal(requestAdmissionRejection(undefined, request, undefined, report), undefined)
-    assert.deepEqual(reported, [], 'a returned status is a normal refusal')
   })
 })
 

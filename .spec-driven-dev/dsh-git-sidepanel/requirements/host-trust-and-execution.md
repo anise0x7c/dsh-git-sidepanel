@@ -40,8 +40,10 @@ when the plugin reads status or runs another Git command. Accepted
 repository-relative file paths for staging, unstaging, discarding and diff
 reads MUST be treated literally rather than as patterns, accepted ordinary
 names beginning with two dots, and rejected when absolute or escaping the
-repository. A staging, unstaging or discarding entry MAY name the file's rename
-source, which MUST pass the same literal repository-relative checks; a discard
+repository. A staging, unstaging, discarding or diff request MAY name the
+file's rename source, which MUST pass the same literal repository-relative
+checks, and a diff path or rename source MUST NOT pass through a symbolic
+link; a discard
 MUST name whether it acts on the working copy or the index, and its untracked
 flag remains only a request that Git's index verifies. Untracked preview and
 deletion MUST verify that the target is
@@ -82,13 +84,12 @@ itself, or resolves outside the real Session directory SHALL be refused as an
 outside-path failure without writing outside the Session. An ordinary existing
 destination SHALL remain an existing-target failure.
 
-Both local routes MUST require an owner credential. A Host that enforces that
-admission itself SHALL do so before the handler; on an older Host the plugin
-SHALL enforce the same admission before any method check, body read or Git
-work. A refused request MUST receive the plugin's JSON failure envelope
-without running Git or reading more than the bounded body. Without a
-Connection service, the local trust fence — loopback, bundle header, Host
-header and same-origin markers — remains the gate and SHALL not be widened.
+Both local routes MUST require owner admission, which the Host SHALL enforce
+before the handler runs; a request refused by that admission SHALL NOT reach
+the handler, run Git or read the request body. The plugin SHALL enforce the
+local trust fence — loopback, bundle header, Host header and same-origin
+markers — before any method check, body read or Git work, answer an untrusted
+request with its JSON failure envelope, and keep the fence no wider than that.
 
 AI requests and logs SHALL stay within the same local data-minimization
 boundary: only the configured model provider receives selected change excerpts,
@@ -126,10 +127,11 @@ guarantees.
 
 #### Scenario: Rename-aware file actions
 
-- **WHEN** a staging, unstaging or discarding request names a file and its
-  rename source
+- **WHEN** a staging, unstaging, discarding or diff request names a file and
+  its rename source
 - **THEN** both paths are validated as literal repository-relative paths and
-  an option-shaped, malformed or escaping source is refused before Git runs
+  an option-shaped, malformed, escaping or linked source is refused before Git
+  runs
 
 #### Scenario: Clone destination safety
 

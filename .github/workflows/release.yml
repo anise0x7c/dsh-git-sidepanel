@@ -1,9 +1,9 @@
 name: Release
 
-# A pushed version tag is the release. The matrix job reinstalls from the
-# committed lockfile and runs the installed-DSH contract check for both
-# supported Host lines; the release job then builds the ignored artifacts, runs
-# the read-only gate and creates the GitHub Release whose notes are the tag's
+# A pushed version tag is the release. The contract job reinstalls from the
+# committed lockfile and runs the installed-DSH contract check for the supported
+# 0.3 Host line; the release job then builds the ignored artifacts, runs the
+# read-only gate and creates the GitHub Release whose notes are the tag's
 # changelog section. Publishing to npm stays a local step, so the workflow holds
 # no registry credentials. Run it from the Actions tab against an existing tag
 # to retry: the release body is refreshed in place.
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        profile: ['0.2.2', '0.3']
+        profile: ['0.3']
     steps:
       - uses: actions/checkout@v4
         with:

@@ -2,11 +2,11 @@
 /**
  * Check the plugin's contracts against a real, explicitly located DSH root.
  *
- * Each contract profile is a published DSH line with a locked client graph
+ * The contract profile is a published DSH line with a locked client graph
  * (React/ReactDOM, Zod and the two DSH client registries). The check loads the
  * installed registries, builds and renders the plugin's real React components
  * with the profile's real React/ReactDOM, drives the real context-menu registry
- * and verifies the built Host entry against both Host admission shapes.
+ * and verifies the built Host entry against the Host's owner-Peer admission.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -17,7 +17,6 @@ import {
   CONTRACT_PROFILE_IDS,
   CONTRACT_PROFILES,
   type ContractProfile,
-  type ContractProfileId,
   resolveContractProfile,
 } from './contract-profiles.ts'
 
@@ -122,7 +121,6 @@ interface SlotRegisterOptions {
   inject?: () => Readonly<Record<string, unknown>>
 }
 interface HostConnection {
-  requestRejection?(request: IncomingMessage): 401 | 403 | 503 | undefined
   admit?(request: IncomingMessage): { peer: unknown } | { rejection: 401 | 403 | 503 }
 }
 interface HostRoute {
@@ -697,42 +695,32 @@ function renderComponent(
   return markup
 }
 
-/** Start a real loopback Host with one admission shape and a fake webServer queue. */
+/** Start a real loopback Host with the 0.3 owner-Peer admission shape and a fake webServer queue. */
 async function startHost(
   applyHost: (context: unknown) => unknown,
-  profileId: ContractProfileId,
-  connection: HostConnection | undefined,
+  connection?: HostConnection,
 ): Promise<{
   routes: Map<string, HostRoute>
   connectionCalls: { value: number }
+  connectionReads: { value: number }
   base: string
   close: () => Promise<void>
 }> {
   const routes = new Map<string, HostRoute>()
   const connectionCalls = { value: 0 }
-  const reject = connection?.requestRejection
+  const connectionReads = { value: 0 }
   const admit = connection?.admit
   const wrapped: HostConnection | undefined =
     connection === undefined
       ? undefined
-      : {
-          ...(reject === undefined
-            ? {}
-            : {
-                requestRejection: (request: IncomingMessage) => {
-                  connectionCalls.value += 1
-                  return reject.call(connection, request)
-                },
-              }),
-          ...(admit === undefined
-            ? {}
-            : {
-                admit: (request: IncomingMessage) => {
-                  connectionCalls.value += 1
-                  return admit.call(connection, request)
-                },
-              }),
-        }
+      : admit === undefined
+        ? {}
+        : {
+            admit: (request: IncomingMessage) => {
+              connectionCalls.value += 1
+              return admit.call(connection, request)
+            },
+          }
   const context = {
     effect: (callback: () => unknown) => {
       const dispose = callback()
@@ -746,7 +734,11 @@ async function startHost(
         }
       },
     },
-    get: (name: string) => (name === 'connection' ? wrapped : undefined),
+    get: (name: string) => {
+      if (name !== 'connection') return undefined
+      connectionReads.value += 1
+      return wrapped
+    },
   }
   const dispose = applyHost(context)
   const owner = { principal: 'owner' }
@@ -759,16 +751,12 @@ async function startHost(
         response.end()
         return
       }
-      if (profileId === '0.3') {
-        if (route.auth === 'required' && request.headers.authorization !== 'Bearer owner') {
-          response.writeHead(401)
-          response.end('unauthorized')
-          return
-        }
-        await route.handler(request, response, owner)
+      if (route.auth === 'required' && request.headers.authorization !== 'Bearer owner') {
+        response.writeHead(401)
+        response.end('unauthorized')
         return
       }
-      await route.handler(request, response)
+      await route.handler(request, response, owner)
     })().catch((error: unknown) => {
       if (!response.headersSent) response.writeHead(500)
       response.end(error instanceof Error ? error.message : 'error')
@@ -783,6 +771,7 @@ async function startHost(
   return {
     routes,
     connectionCalls,
+    connectionReads,
     base: `http://127.0.0.1:${address.port}`,
     close: async () => {
       await new Promise<void>((resolveClose, reject) => {
@@ -1173,9 +1162,9 @@ async function main(): Promise<void> {
     failures.push(`console.error during native Toast rendering: ${nativeRenderErrors.join(' | ')}`)
   }
 
-  // Host admission contract: both built routes declare auth: required, a 0.2.2
-  // Host dispatches with no Peer and asks Connection, while a 0.3 Host admits
-  // an owner Peer before the handler and the handler never asks Connection again.
+  // Host admission contract: both built routes declare auth: required, so a
+  // 0.3 Host admits an owner Peer before the handler and the handler never
+  // reads or consults Connection; the local trust fence still gates the route.
   const hostEntry = (await import(pathToFileURL(HOST_CLIENT).href)) as {
     inject?: unknown
     apply?: unknown
@@ -1188,126 +1177,81 @@ async function main(): Promise<void> {
       failures.push('the built Host entry does not inject webServer')
     }
     const hostHeaders = { 'x-dsh-git-sidepanel': '1' }
-    if (profile.id === '0.2.2') {
-      const rejectionHost = await startHost(applyHost, profile.id, {
-        requestRejection(request) {
-          return request.headers.authorization === 'Bearer owner' ? undefined : 401
-        },
-      })
-      try {
-        for (const path of ['/api/dsh-git-sidepanel/health', '/api/dsh-git-sidepanel/rpc']) {
-          const route = rejectionHost.routes.get(path)
-          if (route === undefined) {
-            failures.push(`the built Host entry did not register ${path}`)
-          } else if (route.auth !== 'required') {
-            failures.push(`${path} did not declare auth: required for the 0.3 line`)
-          }
+    const peerHost = await startHost(applyHost, {
+      admit() {
+        return { rejection: 401 }
+      },
+    })
+    try {
+      for (const path of ['/api/dsh-git-sidepanel/health', '/api/dsh-git-sidepanel/rpc']) {
+        const route = peerHost.routes.get(path)
+        if (route === undefined) {
+          failures.push(`the built Host entry did not register ${path}`)
+        } else if (route.auth !== 'required') {
+          failures.push(`${path} did not declare auth: required for the 0.3 line`)
         }
-        const refused = await fetch(`${rejectionHost.base}/api/dsh-git-sidepanel/health`, {
-          headers: hostHeaders,
-        })
-        if (refused.status !== 401)
-          failures.push(`a 0.2.2 Connection refusal answered ${refused.status}, not 401`)
-        const rpcRefused = await fetch(`${rejectionHost.base}/api/dsh-git-sidepanel/rpc`, {
-          method: 'POST',
-          headers: hostHeaders,
-          body: 'not-json',
-        })
-        if (rpcRefused.status !== 401)
-          failures.push(
-            `a 0.2.2 Connection refusal did not precede RPC body parsing (${rpcRefused.status})`,
-          )
-        const admitted = await fetch(`${rejectionHost.base}/api/dsh-git-sidepanel/health`, {
-          headers: { ...hostHeaders, authorization: 'Bearer owner' },
-        })
-        if (admitted.status !== 200)
-          failures.push(`a 0.2.2 admitted request answered ${admitted.status}, not 200`)
-        if (rejectionHost.connectionCalls.value < 3)
-          failures.push('the 0.2.2 Host Connection admission fallback was not consulted')
-        console.log(
-          `Host admission (0.2.2): no-Peer dispatch consulted Connection ${rejectionHost.connectionCalls.value} time(s); 401 before body read; admitted request answered 200`,
-        )
-      } finally {
-        await rejectionHost.close()
       }
-
-      const admitHost = await startHost(applyHost, profile.id, {
-        admit(request) {
-          return request.headers.authorization === 'Bearer owner'
-            ? { peer: {} }
-            : { rejection: 403 }
-        },
+      const unauthorized = await fetch(`${peerHost.base}/api/dsh-git-sidepanel/health`, {
+        headers: hostHeaders,
       })
-      try {
-        const refused = await fetch(`${admitHost.base}/api/dsh-git-sidepanel/health`, {
-          headers: hostHeaders,
-        })
-        if (refused.status !== 403)
-          failures.push(`a 0.2.2 admit-only refusal answered ${refused.status}, not 403`)
-        const admitted = await fetch(`${admitHost.base}/api/dsh-git-sidepanel/health`, {
-          headers: { ...hostHeaders, authorization: 'Bearer owner' },
-        })
-        if (admitted.status !== 200)
-          failures.push(`a 0.2.2 admit-only accepted request answered ${admitted.status}, not 200`)
-      } finally {
-        await admitHost.close()
-      }
-
-      const fenceHost = await startHost(applyHost, profile.id, undefined)
-      try {
-        const response = await fetch(`${fenceHost.base}/api/dsh-git-sidepanel/health`, {
-          headers: hostHeaders,
-        })
-        if (response.status !== 200)
-          failures.push(`a 0.2.2 Host without Connection answered ${response.status}, not 200`)
-      } finally {
-        await fenceHost.close()
-      }
-    } else {
-      let connectionCalls = 0
-      const peerHost = await startHost(applyHost, profile.id, {
-        requestRejection() {
-          connectionCalls += 1
-          return 401
-        },
-        admit() {
-          connectionCalls += 1
-          return { rejection: 401 }
-        },
-      })
-      try {
-        for (const path of ['/api/dsh-git-sidepanel/health', '/api/dsh-git-sidepanel/rpc']) {
-          const route = peerHost.routes.get(path)
-          if (route === undefined) {
-            failures.push(`the built Host entry did not register ${path}`)
-          } else if (route.auth !== 'required') {
-            failures.push(`${path} did not declare auth: required for the 0.3 line`)
-          }
-        }
-        const admitted = await fetch(`${peerHost.base}/api/dsh-git-sidepanel/health`, {
-          headers: { ...hostHeaders, authorization: 'Bearer owner' },
-        })
-        if (admitted.status !== 200)
-          failures.push(`a 0.3 owner-Peer request answered ${admitted.status}, not 200`)
-        const untrusted = await fetch(`${peerHost.base}/api/dsh-git-sidepanel/health`, {
-          headers: { authorization: 'Bearer owner' },
-        })
-        if (untrusted.status !== 403)
-          failures.push(`the 0.3 local trust fence answered ${untrusted.status}, not 403`)
-        if (connectionCalls !== 0)
-          failures.push(`a 0.3 owner-Peer request consulted Connection ${connectionCalls} time(s)`)
-        console.log(
-          'Host admission (0.3): both routes declare auth: required; owner Peer admitted by the Host; Connection was not consulted again',
+      if (unauthorized.status !== 401)
+        failures.push(
+          `an unauthenticated request answered ${unauthorized.status}, not 401 before the handler`,
         )
-      } finally {
-        await peerHost.close()
-      }
+      const unauthorizedRpc = await fetch(`${peerHost.base}/api/dsh-git-sidepanel/rpc`, {
+        method: 'POST',
+        headers: hostHeaders,
+        body: 'not-json',
+      })
+      if (unauthorizedRpc.status !== 401)
+        failures.push(
+          `an unauthenticated RPC request answered ${unauthorizedRpc.status}, not 401 before body parsing`,
+        )
+      const admitted = await fetch(`${peerHost.base}/api/dsh-git-sidepanel/health`, {
+        headers: { ...hostHeaders, authorization: 'Bearer owner' },
+      })
+      if (admitted.status !== 200)
+        failures.push(`a 0.3 owner-Peer request answered ${admitted.status}, not 200`)
+      const untrusted = await fetch(`${peerHost.base}/api/dsh-git-sidepanel/health`, {
+        headers: { authorization: 'Bearer owner' },
+      })
+      if (untrusted.status !== 403)
+        failures.push(`the 0.3 local trust fence answered ${untrusted.status}, not 403`)
+      const untrustedRpc = await fetch(`${peerHost.base}/api/dsh-git-sidepanel/rpc`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer owner' },
+        body: 'not-json',
+      })
+      if (untrustedRpc.status !== 403)
+        failures.push(
+          `the 0.3 local trust fence answered an untrusted RPC request ${untrustedRpc.status}, not 403`,
+        )
+      const malformedRpc = await fetch(`${peerHost.base}/api/dsh-git-sidepanel/rpc`, {
+        method: 'POST',
+        headers: { ...hostHeaders, authorization: 'Bearer owner' },
+        body: 'not-json',
+      })
+      if (malformedRpc.status !== 400)
+        failures.push(
+          `a trusted owner-Peer RPC request with a malformed body answered ${malformedRpc.status}, not 400`,
+        )
+      if (peerHost.connectionCalls.value !== 0)
+        failures.push(
+          `a 0.3 owner-Peer request consulted Connection ${peerHost.connectionCalls.value} time(s)`,
+        )
+      if (peerHost.connectionReads.value !== 0)
+        failures.push(`a 0.3 route guard read Connection ${peerHost.connectionReads.value} time(s)`)
+      console.log(
+        'Host admission (0.3): both routes declare auth: required; unauthenticated requests refused before handler/body parsing; local trust fence refused untrusted owner requests; owner Peer answered 200; Connection was never read or consulted',
+      )
+    } finally {
+      await peerHost.close()
     }
   }
 
   if (failures.length) fail(failures.join('\n'))
   console.log(
-    `verify-contract: OK — profile ${profile.id}; 5 targets, ${total} commands, ${registered.length} right-Sidebar tab types, real React ${react.version} slot rendering, the settings page, shared and native Toast feedback, and both Host admission shapes`,
+    `verify-contract: OK — profile ${profile.id}; 5 targets, ${total} commands, ${registered.length} right-Sidebar tab types, real React ${react.version} slot rendering, the settings page, shared and native Toast feedback, and the 0.3 Host admission shape`,
   )
 }
 

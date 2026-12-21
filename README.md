@@ -113,7 +113,7 @@ Clone this repository, then install and build it with the pinned pnpm
 through **Plugins → Add plugin** in DSH, or `install_bundle` with the directory.
 The generated entries are not tracked, so an unbuilt checkout cannot load; the
 published package ships them, so installing from npm needs no build. The plugin
-needs DSH `>=0.2.2-rc.5 <0.4.0-0` and runs in DSH's Web GUI on Windows, macOS and
+needs DSH `>=0.3.0-rc.4 <0.4.0-0` and runs in DSH's Web GUI on Windows, macOS and
 Linux. Open it from the right Sidebar's guide, or
 with `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and the
 Windows/macOS Web interface; Linux Web browsers have no default shortcut, so
@@ -139,24 +139,24 @@ top right of the page, type `dsh-git-sidepanel` in the input box and confirm.
 ## Development
 
 For development, use Node ≥ 24.21 and the pnpm version pinned in
-`packageManager` (12.26.0). That floor is not a development preference: every
-supported Host runs Node 24 — the 0.2.2 line bundles 24.21.0 and the 0.2.3 line
-24.22.3, as does the 0.3 line — and `engines.node` states the same range, so the
-Node that can load the plugin can also build it. If the machine has no pnpm
+`packageManager` (12.26.0). That floor is not a development preference: the
+supported DSH 0.3 line runs Node 24 and `engines.node` states the same range, so
+the Node that can load the plugin can also build it. If the machine has no pnpm
 yet, install the pinned version once with `npm i -g pnpm@12.26.0`; the
 `packageManager` pin keeps every later command on 12.26.0.
 
 ```bash
 pnpm install --frozen-lockfile  # install exactly the committed dependency graph
 pnpm build                     # generate both Host and browser artifacts
-pnpm test                      # build, then run every regression test
+pnpm test                      # build, then run the portable test suite
 pnpm check                     # read-only quality gate: types, Biome, tests, freshness
 pnpm lint:fix                  # apply safe Biome lint/import/format fixes
 pnpm format                    # formatting only
 pnpm dev                       # watch both halves; Host changes still need restart
-pnpm verify:contract           # real DSH contract gate; --profile <0.2.2|0.3>, needs --dsh-root or DSH_ROOT
+pnpm test:dsh                  # real-DSH Host integration tests (needs dedicated DSH, see below)
+pnpm verify:contract           # real DSH contract gate; --profile 0.3, needs --dsh-root or DSH_ROOT
 pnpm e2e:install               # download Playwright Chromium into .temp/cache/ms-playwright (once)
-pnpm test:e2e                  # build, then run the real-Chromium E2E smoke
+pnpm test:e2e                  # build, then run the real-DSH Chromium E2E smoke
 ```
 
 On Linux under DSH's `workspace-write` sandbox the install is rejected with
@@ -173,51 +173,84 @@ Linux-only — a normal terminal, or macOS/Windows, needs the plain command. All
 project scratch output (caches, logs, screenshots, probe HTML) lives under the
 ignored `.temp/` folder.
 
-The browser E2E smoke uses Playwright with real Chromium, real React/ReactDOM
-and the built Host and client artifacts against temporary Git repositories. Run
-`pnpm e2e:install` once (network required) to put the pinned browser under the
-ignored `.temp/cache/ms-playwright`; `pnpm test:e2e` rebuilds the artifacts and
-harness automatically, keeps reports, screenshots and traces under `.temp/e2e/`,
-and fails with the install command when Chromium is missing instead of
-skipping. It is a separate gate from `pnpm check`, which needs no browser; CI
-runs it in its own Ubuntu job, caching Chromium under `.temp/cache/ms-playwright`.
-The portable rendered-UI suite mounts the built bundle on real React 19 and
-ReactDOM (`createRoot` + `act`) inside a jsdom document, with real hooks,
-effects, context, event delegation, focus and DOM state; jsdom is a development
-dependency only for that environment. Playwright remains the real-browser check
-for layout, computed CSS and native browser interactions.
+The portable suite in `pnpm check` covers pure unit tests, in-process Host route
+tests with real temporary Git repositories, and jsdom rendered-UI tests that
+mount the built bundle on real React 19 and ReactDOM (`createRoot` + `act`) with
+real hooks, effects, context, event delegation, focus and DOM state; jsdom is a
+development dependency only for that environment, and its remaining doubles
+exist to inject deterministic failures and races. jsdom menu tests keep only the
+minimal recorder/capture seam and plugin pure logic; real DSH menu gestures,
+ordering, disabled rows, focus restoration and native Toasts are exercised in
+`test/e2e/menus.spec.ts` and `test/e2e/panel.spec.ts`, while
+`test/support/fixtures.ts` only supplies render inputs.
 
-`pnpm check` deliberately does **not** build first: missing or stale generated
-artifacts must fail rather than silently repair themselves. CI runs `pnpm build`
-and then the same gate after a frozen installation on Ubuntu (Node 24 and 26),
-Windows (Node 24) and macOS (Node 24): Node 24 is the line every supported Host
-runs, and Node 26 is the newer line a 0.2.3-or-newer Host admits. Locally,
-`pnpm verify:contract` needs an installed DSH root: pass `--dsh-root <directory>`
-or set `DSH_ROOT` (it never guesses an installation path), and `--profile`
-selects a supported line while installed versions are checked against it.
+Real DSH behavior is covered by two separate gates. `pnpm test:dsh` runs
+`node:test` Host integration tests, with each file starting its own dedicated
+real DSH 0.3.x Web instance, using a dedicated `git-sidepanel-test` profile that
+links this checkout and temporary Git repositories. `pnpm test:e2e` uses Playwright with
+real Chromium against the real DSH page, theme and menus, with each spec
+starting its own dedicated real DSH instance and temporary Git repositories.
+Run `pnpm e2e:install` once
+(network required) to put the pinned browser under the ignored
+`.temp/cache/ms-playwright`; `pnpm test:e2e` rebuilds the artifacts, keeps
+reports, screenshots and traces under `.temp/e2e/`, and fails with the install
+command when Chromium is missing instead of skipping.
 
-The contract matrix covers both supported lines from committed templates:
-profile `0.2.2` installs the `0.2.2-rc.5` client registries with React/ReactDOM
-`18.3.1`, and profile `0.3` installs the `0.3.0-rc.4` registries with
-React/ReactDOM `19.3.1`; both pin Zod `4.6.6`. `scripts/contract/<profile>/`
-holds each profile's `package.json` and `package-lock.json`;
-`scripts/prepare-contract.ts --profile <id>` (default `0.3`) copies the templates
-to `.temp/dsh-contract/<profile>` and runs `npm ci` with its cache under
-`.temp/cache/npm`, so it never re-resolves versions. `pnpm verify:contract --profile <id>` loads the real installed registries plus the profile's real
-React/ReactDOM, renders the registered Git and diff panes, titles, settings page
-and Toast host, drives the context menus and right-Sidebar registry, and
-exercises both Host admission shapes. Run both profiles locally with:
+Both real-DSH suites need `DSH_TEST_INSTALL_DIR` pointing at a dedicated
+read-only copy of a DSH 0.3.x installation (containing
+`node_modules/@deepseek-ai/dsh/lib/bin.js`) and `DSH_TEST_HOME` pointing at a
+dedicated data root. Missing variables, versions outside 0.3.x, or paths that
+point at the daily installation or `~/.dsh` fail loudly with provisioning
+instructions; they never fall back or skip silently. Provision a copy from an
+existing installation (the source is only read):
 
 ```bash
-node --import tsx scripts/prepare-contract.ts --profile 0.2.2
-DSH_ROOT="$PWD/.temp/dsh-contract/0.2.2" pnpm verify:contract --profile 0.2.2
+node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install root>
+```
+
+The default destination is `<DSH_TEST_HOME>/../install`; `--install`, `--home`
+and `--force` override it. Optional variables are `DSH_TEST_NODE` (or
+`DSH_NODE_EXECUTABLE`), `DSH_TEST_KEEP=1`, `DSH_TEST_STARTUP_TIMEOUT_MS` and
+`DSH_TEST_STOP_TIMEOUT_MS`. All scratch output stays under ignored `.temp/`:
+the install copy and data under `.temp/dsh-test/{install,home}` (per-run
+directories live under `<DSH_TEST_HOME>/runs`), temporary Git repositories under
+`.temp/dsh-test/repos`, and Playwright output under `.temp/e2e/artifacts`. CI
+runs real-DSH Host integration and E2E
+in separate Ubuntu jobs, provisioning a dedicated DSH 0.3.x copy in each and
+caching Chromium under `.temp/cache/ms-playwright`.
+
+`pnpm check` deliberately does **not** build first: missing or stale generated
+artifacts must fail rather than silently repair themselves. `pnpm test:dsh` also
+loads the built package entries, so run `pnpm build` first; `pnpm test:e2e`
+rebuilds them before starting Playwright. CI runs `pnpm build` and then
+`pnpm check` after a frozen installation on Ubuntu
+(Node 24 and 26), Windows (Node 24) and macOS (Node 24): Node 24 is the Host
+runtime line, and Node 26 is the newer line the `engines.node` range also
+admits. Locally, `pnpm verify:contract` needs an installed DSH root: pass
+`--dsh-root <directory>` or set `DSH_ROOT` (it never guesses an installation
+path), and `--profile 0.3` selects the supported profile while installed
+versions are checked against it.
+
+The contract matrix covers the single supported 0.3 line from a committed
+template: profile `0.3` installs the `0.3.0-rc.4` client registries with
+React/ReactDOM `19.3.1` and pins Zod `4.6.6`. `scripts/contract/0.3/` holds the
+profile's `package.json` and `package-lock.json`;
+`scripts/prepare-contract.ts --profile 0.3` copies the template to
+`.temp/dsh-contract/0.3` and runs `npm ci` with its cache under
+`.temp/cache/npm`, so it never re-resolves versions.
+`pnpm verify:contract --profile 0.3` loads the real installed registries plus
+the profile's real React/ReactDOM, renders the registered Git and diff panes,
+titles, settings page and Toast host, drives the context menus and right-Sidebar
+registry, and exercises the 0.3 Host admission shape. Run it locally with:
+
+```bash
 node --import tsx scripts/prepare-contract.ts --profile 0.3
 DSH_ROOT="$PWD/.temp/dsh-contract/0.3" pnpm verify:contract --profile 0.3
 ```
 
-CI runs both profiles in a separate Ubuntu contract matrix, and
-the release workflow requires both profiles before creating a release; a
-failing contract check blocks the run.
+CI runs the 0.3 profile in a separate Ubuntu contract job, and the release
+workflow requires it before creating a release; a failing contract check blocks
+the run.
 
 Styles are standard CSS Modules compiled by Lightning CSS through an esbuild
 adapter; feature styles sit beside their component and shared primitives under
@@ -236,7 +269,7 @@ dependencies. Development dependencies do not run install scripts; platform bina
 Development types follow the Node 24 line (`@types/node` `^24.19.5`). A manual
 `pnpm publish` runs `prepublishOnly`, which rebuilds the artifacts and runs
 `pnpm check` before uploading; the Release workflow runs the same build and check
-after both installed-DSH contract profiles pass, before it creates the GitHub
+after the installed-DSH 0.3 contract profile passes, before it creates the GitHub
 Release.
 
 See [Architecture](<docs/ARCHITECTURE.md>) for module layout, loader contracts

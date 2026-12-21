@@ -11,7 +11,7 @@
 import { join } from 'node:path'
 
 /** Supported published DSH line identifiers. */
-export type ContractProfileId = '0.2.2' | '0.3'
+export type ContractProfileId = '0.3'
 
 /** One supported Host line and the versions its contract check exercises. */
 export interface ContractProfile {
@@ -28,13 +28,6 @@ export interface ContractProfile {
 
 /** Every profile the contract gate drives. */
 export const CONTRACT_PROFILES: Readonly<Record<ContractProfileId, ContractProfile>> = {
-  '0.2.2': {
-    id: '0.2.2',
-    dshVersion: '0.2.2-rc.5',
-    reactVersion: '18.3.1',
-    reactDomVersion: '18.3.1',
-    zodVersion: '4.6.6',
-  },
   '0.3': {
     id: '0.3',
     dshVersion: '0.3.0-rc.4',
@@ -45,7 +38,7 @@ export const CONTRACT_PROFILES: Readonly<Record<ContractProfileId, ContractProfi
 }
 
 /** Supported profile ids in ascending Host-line order. */
-export const CONTRACT_PROFILE_IDS: readonly ContractProfileId[] = ['0.2.2', '0.3']
+export const CONTRACT_PROFILE_IDS: readonly ContractProfileId[] = ['0.3']
 
 /** Profile used when the CLI omits `--profile`. */
 export const DEFAULT_CONTRACT_PROFILE: ContractProfileId = '0.3'

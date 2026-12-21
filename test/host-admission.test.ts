@@ -1,9 +1,10 @@
 /**
- * Route admission across both supported Host lines.
+ * Route admission on the supported DSH 0.3 Host line.
  *
- * A 0.2.2 Host ignores `auth: 'required'` and calls the handler with two
- * arguments; a 0.2.3-or-newer Host passes the admitted Peer as the third. The
- * real loopback server exercises both shapes, including the JSON refusal.
+ * A 0.3 Host applies each route's `auth: 'required'` policy before dispatch
+ * and passes the admitted owner Peer to the handler; the handler then applies
+ * the local trust fence before any method check or body read. The real loopback
+ * server exercises the route metadata, the admitted-Peer path and the fence.
  */
 
 import assert from 'node:assert/strict'
@@ -11,7 +12,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import type { ConnectionService } from '../src/host/context.ts'
 import { createFakeContext, routeServer, serverPort } from './support/host-server.ts'
 
 let cwd = ''
@@ -25,13 +25,12 @@ interface StartedHost {
 }
 
 /**
- * Start the bundle's routes with one fake Host shape.
- * @param connection - Connection service the fallback reads.
- * @param peer - Peer a 0.2.3-style Host passes; omit for a 0.2.2-style Host.
+ * Start the bundle's routes with the 0.3 owner-Peer admission shape.
+ * @param peer - Admitted Peer the Host passes to each handler.
  * @returns the started Host.
  */
-async function startHost(connection?: ConnectionService, peer?: unknown): Promise<StartedHost> {
-  const host = createFakeContext(cwd, {}, { connection })
+async function startHost(peer: unknown = { principal: 'owner' }): Promise<StartedHost> {
+  const host = createFakeContext(cwd, {})
   const server = routeServer(host.routes, peer)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -66,93 +65,57 @@ after(async () => {
   await rm(cwd, { recursive: true, force: true })
 })
 
-test('a 0.2.2 Host refusal reaches the caller before the handler body runs', async () => {
-  let calls = 0
-  const connection: ConnectionService = {
-    requestRejection(request) {
-      calls += 1
-      return request.headers.authorization === 'Bearer owner' ? undefined : 401
-    },
-  }
-  const host = await startHost(connection)
+test('both routes require Host owner-Peer admission before dispatch', () => {
+  const host = createFakeContext(cwd)
   try {
-    const refused = await health(host)
-    assert.equal(refused.status, 401)
-    assert.deepEqual(await refused.json(), {
-      ok: false,
-      error: { code: 'forbidden', message: 'Request refused.' },
-    })
-    assert.equal(calls, 1)
-
-    const admitted = await health(host, { authorization: 'Bearer owner' })
-    assert.equal(admitted.status, 200)
-    assert.deepEqual(await admitted.json(), { ok: true, service: 'dsh-git-sidepanel' })
-    assert.equal(calls, 2)
+    for (const path of ['/api/dsh-git-sidepanel/health', '/api/dsh-git-sidepanel/rpc']) {
+      const route = host.routes.get(path)
+      assert.ok(route, `${path} is registered`)
+      assert.equal(route.auth, 'required', `${path} declares auth: required`)
+    }
   } finally {
-    await host.close()
+    host.dispose()
   }
 })
 
-test('a 0.2.2 Host with only admit still refuses an unadmitted request', async () => {
-  const connection: ConnectionService = {
-    admit(request) {
-      return request.headers.authorization === 'Bearer owner' ? { peer: {} } : { rejection: 403 }
-    },
-  }
-  const host = await startHost(connection)
-  try {
-    assert.equal((await health(host)).status, 403)
-    assert.equal((await health(host, { authorization: 'Bearer owner' })).status, 200)
-  } finally {
-    await host.close()
-  }
-})
-
-test('a Host that already admitted a Peer is not asked again', async () => {
-  let calls = 0
-  const connection: ConnectionService = {
-    requestRejection() {
-      calls += 1
-      return 401
-    },
-    admit() {
-      calls += 1
-      return { rejection: 401 }
-    },
-  }
-  const host = await startHost(connection, {})
-  try {
-    assert.equal((await health(host)).status, 200)
-    assert.equal(calls, 0)
-  } finally {
-    await host.close()
-  }
-})
-
-test('the local trust fence runs before Host admission', async () => {
-  let calls = 0
-  const connection: ConnectionService = {
-    requestRejection() {
-      calls += 1
-      return 401
-    },
-  }
-  const host = await startHost(connection)
-  try {
-    const response = await fetch(`${host.base}/api/dsh-git-sidepanel/health`)
-    assert.equal(response.status, 403)
-    assert.equal(calls, 0)
-  } finally {
-    await host.close()
-  }
-})
-
-test('a Host without a Connection service keeps the fence-only gate', async () => {
+test('a trusted request is served after the Host admits an owner Peer', async () => {
   const host = await startHost()
   try {
     const response = await health(host)
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), { ok: true, service: 'dsh-git-sidepanel' })
+  } finally {
+    await host.close()
+  }
+})
+
+test('the local trust fence refuses an admitted request without the bundle header', async () => {
+  const host = await startHost()
+  try {
+    const response = await fetch(`${host.base}/api/dsh-git-sidepanel/health`)
+    assert.equal(response.status, 403)
+    assert.deepEqual(await response.json(), {
+      ok: false,
+      error: { code: 'forbidden', message: 'Request refused.' },
+    })
+  } finally {
+    await host.close()
+  }
+})
+
+test('the trust fence refuses a request before reading the RPC body', async () => {
+  const host = await startHost()
+  try {
+    const response = await fetch(`${host.base}/api/dsh-git-sidepanel/rpc`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer owner' },
+      body: 'not-json',
+    })
+    assert.equal(response.status, 403)
+    assert.deepEqual(await response.json(), {
+      ok: false,
+      error: { code: 'forbidden', message: 'Request refused.' },
+    })
   } finally {
     await host.close()
   }

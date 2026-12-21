@@ -2,8 +2,8 @@
  * Contract profile definitions, locked templates and CLI guards.
  *
  * The full prepare + verify run needs network access for the first install and
- * runs in the dedicated contract CI job for both profiles. These tests keep the
- * profile pins, lockfile integrity and argument/path safety in the portable
+ * runs in the dedicated contract CI job for the 0.3 profile. These tests keep
+ * the profile pins, lockfile integrity and argument/path safety in the portable
  * gate without network access.
  */
 
@@ -52,13 +52,13 @@ function runScript(script: string, args: string[]) {
   })
 }
 
-test('the contract profiles cover both supported DSH lines and lock every direct pin', async () => {
-  assert.deepEqual(CONTRACT_PROFILE_IDS, ['0.2.2', '0.3'])
+test('the contract profiles cover the supported DSH 0.3 line and lock every direct pin', async () => {
+  assert.deepEqual(CONTRACT_PROFILE_IDS, ['0.3'])
   assert.equal(DEFAULT_CONTRACT_PROFILE, '0.3')
   assert.equal(resolveContractProfile(undefined).dshVersion, '0.3.0-rc.4')
-  assert.equal(resolveContractProfile('0.2.2').reactVersion, '18.3.1')
   assert.equal(resolveContractProfile('0.3').reactVersion, '19.3.1')
   assert.throws(() => resolveContractProfile('9.9'), /unknown contract profile "9\.9"/)
+  assert.throws(() => resolveContractProfile('0.2.2'), /unknown contract profile "0\.2\.2"/)
 
   for (const id of CONTRACT_PROFILE_IDS) {
     const profile = CONTRACT_PROFILES[id]
@@ -103,11 +103,12 @@ test('the contract profiles cover both supported DSH lines and lock every direct
 test('prepare-contract rejects malformed arguments and unknown or traversing profiles', () => {
   const cases: Array<{ args: string[]; message: RegExp }> = [
     { args: ['--profile', '9.9'], message: /unknown contract profile "9\.9"/ },
+    { args: ['--profile', '0.2.2'], message: /unknown contract profile "0\.2\.2"/ },
     { args: ['--profile', '../0.3'], message: /unknown contract profile "\.\.\/0\.3"/ },
     { args: ['--profile'], message: /--profile requires a profile name/ },
     { args: ['--profile='], message: /--profile requires a profile name/ },
     {
-      args: ['--profile', '0.2.2', '--profile', '0.3'],
+      args: ['--profile', '0.3', '--profile', '0.3'],
       message: /--profile may only be given once/,
     },
     { args: ['--unknown'], message: /unknown argument "--unknown"/ },
@@ -130,8 +131,8 @@ test('verify-contract rejects unsupported profiles and mismatched installed vers
   try {
     const scope = path.join(directory, 'node_modules', '@deepseek-ai')
     for (const [name, version] of [
-      ['dsh-client-ui-context-menu', '0.3.0-rc.4'],
-      ['dsh-client-ui-sidebar-right', '0.3.0-rc.4'],
+      ['dsh-client-ui-context-menu', '0.3.0-rc.3'],
+      ['dsh-client-ui-sidebar-right', '0.3.0-rc.3'],
     ] as const) {
       const packageDirectory = path.join(scope, name)
       await mkdir(path.join(packageDirectory, 'lib'), { recursive: true })
@@ -152,18 +153,27 @@ test('verify-contract rejects unsupported profiles and mismatched installed vers
     assert.equal(unknown.status, 1)
     assert.match(unknown.stderr, /unknown contract profile "9\.9"/)
 
-    const mismatch = runScript('scripts/verify-contract.ts', [
+    const dropped = runScript('scripts/verify-contract.ts', [
       '--dsh-root',
       directory,
       '--profile',
       '0.2.2',
     ])
+    assert.equal(dropped.status, 1)
+    assert.match(dropped.stderr, /unknown contract profile "0\.2\.2"/)
+
+    const mismatch = runScript('scripts/verify-contract.ts', [
+      '--dsh-root',
+      directory,
+      '--profile',
+      '0.3',
+    ])
     assert.equal(mismatch.status, 1)
     assert.match(
       mismatch.stderr,
-      /dsh-client-ui-context-menu is 0\.3\.0-rc\.4 at .*, but profile 0\.2\.2 requires 0\.2\.2-rc\.5/,
+      /dsh-client-ui-context-menu is 0\.3\.0-rc\.3 at .*, but profile 0\.3 requires 0\.3\.0-rc\.4/,
     )
-    assert.match(mismatch.stderr, /prepare-contract\.ts --profile 0\.2\.2/)
+    assert.match(mismatch.stderr, /prepare-contract\.ts --profile 0\.3/)
   } finally {
     assert.equal(path.dirname(directory), tmpdir())
     assert.ok(path.basename(directory).startsWith('dsh-git-sidepanel-contract-profile-'))

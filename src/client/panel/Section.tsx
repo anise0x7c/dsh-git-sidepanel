@@ -4,17 +4,13 @@
  */
 
 import * as React from 'react'
-import { version as reactVersion, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SPLIT_MOTION_MS } from '../constants.ts'
 import { ChevronRightIcon } from '../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../menu/trigger.ts'
 import chrome from '../styles/chrome.module.css'
 import { cx } from '../styles/cx.ts'
 import foundation from '../styles/foundation.module.css'
-import { inertValue } from './inert.ts'
-
-/** `inert` value for the React line this Host supplies. */
-const INERT = inertValue(reactVersion)
 
 /** Props of the collapsible section. */
 export interface SectionProps {
@@ -119,7 +115,7 @@ export function Section(props: SectionProps): React.ReactElement {
           className={cx(chrome.sectionBody)}
           // A folded body stays visible while the pane clips it, but its
           // rows must not take focus or be announced as available content.
-          {...(props.open === true ? {} : { 'aria-hidden': 'true', inert: INERT })}
+          {...(props.open === true ? {} : { 'aria-hidden': 'true', inert: true })}
         >
           {props.children}
         </div>
