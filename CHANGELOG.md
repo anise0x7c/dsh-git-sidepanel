@@ -35,6 +35,9 @@ is the `engines.dsh` range in `package.json`.
   project-owned transform, with stable path-scoped class names, semantic
   cross-module context and real-browser computed-style/visual coverage in place
   of the source-text style gate.
+- Restore the frosted-glass backdrop on the floating prompt and commit
+  details/output cards after the Lightning CSS build dropped their standard
+  `backdrop-filter` declaration.
 - Reject malformed or oversized Session identities before resolving a
   directory, and clarify in the docs that Session and repository identities are
   addressing namespaces behind the owner-Peer/local trust fence rather than

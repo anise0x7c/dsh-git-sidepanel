@@ -46,12 +46,13 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-/* Keep the solid theme surface on browsers without backdrop filtering. */
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+/* Keep the solid theme surface on browsers without backdrop filtering. The
+ * standard property survives the Lightning CSS build; declaring the prefixed
+ * alias alongside it made the compiler drop the standard declaration. */
+@supports (backdrop-filter: blur(1px)) {
   :global(.dshgg-root) .floatingPanel {
     background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
     backdrop-filter: var(--dsw-menu-backdrop-filter);
-    -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);
   }
 }
 
@@ -139,11 +140,10 @@
 }
 
 /* Match the bottom operation prompt's native frosted material. */
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+@supports (backdrop-filter: blur(1px)) {
   :global(.dshgg-root) .commitCard {
     background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
     backdrop-filter: var(--dsw-menu-backdrop-filter);
-    -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);
   }
 }
 

@@ -344,6 +344,7 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
       'border-radius',
       'background-color',
       'box-shadow',
+      'backdrop-filter',
       'max-height',
     ])
     expect(menuStyle.position).toBe('fixed')
@@ -352,6 +353,7 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     expect(menuStyle['border-radius']).toBe('8px')
     expect(menuStyle['background-color']).toBe('rgba(255, 255, 255, 0.94)')
     expect(menuStyle['box-shadow']).not.toBe('none')
+    expect(menuStyle['backdrop-filter']).toBe('blur(12px)')
 
     const firstItem = menu.getByRole('menuitem').first()
     await expect(firstItem).toBeVisible()
@@ -533,6 +535,7 @@ test('commit box, floating prompt and output overlay render their real surfaces'
       'border-top-width',
       'border-radius',
       'background-color',
+      'backdrop-filter',
       'pointer-events',
       'animation-name',
       'box-sizing',
@@ -543,6 +546,7 @@ test('commit box, floating prompt and output overlay render their real surfaces'
     expect(panelStyle['border-top-width']).toBe('1px')
     expect(panelStyle['border-radius']).toBe('8px')
     expect(panelStyle['background-color']).toBe('rgba(255, 255, 255, 0.94)')
+    expect(panelStyle['backdrop-filter']).toBe('blur(12px)')
     expect(panelStyle['pointer-events']).toBe('auto')
     expect(panelStyle['animation-name']).toBe('dshgg-prompt-rise')
     expect(panelStyle['box-sizing']).toBe('border-box')
@@ -584,6 +588,7 @@ test('commit box, floating prompt and output overlay render their real surfaces'
       'border-top-width',
       'border-radius',
       'background-color',
+      'backdrop-filter',
       'pointer-events',
     ])
     expect(cardStyle.display).toBe('flex')
@@ -593,6 +598,7 @@ test('commit box, floating prompt and output overlay render their real surfaces'
     expect(cardStyle['border-top-width']).toBe('1px')
     expect(cardStyle['border-radius']).toBe('8px')
     expect(cardStyle['background-color']).toBe('rgba(255, 255, 255, 0.94)')
+    expect(cardStyle['backdrop-filter']).toBe('blur(12px)')
     expect(cardStyle['pointer-events']).toBe('auto')
     const cardMotion = await styleOf(page, scopedClass('dshgg-commitMotion'), [
       'position',

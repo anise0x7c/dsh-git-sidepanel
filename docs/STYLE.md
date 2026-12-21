@@ -26,6 +26,9 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
 - Use host tokens (`var(--dsw-*)` / `var(--ds-*)`); the one raw palette is the
   Code OSS commit-graph palette (`--dshgg-scm-*`) in `graph.module.css` with dark
   variants under `body[data-ds-dark-theme]`.
+- Declare standard properties without hand-written vendor-prefixed duplicates;
+  Lightning CSS owns prefixing, and pairing `backdrop-filter` with
+  `-webkit-backdrop-filter` made the build emit only the prefixed alias.
 - Keep shared primitives shared: `.row` in `controls.module.css` owns row height,
   padding, hover surface and focus ring; feature rows add content or graph
   geometry with `cx`. Buttons compose `.btn` / `.iconBtn` / `.btnPrimary`.
