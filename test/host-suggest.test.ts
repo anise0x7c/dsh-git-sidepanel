@@ -487,7 +487,7 @@ test('records both broken model routes before reporting the model unavailable', 
 
 test('records how many files the prompt could not read', async () => {
   const directory = await createRepository()
-  await symlink('/nonexistent-suggestion-target', join(directory, 'linked.txt'))
+  await symlink('/nonexistent-suggestion-target', join(directory, 'linked.txt'), 'file')
   const seen: LlmGenerateOptions[] = []
   const outcome = await withSessionServer(
     directory,

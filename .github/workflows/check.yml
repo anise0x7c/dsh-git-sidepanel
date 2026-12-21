@@ -9,13 +9,23 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        # The Host supplies the runtime, so these are the supported Host lines:
-        # the 0.2.2 line ships Node 24.21.0 and the 0.2.3 line 24.22.3, while a
-        # 0.2.3 Host also admits Node 26.13.1+. No supported Host runs Node 22.
-        node: [24, 26]
+        # Every supported Host runs Node 24 (the 0.2.2 line ships 24.21.0 and
+        # the 0.2.3/0.3 lines ship 24.22.3); a 0.2.3+ Host also admits Node 26.
+        # Run every supported desktop platform on the Host runtime and cover
+        # the newer Node line on Linux, without multiplying the whole matrix.
+        include:
+          - os: ubuntu-latest
+            node: 24
+          - os: ubuntu-latest
+            node: 26
+          - os: windows-latest
+            node: 24
+          - os: macos-latest
+            node: 24
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -26,9 +36,48 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm check
-      - name: Install the published DSH registries for the contract check
-        run: node --import tsx scripts/prepare-contract.ts
-      - name: Run the installed-DSH contract check
+
+  contract:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        # Both supported Host lines have their own locked client graph.
+        profile: ['0.2.2', '0.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Prepare the locked DSH ${{ matrix.profile }} client profile
+        run: node --import tsx scripts/prepare-contract.ts --profile ${{ matrix.profile }}
+      - name: Run the installed-DSH contract check for ${{ matrix.profile }}
         env:
-          DSH_ROOT: ${{ github.workspace }}/.temp/dsh-contract
-        run: pnpm verify:contract
+          DSH_ROOT: ${{ github.workspace }}/.temp/dsh-contract/${{ matrix.profile }}
+        run: pnpm verify:contract --profile ${{ matrix.profile }}
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Restore the Playwright browser cache
+        uses: actions/cache@v4
+        with:
+          path: .temp/cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - name: Install the pinned Playwright Chromium
+        run: pnpm e2e:install
+      - name: Run the real-browser E2E smoke
+        run: pnpm test:e2e

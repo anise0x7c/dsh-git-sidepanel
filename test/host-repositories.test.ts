@@ -198,7 +198,7 @@ test('discovery finds a worktree, a submodule and a depth-four repository while 
   await mkdir(join(sessionDirectory, '.hidden', '.git'), { recursive: true })
   await mkdir(join(sessionDirectory, 'node_modules', 'pkg', '.git'), { recursive: true })
   const outside = await createRepository(tmpRoot, 'outside')
-  await symlink(outside, join(sessionDirectory, 'linked-outside'))
+  await symlink(outside, join(sessionDirectory, 'linked-outside'), 'dir')
   const linkedReal = await realpath(join(sessionDirectory, 'linked'))
   const submoduleReal = await realpath(join(superRepo, 'modules', 'sub'))
   const superReal = await realpath(superRepo)
@@ -224,8 +224,9 @@ test('discovery finds a worktree, a submodule and a depth-four repository while 
           assert.equal(entryByRoot(result, depthFourReal).kind, 'repository')
           assert.ok(!roots.includes(await realpath(outside)), 'the symbolic link is not followed')
           assert.ok(!roots.some((root) => root.includes('/.hidden/')))
-          assert.ok(!roots.some((root) => root.includes('/node_modules/')))
-          assert.ok(!roots.some((root) => root.includes('/a/b/c/d/e')))
+          const posixRoots = roots.map((root) => root.split('\\').join('/'))
+          assert.ok(!posixRoots.some((root) => root.includes('/node_modules/')))
+          assert.ok(!posixRoots.some((root) => root.includes('/a/b/c/d/e')))
           assert.deepEqual(
             result.repositories.map((entry) => entry.relativePath),
             [...result.repositories.map((entry) => entry.relativePath)].sort(),

@@ -26,6 +26,8 @@ const ENV_KEYS = [
   'GIT_COMMITTER_EMAIL',
 ] as const
 const savedEnv: Record<string, string | undefined> = {}
+/** Git's null config file on the running platform. */
+const NULL_CONFIG = process.platform === 'win32' ? 'NUL' : '/dev/null'
 let tmpRoot = ''
 let identityConfig = ''
 let sha256DefaultConfig = ''
@@ -75,7 +77,7 @@ before(async () => {
     '[user]\n\tname = Init Test\n\temail = init@example.test\n[init]\n\tdefaultObjectFormat = sha256\n',
   )
   process.env.GIT_CONFIG_GLOBAL = identityConfig
-  process.env.GIT_CONFIG_SYSTEM = '/dev/null'
+  process.env.GIT_CONFIG_SYSTEM = NULL_CONFIG
 })
 
 after(async () => {
@@ -145,7 +147,7 @@ test('init honors explicit SHA-1 even when Git defaults new repositories to SHA-
 test('init succeeds without a configured Git identity because no commit is made', async () => {
   const directory = await mkdtemp(join(tmpRoot, 'identity-'))
   const result = await (async () => {
-    process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+    process.env.GIT_CONFIG_GLOBAL = NULL_CONFIG
     try {
       return await withSessionServer(directory, (url) => callAt(url, 'init', { branch: 'main' }))
     } finally {

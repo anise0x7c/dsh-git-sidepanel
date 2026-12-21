@@ -250,7 +250,7 @@ test('untracked previews refuse a final symbolic link without reading its target
   const outside = await mkdtemp(join(tmpRoot, 'outside-final-'))
   await writeFile(join(outside, 'secret.txt'), 'secret\n')
   const target = relative(repo, join(outside, 'secret.txt'))
-  await symlink(target, join(repo, 'leak.txt'))
+  await symlink(target, join(repo, 'leak.txt'), 'file')
 
   await withSessionServer(repo, async (baseUrl) => {
     const preview = await callAt(baseUrl, 'diff', { path: 'leak.txt', untracked: true })
@@ -272,7 +272,7 @@ test('previews and untracked deletion refuse a symbolic-link parent directory', 
   const repo = await fixture('link-parent')
   const outside = await mkdtemp(join(tmpRoot, 'outside-parent-'))
   await writeFile(join(outside, 'inside.txt'), 'outside file\n')
-  await symlink(relative(repo, outside), join(repo, 'linked-dir'))
+  await symlink(relative(repo, outside), join(repo, 'linked-dir'), 'dir')
   const escaped = join(outside, 'inside.txt')
 
   await withSessionServer(repo, async (baseUrl) => {

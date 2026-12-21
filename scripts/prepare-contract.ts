@@ -1,23 +1,25 @@
 #!/usr/bin/env node
-/** Install the published DSH client registries the contract check drives. */
+/**
+ * Install one locked DSH contract profile into the ignored scratch tree.
+ *
+ * Each profile has committed `package.json` and `package-lock.json` templates
+ * under `scripts/contract/<profile>/`. This script copies those templates and
+ * runs `npm ci`, so it never re-resolves a version or rewrites the lockfile.
+ */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  CONTRACT_PROFILE_IDS,
+  contractRoot,
+  contractTemplateDir,
+  resolveContractProfile,
+} from './contract-profiles.ts'
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
 const WORKSPACE = resolve(SCRIPT_DIR, '..')
 const SCRATCH = join(WORKSPACE, '.temp')
-const CONTRACT_ROOT = join(SCRATCH, 'dsh-contract')
-/** The published DSH line whose client registries the contract check exercises. */
-const DSH_VERSION = '0.3.0-rc.4'
-/** React and Zod come from the Host; install the versions a real DSH carries. */
-const PACKAGES = {
-  '@deepseek-ai/dsh-client-ui-context-menu': DSH_VERSION,
-  '@deepseek-ai/dsh-client-ui-sidebar-right': DSH_VERSION,
-  react: '19.3.1',
-  zod: '4.6.6',
-}
 
 /** Print a concise diagnostic and preserve a failing exit status. */
 function fail(message: string): never {
@@ -25,41 +27,72 @@ function fail(message: string): never {
   process.exit(1)
 }
 
-/** Install the published DSH packages into an ignored scratch root. */
+/** Parse `--profile <id>` / `--profile=<id>`, defaulting to the shipped profile. */
+function parseProfile(argv: string[]): string | undefined {
+  let profile: string | undefined
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index]
+    if (argument === '--help' || argument === '-h') {
+      console.log(
+        `Usage: prepare-contract.ts [--profile <${CONTRACT_PROFILE_IDS.join('|')}>]\n` +
+          'Copies scripts/contract/<profile>/ into .temp/dsh-contract/<profile> and runs npm ci.',
+      )
+      process.exit(0)
+    }
+    if (argument === '--profile') {
+      const value = argv[index + 1]
+      if (value === undefined || value.startsWith('--')) fail('--profile requires a profile name')
+      if (profile !== undefined) fail('--profile may only be given once')
+      profile = value
+      index += 1
+      continue
+    }
+    if (argument?.startsWith('--profile=')) {
+      if (profile !== undefined) fail('--profile may only be given once')
+      profile = argument.slice('--profile='.length)
+      if (profile === '') fail('--profile requires a profile name')
+      continue
+    }
+    fail(`unknown argument "${argument ?? ''}"; usage: prepare-contract.ts [--profile <id>]`)
+  }
+  return profile
+}
+
+/** Install one locked profile from its committed templates. */
 function main(): void {
-  if (!CONTRACT_ROOT.startsWith(`${SCRATCH}${sep}`))
-    fail(`unexpected contract root ${CONTRACT_ROOT}`)
-  rmSync(CONTRACT_ROOT, { recursive: true, force: true })
-  mkdirSync(CONTRACT_ROOT, { recursive: true })
-  writeFileSync(
-    join(CONTRACT_ROOT, 'package.json'),
-    `${JSON.stringify(
-      { name: 'dsh-contract-root', private: true, dependencies: PACKAGES },
-      null,
-      2,
-    )}\n`,
+  const profile = resolveContractProfile(parseProfile(process.argv.slice(2)))
+  const root = contractRoot(WORKSPACE, profile.id)
+  // The profile id comes from the closed enum above; keep the containment
+  // assertion so a future path change cannot delete outside the scratch tree.
+  if (!root.startsWith(`${SCRATCH}${sep}`)) fail(`unexpected contract root ${root}`)
+  const template = contractTemplateDir(WORKSPACE, profile.id)
+  for (const name of ['package.json', 'package-lock.json']) {
+    if (!existsSync(join(template, name)))
+      fail(`locked template ${name} is missing from ${template}`)
+  }
+  rmSync(root, { recursive: true, force: true })
+  mkdirSync(root, { recursive: true })
+  cpSync(join(template, 'package.json'), join(root, 'package.json'))
+  cpSync(join(template, 'package-lock.json'), join(root, 'package-lock.json'))
+  const cache = join(SCRATCH, 'cache', 'npm')
+  mkdirSync(cache, { recursive: true })
+  console.log(
+    `prepare-contract: profile ${profile.id} (DSH ${profile.dshVersion}, React ${profile.reactVersion}, ReactDOM ${profile.reactDomVersion})`,
   )
+  console.log(`prepare-contract: copied locked template ${template} -> ${root}`)
   const result = spawnSync(
     process.platform === 'win32' ? 'npm.cmd' : 'npm',
-    [
-      'install',
-      '--prefix',
-      CONTRACT_ROOT,
-      '--package-lock=false',
-      '--no-audit',
-      '--no-fund',
-      '--ignore-scripts',
-    ],
+    ['ci', '--prefix', root, '--cache', cache, '--no-audit', '--no-fund', '--ignore-scripts'],
     {
-      cwd: CONTRACT_ROOT,
+      cwd: root,
       stdio: 'inherit',
-      env: { ...process.env, npm_config_cache: join(SCRATCH, 'cache', 'npm') },
+      env: { ...process.env, npm_config_cache: cache },
     },
   )
   if (result.error !== undefined) fail(`could not run npm: ${result.error.message}`)
-  if (result.status !== 0) fail(`npm install exited with status ${result.status ?? 'unknown'}`)
-  console.log(`prepare-contract: installed DSH ${DSH_VERSION} registries at ${CONTRACT_ROOT}`)
-  console.log(`  DSH_ROOT="${CONTRACT_ROOT}" pnpm verify:contract`)
+  if (result.status !== 0) fail(`npm ci exited with status ${result.status ?? 'unknown'}`)
+  console.log(`prepare-contract: installed profile ${profile.id} at ${root}`)
+  console.log(`  DSH_ROOT="${root}" pnpm verify:contract --profile ${profile.id}`)
 }
 
 try {

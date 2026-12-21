@@ -1,0 +1,12 @@
+{
+  "name": "dsh-git-sidepanel-contract-0.3",
+  "private": true,
+  "description": "Locked client dependency graph for the DSH 0.3 contract profile",
+  "dependencies": {
+    "@deepseek-ai/dsh-client-ui-context-menu": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.3.0-rc.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.6"
+  }
+}
