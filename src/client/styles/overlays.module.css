@@ -1,5 +1,5 @@
 /*
- * Overlay surfaces: the nonmodal operation prompt, the commit-details/output
+ * Overlay surfaces: the modal operation prompt, the commit-details/output
  * card and the motion wrappers that carry both. They overlay the still-mounted
  * panel instead of entering the split, and they share the host's frosted
  * material with a solid fallback.
@@ -8,8 +8,9 @@
 /* ------------------------------------------------------------- prompt --- */
 
 /* This local layer never participates in the pane split or intercepts clicks
-   outside the card. No portal, viewport positioning or modal backdrop. */
-:global(.dshgg-root) .floating-panel-layer {
+   outside the card. No portal, viewport positioning or painted backdrop; the
+   prompt's modal behavior lives in its attributes and focus handling. */
+:global(.dshgg-root) .floatingPanelLayer {
   position: absolute;
   inset: 4px;
   z-index: 25;
@@ -22,7 +23,7 @@
   pointer-events: none;
 }
 
-:global(.dshgg-root) .floating-panel {
+:global(.dshgg-root) .floatingPanel {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -47,14 +48,14 @@
 
 /* Keep the solid theme surface on browsers without backdrop filtering. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  :global(.dshgg-root) .floating-panel {
+  :global(.dshgg-root) .floatingPanel {
     background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
     backdrop-filter: var(--dsw-menu-backdrop-filter);
     -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);
   }
 }
 
-:global(.dshgg-root) .floating-panel-body {
+:global(.dshgg-root) .floatingPanelBody {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -65,7 +66,7 @@
   overscroll-behavior: contain;
 }
 
-:global(.dshgg-root) .floating-panel-footer {
+:global(.dshgg-root) .floatingPanelFooter {
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -91,7 +92,7 @@
   overflow-wrap: anywhere;
 }
 
-:global(.dshgg-root) .floating-panel [aria-disabled="true"] {
+:global(.dshgg-root) .floatingPanel [aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }
@@ -186,11 +187,11 @@
   pointer-events: none;
 }
 
-:global(.dshgg-root) .promptMotion[data-phase="enter"] .floating-panel {
+:global(.dshgg-root) .promptMotion[data-phase="enter"] .floatingPanel {
   animation: dshgg-prompt-rise 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-:global(.dshgg-root) .promptMotion[data-phase="leave"] .floating-panel {
+:global(.dshgg-root) .promptMotion[data-phase="leave"] .floatingPanel {
   animation: dshgg-prompt-lower 180ms cubic-bezier(0.4, 0, 1, 1) both;
   pointer-events: none;
 }
@@ -265,7 +266,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   /* Both surfaces appear and leave at their final position instead. */
-  :global(.dshgg-root) .promptMotion[data-phase] .floating-panel,
+  :global(.dshgg-root) .promptMotion[data-phase] .floatingPanel,
   :global(.dshgg-root) .commitMotion[data-phase] {
     animation: none;
   }

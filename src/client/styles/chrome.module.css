@@ -102,7 +102,7 @@
 /* A header whose own dropdown is open paints above the headers that follow it.
  * Every sticky header is a stacking context at the same level, so without this
  * the next section's header would cover a menu dropped from an earlier one. */
-.sectionHeader:has(:global(.dshgg-menu)) {
+.sectionHeader:has([role="menu"]) {
   z-index: 2;
 }
 

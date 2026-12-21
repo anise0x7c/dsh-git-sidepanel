@@ -46,7 +46,7 @@
  * the two shapes nest concentrically. The control's whole box stays the
  * pointer target. */
 .row .iconBtn,
-:global(.dshgg-sectionHeader) .iconBtn {
+[data-section-header] .iconBtn {
   border: 2px solid transparent;
   border-radius: var(--dsw-radius-md);
   background-clip: padding-box;
@@ -75,13 +75,13 @@
   padding: 2px;
 }
 
-:global(.dshgg-sectionActions) .iconBtn {
+[data-section-actions] .iconBtn {
   width: 30px;
   height: 30px;
   padding: 5px;
 }
 
-:global(.dshgg-sectionActions) .iconBtn svg {
+[data-section-actions] .iconBtn svg {
   width: 16px;
   height: 16px;
 }
@@ -255,6 +255,38 @@
 .fileName[data-obsolete="true"] {
   color: var(--dsw-alias-label-secondary);
   text-decoration: line-through;
+}
+
+/* The selectable row content is one native button inside the shared row, so
+ * the inline stage, unstage and discard controls stay as its siblings rather
+ * than nested interactive descendants. Its focus ring stays on the row
+ * surface; the row keeps its hover and focus-within action reveal. */
+.fileOpen {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: none;
+  cursor: inherit;
+  user-select: none;
+}
+
+.fileOpen:focus-visible {
+  outline: none;
+}
+
+.fileRow:has(.fileOpen:focus-visible) {
+  outline: var(--dsw-focus-ring-width) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
 /* Commit-details folder tree: a collapsed chain is one row, and every folder

@@ -3,14 +3,13 @@
  *
  * Every visual owner owns one `*.module.css` source: the shared foundation,
  * controls, chrome, menus, forms, states and overlays live under `styles/`,
- * while feature surfaces keep their module beside the component. The build's
- * CSS-module transform scopes each class to its file, so this module is the
- * single place that fixes cascade order. Later modules still override earlier
- * ones; keep shared primitives before the feature surfaces that refine them.
+ * while feature surfaces keep their module beside the component. Lightning CSS
+ * scopes each class to its file, so this module is the single place that fixes
+ * cascade order. Later modules still override earlier ones; keep shared
+ * primitives before the feature surfaces that refine them.
  *
  * Add a new module by importing its `css` export and placing it where its
- * cascade belongs. `test/style-architecture.test.ts` reads this module to
- * confirm every stylesheet participates and that each class has one owner.
+ * cascade belongs. Every authored `*.module.css` belongs in this list.
  */
 
 import { css as diff } from '../diff/DiffPanel.module.css'

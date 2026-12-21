@@ -93,7 +93,7 @@ export function Section(props: SectionProps): React.ReactElement {
       data-depth={String(depth)}
       aria-label={props.title}
     >
-      <div className={chrome.sectionHeader} {...(menuProps ?? {})}>
+      <div className={chrome.sectionHeader} data-section-header='' {...(menuProps ?? {})}>
         <button
           type='button'
           className={chrome.sectionToggle}
@@ -108,7 +108,11 @@ export function Section(props: SectionProps): React.ReactElement {
             <span className={chrome.sectionCount}>{String(props.count)}</span>
           )}
         </button>
-        {actions === null ? null : <div className={chrome.sectionActions}>{actions}</div>}
+        {actions === null ? null : (
+          <div className={chrome.sectionActions} data-section-actions=''>
+            {actions}
+          </div>
+        )}
       </div>
       {bodyVisible ? (
         <div
