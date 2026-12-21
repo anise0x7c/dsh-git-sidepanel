@@ -10,8 +10,8 @@ import type {
 } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
 import { gitExitCode, gitFailure, runGit } from './exec.ts'
-import { readUntrackedPreview } from './files.ts'
-import { resolveRepositoryPath } from './paths.ts'
+import { hasOrdinaryParents, readUntrackedPreview } from './files.ts'
+import { resolveRepositoryPath, resolveRepositoryPaths } from './paths.ts'
 
 const MAX_DIFF_BYTES = 2 * 1024 * 1024
 // A full object id is lowercase hex: 40 characters under SHA-1 and 64 under
@@ -55,11 +55,53 @@ async function runDiff(root: string, args: string[]): Promise<ReadDiff> {
 }
 
 /**
+ * Validate one repository-relative diff path before Git sees it.
+ *
+ * The path must pass the same literal repository-relative checks as file
+ * actions, including rejecting option-shaped values, and its existing parent
+ * directories must not contain a symbolic link.
+ * @param root - repository root.
+ * @param value - untrusted path.
+ * @returns the validated repository-relative path.
+ */
+async function validateDiffPath(root: string, value: unknown): Promise<string> {
+  const [path] = resolveRepositoryPaths(root, [value])
+  if (path === undefined) {
+    throw new GitGraphError('bad-request', 'A file path is required.', 400)
+  }
+  const absolute = resolveRepositoryPath(root, path)
+  await hasOrdinaryParents(root, absolute, path)
+  return path
+}
+
+/**
+ * Validate a diff target path and its optional rename source.
+ * @param root - repository root.
+ * @param path - target path.
+ * @param origPath - optional rename source.
+ * @returns validated paths and the pathspec list covering both sides.
+ */
+async function validateDiffPaths(
+  root: string,
+  path: unknown,
+  origPath: string | undefined,
+): Promise<{ path: string; paths: string[] }> {
+  const validPath = await validateDiffPath(root, path)
+  if (origPath === undefined) return { path: validPath, paths: [validPath] }
+  const validOrigPath = await validateDiffPath(root, origPath)
+  return {
+    path: validPath,
+    paths: validOrigPath === validPath ? [validPath] : [validOrigPath, validPath],
+  }
+}
+
+/**
  * Read one file comparison as a unified diff.
  * @param root - repository root.
  * @param path - repository-relative path.
  * @param staged - compare the index instead of the working tree.
  * @param untracked - render the file's content as additions.
+ * @param origPath - repository-relative original path of a rename.
  * @returns diff payload.
  */
 export async function readDiff(
@@ -67,16 +109,17 @@ export async function readDiff(
   path: string,
   staged: boolean,
   untracked: boolean,
+  origPath?: string,
 ): Promise<WorkingTreeDiff> {
-  resolveRepositoryPath(root, path)
+  const valid = await validateDiffPaths(root, path, origPath)
   // The browser's flag is a request. A path Git still reports as untracked is
   // read directly; a tracked path is refused with `not-untracked` rather than
   // silently rendered as another diff, so the mismatch is never hidden.
   if (untracked) {
-    const { contents, truncated } = await readUntrackedPreview(root, path)
+    const { contents, truncated } = await readUntrackedPreview(root, valid.path)
     if (contents.includes(0)) {
       return {
-        path,
+        path: valid.path,
         staged: false,
         untracked: true,
         binary: true,
@@ -90,7 +133,7 @@ export async function readDiff(
     const lines = text.split('\n')
     if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
     return {
-      path,
+      path: valid.path,
       staged: false,
       untracked: true,
       binary: false,
@@ -116,12 +159,13 @@ export async function readDiff(
     '--no-color',
     '--no-ext-diff',
     '--no-textconv',
+    '-M',
     '--unified=3',
     ...(staged ? ['--cached'] : []),
     '--',
-    path,
+    ...valid.paths,
   ])
-  return { path, staged, untracked: false, ...diff }
+  return { path: valid.path, staged, untracked: false, ...diff }
 }
 
 /**
@@ -147,8 +191,7 @@ export async function readCommitDiff(
   if (typeof oid !== 'string' || !FULL_OID.test(oid)) {
     throw new GitGraphError('bad-request', 'A full commit identifier is required.', 400)
   }
-  resolveRepositoryPath(root, path)
-  if (origPath !== undefined) resolveRepositoryPath(root, origPath)
+  const valid = await validateDiffPaths(root, path, origPath)
   const verified = await runGit(root, ['rev-parse', '--verify', '--quiet', `${oid}^{commit}`])
   if (!verified.ok) {
     if (gitExitCode(verified) === undefined) throw gitFailure(verified, 'rev-parse')
@@ -159,7 +202,6 @@ export async function readCommitDiff(
     throw gitFailure(lineage, 'rev-list')
   }
   const parent = lineage.stdout.trim().split(' ')[1]
-  const paths = origPath === undefined || origPath === path ? [path] : [origPath, path]
   const common = ['-M', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=3']
   const diff =
     parent === undefined
@@ -171,10 +213,10 @@ export async function readCommitDiff(
           ...common,
           oid,
           '--',
-          ...paths,
+          ...valid.paths,
         ])
-      : await runDiff(root, ['diff', ...common, parent, oid, '--', ...paths])
-  return { path, commit: oid, ...diff }
+      : await runDiff(root, ['diff', ...common, parent, oid, '--', ...valid.paths])
+  return { path: valid.path, commit: oid, ...diff }
 }
 
 /**

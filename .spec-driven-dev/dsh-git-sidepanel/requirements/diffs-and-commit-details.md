@@ -5,7 +5,10 @@ showing additions and removals and the file's path with rename information
 when applicable. A staged entry compares against the committed version, an
 unstaged entry against the index, an untracked entry shows its content as
 added lines, and a past-commit entry compares that commit with its first
-parent or with the empty tree for a root commit and identifies the commit.
+parent or with the empty tree for a root commit and identifies the commit. A
+staged or unstaged renamed file SHALL report its rename source and destination
+with zero changes for a pure rename or the real content changes with its
+rename information.
 Every line inside a hunk SHALL stay in its hunk as context, deletion or
 addition with its own text, even when that text begins with `--` or `++`, and
 SHALL not replace the compared file's path. Binary files SHALL be identified
@@ -51,6 +54,17 @@ repository.
 - **WHEN** the user opens a staged, unstaged, untracked or committed file
 - **THEN** the diff shows the matching comparison and commit identity, with
   line numbers and added/removed markers
+
+#### Scenario: Working-tree rename diff names both paths
+
+- **GIVEN** a staged or unstaged file is renamed and its change row names the
+  original path
+- **WHEN** the user opens its diff
+- **THEN** the diff reports the rename source and destination with zero
+  additions and deletions for a pure rename or the real changed hunk, and a
+  rename source that is option-shaped, malformed, absolute, escaping or
+  passes through a symbolic link is refused without reading outside the
+  repository
 
 #### Scenario: Header-like changed lines stay in the diff
 

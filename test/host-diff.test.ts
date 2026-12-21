@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict'
 import { execFile as execFileCallback } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -116,4 +116,117 @@ test('working-tree and commit diffs parse real Git output faithfully', async () 
   assert.equal(rootQuery.additions, 3)
   assert.equal(rootQuery.deletions, 0)
   assert.ok(rootQuery.hunks[0]?.lines.some((line) => line.t === '+' && line.text === '-- foo'))
+})
+
+test('working-tree diffs report staged and unstaged renames with their source', async () => {
+  const repo = await createFixture('rename-')
+  await writeFile(join(repo, 'src-new.txt'), 'renamed content\n')
+  await writeFile(
+    join(repo, 'src-moved.txt'),
+    'line one\nline two\nline three\nline four\nline five\n',
+  )
+  await writeFile(join(repo, 'worktree-old.txt'), 'worktree content\n')
+  await writeFile(
+    join(repo, 'worktree-modified-old.txt'),
+    'line one\nline two\nline three\nline four\nline five\n',
+  )
+  await git(repo, 'add', '-A')
+  await git(repo, 'commit', '-qm', 'initial')
+
+  await git(repo, 'mv', 'src-new.txt', 'src-renamed.txt')
+  const staged = await readDiff(repo, 'src-renamed.txt', true, false, 'src-new.txt')
+  assert.equal(staged.path, 'src-renamed.txt')
+  assert.equal(staged.staged, true)
+  assert.equal(staged.renameFrom, 'src-new.txt')
+  assert.equal(staged.renameTo, 'src-renamed.txt')
+  assert.equal(staged.additions, 0)
+  assert.equal(staged.deletions, 0)
+  assert.deepEqual(staged.hunks, [])
+
+  await git(repo, 'mv', 'src-moved.txt', 'src-moved-again.txt')
+  await writeFile(
+    join(repo, 'src-moved-again.txt'),
+    'line one\nline two\nline three\nline four\nline five\nline six\n',
+  )
+  await git(repo, 'add', 'src-moved-again.txt')
+  const stagedModified = await readDiff(repo, 'src-moved-again.txt', true, false, 'src-moved.txt')
+  assert.equal(stagedModified.renameFrom, 'src-moved.txt')
+  assert.equal(stagedModified.renameTo, 'src-moved-again.txt')
+  assert.equal(stagedModified.additions, 1)
+  assert.equal(stagedModified.deletions, 0)
+  assert.ok(
+    stagedModified.hunks.some((hunk) =>
+      hunk.lines.some((line) => line.t === '+' && line.text === 'line six'),
+    ),
+  )
+
+  await rename(join(repo, 'worktree-old.txt'), join(repo, 'worktree-moved.txt'))
+  await git(repo, 'add', '-N', 'worktree-moved.txt')
+  const unstaged = await readDiff(repo, 'worktree-moved.txt', false, false, 'worktree-old.txt')
+  assert.equal(unstaged.path, 'worktree-moved.txt')
+  assert.equal(unstaged.staged, false)
+  assert.equal(unstaged.renameFrom, 'worktree-old.txt')
+  assert.equal(unstaged.renameTo, 'worktree-moved.txt')
+  assert.equal(unstaged.additions, 0)
+  assert.equal(unstaged.deletions, 0)
+  assert.deepEqual(unstaged.hunks, [])
+
+  await rename(join(repo, 'worktree-modified-old.txt'), join(repo, 'worktree-modified-moved.txt'))
+  await writeFile(
+    join(repo, 'worktree-modified-moved.txt'),
+    'line one\nline two\nline three\nline four\nline five\nline six\n',
+  )
+  await git(repo, 'add', '-N', 'worktree-modified-moved.txt')
+  const unstagedModified = await readDiff(
+    repo,
+    'worktree-modified-moved.txt',
+    false,
+    false,
+    'worktree-modified-old.txt',
+  )
+  assert.equal(unstagedModified.path, 'worktree-modified-moved.txt')
+  assert.equal(unstagedModified.staged, false)
+  assert.equal(unstagedModified.renameFrom, 'worktree-modified-old.txt')
+  assert.equal(unstagedModified.renameTo, 'worktree-modified-moved.txt')
+  assert.equal(unstagedModified.additions, 1)
+  assert.equal(unstagedModified.deletions, 0)
+  assert.ok(
+    unstagedModified.hunks.some((hunk) =>
+      hunk.lines.some((line) => line.t === '+' && line.text === 'line six'),
+    ),
+  )
+})
+
+test('working-tree diffs refuse invalid rename sources and linked paths', async () => {
+  const repo = await createFixture('rename-safety-')
+  await writeFile(join(repo, 'kept.txt'), 'base\n')
+  await git(repo, 'add', '-A')
+  await git(repo, 'commit', '-qm', 'initial')
+  await git(repo, 'mv', 'kept.txt', 'moved.txt')
+  const outside = await mkdtemp(join(tmpRoot, 'outside-'))
+  await symlink(outside, join(repo, 'linked'), 'dir')
+
+  const cases: ReadonlyArray<readonly [unknown, string]> = [
+    ['../outside.txt', 'path-outside-repository'],
+    ['/etc/passwd', 'bad-request'],
+    ['--cached', 'bad-request'],
+    ['bad\0path', 'bad-request'],
+    [42, 'bad-request'],
+    ['linked/old.txt', 'path-outside-repository'],
+  ]
+  for (const [origPath, expected] of cases) {
+    await assert.rejects(
+      readDiff(repo, 'moved.txt', true, false, origPath as string),
+      (error: unknown) => {
+        const failure = error as { readonly code?: unknown }
+        assert.equal(failure.code, expected, `origPath ${String(origPath)}`)
+        return true
+      },
+    )
+  }
+  await assert.rejects(readDiff(repo, 'linked/file.txt', false, false), (error: unknown) => {
+    const failure = error as { readonly code?: unknown }
+    assert.equal(failure.code, 'path-outside-repository')
+    return true
+  })
 })

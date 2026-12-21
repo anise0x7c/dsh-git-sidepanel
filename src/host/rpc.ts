@@ -27,7 +27,7 @@ import { discardPaths, ignorePath, stagePaths, unstagePaths } from './git/change
 import { cloneRepository } from './git/clone.ts'
 import { readCommitDiff, readDiff } from './git/diff.ts'
 import { readCommitDetails, readHistory } from './git/history.ts'
-import { initRepository } from './git/init.ts'
+import { assertNoGitMetadata, initRepository } from './git/init.ts'
 import {
   abortRebase,
   checkoutRef,
@@ -325,6 +325,10 @@ async function dispatchInSession(
   if (op === 'init') {
     // Creating a repository runs before repository discovery so a Session
     // outside a repository can initialize the working directory itself.
+    // Existing `.git` metadata, including a broken `.git` file, is refused
+    // before branch validation runs Git in the directory so the failure is
+    // reported as repository-exists rather than a misleading bad request.
+    await assertNoGitMetadata(cwd)
     const branch = await initBranchNameOf(cwd, payload.branch)
     const objectFormat = initObjectFormatOf(payload.objectFormat)
     const initialized = await initRepository(cwd, {
@@ -549,15 +553,11 @@ async function dispatchInSession(
     }
     case 'diff': {
       const path = filePathOf(payload.path)
+      const origPath = optionalFilePathOf(payload.origPath)
       if (payload.commit !== undefined) {
-        return readCommitDiff(
-          root,
-          path,
-          commitOf(payload.commit),
-          optionalFilePathOf(payload.origPath),
-        )
+        return readCommitDiff(root, path, commitOf(payload.commit), origPath)
       }
-      return readDiff(root, path, payload.staged === true, payload.untracked === true)
+      return readDiff(root, path, payload.staged === true, payload.untracked === true, origPath)
     }
     default:
       throw new GitGraphError('unknown-operation', `Unknown operation "${String(op)}".`, 400)

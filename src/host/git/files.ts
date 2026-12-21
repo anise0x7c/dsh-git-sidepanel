@@ -41,7 +41,11 @@ function isMissing(error: unknown): boolean {
  * @returns false when a parent is missing or not a directory, so the target
  * cannot exist through it.
  */
-async function hasOrdinaryParents(root: string, absolute: string, label: string): Promise<boolean> {
+export async function hasOrdinaryParents(
+  root: string,
+  absolute: string,
+  label: string,
+): Promise<boolean> {
   const parts = relative(root, absolute).split(sep)
   let current = root
   for (const part of parts.slice(0, -1)) {

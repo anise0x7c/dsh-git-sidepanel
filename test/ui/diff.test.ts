@@ -286,3 +286,74 @@ test('a pure rename diff explains the rename instead of showing an empty diff', 
   assert.match(text, /diff\.from/, 'the header still names the original path')
   await harness.dispose()
 })
+
+test('a working-tree rename diff sends its original path to the Host', async () => {
+  const diffPayload = {
+    path: 'src/renamed.js',
+    staged: true,
+    untracked: false,
+    binary: false,
+    truncated: false,
+    additions: 0,
+    deletions: 0,
+    renameFrom: 'src/old.js',
+    renameTo: 'src/renamed.js',
+    hunks: [],
+  }
+  const calls: RpcRequestRecord[] = []
+  const harness = createHarness({
+    fetch: async (_url: string, init: { body: string }): Promise<FetchResponseLike> => {
+      const request = JSON.parse(init.body) as RpcRequestRecord
+      calls.push(request)
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, value: request.op === 'diff' ? diffPayload : STATUS }),
+      }
+    },
+    component: null,
+    props: {},
+  })
+  const components = loadComponents(harness)
+  const tab = {
+    id: 'tab-5',
+    title: 'Diff',
+    visible: true,
+    signal: new AbortController().signal,
+    actions: {
+      openTab: () => {},
+      openResource: () => {},
+      close: () => {},
+      bindCommands: () => () => {},
+    },
+    navigation: {
+      params: {
+        path: 'src/renamed.js',
+        staged: true,
+        untracked: false,
+        origPath: 'src/old.js',
+        status: 'R',
+        repoId: 'repo-1',
+      },
+      revision: 1,
+    },
+  }
+  harness.setComponent(components.diff, {
+    sessionId: 'session-1',
+    t: translate,
+    useTabInfo: () => ({
+      sidebar: { expanded: true },
+      panel: { id: 'pane-1', isFloating: false },
+      tab,
+    }),
+  })
+  await harness.render()
+  const diffCall = calls.find((call) => call.op === 'diff')
+  assert.ok(diffCall, 'the diff tab asked the Host for a diff')
+  assert.equal(diffCall.path, 'src/renamed.js')
+  assert.equal(diffCall.staged, true)
+  assert.equal(diffCall.origPath, 'src/old.js', 'the Host receives the rename source')
+  assert.equal(diffCall.commit, undefined)
+  assert.match(harness.text(), /diff\.from/)
+  await harness.dispose()
+})

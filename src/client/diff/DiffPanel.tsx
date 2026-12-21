@@ -126,7 +126,7 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
       staged,
       untracked,
       ...(commit === null ? {} : { commit }),
-      ...(commit === null || origPath === undefined ? {} : { origPath }),
+      ...(origPath === undefined ? {} : { origPath }),
     }
     const options = { signal: controller.signal }
     const readDiff = async (): Promise<DiffResult> => {

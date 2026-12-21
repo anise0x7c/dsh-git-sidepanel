@@ -101,8 +101,10 @@ back to the default repository or the no-repository state.
 algorithm (SHA-1 by default, SHA-256 offered), write only Git metadata without
 starter files or a commit, select the new repository, and leave existing
 workspace files untouched and untracked. It SHALL refuse an existing
-repository, invalid branch or unknown hash, and keep the form with its values
-on failure. **Clone...** SHALL ask for a URL and a folder inside the Session
+repository or any existing `.git` metadata, including an unusable `.git` file
+or directory, with a repository-exists failure and without writing anything;
+it SHALL refuse an invalid branch or unknown hash as a bad request, and keep
+the form with its values on failure. **Clone...** SHALL ask for a URL and a folder inside the Session
 directory, reject an empty URL, an absolute or escaping destination, a
 destination whose existing path passes through a symbolic link or is itself a
 symbolic link, a destination that resolves outside the real Session directory,
@@ -252,6 +254,15 @@ Host-assigned identity and the Host still rechecks it.
   folder that is not a repository
 - **THEN** only Git metadata is created, existing files stay untouched and
   untracked, the new repository is selected, and the branch is reported
+
+#### Scenario: Refuse existing Git metadata
+
+- **WHEN** the user confirms New Repository... in a folder that already
+  contains a `.git` directory or file, even when that metadata is broken or
+  unusable
+- **THEN** the request fails as repository-exists and writes nothing, while an
+  invalid branch or object format for a plain folder still fails as a bad
+  request
 
 #### Scenario: Sync divergence indicators
 

@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { execFile as execFileCallback } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -191,6 +191,27 @@ test('init refuses existing .git metadata that Git cannot resolve as a repositor
   assert.equal(result.body.ok, false)
   if (!result.body.ok) assert.equal(result.body.error.code, 'repository-exists')
   assert.equal(await exists(join(directory, '.git')), true)
+})
+
+test('init refuses malformed .git files with repository-exists and writes nothing', async () => {
+  for (const [label, content] of [
+    ['missing-gitdir', 'gitdir: /nonexistent/git/metadata\n'],
+    ['invalid-format', 'not a gitdir line\n'],
+  ] as const) {
+    const directory = await mkdtemp(join(tmpRoot, `${label}-`))
+    await writeFile(join(directory, '.git'), content, 'utf8')
+    await writeFile(join(directory, 'kept.txt'), 'keep\n', 'utf8')
+    const result = await withSessionServer(directory, (url) =>
+      callAt(url, 'init', { branch: 'main' }),
+    )
+    assert.equal(result.status, 409, `${label} status`)
+    assert.equal(result.body.ok, false, `${label} fails`)
+    if (result.body.ok) assert.fail(`${label} must refuse existing Git metadata`)
+    assert.equal(result.body.error.code, 'repository-exists', `${label} code`)
+    assert.equal(await readFile(join(directory, '.git'), 'utf8'), content)
+    assert.equal(await readFile(join(directory, 'kept.txt'), 'utf8'), 'keep\n')
+    assert.deepEqual((await readdir(directory)).sort(), ['.git', 'kept.txt'])
+  }
 })
 
 test('init rejects invalid options before creating Git metadata', async () => {

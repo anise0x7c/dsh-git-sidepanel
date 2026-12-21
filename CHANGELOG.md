@@ -5,6 +5,10 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+- Show rename information in the diff tab for staged and unstaged renamed
+  files.
+- Report repository-exists without writing anything when New Repository...
+  targets a folder with existing or broken `.git` metadata.
 - Keep repository identities stable while a plugin instance is loaded, rediscover
   once after a plugin reload without losing the selected repository, draft, open
   surfaces or open diff tabs, and drop the client-side identity-remapping

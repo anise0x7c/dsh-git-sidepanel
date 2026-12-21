@@ -39,19 +39,11 @@ async function entryExists(path: string): Promise<boolean> {
 }
 
 /**
- * Initialize a repository in one directory.
+ * Refuse a directory that already carries `.git` metadata, without following
+ * symbolic links or running Git.
  * @param cwd - absolute Session working directory.
- * @param options - validated creation options.
- * @returns the initial branch name.
  */
-export async function initRepository(cwd: string, options: InitRepositoryOptions): Promise<string> {
-  if ((await findRepositoryRoot(cwd)) !== null) {
-    throw new GitGraphError(
-      'repository-exists',
-      'The working directory is already inside a Git repository.',
-      409,
-    )
-  }
+export async function assertNoGitMetadata(cwd: string): Promise<void> {
   if (await entryExists(join(cwd, '.git'))) {
     throw new GitGraphError(
       'repository-exists',
@@ -59,6 +51,31 @@ export async function initRepository(cwd: string, options: InitRepositoryOptions
       409,
     )
   }
+}
+
+/**
+ * Refuse a directory that cannot receive a new repository.
+ * @param cwd - absolute Session working directory.
+ */
+export async function assertInitTargetAvailable(cwd: string): Promise<void> {
+  await assertNoGitMetadata(cwd)
+  if ((await findRepositoryRoot(cwd)) !== null) {
+    throw new GitGraphError(
+      'repository-exists',
+      'The working directory is already inside a Git repository.',
+      409,
+    )
+  }
+}
+
+/**
+ * Initialize a repository in one directory.
+ * @param cwd - absolute Session working directory.
+ * @param options - validated creation options.
+ * @returns the initial branch name.
+ */
+export async function initRepository(cwd: string, options: InitRepositoryOptions): Promise<string> {
+  await assertInitTargetAvailable(cwd)
   // State the format even for SHA-1 so a configured `init.defaultObjectFormat`
   // cannot override the choice made in the form.
   await gitOrThrow(cwd, ['init', '-b', options.branch, `--object-format=${options.objectFormat}`])

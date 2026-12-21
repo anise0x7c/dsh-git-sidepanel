@@ -574,8 +574,12 @@ export function filePathOf(value: unknown): string {
 /**
  * Read an optional rename-source path string.
  * @param value - untrusted wire value.
- * @returns the raw path string, or undefined when absent or empty.
+ * @returns the raw path string, or undefined when absent.
  */
 export function optionalFilePathOf(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value === '') {
+    throw new GitGraphError('bad-request', 'A file path is required.', 400)
+  }
+  return value
 }
