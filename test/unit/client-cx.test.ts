@@ -10,7 +10,7 @@ test('cx joins resolved classes and drops inactive conditions', () => {
   assert.equal(cx(false, null, undefined), '')
 })
 
-test('cx preserves the resolved scoped-plus-alias value as one entry', () => {
-  const value = 'dshgg-card_abc123 dshgg-card'
+test('cx preserves a resolved scoped class value as one entry', () => {
+  const value = 'dshgg-card_abc123'
   assert.equal(cx(value, 'dshgg-root'), `${value} dshgg-root`)
 })

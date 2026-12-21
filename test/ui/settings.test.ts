@@ -1,7 +1,7 @@
 /**
  * AI commit settings page: the form DSH shows on the bundle row's own page.
  *
- * Mounts the built bundle's settings entry over the shared mini React harness
+ * Mounts the built bundle's settings entry over the shared real ReactDOM/DOM harness
  * and drives it through the same configuration form and guarded route the
  * running Host provides; see `support/ui-panel.ts` for the fixture.
  */
@@ -195,7 +195,7 @@ test('the page shows the saved settings and asks the Host for the prompt and the
   for (const label of ['settings.save', 'settings.discard']) {
     const action = control(mounted, label)
     assert.equal(blocked(action), true, label)
-    assert.equal(action.props.disabled, undefined, label)
+    assert.equal(action.props.disabled, false, label)
   }
   assert.equal(blocked(control(mounted, 'settings.reset')), false)
   assert.equal(mounted.form.writes.length, 0)
@@ -208,7 +208,7 @@ test('nothing stored and nothing edited leaves every action unavailable', async 
   for (const label of ['settings.save', 'settings.discard', 'settings.reset']) {
     const action = control(mounted, label)
     assert.equal(blocked(action), true, label)
-    assert.equal(action.props.disabled, undefined, label)
+    assert.equal(action.props.disabled, false, label)
   }
 })
 
@@ -329,13 +329,13 @@ test('a running save keeps its button focusable and reports the result', async (
   await harness.flush()
   const saving = control(mounted, 'settings.saving')
   assert.equal(blocked(saving), true)
-  assert.equal(saving.props.disabled, undefined, 'the focused button is not disabled')
+  assert.equal(saving.props.disabled, false, 'the focused button is not disabled')
   assert.equal(config.writes.length, 1)
 
   gate.release()
   await harness.flush()
   assert.match(harness.text(), /settings\.saved/)
-  assert.equal(control(mounted, 'settings.save').props.disabled, undefined)
+  assert.equal(control(mounted, 'settings.save').props.disabled, false)
 })
 
 test('a custom route needs a provider and a model before it can be saved', async () => {
@@ -579,22 +579,26 @@ test('a Host-side change updates a clean draft and leaves an edited one alone', 
   const { harness } = mounted
   await settleSettings(mounted)
 
-  config.publish({
-    ...config.form.getSnapshot(),
-    value: { aiCommit: settings({ language: 'zh' }) },
-    user: { aiCommit: { language: 'zh' } },
-    revision: 2,
+  harness.act(() => {
+    config.publish({
+      ...config.form.getSnapshot(),
+      value: { aiCommit: settings({ language: 'zh' }) },
+      user: { aiCommit: { language: 'zh' } },
+      revision: 2,
+    })
   })
   await harness.flush()
   assert.equal(chosen(mounted, 'settings.language'), 'zh')
 
   choose(mounted, 'settings.scope', 'staged')
   await settleSettings(mounted)
-  config.publish({
-    ...config.form.getSnapshot(),
-    value: { aiCommit: settings({ language: 'en' }) },
-    user: { aiCommit: { language: 'en' } },
-    revision: 3,
+  harness.act(() => {
+    config.publish({
+      ...config.form.getSnapshot(),
+      value: { aiCommit: settings({ language: 'en' }) },
+      user: { aiCommit: { language: 'en' } },
+      revision: 3,
+    })
   })
   await harness.flush()
   assert.equal(chosen(mounted, 'settings.scope'), 'staged', 'the edited draft stays')
@@ -663,7 +667,7 @@ test('the preview shows one block at a time and the tab list walks it', async ()
     return rendered
   }
   assert.equal(block().props['aria-label'], 'settings.preview.system')
-  assert.equal(block().props.disabled, undefined)
+  assert.equal(block().props.disabled, false)
   assert.match(String(block().props.value), /system:auto\/all\//)
 
   const tabs = harness.findAll((element) => element.props.role === 'tab')

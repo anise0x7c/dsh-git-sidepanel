@@ -1,7 +1,7 @@
 /**
  * Behavior without host menus or notifications, and after disposal.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -29,7 +29,8 @@ test('without host context menus the inline controls keep working', async () => 
   )
   const row = rows[rows.length - 1]
   assert.ok(row, 'the unstaged file row is missing')
-  assert.equal(row.props.onContextMenu, undefined)
+  mounted.harness.contextmenu(row)
+  assert.equal(mounted.menu.opens.length, 0, 'without host menus the row opens no context menu')
   mounted.harness.click(buttonInside(row, 'actions.stage'))
   await mounted.harness.flush()
   assert.deepEqual(mounted.calls.find((call) => call.op === 'stage')?.entries, [

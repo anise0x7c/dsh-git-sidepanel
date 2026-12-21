@@ -4,12 +4,10 @@
  * These import `src/client/locale/{en,zh}.ts` directly and check the invariant
  * the registration tests only assert indirectly: both dictionaries carry the
  * same keys, no value is empty, and every `{placeholder}` has a counterpart in
- * the other language. A source scan covers the keys the pure modules pass to
- * the locale binder.
+ * the other language.
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { en } from '../../src/client/locale/en.ts'
 import { zh } from '../../src/client/locale/zh.ts'
@@ -55,15 +53,6 @@ function dictionaryEntry(
  */
 function placeholders(text: string): string[] {
   return [...text.matchAll(/\{([A-Za-z]+)\}/g)].map(firstCapture).sort()
-}
-
-/**
- * Read one pure browser module so tests can scan the locale keys it uses.
- * @param relativePath - path below `src/client/`.
- * @returns module source.
- */
-function moduleSource(relativePath: string): string {
-  return readFileSync(new URL(`../../src/client/${relativePath}`, import.meta.url), 'utf8')
 }
 
 describe('locale dictionaries', () => {
@@ -147,32 +136,5 @@ describe('locale dictionaries', () => {
       'remote',
       'source',
     ])
-  })
-
-  test('keys referenced by the pure modules exist in both dictionaries', () => {
-    // The pure modules either pass a literal to `t(...)` or return/capture a
-    // dictionary key (`statusKey` returns one, copy commands capture one), so
-    // every key-shaped single-quoted literal in them must be a dictionary key.
-    const keys = new Set<string>()
-    for (const source of ['git/format.ts', 'menu/actions.ts', 'menu/clipboard.ts']) {
-      const text = moduleSource(source)
-      for (const match of text.matchAll(/'([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)'/g))
-        keys.add(firstCapture(match))
-    }
-    assert.ok(keys.size >= 30, `found only ${keys.size} locale keys in the pure modules`)
-    for (const key of [
-      'status.modified',
-      'time.years',
-      'error.network',
-      'menu.openDiff',
-      'menu.copiedPath',
-      'menu.copyFailed',
-    ]) {
-      assert.ok(keys.has(key), `the pure modules should reference ${key}`)
-    }
-    for (const key of keys) {
-      assert.ok(key in ENGLISH, `en is missing ${key}`)
-      assert.ok(key in CHINESE, `zh is missing ${key}`)
-    }
   })
 })

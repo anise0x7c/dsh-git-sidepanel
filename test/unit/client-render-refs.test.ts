@@ -1,8 +1,9 @@
 /**
  * Regression guard for React render purity in the browser half: a component or
  * custom hook must not write a ref's `current` while its render body executes.
- * The mini React harness only commits renders, so it cannot observe a render
- * React abandons; this syntax check pins the rule directly on the source.
+ * React may start a render and abandon it (for example under concurrent
+ * rendering), so a render-phase ref write can leak; this syntax check pins the
+ * rule directly on the source.
  */
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'

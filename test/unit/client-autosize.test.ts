@@ -18,7 +18,7 @@ import {
 /** The commit box's geometry: 13px/20px text, 6px padding, a hairline border. */
 const GEOMETRY: TextAreaGeometry = { lineHeight: 20, padding: 12, border: 1 }
 
-/** Computed style the textarea reports, matching `.dshgg-commitMessage`. */
+/** Computed style the textarea reports, matching the commit message styles. */
 const COMPUTED_STYLE = {
   lineHeight: '20px',
   fontSize: '13px',

@@ -1,7 +1,7 @@
 /**
  * Watched-repository updates and status refresh ordering.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 

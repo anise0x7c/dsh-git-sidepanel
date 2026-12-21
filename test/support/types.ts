@@ -1,6 +1,6 @@
 /**
- * Test-only structural types shared by the fakes, fixtures, and the mini React
- * harness.
+ * Test-only structural types shared by the fakes, fixtures, and the real
+ * ReactDOM/DOM test harness.
  *
  * Domain and DSH service types come from the source modules (type-only), so a
  * test fake cannot drift from the contract the bundle actually expects. The
@@ -8,6 +8,7 @@
  * elements, captured menu targets, and recorders.
  */
 
+import type * as React from 'react'
 import type {
   ConfigForm,
   ConfigFormOp,
@@ -67,7 +68,7 @@ export interface TestRenderElement {
   children: TestNode[]
 }
 
-/** Line one component returns or nests; mirrors the mini React renderer. */
+/** A rendered node as read by the UI test helpers from the real DOM. */
 export type TestNode =
   | TestElement
   | TestRenderElement
@@ -80,6 +81,8 @@ export type TestNode =
 
 /** One rendered element with the small DOM surface the harness models. */
 export interface TestElement extends TestRenderElement {
+  /** The real DOM node behind this rendered element. */
+  readonly domNode?: Element
   readonly tagName?: string
   readonly parentElement?: TestElement | null
   readonly isConnected?: boolean
@@ -147,7 +150,6 @@ export interface TestProps {
   'aria-valuemin'?: number
   'aria-valuemax'?: number
   'aria-valuenow'?: number
-  autoFocus?: boolean
   inert?: boolean | string
   value?: string | number
   checked?: boolean
@@ -221,6 +223,9 @@ export interface TestEvent {
   /** Element that lost or gained focus during a focus transition. */
   relatedTarget?: unknown
   keyCode?: number
+  /** Mouse button and button mask supplied by a pointer event. */
+  button?: number
+  buttons?: number
 }
 
 /** Pointer gesture phase the harness can invoke. */
@@ -230,22 +235,7 @@ export type TestPointerPhase = 'down' | 'move' | 'up' | 'cancel'
 export type TestEventHandler = (event: TestEvent) => unknown
 
 /** A component the harness can mount; loaded bundle components are cast here. */
-export type TestComponent = (props: TestProps) => TestNode
-
-/** The slice of the React API the mini renderer provides. */
-export interface HarnessReact {
-  Fragment: symbol
-  /** React's reported version, which the bundle reads for line-specific props. */
-  version: string
-  createElement(type: unknown, props: TestProps, ...children: TestNode[]): TestRenderElement
-  useState<T>(initial: T | (() => T)): [T, (value: T | ((previous: T) => T)) => void]
-  useRef<T>(initial: T): { current: T }
-  useMemo<T>(factory: () => T, deps?: readonly unknown[]): T
-  useCallback<T extends (...args: never[]) => unknown>(callback: T, deps?: readonly unknown[]): T
-  useId(): string
-  useEffect(callback: () => (() => void) | undefined, deps?: readonly unknown[]): void
-  useLayoutEffect(callback: () => (() => void) | undefined, deps?: readonly unknown[]): void
-}
+export type TestComponent = (props: TestProps) => React.ReactNode
 
 /** JSON body of one panel RPC request, as the panel sends it. */
 export interface RpcRequestRecord {
@@ -278,17 +268,16 @@ export type FetchLike = (
   init: { body: string; method?: string; signal?: AbortSignal },
 ) => Promise<FetchResponseLike>
 
-/** Options for the mini React harness. */
+/** Options for the real ReactDOM harness. */
 export interface HarnessOptions {
   fetch: FetchLike
   component: TestComponent | null
   props: TestProps
-  reactVersion?: string
 }
 
-/** Public surface of the mini React harness. */
+/** Public surface of the real ReactDOM harness. */
 export interface TestHarness {
-  React: HarnessReact
+  React: typeof React
   render(): Promise<TestNode>
   flush(): Promise<TestNode>
   findAll(predicate: (element: TestElement) => boolean): TestElement[]
@@ -303,6 +292,10 @@ export interface TestHarness {
     event?: Partial<TestEvent>,
   ): unknown
   scroll(element: TestElement | undefined, metrics: TestScrollMetrics): unknown
+  /** Dispatch a real mouse enter over an element (React mouseover synthesis). */
+  mouseEnter(element: TestElement | undefined): void
+  /** Dispatch a real mouse leave from an element (React mouseout synthesis). */
+  mouseLeave(element: TestElement | undefined): void
   /** Give an element keyboard focus, as its own `focus()` method does. */
   focus(element: TestElement | undefined): void
   /** Release focus from an element, falling back to the document body. */
@@ -315,34 +308,8 @@ export interface TestHarness {
   runTimeouts(): void
   dispose(): Promise<void>
   setComponent(component: TestComponent, props: TestProps): void
-  hookStoreSize(): number
-}
-
-/** Browser style tag the artifact appends to `document.head`. */
-export interface StyleTagStub {
-  textContent: string
-  attributes: Record<string, string>
-  dataset: Record<string, string>
-  setAttribute(name: string, value: string): void
-  getAttribute(name: string): string | null
-  appendChild(child: unknown): void
-  remove(): void
-}
-
-/** Browser document stand-in installed before the artifact is evaluated. */
-export interface DocumentStub {
-  querySelector(selector: string): StyleTagStub | null
-  addEventListener(type: string, listener: unknown, capture?: boolean): void
-  removeEventListener(type: string, listener: unknown, capture?: boolean): void
-  createElement(tag: string): StyleTagStub
-  activeElement?: unknown
-  body?: unknown
-  head: {
-    appendChild(tag: StyleTagStub): void
-    removeChild(tag: StyleTagStub): void
-    querySelector(selector: string): StyleTagStub | null
-    contains(tag: StyleTagStub): boolean
-  }
+  /** Run one synchronous update inside React's act scope. */
+  act<T>(callback: () => T): T
 }
 
 /** Module-loader registration the browser artifact publishes. */
@@ -357,17 +324,10 @@ export interface ClientModule {
   apply(ctx: import('../../src/client/types/dsh.ts').ClientContext): void
 }
 
-/** Browser globals the bundle touches, installed by `loadClientBundle`. */
-export interface BrowserGlobals {
-  window: { __ModuleLoader__: { load(registration: ClientRegistration): void } }
-  document: DocumentStub
-  fetch: FetchLike
-}
-
 /** Result of loading the built artifact once. */
 export interface LoadedBrowser {
   registration: ClientRegistration
-  styleTags: StyleTagStub[]
+  styleTags: HTMLStyleElement[]
 }
 
 /** One resolved action view the shared overlay renders. */

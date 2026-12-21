@@ -11,6 +11,7 @@ import {
   elementText,
   finishMotion,
   floatingPanel,
+  focusedElement,
   hasClass,
   loadUiPanel,
   mountGit,
@@ -96,67 +97,53 @@ test('the New Repository form keeps its defaults, disables an empty branch and c
   const mounted = await mountGit({
     repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
   })
-  let focusRestores = 0
-  const invoker = {
-    focus: () => {
-      focusRestores += 1
+  const before = [...mounted.calls]
+  const trigger = buttonByText(mounted.harness, 'scm.init')
+  mounted.harness.focus(trigger)
+  assert.equal(focusedElement(), trigger)
+  mounted.harness.click(trigger)
+  await mounted.harness.flush()
+  const { dialog } = floatingPanel(mounted.harness)
+  assert.equal(dialog.props['aria-label'], 'scm.initTitle')
+  const branch = dialogInput(mounted, 'scm.initBranch')
+  assert.equal(branch?.props.value, 'main')
+  assert.equal(focusedElement(), branch, 'the branch field owns initial focus')
+  const cancelButton = buttonByText(mounted.harness, 'action.cancel')
+  assert.notEqual(focusedElement(), cancelButton)
+  assert.equal(selectByLabel(mounted, 'scm.initObjectFormat').props.value, 'sha1')
+  const initFields = mounted.harness
+    .findAll(
+      (element) =>
+        (element.type === 'input' || element.type === 'select') &&
+        typeof element.props['aria-label'] === 'string' &&
+        element.props['aria-label'].startsWith('scm.init'),
+    )
+    .map((element) => element.props['aria-label'])
+    .sort()
+  assert.deepEqual(
+    initFields,
+    ['scm.initBranch', 'scm.initObjectFormat'],
+    'the confirmation form exposes only the branch and object hash fields',
+  )
+
+  mounted.harness.change(branch, '   ')
+  await mounted.harness.flush()
+  assert.equal(buttonContaining(mounted.harness, 'scm.initAction').props.disabled, true)
+
+  let prevented = false
+  mounted.harness.keydown(dialog, {
+    key: 'Escape',
+    preventDefault: () => {
+      prevented = true
     },
-    isConnected: true,
-  }
-  const documentStub = globalThis.document as unknown as { activeElement?: unknown }
-  const previousFocus = documentStub.activeElement
-  documentStub.activeElement = invoker
-  try {
-    const before = [...mounted.calls]
-    mounted.harness.click(buttonByText(mounted.harness, 'scm.init'))
-    await mounted.harness.flush()
-    const { dialog } = floatingPanel(mounted.harness)
-    assert.equal(dialog.props['aria-label'], 'scm.initTitle')
-    const branch = dialogInput(mounted, 'scm.initBranch')
-    assert.equal(branch?.props.value, 'main')
-    assert.equal(branch?.props.autoFocus, true, 'the branch field owns initial focus')
-    assert.equal(buttonByText(mounted.harness, 'action.cancel').props.autoFocus, false)
-    assert.equal(selectByLabel(mounted, 'scm.initObjectFormat').props.value, 'sha1')
-    const initFields = mounted.harness
-      .findAll(
-        (element) =>
-          (element.type === 'input' || element.type === 'select') &&
-          typeof element.props['aria-label'] === 'string' &&
-          element.props['aria-label'].startsWith('scm.init'),
-      )
-      .map((element) => element.props['aria-label'])
-      .sort()
-    assert.deepEqual(
-      initFields,
-      ['scm.initBranch', 'scm.initObjectFormat'],
-      'the confirmation form exposes only the branch and object hash fields',
-    )
-
-    mounted.harness.change(branch, '   ')
-    await mounted.harness.flush()
-    assert.equal(buttonContaining(mounted.harness, 'scm.initAction').props.disabled, true)
-
-    let prevented = false
-    mounted.harness.keydown(dialog, {
-      key: 'Escape',
-      preventDefault: () => {
-        prevented = true
-      },
-    })
-    await mounted.harness.flush()
-    assert.ok(prevented, 'Escape is handled by the form')
-    await finishMotion(mounted.harness)
-    assert.equal(
-      mounted.harness.findAll((element) => element.props.role === 'alertdialog').length,
-      0,
-    )
-    assert.deepEqual(mounted.calls, before, 'opening and cancelling run no Git')
-    assert.equal(focusRestores, 1, 'cancelling returns focus to the trigger')
-    await mounted.harness.dispose()
-  } finally {
-    if (previousFocus === undefined) delete documentStub.activeElement
-    else documentStub.activeElement = previousFocus
-  }
+  })
+  await mounted.harness.flush()
+  assert.ok(prevented, 'Escape is handled by the form')
+  await finishMotion(mounted.harness)
+  assert.equal(mounted.harness.findAll((element) => element.props.role === 'alertdialog').length, 0)
+  assert.deepEqual(mounted.calls, before, 'opening and cancelling run no Git')
+  assert.equal(focusedElement(), trigger, 'cancelling returns focus to the trigger')
+  await mounted.harness.dispose()
 })
 
 test('Enter in the branch field submits only the branch and object hash', async () => {

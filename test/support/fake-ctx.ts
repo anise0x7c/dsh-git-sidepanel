@@ -1,10 +1,11 @@
 /**
  * Shared fakes for the browser-half bundle tests.
  *
- * `loadClientBundle` installs the minimal browser host the artifact expects and
- * evaluates it once; `createFakeContext` builds the recording Cordis plugin
- * context the bundle's `apply` receives; `createMenuService` is a stand-in for
- * the host's shared context-menu registry.
+ * `loadClientBundle` installs a real jsdom browser host, evaluates the built
+ * artifact once and records the stylesheets it installs into the real head;
+ * `createFakeContext` builds the recording Cordis plugin context the bundle's
+ * `apply` receives; `createMenuService` is a stand-in for the host's shared
+ * context-menu registry.
  *
  * The menu stand-in mirrors the shipped registry, not the bundle's assumptions:
  * `register` stores a contribution by target family, and `resolve(target)` calls
@@ -17,6 +18,7 @@
  */
 import assert from 'node:assert/strict'
 import type { ComponentType } from 'react'
+import { createBrowserEnvironment } from './browser-dom.ts'
 import type {
   CapturedTarget,
   ClientContext,
@@ -38,28 +40,10 @@ import type {
   MenuResolution,
   MenuService,
   SlotRegisterOptions,
-  StyleTagStub,
   TestComponent,
   TestContextMenusService,
-  TestEvent,
   TestMenuActionView,
 } from './types.ts'
-
-/** Document-level keydown listeners registered by the mounted bundle. */
-const documentKeydownListeners = [
-  new Set<(event: TestEvent) => void>(), // capture
-  new Set<(event: TestEvent) => void>(), // bubble
-]
-
-/**
- * Dispatch one keydown to the listeners the bundle registered on `document`.
- * @param event - keyboard event stand-in.
- */
-export function dispatchDocumentKeydown(event: TestEvent): void {
-  for (const phase of documentKeydownListeners) {
-    for (const listener of [...phase]) listener(event)
-  }
-}
 
 /**
  * Translation stand-in: returns the key, filling `{name}` placeholders when the
@@ -78,92 +62,74 @@ export function translate(key: string, params?: LocaleParams): string {
 
 /** Browser globals and the artifact registration, filled once. */
 let browser: LoadedBrowser | undefined
+let loading: Promise<LoadedBrowser> | undefined
 
 /**
- * Install the browser globals the artifact touches and evaluate `client.js`.
+ * Install a real jsdom browser host and evaluate `client.js`.
  * Idempotent: later calls return the same registration and style-tag recorder.
  * @returns loaded bundle.
  */
 export async function loadClientBundle(): Promise<LoadedBrowser> {
   if (browser !== undefined) return browser
-  const styleTags: StyleTagStub[] = []
+  loading ??= evaluateClientBundle()
+  return loading
+}
+
+/**
+ * Evaluate the built artifact once against the installed real DOM.
+ * @returns the artifact registration and live style-tag list.
+ */
+async function evaluateClientBundle(): Promise<LoadedBrowser> {
+  const environment = createBrowserEnvironment()
+  const { window, document } = environment
+  const styleTags: HTMLStyleElement[] = []
   let registration: ClientRegistration | undefined
-  /** Find one style tag by the attribute selector the plugin uses. */
-  const findStyle = (selector: string): StyleTagStub | null => {
-    const match = /^style\[data-plugin=(.+)\]$/.exec(selector)
-    if (match === null) return null
-    let wanted = match[1] ?? ''
-    if (
-      (wanted.startsWith('"') && wanted.endsWith('"')) ||
-      (wanted.startsWith("'") && wanted.endsWith("'"))
-    ) {
-      wanted = wanted.slice(1, -1)
-    }
-    return styleTags.find((tag) => tag.getAttribute('data-plugin') === wanted) ?? null
+
+  const trackAppend = (node: Node): void => {
+    if (node instanceof window.HTMLStyleElement && !styleTags.includes(node)) styleTags.push(node)
   }
-  const head: import('./types.ts').DocumentStub['head'] = {
-    appendChild(tag) {
-      if (!styleTags.includes(tag)) styleTags.push(tag)
-    },
-    removeChild(tag) {
-      const index = styleTags.indexOf(tag)
-      if (index !== -1) styleTags.splice(index, 1)
-    },
-    querySelector: findStyle,
-    contains: (tag) => styleTags.includes(tag),
+  const trackRemove = (node: Node): void => {
+    if (!(node instanceof window.HTMLStyleElement)) return
+    const index = styleTags.indexOf(node)
+    if (index !== -1) styleTags.splice(index, 1)
   }
-  const globals = globalThis as unknown as {
-    window: { __ModuleLoader__: { load(value: ClientRegistration): void } }
-    document: import('./types.ts').DocumentStub
-    fetch: import('./types.ts').FetchLike
+  const head = document.head as unknown as {
+    appendChild(node: Node): Node
+    removeChild(node: Node): Node
   }
-  globals.window = {
-    __ModuleLoader__: {
-      load(value) {
-        registration = value
-      },
+  const appendChild = head.appendChild.bind(head)
+  const removeChild = head.removeChild.bind(head)
+  head.appendChild = (node: Node): Node => {
+    const result = appendChild(node)
+    trackAppend(result)
+    return result
+  }
+  head.removeChild = (node: Node): Node => {
+    const result = removeChild(node)
+    trackRemove(result)
+    return result
+  }
+  const removeElement = window.Element.prototype.remove
+  window.Element.prototype.remove = function remove(this: Element): void {
+    removeElement.call(this)
+    trackRemove(this)
+  }
+
+  const loaderWindow = window as unknown as Window & {
+    __ModuleLoader__: { load(value: ClientRegistration): void }
+  }
+  loaderWindow.__ModuleLoader__ = {
+    load(value: ClientRegistration | unknown) {
+      registration = value as ClientRegistration
     },
   }
-  globals.document = {
-    querySelector: findStyle,
-    addEventListener(type, listener, capture) {
-      if (type === 'keydown' && typeof listener === 'function') {
-        documentKeydownListeners[capture === true ? 0 : 1]?.add(
-          listener as (event: TestEvent) => void,
-        )
-      }
+  Object.defineProperty(globalThis, 'fetch', {
+    value: async () => {
+      throw new Error('fetch is not exercised here')
     },
-    removeEventListener(type, listener, capture) {
-      if (type === 'keydown') {
-        documentKeydownListeners[capture === true ? 0 : 1]?.delete(
-          listener as (event: TestEvent) => void,
-        )
-      }
-    },
-    createElement() {
-      const attributes: Record<string, string> = {}
-      const tag: StyleTagStub = {
-        dataset: {},
-        attributes,
-        textContent: '',
-        setAttribute(name, value) {
-          attributes[name] = value
-        },
-        getAttribute(name) {
-          return attributes[name] ?? null
-        },
-        appendChild() {},
-        remove() {
-          head.removeChild(tag)
-        },
-      }
-      return tag
-    },
-    head,
-  }
-  globals.fetch = async () => {
-    throw new Error('fetch is not exercised here')
-  }
+    configurable: true,
+    writable: true,
+  })
   // A variable URL keeps TypeScript from resolving the generated artifact as a
   // source module; the runtime still executes the built bundle.
   await import(new URL('../../client.js', import.meta.url).href)

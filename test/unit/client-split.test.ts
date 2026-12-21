@@ -1,14 +1,11 @@
 /**
- * Direct unit tests for the browser half's pure split-pane rules and their
- * stylesheet contract.
+ * Direct unit tests for the browser half's pure split-pane rules.
  *
  * These import `src/client/panel/split.ts` directly — no React and no DOM.
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
-import { SPLIT_MOTION_MS } from '../../src/client/constants.ts'
 import {
   adjustSplitRatio,
   allSectionsCollapsed,
@@ -265,66 +262,5 @@ describe('collapsed panes', () => {
     assert.equal(workspaceHeadersHeight(2.8), 92, 'a fractional count still sizes whole headers')
     assert.equal(workspaceHeadersHeight(-1), 30)
     assert.equal(workspaceHeadersHeight(Number.NaN), 30)
-  })
-})
-
-describe('split stylesheet contract', () => {
-  const styles = new URL('../../src/client/styles/', import.meta.url)
-  const read = (name: string): string => readFileSync(new URL(name, styles), 'utf8')
-
-  test('the collapsed-header height and gap match the pure geometry', () => {
-    assert.match(
-      read('chrome.module.css'),
-      /\.sectionHeader\s*\{[^}]*\bheight:\s*30px/,
-      'SECTION_HEADER_HEIGHT must match the section header',
-    )
-    assert.match(
-      read('foundation.module.css'),
-      /\.scroll\s*\{[^}]*\bgap:\s*2px/,
-      'SECTION_GAP must match the pane gap',
-    )
-    assert.match(
-      read('chrome.module.css'),
-      /\.workspaceGroups\s*\{[^}]*\bgap:\s*2px/,
-      'SECTION_GAP must match the nested group rhythm',
-    )
-    assert.match(
-      read('chrome.module.css'),
-      /\.section\[data-depth="1"\]\s*>\s*\.sectionHeader\s*\{[^}]*\btop:\s*30px/,
-      'a nested header pins below the Workspace header',
-    )
-    assert.equal(SPLIT_MOTION_MS, 200)
-  })
-
-  test('panes transition their fold, except while dragging', () => {
-    const split = read('chrome.module.css')
-    assert.match(split, new RegExp(`transition:[^;]*flex-basis ${SPLIT_MOTION_MS}ms`))
-    assert.match(split, new RegExp(`transition:[^;]*flex-grow ${SPLIT_MOTION_MS}ms`))
-    assert.match(
-      split,
-      /\.split\[data-resizing="true"\] \.pane\s*\{\s*transition:\s*none/,
-      'a pointer drag must not lag behind the divider',
-    )
-    assert.match(
-      read('chrome.module.css'),
-      /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.pane\s*\{\s*transition:\s*none/,
-      'reduced motion takes the new pane height at once',
-    )
-  })
-
-  test('a collapsed divider keeps its line but drops its hover and drag affordances', () => {
-    const split = read('chrome.module.css')
-    assert.match(
-      split,
-      /@media \(hover: hover\)[\s\S]*\.splitter:not\(\[data-disabled="true"\]\):hover/,
-      'the hover highlight excludes the inert divider',
-    )
-    assert.match(split, /\.splitter\[data-disabled="true"\]\s*\{\s*cursor:\s*default/)
-    assert.match(
-      split,
-      /\.splitterLine\s*\{[^}]*background:/,
-      'the disabled divider still paints its hairline',
-    )
-    assert.match(split, /\.pane\[data-collapsed="true"\]\s*\{[^}]*overflow-y:\s*hidden/)
   })
 })

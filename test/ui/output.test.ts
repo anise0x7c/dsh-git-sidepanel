@@ -2,7 +2,7 @@
  * Git output card: opening it from the toolbar, rendering Host entries,
  * clearing, live polling and dismissal.
  *
- * Mounts the built bundle over the shared mini React harness; see
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness; see
  * `support/ui-panel.ts` for the fixture.
  */
 

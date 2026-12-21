@@ -1,12 +1,13 @@
 /**
  * Inline commit expansion and its file rows.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import { createElement } from 'react'
 import { COMMIT_DETAILS } from '../support/fixtures.ts'
 import type { TestComponent, TestElement } from '../support/types.ts'
 import {
@@ -39,7 +40,7 @@ const iconRequests: Array<{ path: string; size: number }> = []
 /** Recorder for the host file-type glyph, so a test can read the slot it got. */
 const RecordingFileTypeIcon: TestComponent = (props) => {
   iconRequests.push({ path: String(props.path), size: Number(props.size) })
-  return { type: 'svg', props: { 'data-file-type': props.path }, children: [] }
+  return createElement('svg', { 'data-file-type': props.path })
 }
 
 test('clicking a commit expands its files inline and a file opens the commit diff', async () => {
@@ -91,7 +92,13 @@ test('clicking a commit expands its files inline and a file opens the commit dif
       const name = String(element.props?.className ?? '')
       return name
         .split(' ')
-        .some((token) => ['dshgg-graphRow', 'dshgg-graphChange'].includes(token))
+        .some(
+          (token) =>
+            token === 'dshgg-graphRow' ||
+            token.startsWith('dshgg-graphRow_') ||
+            token === 'dshgg-graphChange' ||
+            token.startsWith('dshgg-graphChange_'),
+        )
     })
     .map((element) =>
       String(element.props.className).includes('dshgg-graphRow') ? 'commit' : 'file',

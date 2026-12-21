@@ -1,7 +1,7 @@
 /**
  * Commit graph drawing, swimlanes and history paging.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -245,9 +245,8 @@ test('hovering a row closes its node gap in the line layer', async () => {
     [33, 6],
   ])
   const rows = mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphRow'))
-  const enter = rows[1]?.props.onMouseEnter as (() => void) | undefined
-  assert.equal(typeof enter, 'function', 'the row reports the pointer')
-  enter?.()
+  assert.ok(rows[1], 'the second graph row is rendered')
+  mounted.harness.mouseEnter(rows[1])
   await mounted.harness.flush()
   assert.deepEqual(
     gaps(),
@@ -257,8 +256,7 @@ test('hovering a row closes its node gap in the line layer', async () => {
     ],
     'the hovered row keeps the smaller gap',
   )
-  const leave = rows[1]?.props.onMouseLeave as (() => void) | undefined
-  leave?.()
+  mounted.harness.mouseLeave(rows[1])
   await mounted.harness.flush()
   assert.deepEqual(
     gaps(),

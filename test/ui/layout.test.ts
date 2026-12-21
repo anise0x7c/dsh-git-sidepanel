@@ -1,14 +1,14 @@
 /**
  * Panel rendering, split geometry, collapsed sections and sticky headers.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { createStatus } from '../support/fixtures.ts'
-import type { TestElement, TestEventTarget } from '../support/types.ts'
+import type { TestElement } from '../support/types.ts'
 import type { MountedGit } from '../support/ui-panel.ts'
 import {
   buttonByLabel,
@@ -85,7 +85,11 @@ test('the panel renders the workspace, its nested groups, status letters and the
   assert.ok(mounted.harness.findAll((element) => element.type === 'textarea').length === 1)
   const initial = mounted.calls.filter((call) => call.op === 'status')
   assert.ok(initial.length >= 1)
-  assert.equal(typeof mounted.harness.hookStoreSize(), 'number')
+  assert.equal(
+    mounted.harness.findAll((element) => hasClass(element, 'dshgg-root')).length,
+    1,
+    'the panel renders into a real DOM root',
+  )
   await mounted.harness.dispose()
 })
 
@@ -129,25 +133,20 @@ test('the workspace and graph are independent scroll panes with a resizable divi
   assert.deepEqual(paneTop()?.props.style, { flex: '0 0 55%' })
 
   const rect = { left: 0, top: 100, width: 320, height: 400, bottom: 500 }
-  const target: TestEventTarget = {
-    getBoundingClientRect: () => rect,
-    focus() {},
-    setPointerCapture() {},
-    releasePointerCapture() {},
-    hasPointerCapture: () => true,
-    parentElement: { getBoundingClientRect: () => rect },
-  }
+  const dividerNode = divider().domNode
+  assert.ok(dividerNode, 'the divider is a real DOM element')
+  const splitContainer = dividerNode.parentElement
+  assert.ok(splitContainer, 'the divider lives inside the split container')
+  splitContainer.getBoundingClientRect = () => rect as unknown as DOMRect
   mounted.harness.pointer(divider(), 'down', {
     pointerId: 7,
     clientY: 200,
-    currentTarget: target,
   })
   await mounted.harness.flush()
   assert.equal(divider().props['data-dragging'], 'true')
   mounted.harness.pointer(divider(), 'move', {
     pointerId: 7,
     clientY: 240,
-    currentTarget: target,
   })
   await mounted.harness.flush()
   assert.equal(divider().props['aria-valuenow'], 65, 'a 40px drag over 400px moves 10%')
@@ -155,14 +154,12 @@ test('the workspace and graph are independent scroll panes with a resizable divi
   mounted.harness.pointer(divider(), 'move', {
     pointerId: 7,
     clientY: 900,
-    currentTarget: target,
   })
   await mounted.harness.flush()
   assert.equal(divider().props['aria-valuenow'], 80, 'a drag beyond the edge clamps')
   mounted.harness.pointer(divider(), 'up', {
     pointerId: 7,
     clientY: 900,
-    currentTarget: target,
   })
   await mounted.harness.flush()
   assert.equal(divider().props['data-dragging'], undefined)
@@ -220,10 +217,15 @@ test('a collapsed section folds its pane to the header row and leaves the divide
   assert.equal(inertDivider.props['aria-disabled'], 'true')
   assert.equal(inertDivider.props['data-disabled'], 'true')
   assert.equal(inertDivider.props.tabIndex, -1)
-  assert.equal(inertDivider.props.onKeyDown, undefined, 'a collapsed divider takes no keys')
-  assert.equal(inertDivider.props.onPointerDown, undefined, 'a collapsed divider takes no drag')
-  assert.equal(inertDivider.props.onPointerMove, undefined)
-  assert.equal(inertDivider.props.onPointerUp, undefined)
+  const inertRatio = inertDivider.props['aria-valuenow']
+  const inertTopStyle = changesPane().props.style
+  mounted.harness.keydown(inertDivider, { key: 'ArrowDown' })
+  mounted.harness.pointer(inertDivider, 'down', { pointerId: 9, clientY: 100 })
+  mounted.harness.pointer(inertDivider, 'move', { pointerId: 9, clientY: 180 })
+  mounted.harness.pointer(inertDivider, 'up', { pointerId: 9, clientY: 180 })
+  await mounted.harness.flush()
+  assert.equal(divider()?.props['aria-valuenow'], inertRatio, 'a collapsed divider takes no keys')
+  assert.deepEqual(changesPane().props.style, inertTopStyle, 'a collapsed divider takes no drag')
   assert.equal(inertDivider.props['data-dragging'], undefined)
   assert.equal(inertDivider.props['aria-valuenow'], 50, 'a collapsed divider moves no split')
   mounted.harness.runTimeouts()

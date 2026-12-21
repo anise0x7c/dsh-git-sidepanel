@@ -1,7 +1,7 @@
 /**
  * Commit box, its action menu and the combined commit variants.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -42,7 +42,7 @@ function decorativeIconGlyph(element: TestElement, label: string): string {
   assert.ok(svg)
   assert.equal(
     svg.props['aria-hidden'],
-    true,
+    'true',
     `${label} keeps its glyph hidden from assistive technology`,
   )
   assert.equal(svg.props.focusable, false, `${label} keeps its glyph out of the tab order`)
@@ -567,9 +567,9 @@ test('a running generation leaves the box usable and reports its state', async (
   mounted.harness.click(suggestControl)
   await mounted.harness.flush()
   const [suggest] = mounted.harness.findAll(
-    (element) => element.type === 'button' && element.props['aria-busy'] === 'true',
+    (element) => element.type === 'button' && element.props['aria-busy'] === true,
   )
-  assert.equal(suggest?.props['aria-busy'], 'true', 'the control reports its running state')
+  assert.equal(suggest?.props['aria-busy'], true, 'the control reports its running state')
   assert.ok(suggest, 'the running generation control stays rendered')
   assert.equal(
     decorativeIconGlyph(suggest, 'the running generation control'),
@@ -676,7 +676,9 @@ test('the undo action never overwrites text typed after the answer', async () =>
   assert.equal(undo?.label, 'commit.suggestUndo', 'the answer offers its undo action')
   mounted.harness.change(messageBox(), 'feat: 用户改写')
   await mounted.harness.flush()
-  undo?.run()
+  mounted.harness.act(() => {
+    undo?.run()
+  })
   await mounted.harness.flush()
   assert.equal(
     messageBox()?.props.value,
@@ -701,7 +703,9 @@ test('the undo action restores the draft the generation replaced', async () => {
   assert.equal(messageBox()?.props.value, 'chore: 模型草稿', 'the answer replaces the draft')
   const undo = host.store.getSnapshot()?.action
   assert.equal(undo?.label, 'commit.suggestUndo')
-  undo?.run()
+  mounted.harness.act(() => {
+    undo?.run()
+  })
   await mounted.harness.flush()
   assert.equal(messageBox()?.props.value, 'fix: 我的草稿', 'undo restores the replaced draft')
   await mounted.harness.dispose()

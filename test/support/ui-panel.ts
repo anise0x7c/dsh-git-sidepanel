@@ -2,13 +2,15 @@
  * Shared harness for the rendered-UI tests.
  *
  * `loadUiPanel` evaluates the built bundle once per test process, `mountGit`
- * mounts the real panel component over the mini React runtime, and the
- * helpers below read the resolved element tree without reaching into
- * component internals. Every harness and bundle lifetime is registered so a
- * failing assertion still restores the timer, fetch and document globals.
+ * mounts the real panel component with ReactDOM into a real jsdom document,
+ * and the helpers below read the rendered DOM through `TestElement` wrappers
+ * without reaching into component internals. Every harness and bundle lifetime
+ * is registered so a failing assertion still restores the timer, fetch and DOM
+ * globals.
  */
 
 import assert from 'node:assert/strict'
+import { act, type ComponentType, createElement, type ReactElement } from 'react'
 import type { ToastStore } from '../../src/client/toast/notify.ts'
 import type { ConfigFormsService } from '../../src/client/types/dsh.ts'
 import type {
@@ -29,10 +31,10 @@ import type {
   TagsResult,
   WatchState,
 } from '../../src/shared/git.ts'
+import { focusedDomElement } from './dom-element.ts'
 import {
   createConfigForm,
   createFakeContext,
-  dispatchDocumentKeydown,
   type FakeConfigForm,
   loadClientBundle,
   translate,
@@ -51,13 +53,12 @@ import {
   STATUS,
   TAGS,
 } from './fixtures.ts'
-import { createHarness as createHarnessRuntime } from './mini-react.ts'
+import { createHarness as createHarnessRuntime } from './react-harness.ts'
 import type {
   CapturedTarget,
   ClientRegistration,
   ContextMenuContribution,
   ContextMenusService,
-  DocumentStub,
   FetchResponseLike,
   MenuMock,
   MenuNotification,
@@ -67,7 +68,6 @@ import type {
   TestComponent,
   TestContextMenusService,
   TestElement,
-  TestEventTarget,
   TestHarness,
   TestMenuActionView,
   TestNode,
@@ -168,8 +168,6 @@ export interface MountOptions {
   menuService?: boolean
   /** Module-table entries beside React the bundle may request. */
   hostModules?: Record<string, unknown>
-  /** React version reported by the Host module-table stand-in. */
-  reactVersion?: string
   tabInfo?: UiTabInfo
   /** Browser storage the page exposes; defaults to a fresh in-memory one per mount. */
   storage?: Storage
@@ -213,6 +211,24 @@ export interface MountedGit {
 
 let registration: ClientRegistration
 
+/** Props of the test root that mounts the panel beside a native Toast host. */
+interface MountedGitRootProps {
+  readonly panel: ComponentType<TestProps>
+  readonly panelProps: TestProps
+  readonly toast: ComponentType<TestProps>
+  readonly toastProps: TestProps
+}
+
+/** Render the panel and its frame-wide native Toast host as siblings. */
+function MountedGitRoot(props: MountedGitRootProps): ReactElement {
+  return createElement(
+    'div',
+    { 'data-test-root': '' },
+    createElement(props.panel, props.panelProps),
+    createElement(props.toast, props.toastProps),
+  )
+}
+
 /**
  * Lifetimes created by the running test. A failing assertion skips the
  * `dispose()` call at the end of a test body, so everything created here is
@@ -222,38 +238,29 @@ let registration: ClientRegistration
  */
 const lifetimes: Array<() => void | Promise<void>> = []
 
-/** Document-level pointerdown listeners registered by the mounted bundle. */
-const documentPointerdownListeners = new Set<(event: { target?: unknown }) => void>()
-
-/**
- * Record the pointerdown listeners the bundle adds to the shared document
- * stand-in; `fake-ctx` only forwards keydown. The bundle keeps using the same
- * document API the real page provides.
- */
-export function installPointerdownRecorder(): void {
-  const doc = (globalThis as unknown as { document?: DocumentStub }).document
-  if (doc === undefined) return
-  const add = doc.addEventListener.bind(doc)
-  const remove = doc.removeEventListener.bind(doc)
-  doc.addEventListener = (type: string, listener: unknown, capture?: boolean): void => {
-    if (type === 'pointerdown') {
-      documentPointerdownListeners.add(listener as (event: { target?: unknown }) => void)
-      return
-    }
-    add(type, listener, capture)
-  }
-  doc.removeEventListener = (type: string, listener: unknown, capture?: boolean): void => {
-    if (type === 'pointerdown') {
-      documentPointerdownListeners.delete(listener as (event: { target?: unknown }) => void)
-      return
-    }
-    remove(type, listener, capture)
-  }
-}
-
-/** Dispatch one outside pointerdown to the listeners registered on `document`. */
+/** Dispatch one outside pointerdown on the real document body. */
 export function dispatchDocumentPointerdown(target: unknown): void {
-  for (const listener of [...documentPointerdownListeners]) listener({ target })
+  const doc = globalThis.document
+  const element =
+    target instanceof Element
+      ? target
+      : typeof target === 'object' &&
+          target !== null &&
+          'domNode' in target &&
+          (target as { domNode?: unknown }).domNode instanceof Element
+        ? (target as { domNode: Element }).domNode
+        : doc.body
+  const event = new PointerEvent('pointerdown', {
+    bubbles: true,
+    cancelable: true,
+    pointerId: 1,
+    clientX: 0,
+    clientY: 0,
+  })
+  if (element === null) return
+  act(() => {
+    element.dispatchEvent(event)
+  })
 }
 
 /** Register one lifetime for the test's final cleanup. */
@@ -311,12 +318,15 @@ export function installStorage(storage: Storage): () => void {
     writable: true,
   })
   return () => {
+    // A harness disposed first already restored its enclosing environment's
+    // storage; never write this mount's previous storage over that one.
+    if (Object.getOwnPropertyDescriptor(globalThis, 'localStorage')?.value !== storage) return
     if (previous === undefined) delete (globalThis as { localStorage?: Storage }).localStorage
     else Object.defineProperty(globalThis, 'localStorage', previous)
   }
 }
 
-/** Create one mini React harness and register its disposal as a fallback. */
+/** Create one real ReactDOM harness and register its disposal as a fallback. */
 export function createHarness(options: Parameters<typeof createHarnessRuntime>[0]): TestHarness {
   const harness = createHarnessRuntime(options)
   trackLifetime(() => harness.dispose())
@@ -329,10 +339,6 @@ export function createHarness(options: Parameters<typeof createHarnessRuntime>[0
  * @returns mounted test context.
  */
 export async function mountGit(options: MountOptions = {}): Promise<MountedGit> {
-  // The page always provides a storage; a mount that does not pass one starts
-  // empty, so nothing an earlier release remembered leaks between tests. The
-  // profile record is the settings form the settings-domain stand-in hands out.
-  trackLifetime(installStorage(options.storage ?? createMemoryStorage()))
   const form = options.preferenceForm ?? createConfigForm()
   const calls: RpcRequestRecord[] = []
   const signals: AbortSignal[] = []
@@ -378,7 +384,6 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         : options.pluginOutput,
   }
   const harness = createHarness({
-    ...(options.reactVersion === undefined ? {} : { reactVersion: options.reactVersion }),
     fetch: async (
       _url: string,
       init: { body: string; signal?: AbortSignal },
@@ -683,6 +688,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     component: null,
     props: {},
   })
+  // The page always provides a storage; a mount that does not pass one starts
+  // empty, so nothing an earlier release remembered leaks between tests. The
+  // profile record is the settings form the settings-domain stand-in hands out.
+  trackLifetime(installStorage(options.storage ?? createMemoryStorage()))
   const openedTabs: OpenedTab[] = []
   const tab: UiTab = {
     id: 'tab-1',
@@ -729,17 +738,15 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     // as siblings so the native toast surface is exercised alongside the
     // panel it reports for. The seat types are the loaded components
     // themselves, so mounting keeps one stable type per element.
-    harness.setComponent(
-      () => ({
-        type: 'div',
-        props: { 'data-test-root': '' },
-        children: [
-          { type: component, props: panelProps, children: [] },
-          { type: toast.component, props: toast.props, children: [] },
-        ],
-      }),
-      {},
-    )
+    const Panel = component as unknown as ComponentType<TestProps>
+    const Toast = toast.component as unknown as ComponentType<TestProps>
+    const rootComponent = MountedGitRoot as unknown as TestComponent
+    harness.setComponent(rootComponent, {
+      panel: Panel,
+      panelProps,
+      toast: Toast,
+      toastProps: toast.props,
+    })
   }
   await harness.render()
   return { harness, calls, signals, openedTabs, components, useTabInfo, menu, form }
@@ -778,7 +785,7 @@ export interface MountedSettings {
 }
 
 /**
- * Mount the bundle row's AI commit settings page over the mini React runtime.
+ * Mount the bundle row's AI commit settings page with real ReactDOM and DOM.
  *
  * The fake Host answers the two Session-less operations the page calls: the
  * prompt preview echoes the settings it was sent, and the route list is the
@@ -871,7 +878,7 @@ export async function settleSettings(mounted: MountedSettings): Promise<void> {
 /**
  * Load the bundle's slot components, mirroring the host's Slot composition:
  * each registration's inject face is merged into the props its component sees.
- * @param harness - mini React runtime the bundle requires.
+ * @param harness - real ReactDOM harness the bundle requires.
  * @param options - optional host-service and module-table availability.
  * @returns components, service recorders and a lifetime disposer.
  */
@@ -893,9 +900,14 @@ export function loadComponents(
     ...(options.contextMenus === undefined ? {} : { contextMenus: options.contextMenus }),
     ...(options.configForms === undefined ? {} : { configForms: options.configForms }),
   })
+  const dispose = (): void => {
+    act(() => {
+      fake.dispose()
+    })
+  }
   // Register the bundle lifetime before applying it: a throw in `apply` still
   // leaves registered effects for the file-level cleanup to unwind.
-  trackLifetime(() => fake.dispose())
+  trackLifetime(dispose)
   module.apply(fake.ctx)
   const bySeat = new Map(
     fake.records.slots.map(({ options: slot, component }) => {
@@ -915,7 +927,7 @@ export function loadComponents(
     notifications: fake.menu.notifications,
     slots: fake.records.slots,
     ...(settings === undefined ? {} : { settings }),
-    dispose: () => fake.dispose(),
+    dispose,
   }
 }
 
@@ -1086,7 +1098,10 @@ export function pickerGroup(mounted: MountedGit, label: string): TestElement {
   return group
 }
 
-/** List the rows of one group in the open toolbar picker panel. */
+/**
+ * List the rows of one group in the open toolbar picker panel. The
+ * checked-out branch remains in the list as a disabled current row.
+ */
 export function pickerRows(mounted: MountedGit, label: string): TestElement[] {
   return collectElements(
     pickerGroup(mounted, label),
@@ -1139,6 +1154,16 @@ export function repositorySelectButton(row: TestElement): TestElement {
     (element) => element.type === 'button' && hasClass(element, 'dshgg-repoSelect'),
   )
   assert.ok(button, 'no repository selection button inside the row')
+  return button
+}
+
+/** Find one changed-file row's keyboard-focusable selection button. */
+export function fileOpenButton(row: TestElement): TestElement {
+  const [button] = collectElements(
+    row,
+    (element) => element.type === 'button' && hasClass(element, 'dshgg-fileOpen'),
+  )
+  assert.ok(button, 'no changed-file selection button inside the row')
   return button
 }
 
@@ -1257,15 +1282,13 @@ export function floatingPanel(
   assert.equal(dialogs.length, 1, 'exactly one operation prompt is visible')
   const [dialog] = dialogs
   assert.ok(dialog)
-  assert.ok(hasClass(dialog, 'dshgg-floating-panel'), 'the prompt uses the shared floating card')
-  assert.equal(dialog.props['aria-modal'], undefined, 'the operation prompt stays nonmodal')
+  assert.ok(hasClass(dialog, 'dshgg-floatingPanel'), 'the prompt uses the shared floating card')
+  assert.equal(dialog.props['aria-modal'], true, 'the operation prompt is a modal dialog')
   assert.equal(typeof dialog.props['aria-label'], 'string')
   assert.notEqual(String(dialog.props['aria-label']).trim(), '', 'the dialog has a name')
-  const [body] = collectElements(dialog, (element) =>
-    hasClass(element, 'dshgg-floating-panel-body'),
-  )
+  const [body] = collectElements(dialog, (element) => hasClass(element, 'dshgg-floatingPanelBody'))
   const [footer] = collectElements(dialog, (element) =>
-    hasClass(element, 'dshgg-floating-panel-footer'),
+    hasClass(element, 'dshgg-floatingPanelFooter'),
   )
   assert.ok(body, 'the prompt has its own scroll body')
   assert.ok(footer, 'the prompt has a separate action footer')
@@ -1294,26 +1317,20 @@ export function floatingPanel(
   return { dialog, body, footer }
 }
 
-/** Whether one public DOM class is present. */
+/**
+ * Whether a class attribute carries one authored class. The build scopes
+ * authored classes as `dshgg-<local>_<path-hash>`, so a test names the stable
+ * prefix (`dshgg-fileRow`) without spelling any hash.
+ */
 export function hasClass(element: TestElement, name: string): boolean {
   return String(element.props.className ?? '')
     .split(/\s+/)
-    .includes(name)
+    .some((token) => token === name || token.startsWith(`${name}_`))
 }
 
 /** The focused rendered element, or null when focus rests on the document body. */
 export function focusedElement(): TestElement | null {
-  const doc = (globalThis as unknown as { document?: { activeElement?: unknown; body?: unknown } })
-    .document
-  const active = doc?.activeElement
-  if (active === undefined || active === null || active === doc?.body) return null
-  if (!isElement(active as TestNode)) return null
-  const element = active as TestElement
-  return Array.isArray(element.children) &&
-    typeof element.props === 'object' &&
-    element.props !== null
-    ? element
-    : null
+  return focusedDomElement(globalThis.document)
 }
 
 /**
@@ -1328,30 +1345,82 @@ export async function finishMotion(harness: TestHarness): Promise<void> {
   await harness.flush()
 }
 
-/** Dispatch one Escape keydown to the listeners registered on `document`. */
+/** Dispatch one real Escape keydown to the document and its listeners. */
 export function escapeKeydown(defaultPrevented = false): { prevented: boolean; stopped: boolean } {
-  const result = { prevented: false, stopped: false }
-  dispatchDocumentKeydown({
+  const doc = globalThis.document
+  const event = new KeyboardEvent('keydown', {
     key: 'Escape',
-    get defaultPrevented() {
-      return defaultPrevented || result.prevented
-    },
-    preventDefault: () => {
-      result.prevented = true
-    },
-    stopPropagation: () => {
-      result.stopped = true
-    },
-    target: {},
+    bubbles: true,
+    cancelable: true,
   })
-  return result
+  const nativePrevent = event.preventDefault.bind(event)
+  const nativeStop = event.stopPropagation.bind(event)
+  if (defaultPrevented) nativePrevent()
+  let prevented = false
+  let stopped = false
+  event.preventDefault = () => {
+    prevented = true
+    nativePrevent()
+  }
+  event.stopPropagation = () => {
+    stopped = true
+    nativeStop()
+  }
+  act(() => {
+    doc.body.dispatchEvent(event)
+  })
+  return { prevented, stopped }
+}
+
+/**
+ * Dispatch one real keydown on the document body (or another target) and
+ * report whether the panel consumed it. Unlike `harness.keydown`, this reaches
+ * document-level listeners even when focus is outside the panel.
+ */
+export function documentKeydown(
+  key: string,
+  options: {
+    readonly target?: EventTarget
+    readonly isComposing?: boolean
+    readonly keyCode?: number
+    readonly shiftKey?: boolean
+  } = {},
+): { prevented: boolean; stopped: boolean } {
+  const doc = globalThis.document
+  const init: KeyboardEventInit = {
+    key,
+    bubbles: true,
+    cancelable: true,
+    shiftKey: options.shiftKey === true,
+    isComposing: options.isComposing === true,
+  }
+  const event = new KeyboardEvent('keydown', init)
+  if (options.keyCode !== undefined) {
+    Object.defineProperty(event, 'keyCode', { value: options.keyCode, configurable: true })
+  }
+  let prevented = false
+  let stopped = false
+  const nativePrevent = event.preventDefault.bind(event)
+  const nativeStop = event.stopPropagation.bind(event)
+  event.preventDefault = () => {
+    prevented = true
+    nativePrevent()
+  }
+  event.stopPropagation = () => {
+    stopped = true
+    nativeStop()
+  }
+  act(() => {
+    ;(options.target ?? doc.body).dispatchEvent(event)
+  })
+  return { prevented, stopped }
 }
 
 /** Capture a fresh graph-row target through the host-shaped context menu. */
-export function graphMenuTarget(mounted: MountedGit, invoker?: TestEventTarget): CapturedTarget {
+export function graphMenuTarget(mounted: MountedGit): CapturedTarget {
   const [row] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphRow'))
   assert.ok(row)
-  mounted.harness.contextmenu(row, invoker === undefined ? {} : { currentTarget: invoker })
+  mounted.harness.contextmenu(row)
   return lastTarget(mounted.menu)
 }
 
@@ -1418,11 +1487,7 @@ export function graphRows(harness: TestHarness): TestElement[] {
 
 /** Find the rows an expanded commit lists below itself. */
 export function changeRows(harness: TestHarness): TestElement[] {
-  return harness.findAll((element) =>
-    String(element.props?.className ?? '')
-      .split(' ')
-      .includes('dshgg-graphChange'),
-  )
+  return harness.findAll((element) => hasClass(element, 'dshgg-graphChange'))
 }
 
 /** Find the details card that overlays the still-mounted panel content. */
@@ -1484,9 +1549,11 @@ export async function runMenuAction(
     const action = candidates.find((candidate: TestMenuActionView) => candidate.id === published)
     assert.ok(action, `no context-menu action "${published}"`)
     if (index === ids.length - 1) {
-      resolution.select(action.id)
-      await new Promise<void>((resolve) => {
-        setImmediate(resolve)
+      await act(async () => {
+        resolution.select(action.id)
+        await new Promise<void>((resolve) => {
+          setImmediate(resolve)
+        })
       })
       return
     }
@@ -1497,11 +1564,7 @@ export async function runMenuAction(
 /** Badge elements rendered inside one row. */
 export function badgesIn(row: TestElement | undefined): TestElement[] {
   assert.ok(row, 'the row is rendered')
-  return collectElements(row, (element) =>
-    String(element.props?.className ?? '')
-      .split(' ')
-      .includes('dshgg-graphBadge'),
-  )
+  return collectElements(row, (element) => hasClass(element, 'dshgg-graphBadge'))
 }
 
 /** Count recorded calls of one operation. */
@@ -1549,9 +1612,9 @@ export function nativeToastHost(
 
 /** Native Toast stand-in that records the props the plugin host passes. */
 export function recordingToast(seen: TestProps[]): TestComponent {
-  return (props: TestProps): TestNode => {
+  return (props: TestProps) => {
     seen.push(props)
-    return { type: 'div', props: { 'data-native-toast': '' }, children: [] }
+    return createElement('div', { 'data-native-toast': '' })
   }
 }
 
@@ -1560,7 +1623,6 @@ export async function loadUiPanel(): Promise<void> {
   loader ??= loadClientBundle().then((loaded) => {
     registration = loaded.registration
     assert.equal(typeof registration.factory, 'function')
-    installPointerdownRecorder()
   })
   await loader
 }

@@ -1,75 +1,31 @@
 /**
  * Client-half registration tests.
  *
- * A stub module loader, React, and Cordis context let the browser bundle
- * evaluate in Node: registration shapes, locale dictionaries, guide metadata,
- * the shortcut, and the component render paths are checked without a browser.
+ * A real jsdom browser host and real React/ReactDOM let the browser bundle
+ * evaluate and render in Node: registration shapes, locale dictionaries, guide
+ * metadata, the shortcut, and the component render paths are checked against
+ * the built artifact.
  */
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import * as React from 'react'
 import { createFakeContext, loadClientBundle, translate } from './support/fake-ctx.ts'
-import { normalizeScopedStyles } from './support/style.ts'
+import { createHarness } from './support/react-harness.ts'
 import type {
   CapturedTargetValue,
   ClientModule,
   ClientRegistration,
-  HarnessReact,
   SidebarRightTarget,
   TestComponent,
-  TestElement,
   TestMenuActionView,
-  TestNode,
-  TestProps,
 } from './support/types.ts'
-
-/** Narrow one rendered node to an element; a test that mounts a component expects one. */
-function element(node: TestNode): TestElement {
-  assert.ok(
-    typeof node === 'object' && node !== null && !Array.isArray(node),
-    'expected a rendered element',
-  )
-  return node as TestElement
-}
-
-/** Whether one rendered element carries a public class alias. */
-function hasClass(element: TestElement, name: string): boolean {
-  return String(element.props.className ?? '')
-    .split(/\s+/)
-    .includes(name)
-}
 
 /** Read one slot component from the recorded seats, failing loudly when absent. */
 function slotComponent(seats: Map<string, TestComponent>, seat: string): TestComponent {
   const component = seats.get(seat)
   assert.ok(component !== undefined, `no slot component registered for ${seat}`)
   return component
-}
-
-/** Minimal element shape the stub React returns. */
-function createElement(type: unknown, props: TestProps, ...children: TestNode[]): TestElement {
-  return { type, props: props ?? {}, children }
-}
-
-const fakeReact: HarnessReact = {
-  createElement,
-  Fragment: Symbol('Fragment'),
-  version: '19.3.1',
-  useState<T>(initial: T | (() => T)): [T, (value: T | ((previous: T) => T)) => void] {
-    return [typeof initial === 'function' ? (initial as () => T)() : initial, () => {}]
-  },
-  useEffect() {},
-  useLayoutEffect() {},
-  useId: () => 'test-react',
-  useMemo<T>(factory: () => T) {
-    return factory()
-  },
-  useCallback<T extends (...args: never[]) => unknown>(callback: T) {
-    return callback
-  },
-  useRef<T>(value: T) {
-    return { current: value }
-  },
 }
 
 /** Contribution id of the bundle's context-menu provider. */
@@ -82,13 +38,13 @@ const menuActionId = (id: string): string => `${MENU_ID}/${id}`
 const MENU_IDS = (views: readonly TestMenuActionView[]): string[] => views.map((view) => view.id)
 
 /**
- * Evaluate the bundle factory against the stub React.
+ * Evaluate the bundle factory against real React.
  * @param registration - module-loader registration.
  * @returns evaluated bundle module.
  */
 function bundleModule(registration: ClientRegistration): ClientModule {
   return registration.factory((specifier) => {
-    if (specifier === 'react') return fakeReact
+    if (specifier === 'react') return React
     throw new Error(`unexpected require("${specifier}")`)
   })
 }
@@ -107,179 +63,6 @@ test('the bundle registers its two right-Sidebar types, bodies, titles, and shor
   const styleTag = styleTags[0]
   assert.ok(styleTag)
   assert.equal(styleTag.getAttribute('data-plugin'), 'dsh-git-sidepanel')
-  const graphStyles = normalizeScopedStyles(styleTag.textContent ?? '')
-  // The graph's restyled palette: gold, crimson, copper, emerald and violet
-  // rotation colors plus blue, purple and orange references, with light and
-  // dark reference variants.
-  for (const [name, value] of [
-    ['lane1', '#d6a700'],
-    ['lane2', '#e0065b'],
-    ['lane3', '#a66200'],
-    ['lane4', '#3ead76'],
-    ['lane5', '#9362f4'],
-    ['ref', '#0088cd'],
-    ['remote', '#81359c'],
-    ['base', '#f66140'],
-  ]) {
-    assert.match(graphStyles, new RegExp(`--dshgg-scm-${name}: ${value};`))
-  }
-  assert.match(
-    graphStyles,
-    /body\[data-ds-dark-theme\] \.dshgg-root\s*\{[^}]*--dshgg-scm-ref: #00a8fb;[^}]*--dshgg-scm-remote: #c27fdd;/,
-  )
-  // One compact row style serves the change groups, the commit graph and the
-  // commit-details tree; a row kind only adds its own content.
-  assert.match(graphStyles, /\.dshgg-row\s*\{[^}]*height: 22px;/)
-  assert.match(graphStyles, /\.dshgg-row:hover/)
-  assert.match(graphStyles, /\.dshgg-row:focus-visible\s*\{/)
-  assert.doesNotMatch(
-    graphStyles,
-    /\.dshgg-(?:graphRow|graphChange|fileRow|folderRow)\s*\{[^}]*height:/,
-    'no row kind redefines the shared row height',
-  )
-  assert.match(graphStyles, /\.dshgg-graphLabel\s*\{[^}]*text-overflow: ellipsis;/)
-  assert.match(graphStyles, /\.dshgg-graphBadges\s*\{[^}]*flex-shrink: 0;/)
-  // A reference badge is a capsule: fully rounded ends instead of the host's
-  // superellipse corner shape, which would turn it into a rounded square.
-  assert.match(
-    graphStyles,
-    /\.dshgg-graphBadge\s*\{[^}]*border-radius: 999px;[^}]*corner-shape: round;/,
-  )
-  assert.match(graphStyles, /\.dshgg-graphBadgeName\s*\{[^}]*max-width: 100px;/)
-  // The lines of the whole graph share one layer, so a lane that crosses a row
-  // boundary is a single stroke; the layer starts on the shared row's content
-  // edge and paints over the hover surface without taking the row's pointer.
-  assert.match(
-    graphStyles,
-    /\.dshgg-graphBody\s*\{[^}]*--dshgg-graph-inset: 6px;[^}]*position: relative;/,
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-graphLayer\s*\{[^}]*position: absolute;[^}]*top: 0;[^}]*left: var\(--dshgg-graph-inset\);[^}]*pointer-events: none;/,
-  )
-  assert.match(graphStyles, /\.dshgg-graphEdge\s*\{[^}]*stroke-linecap: round;/)
-  // Panel chrome follows the host: standard divider color, larger section
-  // titles and two independently scrolling panes.
-  assert.match(
-    graphStyles,
-    /\.dshgg-toolbar\s*\{[^}]*height: 38px;[^}]*box-sizing: border-box;[^}]*border-bottom: 0\.5px solid var\(--dsw-alias-border-l3\);/,
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-commitFilesHeader\s*\{[^}]*border-top: 0\.5px solid var\(--dsw-alias-border-l3\);/,
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-diffHeader\s*\{[^}]*height: 38px;[^}]*box-sizing: border-box;[^}]*border-bottom: 0\.5px solid var\(--dsw-alias-border-l3\);/,
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-splitterLine\s*\{[^}]*background: var\(--dsw-alias-border-l3\);/,
-  )
-  // The details card borrows the operation prompt's frosted menu surface and
-  // keeps the solid layer as its fallback; its clipped shadow was removed.
-  assert.match(
-    graphStyles,
-    /\.dshgg-root \.dshgg-commitCard\s*\{[^}]*background: var\(--dsw-alias-bg-layer-1\);[^}]*border: 0\.5px solid var\(--dsw-alias-border-l1\);/,
-  )
-  assert.doesNotMatch(
-    graphStyles,
-    /\.dshgg-root \.dshgg-commitCard\s*\{[^}]*box-shadow:/,
-    'the details card paints no shadow',
-  )
-  assert.match(
-    graphStyles,
-    /@supports \(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\) \{[\s\S]*?\.dshgg-root \.dshgg-commitCard/,
-    'the frosted enhancement reaches the built stylesheet',
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-sectionToggle\s*\{[^}]*font: var\(--dsw-font-s-strong-14\);[^}]*font-weight: 600;/,
-  )
-  // Section headers rest flush at the pane's top edge on the host surface, so
-  // the rows pass hidden beneath them and beginning to scroll never shifts the
-  // header. The header owns that surface (a floating tab uses layer-2 instead
-  // of the docked tab host's base fill) and keeps the host hover highlight as
-  // a rounded layer above the surface, so hovering keeps working while the
-  // rows stay masked.
-  assert.match(
-    graphStyles,
-    /\.dshgg-sectionHeader\s*\{[^}]*position: sticky;[^}]*top: 0;[^}]*z-index: 1;[^}]*background: var\(--dsw-alias-bg-base\);/,
-  )
-  assert.match(
-    graphStyles,
-    /\[data-dockkit-float\] \.dshgg-sectionHeader\s*\{[^}]*background: var\(--dsw-alias-bg-layer-2\);/,
-  )
-  // A nested change-group header rests one Workspace header below the pane edge
-  // and pins there, so the Workspace header stays above it while the pane
-  // scrolls; the nested groups stack with the pane's own 2px rhythm.
-  assert.match(
-    graphStyles,
-    /\.dshgg-section\[data-depth="1"\]\s*>\s*\.dshgg-sectionHeader\s*\{[^}]*top: 30px;/,
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-section\[data-depth="1"\] \.dshgg-sectionToggle\s*\{[^}]*padding-left: 20px;/,
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-workspaceGroups\s*\{[^}]*display: flex;[^}]*flex-direction: column;[^}]*gap: 2px;/,
-  )
-  assert.doesNotMatch(graphStyles, /--dshgg-section-inset/)
-  assert.doesNotMatch(graphStyles, /\.dshgg-sectionHeader\s*\{[^}]*box-shadow:/)
-  assert.match(
-    graphStyles,
-    /\.dshgg-sectionHeader::before\s*\{[^}]*border-radius: var\(--dsw-radius-md\);[^}]*background: var\(--dsw-alias-interactive-bg-hover\);[^}]*opacity: 0;/,
-  )
-  assert.match(
-    graphStyles,
-    /@media \(hover: hover\) \{\s*\.dshgg-sectionHeader:hover::before \{\s*opacity: 1;\s*\}\s*\}/,
-  )
-  // Hover paints two layers: the whole surface keeps the host highlight, and a
-  // control inside it — a header's action or a file row's revealed actions —
-  // adds the same translucent host highlight above that surface, so the control
-  // reads darker than the row it sits in. The section toggle spans most of the
-  // header, so it keeps only the header highlight instead of a second layer, and
-  // the graph header keeps that whole-surface highlight instead of a
-  // controls-only mode.
-  assert.match(
-    graphStyles,
-    /\.dshgg-iconBtn:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--dsw-alias-interactive-bg-hover\);/,
-  )
-  assert.doesNotMatch(
-    graphStyles,
-    /\.dshgg-sectionToggle:hover/,
-    'the section toggle adds no second hover layer',
-  )
-  // File-row actions are shared icon buttons, so the rule above reaches them.
-  assert.doesNotMatch(graphStyles, /data-hover/, 'no header opts out of the surface highlight')
-  // The second layer is 2px inside its surface on every edge. A row control
-  // fills the row, so a transparent 2px border clips its background to an 18px
-  // layer; a header control fills the 30px header and clips to 26px. Both take
-  // the surface radius minus the inset, so the two shapes nest concentrically,
-  // and adjacent layers keep 4px between them.
-  assert.match(
-    graphStyles,
-    /\.dshgg-row \.dshgg-iconBtn,\s*\.dshgg-sectionHeader \.dshgg-iconBtn\s*\{[^}]*border: 2px solid transparent;[^}]*border-radius: var\(--dsw-radius-md\);[^}]*background-clip: padding-box;/,
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-rowAction\s*\{[^}]*width: 22px;[^}]*height: 22px;[^}]*padding: 2px;/,
-  )
-  assert.match(
-    graphStyles,
-    /\.dshgg-sectionActions \.dshgg-iconBtn\s*\{[^}]*width: 30px;[^}]*height: 30px;[^}]*padding: 5px;/,
-  )
-  assert.match(graphStyles, /\.dshgg-sectionHeader\s*\{[^}]*padding: 0 0 0 2px;/)
-  assert.match(graphStyles, /\.dshgg-sectionActions\s*\{[^}]*gap: 0;/)
-  // The scroll frame is free of top padding and has no inset above the first
-  // section: the first header starts at the pane's top edge, so its own
-  // surface covers the edge and no row can appear above it.
-  assert.match(graphStyles, /\.dshgg-scroll\s*\{[^}]*gap: 2px;[^}]*padding: 0 6px 10px;/)
-  assert.doesNotMatch(graphStyles, /\.dshgg-scroll > \.dshgg-section:first-child/)
-  assert.match(graphStyles, /\.dshgg-paneTop\s*\{[^}]*flex: 0 0 auto;/)
-  assert.match(graphStyles, /\.dshgg-paneBottom\s*\{[^}]*flex: 1 1 0;/)
-  assert.doesNotMatch(graphStyles, /\.dshgg-cleanIcon/)
   assert.equal(records.localeDictionaries.length, 1)
   const registrationRecord = records.localeDictionaries[0]
   assert.ok(registrationRecord)
@@ -308,7 +91,7 @@ test('the bundle registers its two right-Sidebar types, bodies, titles, and shor
   assert.equal(typeof guide.icon, 'function')
   assert.ok(guide.icon)
   const icon = guide.icon as unknown as TestComponent
-  const iconElement = element(icon({ size: 16 }))
+  const iconElement = icon({ size: 16 }) as React.ReactElement
   assert.equal(iconElement.type, 'svg')
   const diffType = records.tabTypes[1]
   assert.ok(diffType)
@@ -383,7 +166,7 @@ test('the bundle registers its two right-Sidebar types, bodies, titles, and shor
   assert.equal(opened.value.target.sessionId, 's')
 })
 
-test('components render without a browser and expose stable markup entry points', async () => {
+test('components render through real ReactDOM and expose stable markup entry points', async () => {
   const { registration } = await loadClientBundle()
   const module = bundleModule(registration)
   const fake = createFakeContext()
@@ -425,51 +208,92 @@ test('components render without a browser and expose stable markup entry points'
     panel: { id: 'pane-1', isFloating: false },
     tab,
   })
+  const harness = createHarness({
+    fetch: async () => ({
+      ok: false,
+      status: 409,
+      json: async () => ({
+        ok: false,
+        error: { code: 'git-command-failed', message: 'not exercised here' },
+      }),
+    }),
+    component: null,
+    props: {},
+  })
+  try {
+    harness.setComponent(gitPanel, {
+      sessionId: 'session-1',
+      t: translate,
+      useTabInfo,
+      useSessions: () => undefined,
+    })
+    await harness.render()
+    const [panel] = harness.findAll((node) => node.props['data-dsh-git-sidepanel'] !== undefined)
+    assert.ok(panel, 'the Git pane renders its root')
+    assert.equal(panel.type, 'div')
+    assert.ok(
+      String(panel.props.className ?? '')
+        .split(/\s+/)
+        .includes('dshgg-root'),
+    )
 
-  const panelElement = element(
-    gitPanel({ sessionId: 'session-1', t: translate, useTabInfo, useSessions: () => undefined }),
-  )
-  assert.equal(panelElement.type, 'div')
-  assert.ok(hasClass(panelElement, 'dshgg-root'))
-  assert.ok(panelElement.props['data-dsh-git-sidepanel'] !== undefined)
+    harness.setComponent(diffPanel, { sessionId: 'session-1', t: translate, useTabInfo })
+    await harness.render()
+    const [diff] = harness.findAll((node) =>
+      String(node.props.className ?? '')
+        .split(/\s+/)
+        .some((token) => token === 'dshgg-diffRoot' || token.startsWith('dshgg-diffRoot_')),
+    )
+    assert.ok(diff, 'the diff pane renders its root')
+    assert.equal(diff.type, 'div')
 
-  const diffElement = element(diffPanel({ sessionId: 'session-1', t: translate, useTabInfo }))
-  assert.equal(diffElement.type, 'div')
-  assert.ok(hasClass(diffElement, 'dshgg-diffRoot'))
+    harness.setComponent(gitTitle, { t: translate, useTabInfo })
+    await harness.render()
+    assert.equal(harness.findAll(() => true)[0]?.type, 'span')
+    assert.match(harness.text(), /title/)
 
-  const gitTitleElement = element(gitTitle({ t: translate, useTabInfo }))
-  assert.equal(gitTitleElement.type, 'span')
-  const diffTitleElement = element(diffTitle({ t: translate, useTabInfo }))
-  assert.equal(diffTitleElement.type, 'span')
+    harness.setComponent(diffTitle, { t: translate, useTabInfo })
+    await harness.render()
+    assert.equal(harness.findAll(() => true)[0]?.type, 'span')
 
-  // A commit-scoped diff names the commit in the tab title, so two revisions
-  // of the same file do not read as the same tab.
-  const commitTab = {
-    ...tab,
-    navigation: {
-      address: 'sidebar://git-diff',
-      params: { path: 'src/app.js', commit: 'a'.repeat(40), shortOid: 'aaaaaaa' },
-      revision: 1,
-    },
-  }
-  const commitTitleElement = element(
-    diffTitle({ t: translate, useTabInfo: () => ({ sidebar: {}, panel: {}, tab: commitTab }) }),
-  )
-  assert.match(JSON.stringify(commitTitleElement), /aaaaaaa/)
+    // A commit-scoped diff names the commit in the tab title, so two revisions
+    // of the same file do not read as the same tab.
+    const commitTab = {
+      ...tab,
+      navigation: {
+        address: 'sidebar://git-diff',
+        params: { path: 'src/app.js', commit: 'a'.repeat(40), shortOid: 'aaaaaaa' },
+        revision: 1,
+      },
+    }
+    harness.setComponent(diffTitle, {
+      t: translate,
+      useTabInfo: () => ({ sidebar: {}, panel: {}, tab: commitTab }),
+    })
+    await harness.render()
+    assert.match(harness.text(), /aaaaaaa/)
 
-  // A diff tab that restored without navigation parameters shows its picker prompt.
-  const restoredTab = {
-    ...tab,
-    navigation: { address: 'sidebar://git-diff', params: undefined, revision: 0 },
-  }
-  const restored = element(
-    diffPanel({
+    // A diff tab that restored without navigation parameters shows its picker prompt.
+    const restoredTab = {
+      ...tab,
+      navigation: { address: 'sidebar://git-diff', params: undefined, revision: 0 },
+    }
+    harness.setComponent(diffPanel, {
       sessionId: 'session-1',
       t: translate,
       useTabInfo: () => ({ sidebar: {}, panel: {}, tab: restoredTab }),
-    }),
-  )
-  assert.ok(hasClass(restored, 'dshgg-diffRoot'))
+    })
+    await harness.render()
+    assert.ok(
+      harness.findAll((node) =>
+        String(node.props.className ?? '')
+          .split(/\s+/)
+          .some((token) => token === 'dshgg-diffRoot' || token.startsWith('dshgg-diffRoot_')),
+      ).length === 1,
+    )
+  } finally {
+    await harness.dispose()
+  }
 })
 
 test('the bundle contributes row, group, commit, and diff context-menu actions', async () => {

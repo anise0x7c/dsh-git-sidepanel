@@ -1,7 +1,7 @@
 /**
  * Native Toast delivery for operations and failures.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -62,16 +62,20 @@ test('the native Toast host distinguishes success and failure with type icons', 
   const host = nativeToastHost(mounted.components)
   assert.ok(host)
   assert.equal(seen.length, 0, 'no notice renders no Toast')
-  host.store.push({ text: 'commit.done', success: true })
+  mounted.harness.act(() => {
+    host.store.push({ text: 'commit.done', success: true })
+  })
   await mounted.harness.render()
   const success = seen.at(-1)
   assert.equal(success?.tone, 'success')
   assert.equal(success?.icon, undefined, 'the success Toast uses its native check icon')
   const ran: string[] = []
-  host.store.push({
-    text: 'git said no',
-    success: false,
-    action: { label: 'retry', run: () => ran.push('retry') },
+  mounted.harness.act(() => {
+    host.store.push({
+      text: 'git said no',
+      success: false,
+      action: { label: 'retry', run: () => ran.push('retry') },
+    })
   })
   await mounted.harness.render()
   const failure = seen.at(-1)
@@ -81,7 +85,9 @@ test('the native Toast host distinguishes success and failure with type icons', 
   assert.equal(failure.holdMs, 6000)
   const actions = failure.actions as Array<{ label: string; onClick: () => void }>
   assert.equal(actions[0]?.label, 'retry')
-  actions[0]?.onClick()
+  mounted.harness.act(() => {
+    actions[0]?.onClick()
+  })
   await mounted.harness.render()
   assert.deepEqual(ran, ['retry'])
   assert.equal(host.store.getSnapshot(), null, 'the action dismisses the notice first')
@@ -105,7 +111,9 @@ test('a retry that fails again reports a fresh native notice', async () => {
   assert.equal(afterFirst, 2, `expected two status reads, saw ${afterFirst}`)
   const actions = seen.at(-1)?.actions as Array<{ label: string; onClick: () => void }> | undefined
   assert.equal(actions?.[0]?.label, 'retry')
-  actions?.[0]?.onClick()
+  mounted.harness.act(() => {
+    actions?.[0]?.onClick()
+  })
   await mounted.harness.flush()
   const afterRetry = opCount(mounted, 'status')
   assert.equal(afterRetry, 3, `the retry ran, saw ${afterRetry} status reads`)
@@ -130,7 +138,9 @@ test('a retryable read failure offers a retry action in the native notice', asyn
   assert.equal(notice?.text, 'git said no')
   assert.equal(notice?.action?.label, 'retry')
   const before = mounted.calls.filter((call) => call.op === 'commit-details').length
-  notice?.action?.run()
+  mounted.harness.act(() => {
+    notice?.action?.run()
+  })
   await mounted.harness.flush()
   assert.ok(
     mounted.calls.filter((call) => call.op === 'commit-details').length > before,
@@ -154,7 +164,9 @@ test('an old details Toast does not retry the commit after another selection ope
   await mounted.harness.flush()
   await openCommitDetails(mounted, 1)
   const before = opCount(mounted, 'commit-details')
-  old.run()
+  mounted.harness.act(() => {
+    old.run()
+  })
   await mounted.harness.flush()
   assert.equal(opCount(mounted, 'commit-details'), before)
 })
