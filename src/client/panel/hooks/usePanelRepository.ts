@@ -7,9 +7,10 @@
 
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { bindRepositoryTarget, makeFailure } from '../../data/caller.ts'
+import { bindRepository, makeFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type {
+  CallOptions,
   ChangeEntry,
   ChangeSort,
   RepositoryCall,
@@ -26,7 +27,7 @@ import { useHistory } from './useHistory.ts'
 import { useLiveUpdates } from './useLiveUpdates.ts'
 import type { RepoStatusState } from './useRepoStatus.ts'
 import { useRepoStatus } from './useRepoStatus.ts'
-import type { RepositoryDiscoveryState } from './useRepositoryDiscovery.ts'
+import type { DiscoverySelection, RepositoryDiscoveryState } from './useRepositoryDiscovery.ts'
 import { useRepositoryDiscovery } from './useRepositoryDiscovery.ts'
 
 /** Inputs of {@link usePanelRepository}. */
@@ -85,6 +86,19 @@ const noRepositoryCall = (async () => {
 }) as RepositoryCall
 
 /**
+ * Whether one thrown value is the Host's missing-repository failure.
+ * @param error - value caught from a caller request.
+ * @returns true for a `repository-not-found` failure.
+ */
+function isRepositoryNotFound(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    (error as { readonly code?: unknown }).code === 'repository-not-found'
+  )
+}
+
+/**
  * Compose repository discovery, status, history and live updates.
  * @param options - Session identity, visibility, shared refs and view flag.
  * @returns repository state, discovery state and derived rows.
@@ -101,24 +115,57 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
     notify,
     t,
   })
-  const {
-    selectedRepoId,
-    selectedRepositoryKey,
-    repoIdForRoot,
-    isCurrentRepository,
-    recoverRepository,
-  } = repositories
-  const repositoryCall = useMemo<RepositoryCall>(
-    () =>
-      selectedRepositoryKey === null
-        ? noRepositoryCall
-        : bindRepositoryTarget(sessionCall, {
-            repoId: () => repoIdForRoot(selectedRepositoryKey),
-            active: () => isCurrentRepository(selectedRepositoryKey),
-            recover: (failedRepoId) => recoverRepository(selectedRepositoryKey, failedRepoId),
-          }),
-    [sessionCall, selectedRepositoryKey, repoIdForRoot, isCurrentRepository, recoverRepository],
-  )
+  const { selectedRepoId, selectedRepositoryKey, reload } = repositories
+  const selectionRef = useRef({ key: selectedRepositoryKey, repoId: selectedRepoId })
+  useLayoutEffect(() => {
+    selectionRef.current = { key: selectedRepositoryKey, repoId: selectedRepoId }
+  }, [selectedRepositoryKey, selectedRepoId])
+  // Concurrent failures of the same root share one in-flight rediscovery.
+  const rediscoveryRef = useRef<{
+    readonly root: string
+    readonly promise: Promise<DiscoverySelection | null>
+  } | null>(null)
+  const repositoryCall = useMemo<RepositoryCall>(() => {
+    if (selectedRepositoryKey === null || selectedRepoId === null) return noRepositoryCall
+    const root = selectedRepositoryKey
+    const bound = bindRepository(sessionCall, selectedRepoId)
+    return (async (
+      op: Parameters<RepositoryCall>[0],
+      ...args: [Record<string, unknown>?, CallOptions?]
+    ): Promise<unknown> => {
+      try {
+        return await bound(op, ...args)
+      } catch (error) {
+        if (!isRepositoryNotFound(error)) throw error
+        // A failure from a repository the panel already left must not
+        // rediscover or disturb the current selection.
+        if (selectionRef.current.key !== root) throw error
+        const active = rediscoveryRef.current
+        let rediscovery: Promise<DiscoverySelection | null>
+        if (active !== null && active.root === root) {
+          rediscovery = active.promise
+        } else {
+          const promise = reload()
+          rediscoveryRef.current = { root, promise }
+          void promise.finally(() => {
+            if (rediscoveryRef.current?.promise === promise) rediscoveryRef.current = null
+          })
+          rediscovery = promise
+        }
+        const discovered = await rediscovery
+        if (discovered === null || discovered.key !== root || discovered.repoId === null) {
+          throw error
+        }
+        if (selectionRef.current.key !== root) throw error
+        const retry = bindRepository(sessionCall, discovered.repoId)
+        try {
+          return await retry(op, ...args)
+        } catch {
+          throw error
+        }
+      }
+    }) as RepositoryCall
+  }, [reload, selectedRepoId, selectedRepositoryKey, sessionCall])
   const statusState = useRepoStatus({
     call: repositoryCall,
     repositoryKey: selectedRepositoryKey,

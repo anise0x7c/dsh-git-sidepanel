@@ -164,8 +164,8 @@ test('a Session label addresses its own directory and repository identity namesp
     assert.equal(firstStatus.body.value.repo.root, await realpath(firstRepository))
     assert.equal(secondStatus.body.value.repo.root, await realpath(secondRepository))
 
-    // A repository identity belongs to the named Session's identity table, so
-    // the other Session label treats it as foreign instead of resolving it.
+    // A repository identity is bound to the named Session label, so the other
+    // Session treats it as foreign instead of resolving it.
     const foreignFirst = await rpc<unknown>(host.base, {
       sessionId: 'session-1',
       op: 'status',
@@ -275,9 +275,9 @@ test('a new plugin instance issues fresh identities and rejects the old one', as
     await first.close()
   }
 
-  // A new plugin instance has its own identity directory. The same repository
-  // is rediscovered with a fresh identity, and the identity the earlier
-  // instance issued is rejected instead of naming any repository here.
+  // A new plugin instance has its own identity key. The same repository is
+  // rediscovered with a fresh identity, and the identity the earlier instance
+  // issued is rejected instead of naming any repository here.
   const second = await startHost(repository)
   try {
     const listed = await discover(second.base, 'session-1')

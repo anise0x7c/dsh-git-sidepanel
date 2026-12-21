@@ -83,15 +83,18 @@ partition SHALL keep the selected repository, loaded list and collapse state
 without rediscovering or blocking on a running write. An open diff tab SHALL
 stay bound to the repository it opened from.
 
-When the Host reissues the identity of a repository that still exists under the
-same canonical root, the panel SHALL treat it as the same repository: keep it
-selected, preserve its draft, open surfaces and repository disclosure state,
-address the Host with the new identity, and report no unavailable repository.
-A late stale-identity failure SHALL NOT clear or replace the current selection
-or add another unavailable-repository notice, and each selection SHALL report
-an unavailable repository at most once. When the selected repository is
-actually removed, leaves the allowed repository scope or is no longer in the
-Host's discovery list, the panel SHALL report that it is unavailable and fall
+A repository's identity SHALL stay the same for as long as the plugin instance
+is loaded. When the plugin instance reloads and a request for the selected
+repository fails because its identity is no longer recognised, the panel SHALL
+rediscover repositories once and retry that request once with the repository's
+current identity; it SHALL keep the same repository selected and preserve its
+draft, open surfaces and repository disclosure state, reporting no unavailable
+repository. If the retried request also fails, the panel SHALL report the
+original failure. A late failure from a repository the user has already
+switched away from SHALL NOT trigger rediscovery or change the current
+selection or reported state. When the selected repository is removed, leaves
+the allowed repository scope or is no longer in the Host's discovery list, the
+panel SHALL report that it is unavailable at most once per selection and fall
 back to the default repository or the no-repository state.
 
 **New Repository...** SHALL ask only for the initial branch and object hash
@@ -112,19 +115,19 @@ must remain the single source of truth for every read and write without
 mixing their state or dropping the user's work.
 
 Boundary: repository identity is assigned by the Host within the named
-Session's directory namespace; the panel treats paths as display data and never
-lets a browser-supplied path choose a repository. Stale, foreign or removed
-repositories are refused without falling back to a path lookup. A Session
-identity is addressing rather than caller authentication, so a trusted local
-caller that names another Session reaches that Session's directory and
-identities; the per-Session identity table itself keeps one Session's
-repository identity from resolving under another Session label.
-Host-assigned identities may change when the plugin instance reloads, its
-identity table evicts an entry or the repository is rediscovered; the panel may
-match an entry from Host discovery or status by its canonical root to keep
-local state and open tabs attached to the same repository, but every
-repository operation still addresses a current Host-assigned identity and the
-Host still rechecks it.
+Session's directory namespace. Identities are opaque, bound to their Session
+and unusable from another Session or plugin instance; the panel treats paths
+as display data and never lets a browser-supplied path choose a repository.
+Unknown, foreign, removed or out-of-scope repositories are refused without
+falling back to a path lookup. A Session identity is addressing rather than
+caller authentication, so a trusted local caller that names another Session
+reaches that Session's directory and identities; each repository identity is
+still bound to the Session it was issued for, so it does not resolve under
+another Session label. Host-assigned identities change only when the plugin
+instance reloads; the panel may match an entry from Host discovery or status by
+its canonical root to keep local state and open tabs attached to the same
+repository, but every repository operation still addresses a current
+Host-assigned identity and the Host still rechecks it.
 
 #### Scenario: Default selection and no-repository state
 
@@ -142,16 +145,17 @@ Host still rechecks it.
     and graph load, and returning restores the first repository's draft while
     late answers from either repository are ignored
 
-#### Scenario: Host reissues the selected repository's identity
+#### Scenario: Repository identity changes after a plugin reload
 
-- **GIVEN** the selected repository still exists under the same canonical root
-- **WHEN** the Host assigns that repository a new identity after a plugin
-  instance reload, identity eviction or rediscovery, and requests carrying the
-  old identity fail as unavailable
-- **THEN** the panel keeps the same repository selected, preserves its draft,
-  open surfaces and disclosure state, silently uses the new identity, and
-  reports no unavailable repository, even when several old-identity failures
-  arrive late
+- **GIVEN** a repository is selected with a draft, open surfaces and disclosure
+  state, and the plugin instance reloads so the repository's identity changes
+- **WHEN** a request carrying the old identity fails as unavailable
+- **THEN** the panel rediscovers repositories once, retries that request once
+  with the current identity, keeps the same repository selected with its draft,
+  open surfaces and disclosure state, and reports no unavailable repository;
+  if the retry also fails, it reports the original failure, while a late
+  failure from a repository the user already switched away from neither
+  rediscovers nor changes the current selection
 
 #### Scenario: Selected repository is really unavailable
 

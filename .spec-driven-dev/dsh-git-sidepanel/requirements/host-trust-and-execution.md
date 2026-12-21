@@ -4,14 +4,17 @@ Git commands SHALL run on the Host for the repository resolved from a
 Host-assigned identity for the Session. The browser SHALL exchange structured
 status and operation payloads and SHALL never supply a trusted repository
 root; Host discovery SHALL read only the filesystem and never run Git.
-Repository identities SHALL be scoped to their Session and bounded, and every
-use SHALL recheck that the target still exists and remains within the allowed
-scope: the repository containing the Session directory or one below it.
-Unknown, foreign or removed identities SHALL fail with a dedicated
-repository-not-found result without a path fallback or revealing another
-directory. An identity issued by an earlier plugin instance or evicted from the
-identity table SHALL remain unknown after the Host restarts or rediscovers its
-repository under a new identity, rather than resolving to any repository.
+Repository identities SHALL be scoped to their Session, opaque and unforgeable,
+and SHALL NOT be usable from another Session or another plugin instance. Every
+use SHALL recheck that the target still exists, is still a repository root and
+remains within the allowed scope: the repository containing the Session
+directory or one below it. Unknown, foreign, tampered, malformed, removed or
+out-of-scope identities SHALL fail with a dedicated repository-not-found result
+without a path fallback or revealing another directory. An identity issued by
+an earlier plugin instance SHALL remain unknown after the plugin instance
+reloads, rather than resolving to any repository. A repository removed and
+recreated at the same canonical path SHALL keep resolving under the identity
+the current plugin instance assigned to it.
 
 The local routes SHALL use the Host's owner-Peer (or equivalent Connection)
 admission and the local trust fence as their caller boundary. Session and
@@ -138,17 +141,18 @@ guarantees.
 
 #### Scenario: Unknown or stale repository
 
-- **WHEN** a request names an unknown, foreign or removed repository identity
+- **WHEN** a request names an unknown, foreign, tampered, malformed or removed
+  repository identity, or one whose target left the allowed scope
 - **THEN** the Host answers repository-not-found without falling back to a
   path or writing to the old directory
 
 #### Scenario: Identity from an earlier plugin instance
 
 - **WHEN** a request names a repository identity issued before the plugin
-  instance was reloaded while the same repository is rediscovered with a new
-  identity
+  instance was reloaded
 - **THEN** the Host answers repository-not-found for the old identity without
-  resolving the repository's directory, and serves the rediscovered identity
+  resolving the repository's directory, while the current plugin instance
+  serves the repository under its current identity
 
 #### Scenario: Valid, unknown and malformed Session identities
 

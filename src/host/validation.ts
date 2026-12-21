@@ -343,12 +343,40 @@ export function sessionIdOf(value: unknown): string {
 }
 
 /**
+ * Largest repository identity a request may carry.
+ *
+ * An identity is authenticated ciphertext (nonce, plaintext and tag) encoded
+ * as unpadded base64url, so its length grows with the canonical root: 8,192
+ * characters decode to 6,144 bytes, which after the 28-byte AEAD overhead,
+ * 4-byte Session-length prefix and 200-character Session identity leaves
+ * 5,912 bytes for the root. That covers a 4,096-byte POSIX canonical path
+ * with margin and longer Windows paths, without paying the body-size cost of
+ * 32K extended-length Windows paths for repositories discovery rarely sees.
+ */
+export const MAX_REPO_ID_LENGTH = 8192
+
+/**
+ * Largest repository identity batch one request may carry.
+ *
+ * Discovery answers at most 50 repositories per Session, so 64 covers one
+ * complete listing with headroom. Sixty-four maximal 8,192-character
+ * identities stay under the 1 MiB request body bound in `http/respond.ts`; a
+ * larger batch would require a multi-megabyte body limit for no real listing.
+ */
+export const MAX_REPOSITORY_IDS = 64
+
+/**
  * Read the required repository identity of a repository operation.
  * @param value - untrusted wire value.
  * @returns the non-empty identity string.
  */
 export function repoIdOf(value: unknown): string {
-  if (typeof value !== 'string' || value === '' || value.length > 200 || value.includes('\0')) {
+  if (
+    typeof value !== 'string' ||
+    value === '' ||
+    value.length > MAX_REPO_ID_LENGTH ||
+    value.includes('\0')
+  ) {
     throw new GitGraphError('bad-request', 'A repository identity is required.', 400)
   }
   return value
@@ -360,10 +388,10 @@ export function repoIdOf(value: unknown): string {
  * @returns unique repository identities in request order.
  */
 export function repositoryIdsOf(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > 128) {
+  if (!Array.isArray(value) || value.length > MAX_REPOSITORY_IDS) {
     throw new GitGraphError(
       'bad-request',
-      'A repository identity list of at most 128 entries is required.',
+      `A repository identity list of at most ${MAX_REPOSITORY_IDS} entries is required.`,
       400,
     )
   }

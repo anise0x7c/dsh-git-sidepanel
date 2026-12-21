@@ -4,7 +4,7 @@
 
 import * as React from 'react'
 import { useEffect, useMemo, useState } from 'react'
-import { bindRepositoryTarget, toFailure } from '../data/caller.ts'
+import { bindRepository, toFailure } from '../data/caller.ts'
 import { baseName, errorText } from '../git/format.ts'
 import { FileIcon, RefreshIcon } from '../icons.tsx'
 import { menuTarget } from '../menu/trigger.ts'
@@ -14,7 +14,7 @@ import { useFailureToasts } from '../panel/hooks/useFailureToasts.ts'
 import { usePanelWiring } from '../panel/menu.ts'
 import controls from '../styles/controls.module.css'
 import type { Notify } from '../toast/notify.ts'
-import type { DiffResult, Failure } from '../types/domain.ts'
+import type { DiffResult, Failure, RepositoriesResult } from '../types/domain.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
 import classes from './DiffPanel.module.css'
 import { renderDiff } from './render.tsx'
@@ -97,31 +97,13 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
     typeof params.repositoryKey === 'string' && params.repositoryKey !== ''
       ? params.repositoryKey
       : undefined
-  // The tab stays bound to its originating repository: only a discovered entry
-  // with the same canonical root may replace a stale Host identity.
+  // The tab stays bound to its originating repository; a rediscovered entry
+  // with the same canonical root may replace an identity the Host forgot.
   const originRoot = repositoryKey ?? cwd
-  const call = useMemo(() => {
-    if (repoId === null) return null
-    let activeId = repoId
-    return bindRepositoryTarget(sessionCall, {
-      repoId: () => activeId,
-      active: () => true,
-      recover: async (failedRepoId) => {
-        if (originRoot === undefined) return null
-        try {
-          const value = await sessionCall('repositories')
-          const match = Array.isArray(value.repositories)
-            ? value.repositories.find((entry) => entry.root === originRoot)
-            : undefined
-          if (match === undefined || match.repoId === failedRepoId) return null
-          activeId = match.repoId
-          return activeId
-        } catch {
-          return null
-        }
-      },
-    })
-  }, [sessionCall, repoId, originRoot])
+  const call = useMemo(
+    () => (repoId === null ? null : bindRepository(sessionCall, repoId)),
+    [sessionCall, repoId],
+  )
   const staged = params.staged === true
   const untracked = params.untracked === true
 
@@ -139,17 +121,45 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
     let cancelled = false
     const controller = new AbortController()
     setState({ phase: 'loading', diff: null, failure: null })
-    call(
-      'diff',
-      {
-        path,
-        staged,
-        untracked,
-        ...(commit === null ? {} : { commit }),
-        ...(commit === null || origPath === undefined ? {} : { origPath }),
-      },
-      { signal: controller.signal },
-    )
+    const payload = {
+      path,
+      staged,
+      untracked,
+      ...(commit === null ? {} : { commit }),
+      ...(commit === null || origPath === undefined ? {} : { origPath }),
+    }
+    const options = { signal: controller.signal }
+    const readDiff = async (): Promise<DiffResult> => {
+      try {
+        return await call('diff', payload, options)
+      } catch (error) {
+        const failed = error
+        if (
+          failed === null ||
+          typeof failed !== 'object' ||
+          (failed as { readonly code?: unknown }).code !== 'repository-not-found' ||
+          originRoot === undefined
+        ) {
+          throw failed
+        }
+        let value: RepositoriesResult
+        try {
+          value = await sessionCall('repositories', undefined, options)
+        } catch {
+          throw failed
+        }
+        const match = Array.isArray(value.repositories)
+          ? value.repositories.find((entry) => entry.root === originRoot)
+          : undefined
+        if (match === undefined) throw failed
+        try {
+          return await bindRepository(sessionCall, match.repoId)('diff', payload, options)
+        } catch {
+          throw failed
+        }
+      }
+    }
+    void readDiff()
       .then((diff) => {
         if (!cancelled && !controller.signal.aborted)
           setState({ phase: 'ready', diff, failure: null })
@@ -162,7 +172,7 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
       cancelled = true
       controller.abort()
     }
-  }, [call, path, staged, untracked, origPath, commit, revision, reload])
+  }, [call, sessionCall, originRoot, path, staged, untracked, origPath, commit, revision, reload])
 
   const badgeKind =
     commit !== null ? 'commit' : untracked ? 'untracked' : staged ? 'staged' : 'unstaged'

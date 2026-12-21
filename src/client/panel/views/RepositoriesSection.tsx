@@ -68,8 +68,9 @@ export interface RepositoriesSectionProps {
  */
 export function RepositoriesSection(props: RepositoriesSectionProps): React.ReactElement {
   const t = props.t
-  // Collapse state follows the stable repository root, so a Host identity
-  // remap for the same repository keeps every disclosure where the user left it.
+  // Collapse state follows the stable repository root, so rediscovering the
+  // same canonical root after a plugin restart keeps every disclosure where
+  // the user left it.
   const [collapsedRoots, setCollapsedRoots] = React.useState<ReadonlySet<string>>(() => new Set())
   const [activeRepoId, setActiveRepoId] = React.useState<string | null>(props.selectedRepoId)
   const rowRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())

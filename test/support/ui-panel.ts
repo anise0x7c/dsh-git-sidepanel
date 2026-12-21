@@ -141,6 +141,10 @@ export interface MountOptions {
   failMessage?: string
   /** Pause one operation before responding so busy controls can be exercised. */
   pending?: { op: string; until: Promise<void> }
+  /** Zero-based `commit-details` request indexes that answer with a failure. */
+  failCommitDetailsPages?: number[]
+  /** Deferred fences awaited before the matching zero-based `commit-details` call answers. */
+  commitDetailsGates?: (Promise<void> | undefined)[]
   /** `status` answers in call order; the last repeats once exhausted. */
   statusPages?: StatusResult[]
   /** `repositories` responses in call order; the last repeats once exhausted. */
@@ -361,6 +365,8 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
   let repositoryPage = 0
   let statusPage = 0
   let watchPage = 0
+  let commitDetailsPage = 0
+  const failedCommitDetailsPages = new Set(options.failCommitDetailsPages ?? [])
   const historyPages = options.historyPages ?? [options.history ?? HISTORY]
   const failedHistoryPages = new Set(options.failHistoryPages ?? [])
   const referencePages = options.referencePages ?? [(options.history ?? HISTORY).references]
@@ -663,6 +669,30 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
             ok: true,
             value: historyPages[Math.min(index, historyPages.length - 1)],
           }),
+        }
+      }
+      if (request.op === 'commit-details') {
+        const index = commitDetailsPage
+        commitDetailsPage += 1
+        const gate = options.commitDetailsGates?.[index]
+        if (gate !== undefined) await gate
+        if (failedCommitDetailsPages.has(index) || options.failOp === 'commit-details') {
+          return {
+            ok: false,
+            status: 409,
+            json: async () => ({
+              ok: false,
+              error: {
+                code: options.failCode ?? 'git-command-failed',
+                message: options.failMessage ?? 'git said no',
+              },
+            }),
+          }
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, value: responses['commit-details'] }),
         }
       }
       if (options.failOp !== undefined && request.op === options.failOp) {

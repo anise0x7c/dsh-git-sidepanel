@@ -28,7 +28,7 @@ src/
                                    stage/discard, commits/refs, remotes, stashes, tags, setup
     git/{status,history,diff,ignore,sync-state,references,branches}.ts
                                    status/history/diff parsing, ignore rules, cached sync state
-    repositories.ts, repository-directory.ts    filesystem discovery and Host-assigned scoped repoIds
+    repositories.ts, repository-directory.ts    filesystem discovery and per-instance authenticated repository identities
     watch/{classify,registry}.ts   pure event classification and shared per-repository watchers
     output.ts, failure-text.ts, errors.ts, request-signal.ts    Session-keyed logs, redaction, typed failures, cancellation
     ai-commit-{settings,models}.ts, suggest.ts                  AI settings, model routes, prompt/streaming
@@ -76,28 +76,39 @@ test/
    context-menu hooks. The panel gets a Session-addressed caller for `/api/dsh-git-sidepanel/rpc`.
 2. On open, `repositories` discovery returns the containing repository and bounded descendants (four
    levels, 50 repositories / 5,000 directories; no symlinks, hidden directories, `.git` or `node_modules`).
-   The Host assigns a scoped `repoId` to each canonical root; the browser uses `repoId` for every
-   repository operation and never sends a repository path. Identity prefixes are random per plugin
-   instance, so an identity from an earlier instance or an evicted entry never resolves to another
-   repository. The browser keys panel state, drafts, repository disclosure state and diff-tab binding by
-   the canonical root the Host reports, keeps the current `repoId` per root, and silently remaps it when
-   rediscovery returns the same root under a new identity; stale-identity failures retry once with the
-   recovered identity through a shared discovery, and a failure from an inactive selection neither
-   recovers nor invalidates. Selection falls back to the containing repository or first sorted entry —
-   reporting the repository unavailable once per selection — only when the root is actually absent from
-   discovery.
+   Each canonical root gets an opaque `repoId`: within one plugin instance it is the authenticated,
+   deterministic AES-256-GCM encryption of the Session identity and the canonical root, keyed and
+   nonced by HMAC-derived subkeys of a random per-instance secret and encoded as unpadded base64url.
+   The same (Session, canonical root) always yields the same token, the token contains no plaintext
+   path, and a fresh secret on plugin reload makes every earlier identity fail authentication. The
+   directory is stateless — no identity table, counter, LRU or eviction — and repository generations
+   are not distinguished, so a repository deleted and recreated at the same canonical root keeps
+   resolving under the same identity for that instance. Every resolution authenticates the token,
+   requires the requesting Session and canonical wire spelling, then rechecks that the canonical root
+   still exists, still is a repository, still canonicalizes to the same path and lies in the allowed
+   scope (the repository containing the Session directory or one below it); every failure answers
+   `repository-not-found` (404) without a path fallback. The browser uses `repoId` for every
+   repository operation and never sends a repository path. It keys panel state, drafts, repository
+   disclosure state and diff-tab binding by the canonical root the Host reports, keeping the current
+   `repoId` per root. On `repository-not-found`, the panel and the diff tab each inline the same
+   minimal path: rediscover once, match the selected repository (or the diff tab's bound repository)
+   by canonical root, and retry that request once with the new `repoId`; a failed retry rethrows the
+   original failure. A late failure from a repository the user already left neither rediscovers nor
+   changes the current selection. Selection falls back to the containing repository or first sorted
+   entry — reporting the repository unavailable at most once per selection — only when the root is
+   actually absent from discovery.
 3. Each mounted panel draws a random `git-panel-<token>` identity, so tabs and remounts never collide.
    `useLiveUpdates` subscribes the selected `repoId` to the Host watch registry, polls working-tree/index
    and reference counters about every 700 ms while visible (at most one poll and its refresh in flight),
    and falls back to the 5-second status check while watching is unavailable. Hiding, switching or
-   unmounting aborts pending polls; a remapped identity refreshes the subscription target and unmount
-   releases the current one.
+   unmounting aborts pending polls; a rediscovered identity refreshes the subscription target and
+   unmount releases the current one.
 4. Status reads are serialized and report merge, rebase, cherry-pick or revert state. A full untracked
    listing over the output bound retries in collapsed-directory form and marks the payload so the UI can
    explain it; staging or discarding a collapsed directory stays safe and keeps ignored files. History
    loads 60 commits per page under a 600-commit total bound; reaching the end of the graph pane asks for
-   the next page. The client tags history by repository identity, aborts superseded reads and drops late
-   answers on switches.
+   the next page. The client tags history by canonical repository root and identity, aborts superseded
+   reads and drops late answers on switches.
 5. The commit graph is a Code OSS `scmHistory.ts` port in `git/graph.ts`, checked against a literal
    transcription in test support. The full list draws one path layer per color and stroke width; rows
    carry nodes and expanded change-row padding. Commit metadata and files load lazily for the details
@@ -130,7 +141,7 @@ RPC with literal argument vectors, longer bounded timeouts, terminal prompts dis
 absolute paths without changing stored configuration or URLs used by Git. Publish prefers `origin`,
 offers a choice or reports that none exists. Pull merges, Pull (Rebase) rebases, Sync stops before pushing
 if its pull fails, and a failed network action still refreshes status so conflicts and partial refs
-appear. Row sync actions and divergence come from `repository-sync-states`: at most 128 `repoId`s and four
+appear. Row sync actions and divergence come from `repository-sync-states`: at most 64 `repoId`s and four
 concurrent probes per request, a names-only branch/upstream read, a five-second per-root cache
 invalidated by branch/remote/ref writes and a filesystem fingerprint.
 
@@ -139,12 +150,29 @@ invalidated by branch/remote/ref writes and a filesystem fingerprint.
 **Trust and identity.** Both routes sit behind the local trust fence (`src/host/http/trust.ts`) and Host
 admission. Session ids and Host-assigned `repoId` values are addressing/directory namespaces, not
 per-Session authentication; a trusted local Peer that knows a Session id can address it, so the plugin
-is not a multi-user isolation boundary on a shared Host. Discovery and identity lookups recheck that
-the canonical root is a repository in the Session scope; unknown, foreign or stale identities fail
-without a path fallback. A `repoId` combines a random per-instance prefix with a monotonic counter, so a
-new plugin instance never reissues an old identity for any repository. The browser uses canonical roots
-returned by discovery or status only to match its local selection and open diff tabs across such
-reissues; roots are never accepted by the Host as repository addresses.
+is not a multi-user isolation boundary on a shared Host. A `repoId` is issued by the Host for one
+plugin instance: an authenticated, deterministic AES-256-GCM ciphertext of the Session identity and
+the canonical repository root, keyed and nonced from HMAC-derived subkeys of a random per-instance
+secret and encoded as unpadded base64url. Repeating discovery for the same Session and root returns
+the same opaque token, the token contains no plaintext path, and a fresh secret on plugin reload makes
+every identity from an earlier instance fail authentication. The directory is stateless — no identity
+table, LRU, counter or eviction — and repository generations are not distinguished, so a repository
+removed and recreated at the same canonical root keeps resolving under the same identity for that
+instance. Every resolution authenticates the token, requires it to name the requesting Session in a
+canonical base64url spelling, and rechecks that the canonical root still exists, is a repository
+root, still canonicalizes to the same path, and lies in the allowed scope (the repository containing
+the Session directory or one below it). Unknown, foreign, cross-session, cross-instance, tampered,
+malformed, moved, removed and out-of-scope identities all answer the same `repository-not-found`
+(404) without a path fallback. The browser uses canonical roots returned by discovery or status only
+to match its local selection and open diff tabs; roots are never accepted by the Host as repository
+addresses. Input bounds are sized for these path-bearing identities: one `repoId` is at most 8,192
+characters (enough for a 4,096-byte POSIX canonical root, the Session identity and AEAD framing with
+margin, and longer Windows paths without the body cost of 32K extended-length paths), a
+`repository-sync-states` batch carries at most 64 identities (a full 50-repository discovery answer
+with headroom, keeping the worst-case batch of maximal identities under the request-body cap), and
+request bodies are capped at 1 MiB. The batch and body caps trade a lower ceiling than short
+counter-like identities would allow, keeping path-bearing authenticated identities bounded without
+paying multi-megabyte body limits for listings discovery rarely sees.
 
 **Routes and admission.** `POST /api/dsh-git-sidepanel/rpc` and `GET`/`HEAD /api/dsh-git-sidepanel/health`.
 The fence requires a loopback socket/Host, the `x-dsh-git-sidepanel: 1` header, no forwarding headers and

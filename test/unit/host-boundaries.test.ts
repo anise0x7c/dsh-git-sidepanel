@@ -30,9 +30,15 @@ import {
   isTrustedRequest,
 } from '../../src/host/http/trust.ts'
 import { resolveSessionDirectory } from '../../src/host/session.ts'
+import {
+  MAX_REPO_ID_LENGTH,
+  MAX_REPOSITORY_IDS,
+  repoIdOf,
+  repositoryIdsOf,
+} from '../../src/host/validation.ts'
 
 /** Body limit mirrored from `http/respond.ts`; the exact value is the contract. */
-const MAX_BODY_BYTES = 256 * 1024
+const MAX_BODY_BYTES = 1024 * 1024
 /** The authority every trusted request in this file uses. */
 const AUTHORITY = '127.0.0.1:43329'
 
@@ -580,5 +586,35 @@ describe('resolveSessionDirectory', () => {
     const failure = await captureFailure(resolveSessionDirectory(context, 'session-2'))
     assert.equal(failure.code, 'session-not-found')
     assert.equal(failure.status, 404)
+  })
+})
+
+describe('repository identity bounds', () => {
+  test('accepts an identity at the length limit and refuses one over it', () => {
+    const longest = 'A'.repeat(MAX_REPO_ID_LENGTH)
+    assert.equal(repoIdOf(longest), longest)
+    for (const value of ['', 'A'.repeat(MAX_REPO_ID_LENGTH + 1), 'a\0b', 42, null, undefined]) {
+      assert.throws(() => repoIdOf(value), /repository identity/)
+    }
+  })
+
+  test('accepts a full batch, deduplicates it and refuses one entry over the batch limit', () => {
+    const ids = Array.from({ length: MAX_REPOSITORY_IDS }, (_value, index) => `id-${String(index)}`)
+    assert.deepEqual(repositoryIdsOf(ids), ids)
+    assert.deepEqual(repositoryIdsOf([...ids.slice(0, -1), ids[0]]), ids.slice(0, -1))
+    assert.throws(() => repositoryIdsOf([...ids, 'one-too-many']), /at most 64 entries/)
+    assert.throws(() => repositoryIdsOf('not-a-list'), /at most 64 entries/)
+  })
+
+  test('a maximal sync-states batch fits inside the body limit', () => {
+    const body = JSON.stringify({
+      sessionId: 's'.repeat(200),
+      op: 'repository-sync-states',
+      repoIds: Array.from({ length: MAX_REPOSITORY_IDS }, () => 'A'.repeat(MAX_REPO_ID_LENGTH)),
+    })
+    assert.ok(
+      Buffer.byteLength(body) < MAX_BODY_BYTES,
+      `a full maximal batch (${Buffer.byteLength(body)} bytes) must fit ${MAX_BODY_BYTES} bytes`,
+    )
   })
 })

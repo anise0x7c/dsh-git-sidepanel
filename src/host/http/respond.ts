@@ -6,7 +6,14 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-const MAX_BODY_BYTES = 256 * 1024
+// Request bodies stay bounded to keep memory predictable. The largest
+// legitimate body is a `repository-sync-states` batch of 64 maximal
+// 8,192-character repository identities (about 512.5 KiB including JSON
+// punctuation, the Session identity and the envelope); 1 MiB leaves headroom
+// for that worst case while refusing oversized bodies early. This pairs with
+// the identity and batch bounds in `validation.ts`, which shrink the batch
+// because path-bearing authenticated identities are much longer than counters.
+const MAX_BODY_BYTES = 1024 * 1024
 
 /**
  * Receives the reason one request body was refused.

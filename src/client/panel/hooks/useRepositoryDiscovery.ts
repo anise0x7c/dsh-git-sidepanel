@@ -3,11 +3,11 @@
  * identity and its stable repository key, loading and failure, and truncation.
  * Discovery always includes descendants of the Session directory.
  *
- * The Host assigns a fresh `repoId` to each canonical root, and those identities
- * do not survive a plugin instance reload, identity-table eviction or
- * rediscovery. The panel therefore keys selection and repository state by the
- * canonical root the Host reports, and silently remaps the current Host
- * identity to the new one when the same root is rediscovered.
+ * The Host assigns a stable `repoId` to each canonical root for the lifetime of
+ * one plugin instance; identities only change together when the plugin instance
+ * reloads. The panel therefore keys selection and repository state by the
+ * canonical root the Host reports, keeps it selected while the root is still
+ * listed, and reports the repository unavailable only when the root disappears.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isCancelledFailure, toFailure } from '../../data/caller.ts'
@@ -43,7 +43,7 @@ export interface ReloadRepositoriesOptions {
 }
 
 /** Outcome of applying one discovery answer. */
-interface AppliedDiscovery {
+export interface DiscoverySelection {
   /** Host-assigned identity now selected, or null. */
   readonly repoId: string | null
   /** Stable canonical root now selected, or null. */
@@ -66,28 +66,13 @@ export interface RepositoryDiscoveryState {
   readonly failure: Failure | null
   /** Whether a discovery limit left the list incomplete. */
   readonly truncated: boolean
-  /** Discover again. */
-  readonly reload: (options?: ReloadRepositoriesOptions) => Promise<void>
+  /**
+   * Discover again. Resolves to the selection the applied answer produced, or
+   * null when the answer was superseded or failed.
+   */
+  readonly reload: (options?: ReloadRepositoriesOptions) => Promise<DiscoverySelection | null>
   /** Switch the selected repository; ignored while a write is running. */
   readonly select: (repoId: string) => void
-  /**
-   * Return the current Host identity for one canonical root, or null when the
-   * latest discovery no longer lists it.
-   */
-  readonly repoIdForRoot: (root: string) => string | null
-  /** Whether one canonical root is the panel's current repository selection. */
-  readonly isCurrentRepository: (root: string) => boolean
-  /**
-   * Recover from a stale-identity failure of the selected repository.
-   * Runs a single discovery shared by concurrent failures; when the same root
-   * still exists the selection keeps its stable key and gains the new Host
-   * identity, and when the root is gone the repository is reported missing once
-   * and the panel falls back to the default repository or the empty state.
-   * @param root - canonical root of the selected repository.
-   * @param failedRepoId - Host identity the failed request carried.
-   * @returns the replacement Host identity, or null when unavailable or stale.
-   */
-  readonly recoverRepository: (root: string, failedRepoId: string) => Promise<string | null>
 }
 
 /**
@@ -138,35 +123,25 @@ export function useRepositoryDiscovery(
   const selectedKeyRef = useRef<string | null>(null)
   const selectedIdRef = useRef<string | null>(null)
   const repositoriesRef = useRef<readonly RepositoryEntry[]>([])
-  const repoIdByRootRef = useRef<ReadonlyMap<string, string>>(new Map())
-  // A selection generation changes only when the user picks another logical
-  // repository or a missing repository falls back. An identity remap for the
-  // same canonical root stays in the same generation.
-  const selectionEpochRef = useRef(0)
-  // The selection generation whose loss was already reported, so each
-  // generation reports at most one unavailable repository.
-  const missingHandledEpochRef = useRef(-1)
+  // Whether the current selection generation already reported its loss, so
+  // each selection reports an unavailable repository at most once.
+  const missingReportedRef = useRef(false)
   // Every discovery request has an order; an older answer never overwrites a
   // newer one, whichever request started it.
   const discoverySeqRef = useRef(0)
   const appliedSeqRef = useRef(0)
-  const recoveryRef = useRef<{
-    readonly key: string
-    readonly epoch: number
-    readonly promise: Promise<string | null>
-  } | null>(null)
   const abortRead = useRef<AbortController | null>(null)
 
   /**
-   * Apply one discovery answer: refresh the list and identity map, keep the
-   * selected logical repository when its canonical root is still present under
-   * any Host identity, or report it missing once and fall back.
+   * Apply one discovery answer: refresh the list, keep the selected repository
+   * when its canonical root is still present under any Host identity, or
+   * report it missing once and fall back.
    * @param value - Host discovery answer.
    * @param preferId - identity to prefer when present, as after creating one.
    * @returns the selection after applying the answer.
    */
   const applyDiscovery = useCallback(
-    (value: RepositoriesResult, preferId?: string): AppliedDiscovery => {
+    (value: RepositoriesResult, preferId?: string): DiscoverySelection => {
       const list = Array.isArray(value.repositories)
         ? [...value.repositories].sort(byRelativePath)
         : []
@@ -174,9 +149,6 @@ export function useRepositoryDiscovery(
       const previousList = repositoriesRef.current
       const hadPrevious =
         previousKey !== null && previousList.some((entry) => entry.root === previousKey)
-      const byRoot = new Map<string, string>()
-      for (const entry of list) byRoot.set(entry.root, entry.repoId)
-      repoIdByRootRef.current = byRoot
       repositoriesRef.current = list
       setSessionDirectory(typeof value.sessionDirectory === 'string' ? value.sessionDirectory : '')
       setRepositories(list)
@@ -209,10 +181,9 @@ export function useRepositoryDiscovery(
         nextId = fallback?.repoId ?? null
       }
 
-      const lostEpoch = selectionEpochRef.current
-      if (nextKey !== previousKey) selectionEpochRef.current += 1
-      if (missingKey !== null && hadPrevious && missingHandledEpochRef.current !== lostEpoch) {
-        missingHandledEpochRef.current = lostEpoch
+      if (nextKey !== previousKey) missingReportedRef.current = false
+      if (missingKey !== null && hadPrevious && !missingReportedRef.current) {
+        missingReportedRef.current = true
         notifyRef.current(tRef.current('repositories.missing'), false)
       }
       selectedKeyRef.current = nextKey
@@ -225,7 +196,7 @@ export function useRepositoryDiscovery(
   )
 
   const reload = useCallback(
-    async (reloadOptions: ReloadRepositoriesOptions = {}): Promise<void> => {
+    async (reloadOptions: ReloadRepositoriesOptions = {}): Promise<DiscoverySelection | null> => {
       const token = guard.begin()
       abortRead.current?.abort()
       const controller = new AbortController()
@@ -237,73 +208,18 @@ export function useRepositoryDiscovery(
       const seq = ++discoverySeqRef.current
       try {
         const value = await call('repositories', undefined, { signal: controller.signal })
-        if (!guard.isCurrent(token)) return
-        if (seq <= appliedSeqRef.current) return
+        if (!guard.isCurrent(token)) return null
+        if (seq <= appliedSeqRef.current) return null
         appliedSeqRef.current = seq
-        applyDiscovery(value, reloadOptions.prefer)
+        return applyDiscovery(value, reloadOptions.prefer)
       } catch (error) {
-        if (controller.signal.aborted || isCancelledFailure(error) || !guard.isCurrent(token))
-          return
-        setFailure(toFailure(error))
+        if (!controller.signal.aborted && !isCancelledFailure(error) && guard.isCurrent(token)) {
+          setFailure(toFailure(error))
+        }
+        return null
       } finally {
         if (abortRead.current === controller) abortRead.current = null
         if (guard.isCurrent(token)) setLoading(false)
-      }
-    },
-    [applyDiscovery, call, guard],
-  )
-
-  const repoIdForRoot = useCallback((root: string): string | null => {
-    const known = repoIdByRootRef.current.get(root)
-    if (known !== undefined) return known
-    return selectedKeyRef.current === root ? selectedIdRef.current : null
-  }, [])
-
-  const isCurrentRepository = useCallback(
-    (root: string): boolean => selectedKeyRef.current === root,
-    [],
-  )
-
-  const recoverRepository = useCallback(
-    async (root: string, failedRepoId: string): Promise<string | null> => {
-      // A failure from a repository the panel already left must not rediscover
-      // or disturb the current selection.
-      if (selectedKeyRef.current !== root) return null
-      const currentId = selectedIdRef.current
-      if (currentId !== null && currentId !== failedRepoId) return currentId
-      const epoch = selectionEpochRef.current
-      const existing = recoveryRef.current
-      if (existing !== null && existing.key === root && existing.epoch === epoch) {
-        return existing.promise
-      }
-      const seq = ++discoverySeqRef.current
-      const promise = (async (): Promise<string | null> => {
-        let value: RepositoriesResult
-        try {
-          value = await call('repositories')
-        } catch {
-          // A failed discovery cannot prove the repository is gone; keep the
-          // selection and let the original failure surface.
-          return null
-        }
-        if (!guard.mounted()) return null
-        if (selectedKeyRef.current !== root || selectionEpochRef.current !== epoch) return null
-        if (seq > appliedSeqRef.current) {
-          appliedSeqRef.current = seq
-          const applied = applyDiscovery(value)
-          if (applied.key !== root) return null
-          return applied.repoId
-        }
-        // A newer discovery already applied; still recover the identity if it
-        // kept this repository under a different Host identity.
-        const latestId = repoIdByRootRef.current.get(root) ?? null
-        return latestId !== null && latestId !== failedRepoId ? latestId : null
-      })()
-      recoveryRef.current = { key: root, epoch, promise }
-      try {
-        return await promise
-      } finally {
-        if (recoveryRef.current?.promise === promise) recoveryRef.current = null
       }
     },
     [applyDiscovery, call, guard],
@@ -327,7 +243,6 @@ export function useRepositoryDiscovery(
       if (selectedIdRef.current === repoId) return
       const entry = repositoriesRef.current.find((candidate) => candidate.repoId === repoId)
       if (entry === undefined) return
-      if (selectedKeyRef.current !== entry.root) selectionEpochRef.current += 1
       selectedKeyRef.current = entry.root
       selectedIdRef.current = entry.repoId
       setSelectedRepositoryKey(entry.root)
@@ -346,8 +261,5 @@ export function useRepositoryDiscovery(
     truncated,
     reload,
     select,
-    repoIdForRoot,
-    isCurrentRepository,
-    recoverRepository,
   }
 }

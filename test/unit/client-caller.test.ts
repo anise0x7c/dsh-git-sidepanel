@@ -8,7 +8,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   bindRepository,
-  bindRepositoryTarget,
   CALL_CANCELLED_CODE,
   CALL_TIMEOUT_CODE,
   createCaller,
@@ -159,76 +158,6 @@ test('bindRepository forwards request options beside the repository identity', a
         repoId: 'repo-9',
       })
       assert.equal(captured[0]?.signal instanceof AbortSignal, true)
-    },
-  )
-})
-
-test('bindRepositoryTarget recovers one stale identity and retries the request', async () => {
-  const session = createCaller('session-1')
-  let currentId = 'repo-old'
-  const recoveries: string[] = []
-  const repository = bindRepositoryTarget(session, {
-    repoId: () => currentId,
-    active: () => true,
-    recover: async (failedRepoId) => {
-      recoveries.push(failedRepoId)
-      currentId = 'repo-new'
-      return currentId
-    },
-  })
-  await withFetch(
-    async (_url, init) => {
-      const body = JSON.parse(init.body) as { readonly repoId?: string }
-      if (body.repoId === 'repo-old') {
-        return new Response(
-          JSON.stringify({
-            ok: false,
-            error: { code: 'repository-not-found', message: 'gone' },
-          }),
-          { status: 404, headers: { 'content-type': 'application/json' } },
-        )
-      }
-      return okResponse({ ok: true })
-    },
-    async (captured) => {
-      const result = await repository('status')
-      assert.deepEqual(result, { ok: true })
-      assert.deepEqual(recoveries, ['repo-old'])
-      assert.deepEqual(
-        captured.map((entry) => JSON.parse(entry.body).repoId),
-        ['repo-old', 'repo-new'],
-      )
-    },
-  )
-})
-
-test('bindRepositoryTarget never recovers or retries for an inactive target', async () => {
-  const session = createCaller('session-1')
-  let recoveries = 0
-  const repository = bindRepositoryTarget(session, {
-    repoId: () => 'repo-old',
-    active: () => false,
-    recover: async () => {
-      recoveries += 1
-      return 'repo-new'
-    },
-  })
-  await withFetch(
-    async () =>
-      new Response(
-        JSON.stringify({
-          ok: false,
-          error: { code: 'repository-not-found', message: 'gone' },
-        }),
-        { status: 404, headers: { 'content-type': 'application/json' } },
-      ),
-    async (captured) => {
-      await assert.rejects(
-        repository('status'),
-        (error: unknown) => (error as { code?: unknown }).code === 'repository-not-found',
-      )
-      assert.equal(captured.length, 1)
-      assert.equal(recoveries, 0)
     },
   )
 })

@@ -101,8 +101,8 @@ export function apply(ctx: HostContext, config?: PluginConfig): () => void {
   // One registry per plugin instance: every panel of every Session shares the
   // watchers of a repository, and unloading the plugin closes all of them.
   const registry = createRepositoryWatchRegistry()
-  // One repository identity directory per plugin instance: identities stay
-  // stable across requests and are dropped when the plugin unloads.
+  // One repository identity key per plugin instance: identities stay stable
+  // across requests for this instance and stop authenticating when it unloads.
   const directory = createRepositoryDirectory()
   const disposeWatch = ctx.effect(() => () => registry.dispose(), 'git-sidepanel: repository watch')
 

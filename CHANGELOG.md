@@ -5,6 +5,10 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+- Keep repository identities stable while a plugin instance is loaded, rediscover
+  once after a plugin reload without losing the selected repository, draft, open
+  surfaces or open diff tabs, and drop the client-side identity-remapping
+  machinery.
 - Make operation prompts and the toolbar picker modal dialogs: keep the panel
   background inert and out of the accessibility tree, trap Tab and Shift+Tab
   inside the open prompt, handle Escape across the document with busy and IME

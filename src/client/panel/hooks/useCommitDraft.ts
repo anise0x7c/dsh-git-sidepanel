@@ -1,8 +1,8 @@
 /**
  * The commit-message draft, kept per stable repository key for the panel
  * lifetime. Switching away stashes the current text and switching back
- * restores it; a Host identity remap for the same repository keeps the draft,
- * and leaving the panel drops every draft.
+ * restores it; rediscovering the same canonical root after a plugin restart
+ * keeps the draft, and leaving the panel drops every draft.
  */
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'

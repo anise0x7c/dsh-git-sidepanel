@@ -1,6 +1,6 @@
 /**
- * Host repository discovery, bounded identity directory and repository-addressed
- * operations over real temporary Git fixtures.
+ * Host repository discovery, stateless authenticated identities and
+ * repository-addressed operations over real temporary Git fixtures.
  */
 import assert from 'node:assert/strict'
 import { execFile as execFileCallback } from 'node:child_process'
@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
+import { MAX_REPO_ID_LENGTH, MAX_REPOSITORY_IDS } from '../src/host/validation.ts'
 import type {
   RepositoriesResult,
   RepositoryEntry,
@@ -320,6 +321,12 @@ test('identities are isolated, stale and never resolved by a supplied path', asy
           const idB = discoveredB.repositories[0]?.repoId
           assert.ok(idA && idB)
           assert.notEqual(idA, idB)
+          assert.match(idA, /^[A-Za-z0-9_-]+$/)
+          assert.ok(!idA.includes(repoAReal), 'the identity does not carry the root path')
+          assert.ok(!idA.includes(basename(repoA)), 'the identity does not carry the root name')
+          const rawA = Buffer.from(idA, 'base64url')
+          assert.equal(rawA.includes(Buffer.from(repoAReal, 'utf8')), false)
+          assert.equal(rawA.includes(Buffer.from(basename(repoA), 'utf8')), false)
 
           const foreign = await rpc<StatusResult>(baseUrl, {
             sessionId: 'session-1',
@@ -370,15 +377,20 @@ test('identities are isolated, stale and never resolved by a supplied path', asy
 
           await git(repoA, 'init', '-q', '-b', 'main')
           const rediscovered = await discover(baseUrl, 'session-1')
-          const fresh = rediscovered.repositories[0]?.repoId
-          assert.ok(fresh)
-          assert.notEqual(fresh, idA, 'a recreated repository receives a new identity')
-          const staleAgain = await rpc<StatusResult>(baseUrl, {
+          const fresh = entryByRoot(rediscovered, repoAReal).repoId
+          assert.equal(
+            fresh,
+            idA,
+            'the same canonical root keeps its identity for this plugin instance',
+          )
+          const restored = await rpc<StatusResult>(baseUrl, {
             sessionId: 'session-1',
             op: 'status',
             repoId: idA,
           })
-          assert.equal(staleAgain.status, 404)
+          assert.equal(restored.status, 200)
+          assert.equal(restored.body.ok, true)
+          if (restored.body.ok) assert.equal(restored.body.value.repo.root, repoAReal)
         } catch (error) {
           reject(error)
         } finally {
@@ -388,6 +400,151 @@ test('identities are isolated, stale and never resolved by a supplied path', asy
         }
       })()
     })
+  })
+})
+
+test('identities are deterministic per Session, opaque and reject tampering and other instances', async () => {
+  const repository = await createRepository(tmpRoot, 'opaque')
+  const root = await realpath(repository)
+  let firstId = ''
+  const firstHost = createFakeContext(
+    repository,
+    {},
+    {
+      sessionDirectories: { 'session-2': repository },
+    },
+  )
+  await withHostServer(firstHost, async (baseUrl) => {
+    const listed = await discover(baseUrl, 'session-1')
+    const repeated = await discover(baseUrl, 'session-1')
+    const entry = entryByRoot(listed, root)
+    firstId = entry.repoId
+    assert.ok(firstId)
+    assert.equal(
+      entryByRoot(repeated, root).repoId,
+      firstId,
+      'repeated discovery returns the same identity',
+    )
+    assert.equal(firstId.includes(root), false)
+    assert.equal(firstId.includes(basename(repository)), false)
+    const raw = Buffer.from(firstId, 'base64url')
+    assert.equal(raw.includes(Buffer.from(root, 'utf8')), false)
+    assert.equal(raw.includes(Buffer.from(basename(repository), 'utf8')), false)
+
+    const otherSession = await discover(baseUrl, 'session-2')
+    const other = entryByRoot(otherSession, root)
+    assert.notEqual(
+      other.repoId,
+      firstId,
+      'the Session identity is bound into the repository identity',
+    )
+    const cross = await rpc<StatusResult>(baseUrl, {
+      sessionId: 'session-2',
+      op: 'status',
+      repoId: firstId,
+    })
+    assert.equal(cross.status, 404)
+    assert.equal(cross.body.ok, false)
+    if (!cross.body.ok) assert.equal(cross.body.error.code, 'repository-not-found')
+
+    const ownFirst = await rpc<StatusResult>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'status',
+      repoId: firstId,
+    })
+    const ownSecond = await rpc<StatusResult>(baseUrl, {
+      sessionId: 'session-2',
+      op: 'status',
+      repoId: other.repoId,
+    })
+    assert.equal(ownFirst.status, 200)
+    assert.equal(ownSecond.status, 200)
+    if (ownFirst.body.ok) assert.equal(ownFirst.body.value.repo.root, root)
+    if (ownSecond.body.ok) assert.equal(ownSecond.body.value.repo.root, root)
+
+    const middle = Math.floor(firstId.length / 2)
+    const flipped = `${firstId.slice(0, middle)}${firstId[middle] === 'A' ? 'B' : 'A'}${firstId.slice(middle + 1)}`
+    const tamperedIds = [flipped, firstId.slice(0, -1), `${firstId}A`]
+    for (const repoId of tamperedIds) {
+      const tampered = await rpc<StatusResult>(baseUrl, {
+        sessionId: 'session-1',
+        op: 'status',
+        repoId,
+      })
+      assert.equal(tampered.status, 404)
+      assert.equal(tampered.body.ok, false)
+      if (!tampered.body.ok) assert.equal(tampered.body.error.code, 'repository-not-found')
+    }
+  })
+
+  const secondHost = createFakeContext(repository)
+  await withHostServer(secondHost, async (baseUrl) => {
+    const listed = await discover(baseUrl, 'session-1')
+    const entry = entryByRoot(listed, root)
+    assert.notEqual(entry.repoId, firstId)
+    const stale = await rpc<StatusResult>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'status',
+      repoId: firstId,
+    })
+    assert.equal(stale.status, 404)
+    assert.equal(stale.body.ok, false)
+    if (!stale.body.ok) assert.equal(stale.body.error.code, 'repository-not-found')
+    const fresh = await rpc<StatusResult>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'status',
+      repoId: entry.repoId,
+    })
+    assert.equal(fresh.status, 200)
+    assert.equal(fresh.body.ok, true)
+    if (fresh.body.ok) assert.equal(fresh.body.value.repo.root, root)
+  })
+})
+
+test('the identity length and batch limits keep a full sync-states batch within the body bound', async () => {
+  const sessionDirectory = await mkdtemp(join(tmpRoot, 'identity-limits-'))
+  const host = createFakeContext(sessionDirectory)
+  await withHostServer(host, async (baseUrl) => {
+    const maximal = (index: number): string => {
+      const suffix = index.toString(36).padStart(4, '0')
+      return `${'A'.repeat(MAX_REPO_ID_LENGTH - suffix.length)}${suffix}`
+    }
+    const ids = Array.from({ length: MAX_REPOSITORY_IDS }, (_value, index) => maximal(index))
+    const sync = await rpc<{ actions: unknown[] }>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'repository-sync-states',
+      repoIds: ids,
+    })
+    assert.equal(sync.status, 200, 'a full batch of maximal identities fits the body bound')
+    assert.equal(sync.body.ok, true)
+    if (sync.body.ok) assert.deepEqual(sync.body.value.actions, [])
+
+    const tooMany = await rpc<unknown>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'repository-sync-states',
+      repoIds: [...ids, maximal(MAX_REPOSITORY_IDS)],
+    })
+    assert.equal(tooMany.status, 400)
+    assert.equal(tooMany.body.ok, false)
+    if (!tooMany.body.ok) assert.equal(tooMany.body.error.code, 'bad-request')
+
+    const oversized = await rpc<unknown>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'status',
+      repoId: 'A'.repeat(MAX_REPO_ID_LENGTH + 1),
+    })
+    assert.equal(oversized.status, 400)
+    assert.equal(oversized.body.ok, false)
+    if (!oversized.body.ok) assert.equal(oversized.body.error.code, 'bad-request')
+
+    const longest = await rpc<unknown>(baseUrl, {
+      sessionId: 'session-1',
+      op: 'status',
+      repoId: maximal(0),
+    })
+    assert.equal(longest.status, 404)
+    assert.equal(longest.body.ok, false)
+    if (!longest.body.ok) assert.equal(longest.body.error.code, 'repository-not-found')
   })
 })
 

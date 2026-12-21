@@ -208,7 +208,7 @@ const SYNC_STATE_WRITE_OPERATIONS = new Set([
  * @param ctx - Host context.
  * @param payload - validated request.
  * @param registry - repository watch registry owned by the route setup.
- * @param directory - repository identity directory owned by the plugin instance.
+ * @param directory - stateless repository identity issuer and resolver of the plugin instance.
  * @param config - configuration the plugin instance was applied with.
  * @returns operation value.
  */
@@ -270,7 +270,7 @@ export async function dispatch(
  * @param ctx - Host context.
  * @param payload - validated request.
  * @param registry - repository watch registry.
- * @param directory - repository identity directory.
+ * @param directory - stateless repository identity issuer and resolver.
  * @param cwd - resolved Session working directory.
  * @param sessionId - validated Session identity.
  * @param settings - AI commit settings captured for this request.
