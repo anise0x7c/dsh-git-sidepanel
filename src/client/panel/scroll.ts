@@ -1,9 +1,11 @@
 /**
- * Near-end detection for the panel's scrolling panes.
+ * Near-end detection and paging trigger for the panel's scrolling panes.
  *
  * Pure and DOM-free: the panel passes the scroll metrics of one pane, so the
  * rule stays unit-testable without a browser.
  */
+
+import type { UIEvent } from 'react'
 
 /** Distance from the end, in pixels, at which a pane starts loading its next page. */
 export const NEAR_END_PX = 24
@@ -28,4 +30,18 @@ export interface ScrollPosition {
  */
 export function isNearEnd(position: ScrollPosition): boolean {
   return position.scrollHeight - position.scrollTop - position.clientHeight <= NEAR_END_PX
+}
+
+/**
+ * Append the next page of earlier commits when the graph pane reaches its end.
+ * The loader ignores a request while a page is already on its way.
+ * @param event - scroll event of the graph pane.
+ * @param loadMore - append the next page of earlier commits.
+ */
+export function pageGraphOnScroll(
+  event: UIEvent<HTMLDivElement>,
+  loadMore: () => Promise<void>,
+): void {
+  if (!isNearEnd(event.currentTarget)) return
+  void loadMore()
 }

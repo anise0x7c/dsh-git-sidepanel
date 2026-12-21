@@ -4,10 +4,9 @@
  * rule the root binds to the graph pane. No requests happen here.
  */
 
-import type { Dispatch, RefObject, SetStateAction, UIEvent } from 'react'
+import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'
 import type { ChangeGroupMode } from '../change-groups.ts'
-import { isNearEnd } from '../scroll.ts'
 import { allSectionsCollapsed, DEFAULT_SPLIT_RATIO } from '../split.ts'
 import type { PanelViewsState, UsePanelViewsOptions } from './usePanelViews.ts'
 import { usePanelViews } from './usePanelViews.ts'
@@ -79,20 +78,6 @@ export function panelFoldState(
     workspaceRetainBody: workspaceCollapsed && !graphCollapsed,
     groupRetainBody: groupsCollapsed && !graphCollapsed && !workspaceCollapsed,
   }
-}
-
-/**
- * Append the next page of earlier commits when the graph pane reaches its end.
- * The loader ignores a request while a page is already on its way.
- * @param event - scroll event of the graph pane.
- * @param loadMore - append the next page of earlier commits.
- */
-export function pageGraphOnScroll(
-  event: UIEvent<HTMLDivElement>,
-  loadMore: () => Promise<void>,
-): void {
-  if (!isNearEnd(event.currentTarget)) return
-  void loadMore()
 }
 
 /**

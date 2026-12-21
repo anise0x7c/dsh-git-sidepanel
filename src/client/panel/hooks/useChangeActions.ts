@@ -6,8 +6,8 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isCancelledFailure, makeFailure, toFailure } from '../../data/caller.ts'
+import { useCallback, useState } from 'react'
+import { makeFailure, toFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type {
   ChangeEntry,
@@ -22,30 +22,10 @@ import type { CommitMode } from '../commit-mode.ts'
 import { commitAmends, commitSignsOff, commitStagesAll } from '../commit-mode.ts'
 import type { ConfirmState } from '../confirm.ts'
 import type { PanelRefs } from '../menu.ts'
-import { useCommitDraft } from './useCommitDraft.ts'
+import { useRequestGuard } from './guards.ts'
+import { useCommitSuggestion } from './useCommitSuggestion.ts'
 
-/** Upper bound of one generation request; the Host gives up after 60 s. */
-export const SUGGEST_TIMEOUT_MS = 75_000
-
-/**
- * Convert one generation failure for the action Toast.
- * @param error - rejected generation request.
- * @returns the failure to report, or null for a cancelled request.
- */
-function suggestFailure(error: unknown): Failure | null {
-  if (isCancelledFailure(error)) return null
-  const failure = toFailure(error)
-  return failure.code === 'timeout' ? { ...failure, code: 'model-timeout' } : failure
-}
-
-/**
- * Cancel one in-flight suggestion request.
- * @param ref - controller ref owned by the hook.
- */
-function abortSuggestion(ref: { current: AbortController | null }): void {
-  ref.current?.abort()
-  ref.current = null
-}
+export { SUGGEST_TIMEOUT_MS } from './useCommitSuggestion.ts'
 
 /** Options of one busy-locked action. */
 export interface PerformOptions<Result> {
@@ -96,6 +76,14 @@ export interface UseChangeActionsOptions {
   readonly setConfirm: (confirm: ConfirmState | null) => void
 }
 
+/** Commit-message suggestion controls exposed by the action state. */
+export interface CommitSuggestionControls {
+  /** Whether the model is writing the current commit message. */
+  readonly suggesting: boolean
+  /** Ask the session's model for a commit message and fill the box. */
+  readonly suggest: () => void
+}
+
 /** Action state and handlers. */
 export interface ChangeActionsState {
   /** Failed action. */
@@ -104,8 +92,6 @@ export interface ChangeActionsState {
   readonly setActionFailure: Dispatch<SetStateAction<Failure | null>>
   /** Active action name, or null. */
   readonly busy: string | null
-  /** Whether the model is writing the current commit message. */
-  readonly suggesting: boolean
   /** Commit message. */
   readonly message: string
   /** Update the commit message. */
@@ -118,8 +104,8 @@ export interface ChangeActionsState {
   readonly unstage: (entries: readonly ChangeEntry[]) => Promise<OkResult | undefined>
   /** Add one working-change path to the repository-root ignore file. */
   readonly ignore: (path: string, untracked?: boolean) => Promise<OkResult | undefined>
-  /** Ask the session's model for a commit message and fill the box. */
-  readonly suggest: () => void
+  /** Model-assisted commit-message suggestion controls. */
+  readonly suggestion: CommitSuggestionControls
   /** Commit the typed message in the requested mode; defaults to a plain commit. */
   readonly requestCommit: (mode?: CommitMode) => void
   /** Run the open confirmation. */
@@ -138,24 +124,17 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     options
   const [actionFailure, setActionFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [suggesting, setSuggesting] = useState(false)
-  const suggestingRef = useRef(false)
-  const repoIdRef = useRef(repoId)
-  const suggestAbort = useRef<AbortController | null>(null)
-  useLayoutEffect(() => {
-    repoIdRef.current = repoId
-  }, [repoId])
-  useEffect(() => () => abortSuggestion(suggestAbort), [])
-  const suggestEpochRef = useRef(0)
-  const { message, messageRef, setMessage } = useCommitDraft({
+  const { mounted } = useRequestGuard(refs)
+  const suggestion = useCommitSuggestion({
+    call,
     repoId,
-    onRepositoryChanged: () => {
-      abortSuggestion(suggestAbort)
-      suggestEpochRef.current += 1
-      suggestingRef.current = false
-      setSuggesting(false)
-    },
+    refs,
+    t,
+    files,
+    notify,
+    setActionFailure,
   })
+  const { message, setMessage, suggesting, suggest, invalidateSuggestion } = suggestion
   const perform = useCallback<Perform>(
     async (name, operation, actionOptions = {}) => {
       if (refs.busy.current !== null) return undefined
@@ -165,7 +144,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
       setActionFailure(null)
       try {
         const result = await operation()
-        if (!refs.mounted.current) return result
+        if (!mounted()) return result
         if (actionOptions.notice !== undefined) {
           notify(actionOptions.notice, true)
         }
@@ -174,7 +153,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
         if (actionOptions.graph === true) await loadGraph()
         return result
       } catch (error) {
-        if (refs.mounted.current) {
+        if (mounted()) {
           setActionFailure(toFailure(error))
           if (actionOptions.refreshOnFailure === true) await loadStatus({ silent: true })
         }
@@ -182,10 +161,10 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
       } finally {
         refs.busy.current = null
         refs.setBusy(null)
-        if (refs.mounted.current) setBusy(null)
+        if (mounted()) setBusy(null)
       }
     },
-    [refs, loadStatus, loadGraph, notify],
+    [refs, mounted, loadStatus, loadGraph, notify],
   )
 
   const stage = (entries: readonly ChangeEntry[]): Promise<OkResult | undefined> =>
@@ -196,51 +175,6 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     perform('ignore', () => call('ignore', { path }), {
       notice: t(untracked ? 'menu.ignored' : 'menu.ignoredTracked', { path }),
     })
-
-  const suggest = (): void => {
-    if (suggestingRef.current || refs.busy.current !== null || files.length === 0) return
-    suggestingRef.current = true
-    setSuggesting(true)
-    setActionFailure(null)
-    const typed = messageRef.current
-    const epoch = suggestEpochRef.current
-    const originRepoId = repoIdRef.current
-    void (async () => {
-      const controller = new AbortController()
-      suggestAbort.current?.abort()
-      suggestAbort.current = controller
-      try {
-        const result = await call('generate-commit-message', undefined, {
-          timeout: SUGGEST_TIMEOUT_MS,
-          signal: controller.signal,
-        })
-        if (!refs.mounted.current) return
-        if (
-          suggestEpochRef.current !== epoch ||
-          repoIdRef.current !== originRepoId ||
-          messageRef.current !== typed
-        )
-          return
-        if (result.message === '') return
-        setMessage(result.message)
-        notify(t('commit.suggestDone'), true, {
-          label: t('commit.suggestUndo'),
-          // Undo only restores the pre-generation draft while the box still
-          // holds the answer; text the user typed afterwards wins.
-          run: () => setMessage((current) => (current === result.message ? typed : current)),
-        })
-      } catch (error) {
-        const failure = suggestFailure(error)
-        if (refs.mounted.current && failure !== null) setActionFailure(failure)
-      } finally {
-        if (suggestAbort.current === controller) suggestAbort.current = null
-        if (suggestEpochRef.current === epoch) {
-          suggestingRef.current = false
-          if (refs.mounted.current) setSuggesting(false)
-        }
-      }
-    })()
-  }
 
   const runCommit = (mode: CommitMode, stageAll: boolean): void => {
     const amend = commitAmends(mode)
@@ -257,7 +191,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
       {
         graph: true,
         after: async (result: CommitResult) => {
-          suggestEpochRef.current += 1
+          invalidateSuggestion()
           setMessage('')
           notify(t('commit.done', { hash: result.commit ?? '' }), true)
           if (mode === 'commit-push' || mode === 'commit-sync') {
@@ -265,7 +199,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
               await call(mode === 'commit-push' ? 'push' : 'sync')
               notify(t(mode === 'commit-push' ? 'remote.pushDone' : 'remote.syncDone'), true)
             } catch (error) {
-              if (refs.mounted.current) setActionFailure(toFailure(error))
+              if (mounted()) setActionFailure(toFailure(error))
             }
           }
         },
@@ -299,14 +233,13 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     actionFailure,
     setActionFailure,
     busy,
-    suggesting,
     message,
     setMessage,
     perform,
     stage,
     unstage,
     ignore,
-    suggest,
+    suggestion: { suggesting, suggest },
     requestCommit,
     confirmAction,
   }

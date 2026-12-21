@@ -12,10 +12,11 @@
  * check in `useRepoStatus` stays in charge as the fallback.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isCancelledFailure } from '../../data/caller.ts'
 import type { RepositoryCall, SessionCall } from '../../types/domain.ts'
 import type { PanelRefs } from '../menu.ts'
+import { useRequestGuard } from './guards.ts'
 import { type SignalBaseline, type SignalHandlers, useWatchPoll } from './useWatchPoll.ts'
 
 /** Inputs of {@link useLiveUpdates}. */
@@ -114,7 +115,7 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
   useLayoutEffect(() => {
     if (repoId !== null) target.current = repoId
   }, [repoId])
-  const mounted = useCallback((): boolean => refs.mounted.current, [refs])
+  const { mounted } = useRequestGuard(refs)
 
   useEffect(() => {
     if (repoId === null) {
@@ -127,7 +128,7 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
     const subscribe = async (): Promise<void> => {
       try {
         const state = await call('watch', { panel: panelId }, { signal: controller.signal })
-        if (controller.signal.aborted || !refs.mounted.current) return
+        if (controller.signal.aborted || !mounted()) return
         baseline.current = { worktree: state.worktree, references: state.references }
         refs.watching.current = state.watching === true
         setWatching(state.watching === true)
@@ -142,7 +143,7 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
             error,
           )
         }
-        if (refs.mounted.current) {
+        if (mounted()) {
           baseline.current = null
           refs.watching.current = false
           setWatching(false)
@@ -153,7 +154,7 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
     return () => {
       controller.abort()
     }
-  }, [call, panelId, refs, repoId])
+  }, [call, panelId, refs, repoId, mounted])
 
   useWatchPoll({
     call,

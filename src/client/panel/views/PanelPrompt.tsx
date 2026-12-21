@@ -11,10 +11,7 @@ import { PickerPanel, type PickerPanelModel } from './PickerPanel.tsx'
 import { RemoteDialog } from './RemoteDialog.tsx'
 import { ScmDialog } from './ScmDialog.tsx'
 
-type RemotePromptProps = Pick<
-  RemoteActionsState,
-  'dialog' | 'remotes' | 'setName' | 'setUrl' | 'closeDialog' | 'submitDialog'
->
+type RemotePromptProps = RemoteActionsState
 type ReferencePromptProps = Pick<
   CommitMenuActionsState,
   'dialog' | 'setName' | 'setMessage' | 'closeDialog' | 'submitDialog'
@@ -44,14 +41,15 @@ export function PanelPrompt(props: PanelPromptProps): React.ReactElement | null 
   const { t, busy } = props
   switch (props.kind) {
     case 'remote': {
-      const { dialog, remotes, setName, setUrl, closeDialog, submitDialog } = props.model
+      const { form, menu } = props.model
+      const { dialog, setName, setUrl, closeDialog, submitDialog } = form
       if (dialog === null) return null
       return (
         <RemoteDialog
           key={`remote:${dialog.kind}`}
           t={t}
           branch={props.branch}
-          remotes={remotes ?? []}
+          remotes={menu.remotes ?? []}
           dialog={dialog}
           busyName={busy}
           onSelect={setName}
