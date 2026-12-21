@@ -2,12 +2,13 @@
  * Change list rows: grouping, file-type icons, status letters and the
  * Workspace header's list/tree view menu.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import { createElement } from 'react'
 import {
   LEGACY_CHANGE_SORT_KEY,
   LEGACY_CHANGE_VIEW_KEY,
@@ -29,6 +30,7 @@ import {
   disposeUiLifetimes,
   elementText,
   escapeKeydown,
+  fileOpenButton,
   finishMotion,
   hasClass,
   isElement,
@@ -43,11 +45,8 @@ afterEach(disposeUiLifetimes)
 await loadUiPanel()
 
 /** Stand-in for the host's file-type glyph; it draws the path it was given. */
-const HostFileTypeIcon: TestComponent = (props) => ({
-  type: 'svg',
-  props: { 'data-file-type': props.path },
-  children: [],
-})
+const HostFileTypeIcon: TestComponent = (props) =>
+  createElement('svg', { 'data-file-type': props.path })
 
 /** The Workspace section header that carries the view menu. */
 function workspaceHeader(mounted: MountedGit): TestElement {
@@ -111,9 +110,8 @@ async function openViewMenu(mounted: MountedGit): Promise<void> {
 /** Open the Source Control menu and expand its View & Sort choices. */
 async function openViewSubmenu(mounted: MountedGit): Promise<void> {
   await openViewMenu(mounted)
-  // The mini React runtime keeps a component's hook cells across an unmount,
-  // so a group expanded before the menu closed may still be expanded. Real
-  // React resets it; the helper works for both runtimes.
+  // Closing the menu unmounts its rows, so a reopened submenu starts collapsed;
+  // checking the committed state keeps this helper idempotent.
   if (viewSubmenu(mounted).props['aria-expanded'] === true) return
   mounted.harness.click(viewSubmenu(mounted))
   await mounted.harness.flush()
@@ -199,13 +197,29 @@ test('every flat file row puts its status letter at the row end', async () => {
     const children = row.children.filter(isElement)
     const first = children[0]
     assert.ok(first, `${label} renders element children`)
-    assert.ok(hasClass(first, 'dshgg-rowIcon'), `${label} starts with its file icon`)
+    assert.ok(hasClass(first, 'dshgg-fileOpen'), `${label} starts with its selection button`)
+    const open = first
+    const openChildren = open.children.filter(isElement)
+    const firstOpenChild = openChildren[0]
+    assert.ok(
+      firstOpenChild && hasClass(firstOpenChild, 'dshgg-rowIcon'),
+      `${label} starts its selection content with the file icon`,
+    )
+    assert.equal(
+      collectElements(open, (element) => element.type === 'button').length,
+      1,
+      `${label} keeps its action buttons outside the selection button`,
+    )
+    assert.equal(row.props.role, undefined, `${label} is not a second button role`)
+    assert.equal(row.props.tabIndex, undefined, `${label} is not a keyboard focus stop`)
+    assert.equal(row.props['aria-label'], undefined, `${label} names its selection button`)
     const last = children[children.length - 1]
     assert.ok(last, `${label} renders a final element`)
     assert.ok(hasClass(last, 'dshgg-status'), `${label} ends with its status letter`)
     const actions = children.findIndex((child) => hasClass(child, 'dshgg-fileActions'))
     assert.ok(actions >= 0, `${label} renders its action slot`)
     assert.ok(actions < children.length - 1, `${label} keeps its actions before the status letter`)
+    assert.ok(actions > 0, `${label} keeps its actions as siblings of the selection button`)
     return last
   }
 
@@ -236,6 +250,132 @@ test('every flat file row puts its status letter at the row end', async () => {
   const appStatus = assertStatusTrails(app, 'the app.js details row')
   assert.equal(appStatus.props['data-status'], 'M')
   assert.equal(elementText(appStatus), 'M')
+  await mounted.harness.dispose()
+})
+
+test('change rows separate the selection button from their inline action controls', async () => {
+  const mounted = await mountGit()
+  const unstaged = fileRows(mounted, 'src/app.js').at(-1)
+  assert.ok(unstaged, 'the unstaged file row is missing')
+  assert.equal(unstaged.props.role, undefined, 'the row container has no button role')
+  assert.equal(unstaged.props.tabIndex, undefined, 'the row container is not a keyboard focus stop')
+  assert.equal(unstaged.props['aria-label'], undefined, 'the row container carries no name')
+  assert.equal(unstaged.props.title, 'src/app.js', 'the row keeps its path tooltip')
+  const open = fileOpenButton(unstaged)
+  assert.equal(open.type, 'button', 'the selection control is a native button')
+  assert.equal(open.props.type, 'button', 'the selection control is a plain non-submit button')
+  assert.equal(open.props['aria-label'], 'status.modified src/app.js')
+  assert.equal(
+    collectElements(open, (element) => element.type === 'button').length,
+    1,
+    'the selection button contains no nested button',
+  )
+  const stage = buttonInside(unstaged, 'actions.stage')
+  const discard = buttonInside(unstaged, 'actions.discard')
+  assert.equal(
+    collectElements(open, (element) => element === stage).length,
+    0,
+    'Stage is a sibling of the selection button',
+  )
+  assert.equal(
+    collectElements(open, (element) => element === discard).length,
+    0,
+    'Discard is a sibling of the selection button',
+  )
+  const actions = unstaged.children
+    .filter(isElement)
+    .find((child) => hasClass(child, 'dshgg-fileActions'))
+  assert.ok(actions, 'the row renders its action strip')
+  assert.ok(actions.children.includes(stage), 'Stage sits directly in the action strip')
+  assert.ok(actions.children.includes(discard), 'Discard sits directly in the action strip')
+  const staged = fileRows(mounted, 'src/app.js')[0]
+  assert.ok(staged, 'the staged file row is missing')
+  const stagedOpen = fileOpenButton(staged)
+  const unstage = buttonInside(staged, 'actions.unstage')
+  assert.equal(
+    collectElements(stagedOpen, (element) => element === unstage).length,
+    0,
+    'Unstage is a sibling of the selection button',
+  )
+  await mounted.harness.dispose()
+})
+
+test('row selection and inline action controls keep independent activation', async () => {
+  const mounted = await mountGit()
+  const row = fileRows(mounted, 'src/app.js').at(-1)
+  assert.ok(row, 'the unstaged file row is missing')
+  const stage = buttonInside(row, 'actions.stage')
+  for (const key of ['Enter', ' ']) {
+    let prevented = false
+    mounted.harness.keydown(stage, {
+      key,
+      preventDefault: () => {
+        prevented = true
+      },
+    })
+    await mounted.harness.flush()
+    assert.equal(prevented, false, `keydown ${JSON.stringify(key)} on an action is not hijacked`)
+    assert.equal(
+      mounted.openedTabs.length,
+      0,
+      `keydown ${JSON.stringify(key)} on an action opens no diff`,
+    )
+  }
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'stage').length,
+    0,
+    'jsdom does not synthesize the native button click; Chromium covers that path',
+  )
+  mounted.harness.click(stage)
+  await mounted.harness.flush()
+  assert.deepEqual(mounted.calls.find((call) => call.op === 'stage')?.entries, [
+    { path: 'src/app.js' },
+  ])
+  assert.equal(mounted.openedTabs.length, 0, 'clicking an inline action opens no diff')
+
+  const refreshed = fileRows(mounted, 'src/app.js').at(-1)
+  assert.ok(refreshed, 'the refreshed unstaged row is missing')
+  mounted.harness.click(fileOpenButton(refreshed))
+  await mounted.harness.flush()
+  assert.equal(mounted.openedTabs.length, 1, 'clicking the selection button opens its diff')
+  assert.equal(mounted.openedTabs[0]?.options.params.path, 'src/app.js')
+  assert.equal(mounted.openedTabs[0]?.options.params.staged, false)
+
+  const second = fileRows(mounted, 'src/app.js').at(-1)
+  assert.ok(second, 'the unstaged row stays available')
+  mounted.harness.click(second)
+  await mounted.harness.flush()
+  assert.equal(mounted.openedTabs.length, 2, 'clicking the row surface also opens its diff')
+  await mounted.harness.dispose()
+})
+
+test('a busy operation disables inline actions but keeps the selection button usable', async () => {
+  const gate = deferred()
+  const mounted = await mountGit({ pending: { op: 'stage', until: gate.promise } })
+  const row = fileRows(mounted, 'src/app.js').at(-1)
+  assert.ok(row, 'the unstaged file row is missing')
+  mounted.harness.click(buttonInside(row, 'actions.stage'))
+  await mounted.harness.flush()
+  const busyRow = fileRows(mounted, 'src/app.js').at(-1)
+  assert.ok(busyRow, 'the row stays rendered while the write runs')
+  const busyStage = buttonInside(busyRow, 'actions.stage')
+  assert.equal(busyStage.props.disabled, true, 'the inline action is disabled while busy')
+  mounted.harness.click(busyStage)
+  await mounted.harness.flush()
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'stage').length,
+    1,
+    'clicking a disabled action starts no second write',
+  )
+  assert.equal(mounted.openedTabs.length, 0, 'the disabled action opens no diff')
+  const open = fileOpenButton(busyRow)
+  assert.equal(open.props.disabled, false, 'the selection button stays enabled while busy')
+  mounted.harness.click(open)
+  await mounted.harness.flush()
+  assert.equal(mounted.openedTabs.length, 1, 'the selection button still opens the diff while busy')
+  assert.equal(mounted.openedTabs[0]?.options.params.path, 'src/app.js')
+  gate.release()
+  await mounted.harness.flush()
   await mounted.harness.dispose()
 })
 
@@ -414,6 +554,16 @@ test('row actions carry rename sources for stage, unstage and discard', async ()
   const changedRow = rows[1]
   assert.ok(stagedRow)
   assert.ok(changedRow)
+  assert.equal(
+    fileOpenButton(stagedRow).props['aria-label'],
+    'status.renamed src/new.js',
+    'the staged rename selection button names the new path and status',
+  )
+  assert.equal(
+    fileOpenButton(changedRow).props['aria-label'],
+    'status.modified src/new.js',
+    'the unstaged rename selection button names the new path and status',
+  )
 
   mounted.harness.click(buttonInside(changedRow, 'actions.stage'))
   await mounted.harness.flush()

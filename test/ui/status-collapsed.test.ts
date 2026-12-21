@@ -7,7 +7,13 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { createStatus } from '../support/fixtures.ts'
-import { disposeUiLifetimes, hasClass, loadUiPanel, mountGit } from '../support/ui-panel.ts'
+import {
+  disposeUiLifetimes,
+  fileOpenButton,
+  hasClass,
+  loadUiPanel,
+  mountGit,
+} from '../support/ui-panel.ts'
 
 afterEach(disposeUiLifetimes)
 
@@ -45,7 +51,10 @@ test('a collapsed untracked listing is explained and its directory row stays saf
   )
   assert.ok(row, 'the collapsed directory row is rendered')
   assert.match(mounted.harness.text(), /batch\//)
-  mounted.harness.click(row)
+  const open = fileOpenButton(row)
+  assert.equal(open.props['aria-label'], 'status.untracked batch/')
+  assert.equal(row.props.role, undefined)
+  mounted.harness.click(open)
   await mounted.harness.flush()
   assert.equal(mounted.openedTabs.length, 0, 'a collapsed directory has no single-file diff')
   await mounted.harness.dispose()

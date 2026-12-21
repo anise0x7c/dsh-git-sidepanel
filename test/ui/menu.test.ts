@@ -1,7 +1,7 @@
 /**
  * Context-menu binding, commands and their effects.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -11,7 +11,7 @@ import type { HistoryResult } from '../../src/shared/git.ts'
 import { translate } from '../support/fake-ctx.ts'
 import { createMenuMock } from '../support/fake-menu.ts'
 import { createRepo, createStatus, HISTORY, STATUS } from '../support/fixtures.ts'
-import type { CapturedTarget, TestElement, TestEventTarget } from '../support/types.ts'
+import type { CapturedTarget, TestElement } from '../support/types.ts'
 import {
   buttonByText,
   buttonContaining,
@@ -19,8 +19,10 @@ import {
   createHarness,
   disposeUiLifetimes,
   elementOf,
+  fileOpenButton,
   finishMotion,
   floatingPanel,
+  focusedElement,
   lastTarget,
   loadComponents,
   loadUiPanel,
@@ -222,20 +224,21 @@ test('commit submenus run checkout, creation and confirmed deletion', async () =
     ],
   }
   const mounted = await mountGit({ history })
+  const doc = globalThis.document
   let focusRestores = 0
-  const invoker: TestEventTarget = {
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 22, bottom: 22 }),
-    isConnected: true,
-    focus: () => {
+  const onFocus = (event: FocusEvent): void => {
+    const target = event.target
+    if (target instanceof Element && target.closest('[class*="dshgg-graphRow_"]') !== null) {
       focusRestores += 1
-    },
+    }
   }
+  doc.addEventListener('focus', onFocus, true)
   const openMenu = async (): Promise<CapturedTarget> => {
     const row = mounted.harness.findAll((element) =>
       String(element.props?.className ?? '').includes('dshgg-graphRow'),
     )[0]
     assert.ok(row, 'no graph row rendered')
-    mounted.harness.contextmenu(row, { clientX: 1, clientY: 2, currentTarget: invoker })
+    mounted.harness.contextmenu(row, { clientX: 1, clientY: 2 })
     await mounted.harness.flush()
     return lastTarget(mounted.menu)
   }
@@ -310,7 +313,7 @@ test('commit submenus run checkout, creation and confirmed deletion', async () =
     false,
   )
   const cancel = buttonByText(mounted.harness, 'action.cancel')
-  assert.equal(cancel.props.autoFocus, true)
+  assert.equal(focusedElement(), cancel, 'Cancel takes initial focus')
   const dialog = mounted.harness.findAll((element) => element.props.role === 'alertdialog')[0]
   assert.ok(dialog)
   const describedBy = dialog.props['aria-describedby']
@@ -342,6 +345,7 @@ test('commit submenus run checkout, creation and confirmed deletion', async () =
     success: true,
   })
   assert.ok(mounted.calls.filter((call) => call.op === 'history').length >= 6)
+  doc.removeEventListener('focus', onFocus, true)
   await mounted.harness.dispose()
 })
 
@@ -459,16 +463,32 @@ test('the keyboard context-menu gesture binds the focused row', async () => {
       String(element.props?.className ?? '').includes('dshgg-fileRow') &&
       element.props?.title === 'src/app.js',
   )
-  mounted.harness.keydown(rows[rows.length - 1], { key: 'F10', shiftKey: true })
+  const row = rows[rows.length - 1]
+  assert.ok(row, 'the unstaged file row is missing')
+  assert.equal(row.props.role, undefined, 'the row container is not a button role')
+  assert.equal(row.props['aria-haspopup'], undefined, 'menu ARIA stays off the plain row')
+  const openButton = fileOpenButton(row)
+  assert.equal(openButton.props['aria-haspopup'], 'menu')
+  mounted.harness.keydown(openButton, { key: 'F10', shiftKey: true })
   assert.equal(mounted.menu.opens.length, 1)
   const open = mounted.menu.opens[0]
   assert.ok(open, 'the keyboard gesture bound no menu target')
   assert.equal(open.target.value.path, 'src/app.js')
   assert.equal(open.target.value.kind, 'file')
-  // Enter still opens the diff instead of a menu.
-  mounted.harness.keydown(rows[rows.length - 1], { key: 'Enter' })
+  // Enter on the native selection button stays a diff activation, not a menu.
+  let prevented = false
+  mounted.harness.keydown(openButton, {
+    key: 'Enter',
+    preventDefault: () => {
+      prevented = true
+    },
+  })
   assert.equal(mounted.menu.opens.length, 1)
-  assert.equal(mounted.openedTabs.length, 1)
+  assert.equal(prevented, false, 'the row does not hijack Enter with a custom key handler')
+  assert.equal(mounted.openedTabs.length, 0, 'jsdom does not synthesize the native button click')
+  mounted.harness.click(openButton)
+  await mounted.harness.flush()
+  assert.equal(mounted.openedTabs.length, 1, 'the selection button opens the diff')
   await mounted.harness.dispose()
 })
 
@@ -596,9 +616,9 @@ test('a busy panel rejects a menu command without a second write', async () => {
   )
   const row = rows[rows.length - 1]
   assert.ok(row)
-  mounted.harness.click(buttonInside(row, 'actions.stage'))
   mounted.harness.contextmenu(row)
   const target = lastTarget(mounted.menu)
+  mounted.harness.click(buttonInside(row, 'actions.stage'))
   await runMenuAction(mounted.components, target, 'stage')
   assert.deepEqual(mounted.components.notifications, [{ text: 'menu.busy', success: false }])
   assert.equal(

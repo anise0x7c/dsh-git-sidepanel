@@ -102,8 +102,22 @@
   cursor: default;
 }
 
+/* The checked-out branch is unavailable without looking washed out: it keeps
+ * the current-branch accent and full contrast, and its disabled surface never
+ * takes the hover fill. A running write still disables every row. */
 .pickerRow[aria-current="true"] {
   color: var(--dsw-alias-state-business-primary);
+}
+
+.pickerRow[aria-current="true"]:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .pickerRow:disabled:hover {
+    background: transparent;
+  }
 }
 
 .pickerIcon {

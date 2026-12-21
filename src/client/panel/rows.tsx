@@ -142,50 +142,60 @@ export function FileRow<Entry extends FileRowEntry>(
     }
   }
   const title = entry.origPath === undefined ? entry.path : `${entry.origPath} → ${entry.path}`
-  const keyboard = {
-    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault()
-        props.onOpen(entry)
-      }
-    },
-  }
   const menuTrigger = typeof props.menuTrigger === 'function' ? props.menuTrigger : null
-  const rowProps: Record<string, unknown> =
+  const triggerProps =
     menuTrigger === null || props.menuTarget === undefined
-      ? keyboard
-      : menuTrigger(props.menuTarget, { ...keyboard, 'aria-haspopup': 'menu' })
+      ? null
+      : menuTrigger(props.menuTarget, { 'aria-haspopup': 'menu' })
+  // The selection button owns the keyboard gesture and menu ARIA; the row
+  // surface only forwards pointer context-menu gestures so a right-click
+  // anywhere on the row still opens the same menu.
+  const rowMenuProps: Record<string, unknown> =
+    triggerProps !== null && typeof triggerProps.onContextMenu === 'function'
+      ? { onContextMenu: triggerProps.onContextMenu }
+      : {}
+  const openButtonProps: Record<string, unknown> =
+    triggerProps === null ? {} : { ...triggerProps, 'aria-haspopup': 'menu' }
   const paddingLeft =
     props.indent === undefined && props.depth === undefined
       ? undefined
       : `${6 + (props.indent ?? 0) + (props.depth ?? 0) * ROW_INDENT}px`
+  const label = `${props.t(statusKey(letter))} ${entry.path}${entry.untrackedDirectory === true ? '/' : ''}`
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the row's key handler arrives through its menu-trigger props.
-    // biome-ignore lint/a11y/useSemanticElements: the row keeps the shared row layout and its host menu trigger.
+    // biome-ignore lint/a11y/noStaticElementInteractions: the row surface is a pointer convenience; its selection button owns keyboard activation.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation lives on the nested selection button.
     <div
       className={cx(controls.row, controls.fileRow)}
-      role='button'
-      tabIndex={0}
-      aria-label={`${props.t(statusKey(letter))} ${entry.path}${entry.untrackedDirectory === true ? '/' : ''}`}
       title={title}
       onClick={() => props.onOpen(entry)}
-      {...rowProps}
+      {...rowMenuProps}
       {...(paddingLeft === undefined ? {} : { style: { paddingLeft } })}
     >
-      <span className={controls.rowIcon}>
-        <HostFileIcon path={entry.path} size={16} />
-      </span>
-      <span className={controls.fileName}>{displayName}</span>
-      {entry.origPath === undefined ? null : (
-        <span className={controls.fileArrow} title={entry.origPath}>
-          {`\u2190 ${splitPath(entry.origPath).name}`}
+      <button
+        type='button'
+        className={controls.fileOpen}
+        aria-label={label}
+        onClick={(event) => {
+          event.stopPropagation()
+          props.onOpen(entry)
+        }}
+        {...openButtonProps}
+      >
+        <span className={controls.rowIcon}>
+          <HostFileIcon path={entry.path} size={16} />
         </span>
-      )}
-      {dir === '' || props.showDirectory === false ? null : (
-        <span className={controls.fileDir} title={entry.path}>
-          {dir}
-        </span>
-      )}
+        <span className={controls.fileName}>{displayName}</span>
+        {entry.origPath === undefined ? null : (
+          <span className={controls.fileArrow} title={entry.origPath}>
+            {`\u2190 ${splitPath(entry.origPath).name}`}
+          </span>
+        )}
+        {dir === '' || props.showDirectory === false ? null : (
+          <span className={controls.fileDir} title={entry.path}>
+            {dir}
+          </span>
+        )}
+      </button>
       <span className={controls.fileActions}>{actionButtons}</span>
       <span className={controls.status} data-status={letter}>
         {letter}

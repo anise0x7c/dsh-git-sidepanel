@@ -1,7 +1,7 @@
 /**
  * Graph header controls, toolbar progress and the repository/branch picker.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -22,6 +22,7 @@ import {
   escapeKeydown,
   finishMotion,
   floatingPanel,
+  focusedElement,
   graphHeaderButton,
   graphSection,
   hasClass,
@@ -49,7 +50,7 @@ function decorativeIconGlyph(element: TestElement, label: string): string {
   assert.ok(svg)
   assert.equal(
     svg.props['aria-hidden'],
-    true,
+    'true',
     `${label} keeps its glyph hidden from assistive technology`,
   )
   assert.equal(svg.props.focusable, false, `${label} keeps its glyph out of the tab order`)
@@ -63,12 +64,42 @@ test('the toolbar picker applies a branch at once and stays open until Close', a
   mounted.harness.click(pickerChip(mounted))
   await mounted.harness.flush()
   assert.ok(mounted.calls.some((call) => call.op === 'branches'))
-  mounted.harness.click(buttonContaining(mounted.harness, 'main'))
+  const branchRows = (): TestElement[] => pickerRows(mounted, 'branch.heading')
+  assert.deepEqual(
+    branchRows().map((row) => elementText(row)),
+    ['main', 'feature/sidebar'],
+    'the branch column lists the checked-out branch beside the others',
+  )
+  const currentBranch = branchRows()[0]
+  assert.ok(currentBranch)
+  assert.equal(currentBranch.props['aria-current'], 'true', 'the checked-out branch is marked')
+  assert.equal(currentBranch.props.disabled, true, 'the checked-out branch is unavailable')
+  const [check] = collectElements(currentBranch, (element) =>
+    hasClass(element, 'dshgg-pickerCheck'),
+  )
+  assert.ok(check, 'the checked-out branch keeps its check slot')
+  assert.equal(
+    collectElements(check, (element) => element.type === 'svg').length,
+    1,
+    'the checked-out branch keeps its check glyph',
+  )
+  const branchReadsBeforeNoop = mounted.calls.filter((call) => call.op === 'branches').length
+  mounted.harness.click(currentBranch)
   await mounted.harness.flush()
   assert.equal(
     mounted.calls.filter((call) => call.op === 'checkout').length,
     0,
-    'choosing the checked-out branch runs no checkout',
+    'the unavailable checked-out branch runs no checkout',
+  )
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'branches').length,
+    branchReadsBeforeNoop,
+    'the unavailable checked-out branch does not refresh the list',
+  )
+  assert.equal(
+    pickerChip(mounted).props['aria-expanded'],
+    true,
+    'activating the checked-out branch keeps the panel open',
   )
   const branchReads = mounted.calls.filter((call) => call.op === 'branches').length
   const feature = buttonContaining(mounted.harness, 'feature/sidebar')
@@ -204,6 +235,22 @@ test('the toolbar picker switches repositories at once and keeps the panel open'
     ['beta-main', 'beta-feature'],
     'the branch column shows the applied repository branches',
   )
+  const appliedBranches = pickerRows(mounted, 'branch.heading')
+  assert.equal(
+    appliedBranches[0]?.props['aria-current'],
+    'true',
+    'the checked-out branch in the new repository is marked',
+  )
+  assert.equal(
+    appliedBranches[0]?.props.disabled,
+    true,
+    'the checked-out branch in the new repository is unavailable',
+  )
+  assert.equal(
+    appliedBranches[1]?.props.disabled,
+    false,
+    'the other branch in the new repository stays selectable',
+  )
   assert.equal(
     mounted.calls.filter((call) => call.op === 'branches').at(-1)?.repoId,
     'repo-b',
@@ -267,7 +314,7 @@ test('the toolbar picker opens the shared floating panel with both groups', asyn
   assert.doesNotMatch(elementText(footer), /action\.confirm/, 'choices apply without confirm')
   const filter = dialogInput(mounted, 'picker.filter')
   assert.ok(filter, 'the panel opens with a filter field')
-  assert.equal(filter.props.autoFocus, true, 'the filter field takes focus instead of Close')
+  assert.equal(focusedElement(), filter, 'the filter field takes focus instead of Close')
   const [columns] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-pickerColumns'))
   assert.ok(columns, 'the picker lays its sections out in columns')
   assert.equal(
@@ -419,7 +466,9 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
     hasClass(element, 'dshgg-sectionHeader'),
   )
   assert.ok(header, 'no graph section header rendered')
-  assert.equal(header.props.onContextMenu, undefined, 'the graph header has no context menu')
+  const headerMenuOpens = mounted.menu.opens.length
+  mounted.harness.contextmenu(header, { clientX: 3, clientY: 4 })
+  assert.equal(mounted.menu.opens.length, headerMenuOpens, 'the graph header has no context menu')
   assert.equal(header.props['aria-haspopup'], undefined)
   assert.equal(
     graphHeaderButton(mounted, 'menu.more').props.title,
@@ -765,10 +814,20 @@ test('the toolbar picker filters both columns and rows are one keyboard stop eac
     'true',
     'the checked-out branch is marked',
   )
+  assert.equal(
+    branches().find((row) => elementText(row) === 'main')?.props.disabled,
+    true,
+    'the checked-out branch is unavailable',
+  )
+  assert.equal(
+    branches().find((row) => elementText(row) === 'feature/sidebar')?.props.disabled,
+    false,
+    'another local branch stays selectable',
+  )
   assert.deepEqual(
     branches().map((row) => row.props.tabIndex),
-    [0, -1, -1, -1, -1],
-    'the branch list is one tab stop with one active row',
+    [-1, 0, -1, -1, -1],
+    'the branch list is one tab stop on its first available row',
   )
 
   const input = dialogInput(mounted, 'picker.filter')
@@ -811,6 +870,12 @@ test('the toolbar picker filters both columns and rows are one keyboard stop eac
     assert.ok(row, 'no active picker row')
     return row
   }
+  const filterField = (): TestElement => {
+    const field = dialogInput(mounted, 'picker.filter')
+    assert.ok(field, 'no picker filter field')
+    return field
+  }
+  assert.equal(active(), 1, 'the checker skips the unavailable checked-out branch')
   let prevented = false
   mounted.harness.keydown(activeRow(), {
     key: 'ArrowDown',
@@ -820,13 +885,17 @@ test('the toolbar picker filters both columns and rows are one keyboard stop eac
   })
   await mounted.harness.flush()
   assert.ok(prevented, 'arrow keys stay inside the list')
-  assert.equal(active(), 1, 'ArrowDown moves the active row')
+  assert.equal(active(), 2, 'ArrowDown moves to the next available row')
   mounted.harness.keydown(activeRow(), { key: 'End' })
   await mounted.harness.flush()
   assert.equal(active(), 4, 'End jumps to the last row')
   mounted.harness.keydown(activeRow(), { key: 'Home' })
   await mounted.harness.flush()
-  assert.equal(active(), 0, 'Home returns to the first row')
+  assert.equal(
+    active(),
+    1,
+    'Home returns to the first available row, skipping the checked-out branch',
+  )
   let returned = false
   mounted.harness.keydown(activeRow(), {
     key: 'ArrowUp',
@@ -835,8 +904,119 @@ test('the toolbar picker filters both columns and rows are one keyboard stop eac
     },
   })
   await mounted.harness.flush()
-  assert.ok(returned, 'ArrowUp from the first row is handled')
-  assert.equal(active(), 0, 'ArrowUp from the first row stays there')
+  assert.ok(returned, 'ArrowUp from the first available row is handled')
+  assert.equal(active(), 1, 'ArrowUp from the first available row stays there')
+  assert.equal(focusedElement(), filterField(), 'ArrowUp returns focus to the filter field')
+  mounted.harness.click(buttonContaining(mounted.harness, 'action.close'))
+  await mounted.harness.dispose()
+})
+
+test('the toolbar picker filter and arrows skip the unavailable checked-out branch', async () => {
+  const mounted = await mountGit({
+    branches: createBranches(['main', 'release']),
+  })
+  const chip = (): TestElement => pickerChip(mounted)
+  const branchRows = (): TestElement[] => pickerRows(mounted, 'branch.heading')
+  mounted.harness.click(chip())
+  await mounted.harness.flush()
+  assert.equal(branchRows()[0]?.props.disabled, true, 'the checked-out branch is unavailable')
+  assert.equal(branchRows()[0]?.props['aria-current'], 'true', 'the checked-out branch is marked')
+  assert.deepEqual(
+    branchRows().map((row) => row.props.tabIndex),
+    [-1, 0],
+    'the roving tab stop starts on the first available row',
+  )
+  const input = dialogInput(mounted, 'picker.filter')
+  assert.ok(input)
+  mounted.harness.change(input, 'a')
+  await mounted.harness.flush()
+  assert.deepEqual(
+    branchRows().map((row) => elementText(row)),
+    ['main', 'release'],
+    'the filter matches the unavailable checked-out branch beside an available one',
+  )
+  assert.equal(
+    pickerRows(mounted, 'sections.repositories').length,
+    0,
+    'the repository column has no match for this filter',
+  )
+  mounted.harness.focus(input)
+  let prevented = false
+  mounted.harness.keydown(input, {
+    key: 'ArrowDown',
+    preventDefault: () => {
+      prevented = true
+    },
+  })
+  await mounted.harness.flush()
+  assert.ok(prevented, 'ArrowDown from the filter is handled')
+  assert.equal(
+    focusedElement(),
+    branchRows()[1],
+    'ArrowDown from the filter lands on the first available branch row',
+  )
+  mounted.harness.keydown(focusedElement() ?? input, { key: 'Home' })
+  await mounted.harness.flush()
+  assert.equal(focusedElement(), branchRows()[1], 'Home skips the unavailable checked-out branch')
+  let returned = false
+  mounted.harness.keydown(focusedElement() ?? input, {
+    key: 'ArrowUp',
+    preventDefault: () => {
+      returned = true
+    },
+  })
+  await mounted.harness.flush()
+  assert.ok(returned, 'ArrowUp from the first available row is handled')
+  assert.equal(
+    focusedElement(),
+    input,
+    'ArrowUp from the first available row returns to the filter',
+  )
+
+  mounted.harness.change(input, 'main')
+  await mounted.harness.flush()
+  assert.deepEqual(
+    branchRows().map((row) => elementText(row)),
+    ['main'],
+    'the filter can leave only the checked-out branch row',
+  )
+  assert.equal(
+    branchRows()[0]?.props.disabled,
+    true,
+    'the remaining current branch stays unavailable',
+  )
+  assert.deepEqual(
+    branchRows().map((row) => row.props.tabIndex),
+    [-1],
+    'a column with no available row keeps no tab stop',
+  )
+  assert.equal(pickerRows(mounted, 'sections.repositories').length, 0)
+  mounted.harness.focus(input)
+  mounted.harness.keydown(input, { key: 'ArrowDown' })
+  await mounted.harness.flush()
+  assert.equal(
+    focusedElement(),
+    input,
+    'ArrowDown stays on the filter when no row is available instead of faking activation',
+  )
+
+  mounted.harness.change(input, '')
+  await mounted.harness.flush()
+  assert.deepEqual(
+    branchRows().map((row) => row.props.tabIndex),
+    [-1, 0],
+    'clearing the filter restores the first available row tab stop',
+  )
+  mounted.harness.focus(input)
+  mounted.harness.keydown(input, { key: 'ArrowDown' })
+  await mounted.harness.flush()
+  const firstAvailable = focusedElement()
+  assert.ok(firstAvailable && hasClass(firstAvailable, 'dshgg-pickerRow'))
+  assert.equal(
+    elementText(firstAvailable),
+    'repo',
+    'ArrowDown from the filter lands on the first available row across columns',
+  )
   mounted.harness.click(buttonContaining(mounted.harness, 'action.close'))
   await mounted.harness.dispose()
 })

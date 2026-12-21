@@ -1,7 +1,7 @@
 /**
  * Diff tab and the panel-level empty and failure states.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
@@ -14,6 +14,7 @@ import {
   buttonByText,
   createHarness,
   disposeUiLifetimes,
+  fileOpenButton,
   loadComponents,
   loadUiPanel,
   mountGit,
@@ -31,7 +32,9 @@ test('a changed file opens a diff tab with its addressing parameters', async () 
       element.props?.title === 'src/app.js',
   )
   assert.ok(rows.length >= 2)
-  mounted.harness.click(rows[rows.length - 1])
+  const row = rows[rows.length - 1]
+  assert.ok(row)
+  mounted.harness.click(fileOpenButton(row))
   const opened = mounted.openedTabs[0]
   assert.ok(opened, 'no diff tab was opened')
   assert.equal(opened.kind, 'dsh-git-sidepanel-diff')

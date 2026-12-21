@@ -1,12 +1,14 @@
 /**
  * Commit details card, its folder tree and its dismissal.
  *
- * Mounts the built bundle over the shared mini React harness and asserts
+ * Mounts the built bundle over the shared real ReactDOM/DOM harness and asserts
  * what the Host receives; see `support/ui-panel.ts` for the fixture.
  */
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import * as React from 'react'
+import { inertValue } from '../../src/client/panel/inert.ts'
 import type { CommitDetails } from '../../src/shared/git.ts'
 import { COMMIT_DETAILS } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
@@ -18,6 +20,7 @@ import {
   disposeUiLifetimes,
   elementText,
   escapeKeydown,
+  fileOpenButton,
   finishMotion,
   floatingPanel,
   graphRows,
@@ -123,6 +126,32 @@ test('commit details render the changed files as a collapsed folder tree', async
     }),
     ['D', 'A', 'M', 'M'],
     'file rows keep the status letters their change entries carry',
+  )
+  for (const [index, row] of fileRows.entries()) {
+    assert.equal(row.props.role, undefined, `details row ${index} is not a button role`)
+    assert.equal(row.props.tabIndex, undefined, `details row ${index} is not a focus stop`)
+    assert.equal(
+      collectElements(row, (element) => element.type === 'button').length,
+      1,
+      `details row ${index} has exactly one selection button`,
+    )
+    const open = fileOpenButton(row)
+    assert.equal(open.props.type, 'button', `details row ${index} uses a native button`)
+    assert.equal(
+      collectElements(open, (element) => element.type === 'button').length,
+      1,
+      `details row ${index} nests no button in its selection button`,
+    )
+  }
+  assert.deepEqual(
+    fileRows.map((row) => fileOpenButton(row).props['aria-label']),
+    [
+      'status.deleted docs/gone.md',
+      'status.added src/util/deep/b.ts',
+      'status.modified src/app.js',
+      'status.modified top.md',
+    ],
+    'details selection buttons keep the status-and-path accessible names',
   )
   const [count] = collectElements(card, (element) => hasClass(element, 'dshgg-sectionCount'))
   assert.ok(count, 'the files header keeps its count')
@@ -334,7 +363,14 @@ test('View Details shows a commit and a file opens the commit diff', async () =>
     (element) => hasClass(element, 'dshgg-fileRow') && element.props?.title === 'src/app.js',
   )
   assert.equal(fileRows.length, 1, 'the changed file is listed once')
-  mounted.harness.click(fileRows[0])
+  const commitFileRow = fileRows[0]
+  assert.ok(commitFileRow, 'the changed file row is missing')
+  assert.equal(
+    fileOpenButton(commitFileRow).props['aria-label'],
+    'status.modified src/app.js',
+    'the commit file selection button carries the row accessible name',
+  )
+  mounted.harness.click(fileOpenButton(commitFileRow))
   const opened = mounted.openedTabs.at(-1)
   assert.ok(opened)
   assert.equal(opened.kind, 'dsh-git-sidepanel-diff')
@@ -509,17 +545,26 @@ test('a hidden tab does not close its details card on Escape', async () => {
   )
 })
 
-test('the built card still passes a string inert attribute to a React 18 Host', async () => {
-  const mounted = await mountGit({ reactVersion: '18.3.1' })
+test('the built card drives inert through real React 19 and the pure rule keeps the React 18 value', async () => {
+  // Real React 18 rendering is covered by the installed-DSH contract matrix
+  // (profile 0.2.2); the portable harness runs the real bundled React 19.
+  assert.equal(inertValue(React.version), true, 'the bundled React is 19 or newer')
+  assert.equal(inertValue('18.3.1'), '', 'React 18 receives the string form it supports')
+  const mounted = await mountGit()
   await openCommitDetails(mounted)
   const [underlay] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-content'))
   assert.ok(underlay)
-  assert.equal(underlay.props.inert, '')
+  assert.equal(underlay.props.inert, true)
+  assert.equal(
+    underlay.domNode?.hasAttribute('inert'),
+    true,
+    'the underlay carries the real attribute',
+  )
   mounted.harness.click(buttonByLabel(mounted.harness, 'commitDetails.back'))
   await mounted.harness.flush()
   const [leaving] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-commitMotion'))
   assert.ok(leaving)
-  assert.equal(leaving.props.inert, '')
+  assert.equal(leaving.props.inert, true)
 })
 
 test('reopening details during exit keeps the new card after the old exit deadline', async () => {
