@@ -9,6 +9,7 @@
  * The Session label key is an addressing namespace behind the route fence, not
  * caller authentication.
  */
+import { randomBytes } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { RepositoriesResult } from '../shared/git.ts'
@@ -92,6 +93,10 @@ async function canonical(path: string): Promise<string | null> {
  */
 export function createRepositoryDirectory(): RepositoryDirectory {
   const sessions = new Map<string, SessionRepositories>()
+  // A per-instance prefix keeps an identity issued by an earlier plugin
+  // instance from ever naming a different repository after a reload: stale
+  // identities from another instance are unknown here, not silently reused.
+  const instance = randomBytes(9).toString('base64url')
   let nextId = 0
 
   /**
@@ -159,7 +164,7 @@ export function createRepositoryDirectory(): RepositoryDirectory {
       if (!oldest.done) remove(session, oldest.value)
     }
     nextId += 1
-    const repoId = `repo-${nextId.toString(36)}`
+    const repoId = `repo-${instance}-${nextId.toString(36)}`
     session.byId.set(repoId, root)
     session.byRoot.set(root, repoId)
     return repoId

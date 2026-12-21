@@ -1,15 +1,16 @@
 /**
- * The commit-message draft, kept per repository identity for the panel
+ * The commit-message draft, kept per stable repository key for the panel
  * lifetime. Switching away stashes the current text and switching back
- * restores it; leaving the panel drops every draft.
+ * restores it; a Host identity remap for the same repository keeps the draft,
+ * and leaving the panel drops every draft.
  */
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /** Inputs of {@link useCommitDraft}. */
 export interface UseCommitDraftOptions {
-  /** Selected repository identity, or null outside a repository. */
-  readonly repoId: string | null
+  /** Stable selected repository key, or null outside a repository. */
+  readonly repositoryKey: string | null
   /** Called after the active identity changes and the draft was restored. */
   readonly onRepositoryChanged: () => void
 }
@@ -30,11 +31,11 @@ export interface CommitDraftState {
  * @returns current draft text, its ref and its setter.
  */
 export function useCommitDraft(options: UseCommitDraftOptions): CommitDraftState {
-  const { repoId, onRepositoryChanged } = options
+  const { repositoryKey, onRepositoryChanged } = options
   const [message, setMessageState] = useState('')
   const messageRef = useRef('')
   const drafts = useRef(new Map<string, string>())
-  const owner = useRef<string | null>(repoId)
+  const owner = useRef<string | null>(repositoryKey)
   const changed = useRef(onRepositoryChanged)
   useLayoutEffect(() => {
     changed.current = onRepositoryChanged
@@ -47,14 +48,14 @@ export function useCommitDraft(options: UseCommitDraftOptions): CommitDraftState
 
   useEffect(() => {
     const previous = owner.current
-    if (previous === repoId) return
+    if (previous === repositoryKey) return
     if (previous !== null) drafts.current.set(previous, messageRef.current)
-    const next = repoId === null ? '' : (drafts.current.get(repoId) ?? '')
-    owner.current = repoId
+    const next = repositoryKey === null ? '' : (drafts.current.get(repositoryKey) ?? '')
+    owner.current = repositoryKey
     changed.current()
     messageRef.current = next
     setMessageState(next)
-  }, [repoId])
+  }, [repositoryKey])
 
   return { message, messageRef, setMessage }
 }

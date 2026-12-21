@@ -28,8 +28,8 @@ export interface UseScmListsOptions {
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
-  /** Selected repository identity. */
-  readonly repoId: string | null
+  /** Stable selected repository key. */
+  readonly repositoryKey: string | null
   /** Whether the toolbar menu is open. Opening is the lazy-read trigger. */
   readonly open: boolean
 }
@@ -48,12 +48,12 @@ export interface ScmListsState {
  * @returns the lists and their re-read.
  */
 export function useScmLists(options: UseScmListsOptions): ScmListsState {
-  const { call, refs, repo, repoId, open } = options
+  const { call, refs, repo, repositoryKey, open } = options
   const [lists, setLists] = useState<ScmMenuData>(EMPTY_SCM_MENU_DATA)
   const generation = useRepositoryGeneration({
     root: repo === null ? null : repo.root,
     call,
-    repoId,
+    repoId: repositoryKey,
   })
   const guard = useRequestGuard(refs)
   const abortRound = useRef<AbortController | null>(null)

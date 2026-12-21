@@ -6,16 +6,19 @@ import { changeRowLetter } from '../change-groups.ts'
 
 /**
  * Build the Host tab commands for worktree and historical diffs. Every tab
- * carries the repository identity it was opened from; the display root stays
- * beside it only for copy actions.
+ * carries the Host identity it was opened from and the stable canonical root
+ * that identifies the originating repository across Host identity changes;
+ * the display root stays beside them only for copy actions.
  * @param actions - the tab's navigation actions.
  * @param repoId - selected Host-assigned repository identity.
+ * @param repositoryKey - stable canonical root of the selected repository.
  * @param repoRoot - display-only repository root.
  * @returns the two diff openers.
  */
 export function usePanelDiffTabs(
   actions: SidebarRightTabActions,
   repoId: string,
+  repositoryKey: string | null,
   repoRoot: string | undefined,
 ) {
   const openDiff = useCallback(
@@ -30,11 +33,12 @@ export function usePanelDiffTabs(
           status: changeRowLetter(entry, mode),
           origPath: entry.origPath,
           repoId,
+          ...(repositoryKey === null ? {} : { repositoryKey }),
           cwd: repoRoot,
         },
       })
     },
-    [actions, repoId, repoRoot],
+    [actions, repoId, repositoryKey, repoRoot],
   )
   const openFileAtCommit = useCallback(
     (commit: Pick<CommitSummary, 'oid' | 'shortOid'>, entry: CommitFileRow): void => {
@@ -46,11 +50,12 @@ export function usePanelDiffTabs(
           status: entry.letter,
           origPath: entry.origPath,
           repoId,
+          ...(repositoryKey === null ? {} : { repositoryKey }),
           cwd: repoRoot,
         },
       })
     },
-    [actions, repoId, repoRoot],
+    [actions, repoId, repositoryKey, repoRoot],
   )
   return { openDiff, openFileAtCommit }
 }

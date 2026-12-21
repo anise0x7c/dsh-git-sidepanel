@@ -41,8 +41,8 @@ export interface UseRemoteActionsOptions {
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
-  /** Selected repository identity. */
-  readonly repoId: string | null
+  /** Stable selected repository key. */
+  readonly repositoryKey: string | null
   /** Busy-locked action wrapper. */
   readonly perform: Perform
   /** Record a failure the panel reports through the native Toast. */
@@ -161,7 +161,14 @@ export function useRemoteActions(options: UseRemoteActionsOptions): RemoteAction
     isCurrentIntent,
     finishIntent,
   } = options
-  const list = useRemoteList({ call, refs, t, repo, repoId: options.repoId, menuOpen })
+  const list = useRemoteList({
+    call,
+    refs,
+    t,
+    repo,
+    repositoryKey: options.repositoryKey,
+    menuOpen,
+  })
   const formOrigin = useRef<FocusTarget | null>(null)
   const captureFormOrigin = (): void => {
     formOrigin.current = resolveFocusOrigin()

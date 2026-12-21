@@ -83,6 +83,17 @@ partition SHALL keep the selected repository, loaded list and collapse state
 without rediscovering or blocking on a running write. An open diff tab SHALL
 stay bound to the repository it opened from.
 
+When the Host reissues the identity of a repository that still exists under the
+same canonical root, the panel SHALL treat it as the same repository: keep it
+selected, preserve its draft, open surfaces and repository disclosure state,
+address the Host with the new identity, and report no unavailable repository.
+A late stale-identity failure SHALL NOT clear or replace the current selection
+or add another unavailable-repository notice, and each selection SHALL report
+an unavailable repository at most once. When the selected repository is
+actually removed, leaves the allowed repository scope or is no longer in the
+Host's discovery list, the panel SHALL report that it is unavailable and fall
+back to the default repository or the no-repository state.
+
 **New Repository...** SHALL ask only for the initial branch and object hash
 algorithm (SHA-1 by default, SHA-256 offered), write only Git metadata without
 starter files or a commit, select the new repository, and leave existing
@@ -108,6 +119,12 @@ identity is addressing rather than caller authentication, so a trusted local
 caller that names another Session reaches that Session's directory and
 identities; the per-Session identity table itself keeps one Session's
 repository identity from resolving under another Session label.
+Host-assigned identities may change when the plugin instance reloads, its
+identity table evicts an entry or the repository is rediscovered; the panel may
+match an entry from Host discovery or status by its canonical root to keep
+local state and open tabs attached to the same repository, but every
+repository operation still addresses a current Host-assigned identity and the
+Host still rechecks it.
 
 #### Scenario: Default selection and no-repository state
 
@@ -124,6 +141,25 @@ repository identity from resolving under another Session label.
   - **THEN** transient surfaces close, the second repository's summary, changes
     and graph load, and returning restores the first repository's draft while
     late answers from either repository are ignored
+
+#### Scenario: Host reissues the selected repository's identity
+
+- **GIVEN** the selected repository still exists under the same canonical root
+- **WHEN** the Host assigns that repository a new identity after a plugin
+  instance reload, identity eviction or rediscovery, and requests carrying the
+  old identity fail as unavailable
+- **THEN** the panel keeps the same repository selected, preserves its draft,
+  open surfaces and disclosure state, silently uses the new identity, and
+  reports no unavailable repository, even when several old-identity failures
+  arrive late
+
+#### Scenario: Selected repository is really unavailable
+
+- **GIVEN** a repository is selected
+- **WHEN** it is deleted, leaves the allowed scope or disappears from the
+  Host's discovery list
+- **THEN** the panel reports it as unavailable once for that selection and
+  falls back to the default repository or the no-repository state
 
 #### Scenario: New status arrives before history
 

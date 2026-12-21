@@ -63,6 +63,7 @@ export function usePanelScm(options: UsePanelScmOptions): PanelScmState {
     t,
     call,
     sessionCall,
+    repositoryKey: repositories.selectedRepositoryKey,
     repoId: repositories.selectedRepoId,
     repositoriesVisible: views.repositories,
     refs,

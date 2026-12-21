@@ -7,7 +7,7 @@
 
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { bindRepository, makeFailure } from '../../data/caller.ts'
+import { bindRepositoryTarget, makeFailure } from '../../data/caller.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type {
   ChangeEntry,
@@ -101,28 +101,34 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
     notify,
     t,
   })
-  const invalidateRef = useRef<() => void>(() => {})
-  useLayoutEffect(() => {
-    invalidateRef.current = repositories.invalidate
-  }, [repositories.invalidate])
-  const { selectedRepoId } = repositories
+  const {
+    selectedRepoId,
+    selectedRepositoryKey,
+    repoIdForRoot,
+    isCurrentRepository,
+    recoverRepository,
+  } = repositories
   const repositoryCall = useMemo<RepositoryCall>(
     () =>
-      selectedRepoId === null
+      selectedRepositoryKey === null
         ? noRepositoryCall
-        : bindRepository(sessionCall, selectedRepoId, () => invalidateRef.current()),
-    [sessionCall, selectedRepoId],
+        : bindRepositoryTarget(sessionCall, {
+            repoId: () => repoIdForRoot(selectedRepositoryKey),
+            active: () => isCurrentRepository(selectedRepositoryKey),
+            recover: (failedRepoId) => recoverRepository(selectedRepositoryKey, failedRepoId),
+          }),
+    [sessionCall, selectedRepositoryKey, repoIdForRoot, isCurrentRepository, recoverRepository],
   )
   const statusState = useRepoStatus({
     call: repositoryCall,
-    repoId: selectedRepoId,
+    repositoryKey: selectedRepositoryKey,
     menuTrigger,
     panelId,
     visible,
     refs,
   })
   const { status, loadStatus } = statusState
-  const history = useHistory({ call: repositoryCall, refs, repoId: selectedRepoId })
+  const history = useHistory({ call: repositoryCall, refs, repositoryKey: selectedRepositoryKey })
   const { graph, refreshReferences, loadGraph } = history
 
   const reloadHistory = useCallback(async (): Promise<void> => {
@@ -136,12 +142,12 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
   useLayoutEffect(() => {
     resetRef.current = options.onRepositoryChanged
   }, [options.onRepositoryChanged])
-  const previousSelected = useRef(selectedRepoId)
+  const previousSelected = useRef(selectedRepositoryKey)
   useEffect(() => {
-    if (previousSelected.current === selectedRepoId) return
-    previousSelected.current = selectedRepoId
+    if (previousSelected.current === selectedRepositoryKey) return
+    previousSelected.current = selectedRepositoryKey
     resetRef.current()
-  }, [selectedRepoId])
+  }, [selectedRepositoryKey])
 
   const repo = status?.repo ?? null
   const sessionDirectory = repositories.sessionDirectory ?? undefined
@@ -169,7 +175,8 @@ export function usePanelRepository(options: UsePanelRepositoryOptions): PanelRep
     sessionCall,
     panelId,
     visible,
-    repoId: selectedRepoId,
+    repositoryKey: selectedRepositoryKey,
+    targetRepoId: selectedRepoId,
     refs,
     onWorktreeChange: handleWorktreeChange,
     onReferencesChange: handleReferencesChange,

@@ -17,6 +17,8 @@ type RepositoryMenuEvent =
 
 /** Inputs of {@link useRepositoryMenu}. */
 export interface UseRepositoryMenuOptions extends UseScmActionsOptions {
+  /** Current Host-assigned identity of the selected repository. */
+  readonly repoId: string | null
   /** Whether the Repositories partition is shown. */
   readonly repositoriesVisible: boolean
   /** The panel's currently open menu. */

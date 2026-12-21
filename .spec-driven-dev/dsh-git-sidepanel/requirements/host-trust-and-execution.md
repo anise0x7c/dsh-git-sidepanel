@@ -9,7 +9,9 @@ use SHALL recheck that the target still exists and remains within the allowed
 scope: the repository containing the Session directory or one below it.
 Unknown, foreign or removed identities SHALL fail with a dedicated
 repository-not-found result without a path fallback or revealing another
-directory.
+directory. An identity issued by an earlier plugin instance or evicted from the
+identity table SHALL remain unknown after the Host restarts or rediscovers its
+repository under a new identity, rather than resolving to any repository.
 
 The local routes SHALL use the Host's owner-Peer (or equivalent Connection)
 admission and the local trust fence as their caller boundary. Session and
@@ -139,6 +141,14 @@ guarantees.
 - **WHEN** a request names an unknown, foreign or removed repository identity
 - **THEN** the Host answers repository-not-found without falling back to a
   path or writing to the old directory
+
+#### Scenario: Identity from an earlier plugin instance
+
+- **WHEN** a request names a repository identity issued before the plugin
+  instance was reloaded while the same repository is rediscovered with a new
+  identity
+- **THEN** the Host answers repository-not-found for the old identity without
+  resolving the repository's directory, and serves the rediscovered identity
 
 #### Scenario: Valid, unknown and malformed Session identities
 

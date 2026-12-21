@@ -31,7 +31,7 @@ export interface WatchPollOptions {
   readonly call: RepositoryCall
   readonly panelId: string
   readonly visible: boolean
-  readonly repoId: string | null
+  readonly repositoryKey: string | null
   readonly refs: PanelRefs
   readonly watching: boolean
   readonly baseline: { current: SignalBaseline | null }
@@ -50,7 +50,7 @@ export function useWatchPoll(options: WatchPollOptions): void {
     call,
     panelId,
     visible,
-    repoId,
+    repositoryKey,
     refs,
     watching,
     baseline,
@@ -69,7 +69,7 @@ export function useWatchPoll(options: WatchPollOptions): void {
   }, [])
 
   useEffect(() => {
-    if (!visible || repoId === null) return undefined
+    if (!visible || repositoryKey === null) return undefined
     let active = true
     const controller = new AbortController()
 
@@ -152,7 +152,7 @@ export function useWatchPoll(options: WatchPollOptions): void {
     call,
     panelId,
     refs,
-    repoId,
+    repositoryKey,
     baseline,
     fallbackWarned,
     handlers,

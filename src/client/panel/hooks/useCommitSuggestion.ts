@@ -1,6 +1,6 @@
 /**
  * Commit-message drafting and model-assisted suggestion for the selected
- * repository. The draft is kept per repository identity; a suggestion request
+ * repository. The draft is kept per stable repository key; a suggestion request
  * is tagged with its repository epoch and draft so a stale answer never
  * overwrites text the user typed after starting it.
  */
@@ -22,8 +22,8 @@ export const SUGGEST_TIMEOUT_MS = 75_000
 export interface UseCommitSuggestionOptions {
   /** Panel RPC caller. */
   readonly call: RepositoryCall
-  /** Selected repository identity, keying the commit-message draft. */
-  readonly repoId: string | null
+  /** Stable selected repository key, keying the commit-message draft. */
+  readonly repositoryKey: string | null
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Locale binder. */
@@ -76,19 +76,19 @@ function abortSuggestion(ref: { current: AbortController | null }): void {
  * @returns the draft, its setters and the suggestion state.
  */
 export function useCommitSuggestion(options: UseCommitSuggestionOptions): CommitSuggestionState {
-  const { call, repoId, refs, t, files, notify, setActionFailure } = options
+  const { call, repositoryKey, refs, t, files, notify, setActionFailure } = options
   const { mounted } = useRequestGuard(refs)
   const [suggesting, setSuggesting] = useState(false)
   const suggestingRef = useRef(false)
-  const repoIdRef = useRef(repoId)
+  const repositoryKeyRef = useRef(repositoryKey)
   const suggestAbort = useRef<AbortController | null>(null)
   const suggestEpochRef = useRef(0)
   useLayoutEffect(() => {
-    repoIdRef.current = repoId
-  }, [repoId])
+    repositoryKeyRef.current = repositoryKey
+  }, [repositoryKey])
   useEffect(() => () => abortSuggestion(suggestAbort), [])
   const { message, messageRef, setMessage } = useCommitDraft({
-    repoId,
+    repositoryKey,
     onRepositoryChanged: () => {
       abortSuggestion(suggestAbort)
       suggestEpochRef.current += 1
@@ -104,7 +104,7 @@ export function useCommitSuggestion(options: UseCommitSuggestionOptions): Commit
     setActionFailure(null)
     const typed = messageRef.current
     const epoch = suggestEpochRef.current
-    const originRepoId = repoIdRef.current
+    const originRepositoryKey = repositoryKeyRef.current
     void (async () => {
       const controller = new AbortController()
       suggestAbort.current?.abort()
@@ -117,7 +117,7 @@ export function useCommitSuggestion(options: UseCommitSuggestionOptions): Commit
         if (!mounted()) return
         if (
           suggestEpochRef.current !== epoch ||
-          repoIdRef.current !== originRepoId ||
+          repositoryKeyRef.current !== originRepositoryKey ||
           messageRef.current !== typed
         )
           return

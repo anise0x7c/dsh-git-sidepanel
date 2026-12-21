@@ -87,6 +87,29 @@ type SendOperation = <Result>(
   options?: CallOptions,
 ) => Promise<Result>
 
+/**
+ * One logical repository behind a repository caller.
+ *
+ * The panel keys its state and open tabs by a stable repository root, while
+ * the Host assigns a fresh `repoId` whenever its plugin instance or identity
+ * table changes. A target reads the current Host identity on every request and
+ * recovers it through Host discovery when a request names a stale one.
+ */
+export interface RepositoryTarget {
+  /** Current Host-assigned identity for this logical repository, or null. */
+  readonly repoId: () => string | null
+  /** Whether this target still names the panel's current repository. */
+  readonly active: () => boolean
+  /**
+   * Resolve a replacement Host identity after the Host rejected one.
+   * @param failedRepoId - identity the failed request carried.
+   * @param failure - the `repository-not-found` failure the Host answered.
+   * @returns the replacement identity, or null when the repository is gone or
+   * the target no longer names the current selection.
+   */
+  readonly recover: (failedRepoId: string, failure: CallerFailure) => Promise<string | null>
+}
+
 /** The raw sender behind each Session call, so a repository caller can bind an identity. */
 const senders = new WeakMap<SessionCall, SendOperation>()
 
@@ -191,6 +214,19 @@ function createSend(sessionId: string): SendOperation {
 }
 
 /**
+ * Whether one thrown value is the Host's dedicated stale-identity failure.
+ * @param error - value caught from a caller request.
+ * @returns true for a `repository-not-found` failure.
+ */
+function isRepositoryNotFound(error: unknown): error is CallerFailure {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    (error as { readonly code?: unknown }).code === 'repository-not-found'
+  )
+}
+
+/**
  * Build the RPC caller addressed to one Session identity.
  * @param sessionId - Session whose working directory the Host uses.
  * @returns caller for discovery, clone, creation, output and AI commit helpers.
@@ -206,8 +242,59 @@ export function createCaller(sessionId: string): SessionCall {
 }
 
 /**
- * Bind one repository identity to the Session caller, adding `repoId` to every
- * repository-scoped request.
+ * Bind one logical repository target to the Session caller. Every request
+ * carries the target's current Host identity; when the Host rejects it as
+ * stale, the caller asks the target to recover the identity and retries the
+ * request once. A failure from an inactive target never triggers recovery or a
+ * retry, so a late answer from a previous repository cannot disturb the
+ * current one.
+ * @param session - Session-addressed caller with its raw sender.
+ * @param target - current identity, activity and recovery of one logical repository.
+ * @returns caller for the repository-scoped operations.
+ */
+export function bindRepositoryTarget(
+  session: SessionCall,
+  target: RepositoryTarget,
+): RepositoryCall {
+  const send = senders.get(session)
+  if (send === undefined) {
+    throw new Error('The repository caller must bind a caller created by createCaller.')
+  }
+  return (async (
+    op: Parameters<RepositoryCall>[0],
+    ...args: [Record<string, unknown>?, CallOptions?]
+  ): Promise<unknown> => {
+    const payload = args[0] ?? {}
+    const callOptions = args[1]
+    const firstId = target.repoId()
+    if (firstId === null) {
+      throw makeFailure('no-repository', 'No Git repository is selected.')
+    }
+    try {
+      return await send(op, { ...payload, repoId: firstId }, callOptions)
+    } catch (error) {
+      if (!isRepositoryNotFound(error) || !target.active()) throw error
+      const failure = error
+      const currentId = target.repoId()
+      let nextId: string | null = null
+      try {
+        nextId =
+          currentId !== null && currentId !== firstId
+            ? currentId
+            : await target.recover(firstId, failure)
+      } catch {
+        // A failed recovery keeps the Host's original explanation.
+        throw error
+      }
+      if (nextId === null || nextId === firstId || !target.active()) throw error
+      return await send(op, { ...payload, repoId: nextId }, callOptions)
+    }
+  }) as RepositoryCall
+}
+
+/**
+ * Bind one fixed repository identity to the Session caller, adding `repoId` to
+ * every repository-scoped request.
  * @param session - Session-addressed caller with its raw sender.
  * @param repoId - Host-assigned repository identity.
  * @param onInvalid - called once when the Host reports the identity is stale.
@@ -218,26 +305,12 @@ export function bindRepository(
   repoId: string,
   onInvalid?: (failure: CallerFailure) => void,
 ): RepositoryCall {
-  const send = senders.get(session)
-  if (send === undefined) {
-    throw new Error('The repository caller must bind a caller created by createCaller.')
-  }
-  return (async (
-    op: Parameters<RepositoryCall>[0],
-    ...args: [Record<string, unknown>?, CallOptions?]
-  ): Promise<unknown> => {
-    try {
-      return await send(op, { ...(args[0] ?? {}), repoId }, args[1])
-    } catch (error) {
-      if (
-        onInvalid !== undefined &&
-        error !== null &&
-        typeof error === 'object' &&
-        (error as { readonly code?: unknown }).code === 'repository-not-found'
-      ) {
-        onInvalid(error as CallerFailure)
-      }
-      throw error
-    }
-  }) as RepositoryCall
+  return bindRepositoryTarget(session, {
+    repoId: () => repoId,
+    active: () => true,
+    recover: async (_failedRepoId, failure) => {
+      onInvalid?.(failure)
+      return null
+    },
+  })
 }

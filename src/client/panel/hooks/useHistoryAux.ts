@@ -21,7 +21,7 @@ export interface UseHistoryAuxOptions {
   readonly guard: RequestGuard
   readonly identity: string
   readonly identityRef: { readonly current: string }
-  readonly repoId: string | null
+  readonly repositoryKey: string | null
   readonly requests: { current: HistoryRequests }
   readonly offset: { current: number }
   readonly moreInFlight: { current: boolean }
@@ -46,7 +46,7 @@ export function useHistoryAux(options: UseHistoryAuxOptions): HistoryAuxLoaders 
     guard,
     identity,
     identityRef,
-    repoId,
+    repositoryKey,
     requests,
     offset,
     moreInFlight,
@@ -55,7 +55,7 @@ export function useHistoryAux(options: UseHistoryAuxOptions): HistoryAuxLoaders 
   } = options
 
   const refreshReferences = useCallback(async (): Promise<GraphReferences | null> => {
-    if (repoId === null) return null
+    if (repositoryKey === null) return null
     const requestIdentity = identity
     const token = guard.current()
     requests.current.references?.abort()
@@ -85,11 +85,11 @@ export function useHistoryAux(options: UseHistoryAuxOptions): HistoryAuxLoaders 
     } finally {
       if (requests.current.references === controller) requests.current.references = null
     }
-  }, [call, guard, identity, identityRef, repoId, requests, setState])
+  }, [call, guard, identity, identityRef, repositoryKey, requests, setState])
 
   const loadMore = useCallback(async (): Promise<void> => {
     if (
-      repoId === null ||
+      repositoryKey === null ||
       !guard.mounted() ||
       moreInFlight.current ||
       current.graphLoading ||
@@ -175,7 +175,7 @@ export function useHistoryAux(options: UseHistoryAuxOptions): HistoryAuxLoaders 
     guard,
     identity,
     identityRef,
-    repoId,
+    repositoryKey,
     requests,
     offset,
     moreInFlight,

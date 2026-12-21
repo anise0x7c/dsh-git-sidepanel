@@ -594,7 +594,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
             status: 409,
             json: async () => ({
               ok: false,
-              error: { code: 'git-command-failed', message: 'git said no' },
+              error: {
+                code: options.failCode ?? 'git-command-failed',
+                message: options.failMessage ?? 'git said no',
+              },
             }),
           }
         }
@@ -646,7 +649,10 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
             status: 409,
             json: async () => ({
               ok: false,
-              error: { code: 'git-command-failed', message: 'git said no' },
+              error: {
+                code: options.failCode ?? 'git-command-failed',
+                message: options.failMessage ?? 'git said no',
+              },
             }),
           }
         }

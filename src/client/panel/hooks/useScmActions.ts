@@ -56,8 +56,8 @@ export interface UseScmActionsOptions {
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
-  /** Selected repository identity. */
-  readonly repoId: string | null
+  /** Stable selected repository key. */
+  readonly repositoryKey: string | null
   /** Whether the toolbar menu is open. Opening is the lazy-read trigger. */
   readonly open: boolean
   /** Ask the panel to open or close the toolbar menu. */
@@ -124,7 +124,13 @@ export interface ScmActionsState {
 export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
   const { t, call, sessionCall, refs, repo, open, onOpenChange, perform, onReferencesChanged } =
     options
-  const lists: ScmListsState = useScmLists({ call, refs, repo, repoId: options.repoId, open })
+  const lists: ScmListsState = useScmLists({
+    call,
+    refs,
+    repo,
+    repositoryKey: options.repositoryKey,
+    open,
+  })
   const formTrigger = useRef<FocusTarget | null>(null)
 
   // Every SCM form opens through one entry point, so it can remember the

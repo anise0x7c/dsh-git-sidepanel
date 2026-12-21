@@ -107,6 +107,11 @@ is the `engines.dsh` range in `package.json`.
   fallback and owner-Peer shapes in the contract check.
 - Run the portable gate on Ubuntu, Windows and macOS, and run the Chromium
   browser E2E smoke in CI.
+- Keep the selected repository, commit draft, open surfaces, disclosure state
+  and open diff tabs attached to the repository's canonical root when the Host
+  reissues its identity after a plugin reload, eviction or rediscovery, recover
+  stale identities silently without a false unavailable-repository notice, and
+  still report and fall back when the repository is really removed.
 
 ## 1.7.0
 

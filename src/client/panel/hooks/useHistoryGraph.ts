@@ -22,7 +22,7 @@ export interface UseHistoryGraphOptions {
   readonly guard: RequestGuard
   readonly identity: string
   readonly identityRef: { readonly current: string }
-  readonly repoId: string | null
+  readonly repositoryKey: string | null
   readonly requests: { current: HistoryRequests }
   readonly offset: { current: number }
   readonly moreInFlight: { current: boolean }
@@ -35,11 +35,20 @@ export interface UseHistoryGraphOptions {
  * @returns the graph loader.
  */
 export function useHistoryGraph(options: UseHistoryGraphOptions): () => Promise<void> {
-  const { call, guard, identity, identityRef, repoId, requests, offset, moreInFlight, setState } =
-    options
+  const {
+    call,
+    guard,
+    identity,
+    identityRef,
+    repositoryKey,
+    requests,
+    offset,
+    moreInFlight,
+    setState,
+  } = options
 
   return useCallback(async (): Promise<void> => {
-    if (repoId === null) {
+    if (repositoryKey === null) {
       guard.invalidate()
       abortHistoryRequests(requests.current)
       offset.current = 0
@@ -123,5 +132,5 @@ export function useHistoryGraph(options: UseHistoryGraphOptions): () => Promise<
     } finally {
       if (requests.current.graph === controller) requests.current.graph = null
     }
-  }, [call, guard, identity, identityRef, repoId, requests, offset, moreInFlight, setState])
+  }, [call, guard, identity, identityRef, repositoryKey, requests, offset, moreInFlight, setState])
 }

@@ -159,7 +159,9 @@ function toolbarItem(mounted: MountedGit, label: string): TestElement {
 function repoRow(mounted: MountedGit, repoId: string): TestElement {
   const names: Record<string, string> = {
     'repo-a': 'alpha',
+    'repo-a2': 'alpha',
     'repo-b': 'beta',
+    'repo-b2': 'beta',
     'repo-deep': 'deep',
     'repo-z': 'zeta',
   }
@@ -1671,6 +1673,172 @@ test('manual refresh reloads repositories and falls back once when the selection
   await mounted.harness.dispose()
 })
 
+test('a rediscovered identity keeps the selection, draft and open details without a missing notice', async () => {
+  const form = viewForm({ repositories: true, workspace: true, graph: true })
+  const mounted = await mountGit({
+    preferenceForm: form,
+    repositoryPages: pages([REPO_A], [{ ...REPO_A, repoId: 'repo-a2' }]),
+    statusPages: [STATUS_A],
+    historyPages: [HISTORY_A],
+    commitDetails: COMMIT_DETAILS,
+  })
+  await mounted.harness.flush()
+  assert.equal(repoSelected(mounted, 'repo-a'), true)
+  mounted.harness.change(commitBox(mounted.harness), 'Draft survives')
+  await mounted.harness.flush()
+  await openCommitDetails(mounted)
+  commitCard(mounted.harness)
+
+  mounted.harness.click(toolbarButton(mounted, 'refresh'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+
+  assert.equal(
+    mounted.components.notifications.filter(
+      (notification) => notification.text === 'repositories.missing',
+    ).length,
+    0,
+    'the same repository root with a new identity is not reported as missing',
+  )
+  assert.equal(repositoryRows(mounted).length, 1)
+  assert.equal(repoSelected(mounted, 'repo-a2'), true)
+  assert.equal(commitBox(mounted.harness)?.props.value, 'Draft survives')
+  assert.ok(
+    commitCard(mounted.harness),
+    'the open details card stays mounted across the identity change',
+  )
+
+  mounted.harness.click(toolbarButton(mounted, 'refresh'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a2')
+  assert.equal(lastCall(mounted, 'history')?.repoId, 'repo-a2')
+  assert.equal(
+    mounted.components.notifications.filter(
+      (notification) => notification.text === 'repositories.missing',
+    ).length,
+    0,
+  )
+  await mounted.harness.dispose()
+})
+
+test('a failed old identity recovers silently and late old-identity failures cannot invalidate it', async (t) => {
+  const statusGate = deferred()
+  const remotesGate = deferred()
+  t.after(() => {
+    statusGate.release()
+    remotesGate.release()
+  })
+  const mounted = await mountGit({
+    preferenceForm: viewForm({ repositories: true, workspace: true, graph: true }),
+    repositories: {
+      sessionDirectory: '/repo',
+      repositories: [REPO_A],
+      truncated: false,
+    },
+    repositoryPages: pages([REPO_A], [{ ...REPO_A, repoId: 'repo-a2' }]),
+    statusPages: [STATUS_A, STATUS_A, STATUS_A],
+    failStatusPages: [1],
+    failRemotesPages: [0],
+    failCode: 'repository-not-found',
+    failMessage: 'That repository is no longer available.',
+    watchState: () => ({ watching: false, worktree: 0, references: 0 }),
+    statusGates: [undefined, statusGate.promise],
+    remotesGates: [remotesGate.promise],
+    historyPages: [HISTORY_A],
+  })
+  await mounted.harness.flush()
+  mounted.harness.change(commitBox(mounted.harness), 'Draft survives')
+  await mounted.harness.flush()
+
+  // The fallback status poll and the remote-menu read are both sent with the
+  // old Host identity before either answer arrives.
+  mounted.harness.runIntervals()
+  await mounted.harness.flush()
+  await openRemoteMenu(mounted)
+  const statusRequests = mounted.calls.filter((call) => call.op === 'status')
+  assert.equal(statusRequests.length, 2)
+  assert.equal(statusRequests[1]?.repoId, 'repo-a')
+  const remotesRequests = mounted.calls.filter((call) => call.op === 'remotes')
+  assert.equal(remotesRequests.length, 1)
+  assert.equal(remotesRequests[0]?.repoId, 'repo-a')
+
+  // The first old-identity failure rediscovers the same root under its new
+  // identity, selects it and retries the read without a missing notice.
+  statusGate.release()
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(repoSelected(mounted, 'repo-a2'), true)
+  assert.equal(lastCall(mounted, 'status')?.repoId, 'repo-a2')
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'repositories').length,
+    2,
+    'the first failure triggers one recovery discovery',
+  )
+  assert.equal(
+    mounted.components.notifications.filter(
+      (notification) => notification.text === 'repositories.missing',
+    ).length,
+    0,
+  )
+  assert.equal(commitBox(mounted.harness)?.props.value, 'Draft survives')
+
+  // The second old-identity failure lands after the selection already has its
+  // new identity: it retries with that identity and never invalidates it.
+  remotesGate.release()
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(lastCall(mounted, 'remotes')?.repoId, 'repo-a2')
+  assert.equal(
+    mounted.calls.filter((call) => call.op === 'repositories').length,
+    2,
+    'the late failure triggers no second rediscovery',
+  )
+  assert.equal(
+    mounted.components.notifications.filter(
+      (notification) => notification.text === 'repositories.missing',
+    ).length,
+    0,
+  )
+  assert.equal(repoSelected(mounted, 'repo-a2'), true)
+  assert.equal(commitBox(mounted.harness)?.props.value, 'Draft survives')
+  await mounted.harness.dispose()
+})
+
+test('repository disclosure state follows the repository root across an identity remap', async () => {
+  const mounted = await mountGit({
+    preferenceForm: viewForm({ repositories: true, workspace: true, graph: true }),
+    repositoryPages: pages(
+      [REPO_A, REPO_B],
+      [
+        { ...REPO_A, repoId: 'repo-a2' },
+        { ...REPO_B, repoId: 'repo-b2' },
+      ],
+    ),
+    statusPages: [STATUS_A],
+    historyPages: [HISTORY_A],
+  })
+  await mounted.harness.flush()
+  mounted.harness.click(repoDisclosure(mounted, 'repo-a'))
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 1)
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+
+  mounted.harness.click(toolbarButton(mounted, 'refresh'))
+  await mounted.harness.flush()
+  await mounted.harness.flush()
+  assert.equal(repositoryRows(mounted).length, 1)
+  assert.equal(repoDisclosure(mounted, 'repo-a').props['aria-expanded'], false)
+  assert.equal(repoSelected(mounted, 'repo-a2'), true)
+  assert.equal(
+    mounted.components.notifications.filter(
+      (notification) => notification.text === 'repositories.missing',
+    ).length,
+    0,
+  )
+  await mounted.harness.dispose()
+})
+
 test('switching repositories reloads data, resets transient surfaces and restores per-repository drafts', async () => {
   const form = viewForm({ repositories: true, workspace: true, graph: true })
   const mounted = await mountGit({
@@ -2144,6 +2312,16 @@ test('a diff tab whose repository is unavailable shows a failure with retry and 
     fetch: async (_url: string, init: { body: string }) => {
       const request = JSON.parse(init.body) as Record<string, unknown>
       requests.push(request)
+      if (request.op === 'repositories') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            value: { sessionDirectory: '/repo', repositories: [], truncated: false },
+          }),
+        }
+      }
       attempts += 1
       if (attempts === 1) {
         return {
@@ -2188,14 +2366,143 @@ test('a diff tab whose repository is unavailable shows a failure with retry and 
     }),
   })
   await harness.render()
+  await harness.flush()
   assert.match(harness.text(), /diff\.error/)
+  assert.equal(requests[0]?.op, 'diff')
   assert.equal(requests[0]?.repoId, 'repo-gone')
   assert.equal(requests[0]?.cwd, undefined)
+  assert.equal(requests[1]?.op, 'repositories')
   harness.click(buttonByText(harness, 'retry'))
   await harness.flush()
   assert.match(harness.text(), /TWO/)
-  assert.equal(requests.length, 2)
-  assert.equal(requests[1]?.repoId, 'repo-gone')
+  assert.equal(requests.length, 3)
+  const diffRequests = requests.filter((request) => request.op === 'diff')
+  assert.equal(diffRequests.length, 2)
+  assert.equal(diffRequests[1]?.repoId, 'repo-gone')
+  assert.equal(diffRequests[1]?.cwd, undefined)
+  await harness.dispose()
+})
+
+test('a diff tab re-resolves its repository identity when the Host reissues it', async () => {
+  const diffPayload = {
+    path: 'src/app.js',
+    staged: false,
+    untracked: false,
+    binary: false,
+    truncated: false,
+    additions: 1,
+    deletions: 0,
+    hunks: [
+      {
+        header: '@@ -1,1 +1,2 @@',
+        oldStart: 1,
+        oldCount: 1,
+        newStart: 1,
+        newCount: 2,
+        lines: [
+          { t: ' ', text: 'one' },
+          { t: '+', text: 'TWO' },
+        ],
+      },
+    ],
+  }
+  const requests: Array<Record<string, unknown>> = []
+  const diffRequests: Array<Record<string, unknown>> = []
+  const harness = createHarness({
+    fetch: async (_url: string, init: { body: string }) => {
+      const request = JSON.parse(init.body) as Record<string, unknown>
+      requests.push(request)
+      if (request.op === 'repositories') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            value: {
+              sessionDirectory: '/repo',
+              repositories: [
+                {
+                  repoId: 'repo-a2',
+                  name: 'alpha',
+                  root: '/repo',
+                  relativePath: '',
+                  containsSession: true,
+                  kind: 'repository',
+                },
+              ],
+              truncated: false,
+            },
+          }),
+        }
+      }
+      if (request.op === 'diff') {
+        diffRequests.push(request)
+        if (request.repoId === 'repo-a') {
+          return {
+            ok: false,
+            status: 404,
+            json: async () => ({
+              ok: false,
+              error: { code: 'repository-not-found', message: 'gone' },
+            }),
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, value: diffPayload }) }
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
+    },
+    component: null,
+    props: {},
+  })
+  const components = loadComponents(harness)
+  const tab = {
+    id: 'tab-reissued',
+    title: 'Diff',
+    visible: true,
+    signal: new AbortController().signal,
+    actions: {
+      openTab: () => {},
+      openResource: () => {},
+      close: () => {},
+      bindCommands: () => () => {},
+    },
+    navigation: {
+      params: {
+        path: 'src/app.js',
+        repoId: 'repo-a',
+        repositoryKey: '/repo',
+        cwd: '/repo',
+      },
+      revision: 1,
+    },
+  }
+  harness.setComponent(components.diff, {
+    sessionId: 'session-1',
+    t: translate,
+    notify: () => {},
+    useTabInfo: () => ({
+      sidebar: { expanded: true },
+      panel: { id: 'pane-1', isFloating: false },
+      tab,
+    }),
+  })
+  await harness.render()
+  await harness.flush()
+  assert.doesNotMatch(harness.text(), /diff\.error/)
+  assert.match(harness.text(), /TWO/, 'the originating repository still has its diff')
+  assert.equal(diffRequests.length, 2)
+  assert.equal(diffRequests[0]?.repoId, 'repo-a')
+  assert.equal(diffRequests[1]?.repoId, 'repo-a2')
+  assert.equal(
+    requests.some((request) => request.op === 'repositories' && request.repoId === undefined),
+    true,
+    'the tab asks discovery for a new identity instead of sending its root',
+  )
+  assert.equal(
+    requests.some((request) => 'cwd' in request || 'repositoryKey' in request),
+    false,
+    'no repository path is sent on the wire',
+  )
   await harness.dispose()
 })
 
@@ -2304,6 +2611,7 @@ test('a repository-not-found answer rediscovers and does not keep addressing the
       repositories: [REPO_A, REPO_B],
       truncated: false,
     },
+    repositoryPages: pages([REPO_A, REPO_B], [REPO_A]),
     statusPages: [STATUS_A, STATUS_B, STATUS_A],
     failStatusPages: [1],
     failCode: 'repository-not-found',

@@ -27,8 +27,8 @@ export interface UseHistoryOptions {
   readonly call: RepositoryCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
-  /** Selected repository identity, or null when none is selected. */
-  readonly repoId: string | null
+  /** Stable selected repository key, or null when none is selected. */
+  readonly repositoryKey: string | null
 }
 
 /**
@@ -44,7 +44,7 @@ export interface UseHistoryOptions {
  * @returns history state and its loaders.
  */
 export function useHistory(options: UseHistoryOptions): HistoryState {
-  const { call, refs, repoId } = options
+  const { call, refs, repositoryKey } = options
   const [state, setStoredState] = useState<ScopedHistory | null>(null)
   const setStateRef = useRef(setStoredState)
   const setState = useCallback<Dispatch<SetStateAction<ScopedHistory | null>>>((next) => {
@@ -56,7 +56,7 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
   const offset = useRef(0)
   const moreInFlight = useRef(false)
   const guard = useRequestGuard(refs)
-  const identity = repoId ?? ''
+  const identity = repositoryKey ?? ''
   const identityRef = useRef(identity)
   const previousIdentity = useRef(identity)
   const requests = useRef<HistoryRequests>({ graph: null, references: null, more: null })
@@ -78,13 +78,13 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
   const visible =
     state !== null && state.identity === identity
       ? state
-      : initialHistoryState(identity, repoId !== null)
+      : initialHistoryState(identity, repositoryKey !== null)
   const loadGraph = useHistoryGraph({
     call,
     guard,
     identity,
     identityRef,
-    repoId,
+    repositoryKey,
     requests,
     offset,
     moreInFlight,
@@ -95,7 +95,7 @@ export function useHistory(options: UseHistoryOptions): HistoryState {
     guard,
     identity,
     identityRef,
-    repoId,
+    repositoryKey,
     requests,
     offset,
     moreInFlight,

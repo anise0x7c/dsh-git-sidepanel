@@ -77,13 +77,21 @@ test/
 2. On open, `repositories` discovery returns the containing repository and bounded descendants (four
    levels, 50 repositories / 5,000 directories; no symlinks, hidden directories, `.git` or `node_modules`).
    The Host assigns a scoped `repoId` to each canonical root; the browser uses `repoId` for every
-   repository operation and never sends a repository path. Selection falls back to the containing
-   repository or first sorted entry when the old one vanishes.
+   repository operation and never sends a repository path. Identity prefixes are random per plugin
+   instance, so an identity from an earlier instance or an evicted entry never resolves to another
+   repository. The browser keys panel state, drafts, repository disclosure state and diff-tab binding by
+   the canonical root the Host reports, keeps the current `repoId` per root, and silently remaps it when
+   rediscovery returns the same root under a new identity; stale-identity failures retry once with the
+   recovered identity through a shared discovery, and a failure from an inactive selection neither
+   recovers nor invalidates. Selection falls back to the containing repository or first sorted entry —
+   reporting the repository unavailable once per selection — only when the root is actually absent from
+   discovery.
 3. Each mounted panel draws a random `git-panel-<token>` identity, so tabs and remounts never collide.
    `useLiveUpdates` subscribes the selected `repoId` to the Host watch registry, polls working-tree/index
    and reference counters about every 700 ms while visible (at most one poll and its refresh in flight),
    and falls back to the 5-second status check while watching is unavailable. Hiding, switching or
-   unmounting aborts pending polls.
+   unmounting aborts pending polls; a remapped identity refreshes the subscription target and unmount
+   releases the current one.
 4. Status reads are serialized and report merge, rebase, cherry-pick or revert state. A full untracked
    listing over the output bound retries in collapsed-directory form and marks the payload so the UI can
    explain it; staging or discarding a collapsed directory stays safe and keeps ignored files. History
@@ -133,7 +141,10 @@ admission. Session ids and Host-assigned `repoId` values are addressing/director
 per-Session authentication; a trusted local Peer that knows a Session id can address it, so the plugin
 is not a multi-user isolation boundary on a shared Host. Discovery and identity lookups recheck that
 the canonical root is a repository in the Session scope; unknown, foreign or stale identities fail
-without a path fallback.
+without a path fallback. A `repoId` combines a random per-instance prefix with a monotonic counter, so a
+new plugin instance never reissues an old identity for any repository. The browser uses canonical roots
+returned by discovery or status only to match its local selection and open diff tabs across such
+reissues; roots are never accepted by the Host as repository addresses.
 
 **Routes and admission.** `POST /api/dsh-git-sidepanel/rpc` and `GET`/`HEAD /api/dsh-git-sidepanel/health`.
 The fence requires a loopback socket/Host, the `x-dsh-git-sidepanel: 1` header, no forwarding headers and

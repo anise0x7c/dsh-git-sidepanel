@@ -13,7 +13,10 @@ rather than rendered, and an over-large diff SHALL be marked truncated and
 keep only complete lines that fit within the limit.
 Opening another file SHALL reuse the open diff tab. A diff tab SHALL remain
 bound to the repository it was opened from when the selection or view changes,
-and SHALL show a retryable failure if that repository becomes unavailable.
+and SHALL show a retryable failure if that repository becomes unavailable. When
+the originating repository still exists under the same canonical root after the
+Host reissues its identity, the tab SHALL resolve the new identity through Host
+discovery and keep showing the diff instead of failing.
 
 Choosing **View Details** for a commit SHALL show its short identifier,
 subject, author, relative time, message body when present, and changed files
@@ -35,9 +38,10 @@ Why: reviewing a change must show exactly what Git compares, while inspecting a
 commit must not destroy the panel state the user was working in.
 
 Boundary: the diff tab keeps its originating repository, not the current
-selection; commit comparisons always use the first parent or the empty tree,
-and unavailable repositories fail with retry rather than falling back to
-another path or repository.
+selection; a rediscovered identity is used only for an entry with the
+originating repository's canonical root; commit comparisons always use the
+first parent or the empty tree, and unavailable repositories fail with retry
+rather than falling back to another path or repository.
 
 #### Scenario: Compare the right sides
 
@@ -65,6 +69,15 @@ another path or repository.
 - **WHEN** the user opens another file or switches repositories
 - **THEN** the same tab shows the new file, or still addresses its original
   repository and offers retry when that repository is unavailable
+
+#### Scenario: Diff tab survives a reissued repository identity
+
+- **GIVEN** a diff tab is open from a repository
+- **WHEN** the Host reissues that repository's identity while its canonical
+  root still exists
+- **THEN** the tab resolves the new Host identity through discovery and keeps
+  showing the same file's diff, while a removed repository still shows the
+  retryable failure
 
 #### Scenario: Details overlay returns the panel
 

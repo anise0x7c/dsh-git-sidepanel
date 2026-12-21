@@ -26,6 +26,10 @@ never reopen watchers. Polling the watch counters SHALL keep at most one read
 (including its resulting refresh) in flight, so a stalled Host does not stack
 requests; hiding the tab, switching repositories or closing the panel SHALL stop
 and cancel the pending poll without reporting the cancellation as a Git failure.
+A Host identity reissue for the still-existing selected repository SHALL NOT
+appear as a Git failure or a repository switch: live polling and subscription
+refreshes SHALL use the new identity, and closing the panel SHALL release the
+current subscription target.
 A watcher failure SHALL reach only the Sessions currently
 subscribed to that repository and SHALL not be exposed when no Session is
 subscribed.

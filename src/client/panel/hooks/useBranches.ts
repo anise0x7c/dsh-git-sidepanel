@@ -49,8 +49,10 @@ export interface UseBranchesOptions {
   readonly refs: PanelRefs
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
-  /** Applied repository identity; the cached list resets on a switch. */
+  /** Current Host-assigned identity of the applied repository, or null. */
   readonly repoId: string | null
+  /** Stable applied repository key; the cached list resets on a logical switch. */
+  readonly repositoryKey: string | null
   /** Busy-locked action wrapper. */
   readonly perform: Perform
   /** Whether the panel shows this picker panel open. */
@@ -91,25 +93,36 @@ export interface BranchesState {
  * @returns branch state and handlers.
  */
 export function useBranches(options: UseBranchesOptions): BranchesState {
-  const { call, sessionCall, t, refs, repo, repoId, perform, open, closePicker, selectRepository } =
-    options
+  const {
+    call,
+    sessionCall,
+    t,
+    refs,
+    repo,
+    repoId,
+    repositoryKey,
+    perform,
+    open,
+    closePicker,
+    selectRepository,
+  } = options
   const [branches, setBranches] = useState<BranchInfo[] | null>(null)
   const [remoteBranches, setRemoteBranches] = useState<RemoteBranchInfo[] | null>(null)
   const [branchLoading, setBranchLoading] = useState(false)
   const [branchFailure, setBranchFailure] = useState<Failure | null>(null)
   const guard = useRequestGuard(refs)
-  const repoIdRef = useRef(repoId)
+  const repositoryKeyRef = useRef(repositoryKey)
   const callRef = useRef(call)
   const abortLoad = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
-    repoIdRef.current = repoId
+    repositoryKeyRef.current = repositoryKey
     callRef.current = call
-  }, [repoId, call])
+  }, [repositoryKey, call])
 
   const loadBranches = useCallback(async (): Promise<void> => {
-    const originRepoId = repoIdRef.current
+    const originRepositoryKey = repositoryKeyRef.current
     const originCall = callRef.current
-    if (originRepoId === null || originCall === null) return
+    if (originRepositoryKey === null || originCall === null) return
     const token = guard.begin()
     abortLoad.current?.abort()
     const controller = new AbortController()
@@ -120,7 +133,7 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
       if (
         controller.signal.aborted ||
         !guard.isCurrent(token) ||
-        repoIdRef.current !== originRepoId
+        repositoryKeyRef.current !== originRepositoryKey
       )
         return
       setBranches(Array.isArray(value.branches) ? value.branches : [])
@@ -131,13 +144,14 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
         controller.signal.aborted ||
         isCancelledFailure(error) ||
         !guard.isCurrent(token) ||
-        repoIdRef.current !== originRepoId
+        repositoryKeyRef.current !== originRepositoryKey
       )
         return
       setBranchFailure(toFailure(error))
     } finally {
       if (abortLoad.current === controller) abortLoad.current = null
-      if (guard.isCurrent(token) && repoIdRef.current === originRepoId) setBranchLoading(false)
+      if (guard.isCurrent(token) && repositoryKeyRef.current === originRepositoryKey)
+        setBranchLoading(false)
     }
   }, [guard])
 
@@ -164,16 +178,16 @@ export function useBranches(options: UseBranchesOptions): BranchesState {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the cached list belongs to the applied repository, so it resets when the repository changes.
   useEffect(() => {
     resetBranches()
-  }, [repoId, resetBranches])
+  }, [repositoryKey, resetBranches])
 
   // Load lazily for the applied repository. A repository change resets the
   // list first, so this effect starts one read per repository and does not
   // retry a failure from its own state update.
   useEffect(() => {
-    if (!open || repoId === null) return
+    if (!open || repositoryKey === null) return
     if (branches !== null || branchFailure !== null) return
     void loadBranches()
-  }, [open, repoId, branches, branchFailure, loadBranches])
+  }, [open, repositoryKey, branches, branchFailure, loadBranches])
 
   // A picker checkout keeps the panel open, so the visible list refreshes in
   // place instead of emptying while the new answer arrives.

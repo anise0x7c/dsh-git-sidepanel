@@ -29,8 +29,8 @@ export interface UseCommitExpansionOptions {
   readonly call: RepositoryCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
-  /** Selected repository identity; a late answer from another is dropped. */
-  readonly repoId: string | null
+  /** Stable selected repository key; a late answer from another is dropped. */
+  readonly repositoryKey: string | null
 }
 
 /** Expanded commits and their transitions. */
@@ -56,23 +56,23 @@ const LOADING: CommitExpansion = { loading: true, failure: null, files: [], trun
  * @returns expanded commits and toggle/retry handlers.
  */
 export function useCommitExpansion(options: UseCommitExpansionOptions): CommitExpansionState {
-  const { call, refs, repoId } = options
-  const repoIdRef = useRef(repoId)
+  const { call, refs, repositoryKey } = options
+  const repositoryKeyRef = useRef(repositoryKey)
   const [expanded, setExpanded] = useState<ReadonlyMap<string, CommitExpansion>>(() => new Map())
   const guard = useKeyedRequestGuard(refs)
   const abortLoads = useRef(new Map<string, AbortController>())
 
   useLayoutEffect(() => {
-    if (repoIdRef.current !== repoId) {
+    if (repositoryKeyRef.current !== repositoryKey) {
       for (const controller of abortLoads.current.values()) controller.abort()
       abortLoads.current.clear()
     }
-    repoIdRef.current = repoId
+    repositoryKeyRef.current = repositoryKey
     return () => {
       for (const controller of abortLoads.current.values()) controller.abort()
       abortLoads.current.clear()
     }
-  }, [repoId])
+  }, [repositoryKey])
 
   /**
    * Replace one commit's entry, or remove it with null.
@@ -90,7 +90,7 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
 
   const load = useCallback(
     async (oid: string): Promise<void> => {
-      const originRepoId = repoIdRef.current
+      const originRepositoryKey = repositoryKeyRef.current
       const token = guard.begin(oid)
       abortLoads.current.get(oid)?.abort()
       const controller = new AbortController()
@@ -98,7 +98,7 @@ export function useCommitExpansion(options: UseCommitExpansionOptions): CommitEx
       const current = (): boolean =>
         !controller.signal.aborted &&
         guard.isCurrent(oid, token) &&
-        repoIdRef.current === originRepoId
+        repositoryKeyRef.current === originRepositoryKey
       put(oid, LOADING)
       try {
         const value = await call('commit-details', { oid }, { signal: controller.signal })

@@ -56,8 +56,8 @@ export type Perform = <Result>(
 export interface UseChangeActionsOptions {
   /** Panel RPC caller. */
   readonly call: RepositoryCall
-  /** Selected repository identity, keying the commit-message draft. */
-  readonly repoId: string | null
+  /** Stable selected repository key, keying the commit-message draft. */
+  readonly repositoryKey: string | null
   /** Locale binder. */
   readonly t: LocaleBinder
   /** Shared panel refs. */
@@ -120,14 +120,24 @@ export interface ChangeActionsState {
  * @returns action state and handlers.
  */
 export function useChangeActions(options: UseChangeActionsOptions): ChangeActionsState {
-  const { call, repoId, t, refs, files, stagedFiles, loadStatus, loadGraph, notify, setConfirm } =
-    options
+  const {
+    call,
+    repositoryKey,
+    t,
+    refs,
+    files,
+    stagedFiles,
+    loadStatus,
+    loadGraph,
+    notify,
+    setConfirm,
+  } = options
   const [actionFailure, setActionFailure] = useState<Failure | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const { mounted } = useRequestGuard(refs)
   const suggestion = useCommitSuggestion({
     call,
-    repoId,
+    repositoryKey,
     refs,
     t,
     files,

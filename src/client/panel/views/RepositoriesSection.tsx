@@ -68,21 +68,26 @@ export interface RepositoriesSectionProps {
  */
 export function RepositoriesSection(props: RepositoriesSectionProps): React.ReactElement {
   const t = props.t
-  const [collapsedRepoIds, setCollapsedRepoIds] = React.useState<ReadonlySet<string>>(
-    () => new Set(),
-  )
+  // Collapse state follows the stable repository root, so a Host identity
+  // remap for the same repository keeps every disclosure where the user left it.
+  const [collapsedRoots, setCollapsedRoots] = React.useState<ReadonlySet<string>>(() => new Set())
   const [activeRepoId, setActiveRepoId] = React.useState<string | null>(props.selectedRepoId)
   const rowRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
   const containsSession = props.repositories.some((entry) => entry.containsSession)
-  const lockedExpanded = selectedRepositoryAncestors(props.repositories, props.selectedRepoId)
+  const lockedRepoIds = selectedRepositoryAncestors(props.repositories, props.selectedRepoId)
+  const lockedExpanded = new Set(
+    props.repositories
+      .filter((entry) => lockedRepoIds.has(entry.repoId))
+      .map((entry) => entry.root),
+  )
   const ancestorKey = [...lockedExpanded].sort().join('\u0000')
   React.useEffect(() => {
     if (ancestorKey === '') return
-    setCollapsedRepoIds((current) => {
+    setCollapsedRoots((current) => {
       const next = new Set(current)
       let changed = false
-      for (const repoId of ancestorKey.split('\u0000')) {
-        if (!next.delete(repoId)) continue
+      for (const root of ancestorKey.split('\u0000')) {
+        if (!next.delete(root)) continue
         changed = true
       }
       return changed ? next : current
@@ -92,9 +97,14 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
     if (props.selectedRepoId !== null) setActiveRepoId(props.selectedRepoId)
   }, [props.selectedRepoId])
   const effectiveCollapsed = new Set(
-    [...collapsedRepoIds].filter((repoId) => !lockedExpanded.has(repoId)),
+    [...collapsedRoots].filter((root) => !lockedExpanded.has(root)),
   )
-  const rows = buildRepositoryTree(props.repositories, { collapsed: effectiveCollapsed })
+  const collapsedRepoIds = new Set(
+    props.repositories
+      .filter((entry) => effectiveCollapsed.has(entry.root))
+      .map((entry) => entry.repoId),
+  )
+  const rows = buildRepositoryTree(props.repositories, { collapsed: collapsedRepoIds })
   const activeId =
     rows.find((row) => row.entry.repoId === activeRepoId) !== undefined
       ? activeRepoId
@@ -107,12 +117,15 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
   const rowInset = REPO_ROW_BASE_INSET + (hasTree ? REPO_DISCLOSURE_SIZE : 0)
   const disclosureInset = rowInset - REPO_DISCLOSURE_SIZE - REPO_DISCLOSURE_GAP
   const toggleCollapsed = (repoId: string): void => {
+    const entry = props.repositories.find((candidate) => candidate.repoId === repoId)
+    if (entry === undefined) return
+    const root = entry.root
     // A collapsed ancestor must not hide the selected repository.
-    if (lockedExpanded.has(repoId)) return
-    setCollapsedRepoIds((current) => {
+    if (lockedExpanded.has(root)) return
+    setCollapsedRoots((current) => {
       const next = new Set(current)
-      if (next.has(repoId)) next.delete(repoId)
-      else next.add(repoId)
+      if (next.has(root)) next.delete(root)
+      else next.add(root)
       return next
     })
   }

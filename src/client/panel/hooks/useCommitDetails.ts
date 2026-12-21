@@ -48,8 +48,8 @@ export interface UseCommitDetailsOptions {
   readonly call: RepositoryCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
-  /** Selected repository identity; a late answer from another is dropped. */
-  readonly repoId: string | null
+  /** Stable selected repository key; a late answer from another is dropped. */
+  readonly repositoryKey: string | null
   /**
    * The commit whose details the panel shows, or null while the change list
    * shows. The panel passes a new wrapper to open a commit again, even when the
@@ -99,18 +99,18 @@ interface ScopedCommitDetails {
  * @returns details, flags and handlers for the current selection.
  */
 export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetailsState {
-  const { call, refs, repoId, selection } = options
-  const repoIdRef = useRef(repoId)
+  const { call, refs, repositoryKey, selection } = options
+  const repositoryKeyRef = useRef(repositoryKey)
   useLayoutEffect(() => {
-    repoIdRef.current = repoId
-  }, [repoId])
+    repositoryKeyRef.current = repositoryKey
+  }, [repositoryKey])
   const [snapshot, setSnapshot] = useState<ScopedCommitDetails | null>(null)
   const guard = useRequestGuard(refs)
   const abortLoad = useRef<AbortController | null>(null)
 
   const load = useCallback(
     async (target: CommitSelection, resetFolders: boolean): Promise<void> => {
-      const originRepoId = repoIdRef.current
+      const originRepositoryKey = repositoryKeyRef.current
       const token = guard.begin()
       abortLoad.current?.abort()
       const controller = new AbortController()
@@ -136,7 +136,7 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
         if (
           controller.signal.aborted ||
           !guard.isCurrent(token) ||
-          repoIdRef.current !== originRepoId
+          repositoryKeyRef.current !== originRepositoryKey
         )
           return
         setSnapshot((current) =>
@@ -157,7 +157,7 @@ export function useCommitDetails(options: UseCommitDetailsOptions): CommitDetail
           controller.signal.aborted ||
           isCancelledFailure(error) ||
           !guard.isCurrent(token) ||
-          repoIdRef.current !== originRepoId
+          repositoryKeyRef.current !== originRepositoryKey
         )
           return
         setSnapshot((current) =>

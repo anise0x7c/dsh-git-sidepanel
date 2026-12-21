@@ -253,3 +253,55 @@ test('known local trust boundary: a trusted local caller can address another Ses
     await host.close()
   }
 })
+
+test('a new plugin instance issues fresh identities and rejects the old one', async () => {
+  const repository = await createRepository('reissued')
+  const root = await realpath(repository)
+  let oldId = ''
+  const first = await startHost(repository)
+  try {
+    const listed = await discover(first.base, 'session-1')
+    const entry = listed.repositories.find((candidate) => candidate.containsSession)
+    assert.ok(entry)
+    oldId = entry.repoId
+    const status = await rpc<StatusResult>(first.base, {
+      sessionId: 'session-1',
+      op: 'status',
+      repoId: oldId,
+    })
+    assert.equal(status.status, 200)
+    assert.equal(status.body.ok, true)
+  } finally {
+    await first.close()
+  }
+
+  // A new plugin instance has its own identity directory. The same repository
+  // is rediscovered with a fresh identity, and the identity the earlier
+  // instance issued is rejected instead of naming any repository here.
+  const second = await startHost(repository)
+  try {
+    const listed = await discover(second.base, 'session-1')
+    const entry = listed.repositories.find((candidate) => candidate.containsSession)
+    assert.ok(entry)
+    assert.equal(entry.root, root)
+    assert.notEqual(entry.repoId, oldId)
+    const stale = await rpc<unknown>(second.base, {
+      sessionId: 'session-1',
+      op: 'status',
+      repoId: oldId,
+    })
+    assert.equal(stale.status, 404)
+    assert.equal(stale.body.ok, false)
+    if (!stale.body.ok) assert.equal(stale.body.error.code, 'repository-not-found')
+    const fresh = await rpc<StatusResult>(second.base, {
+      sessionId: 'session-1',
+      op: 'status',
+      repoId: entry.repoId,
+    })
+    assert.equal(fresh.status, 200)
+    assert.equal(fresh.body.ok, true)
+    if (fresh.body.ok) assert.equal(fresh.body.value.repo.root, root)
+  } finally {
+    await second.close()
+  }
+})

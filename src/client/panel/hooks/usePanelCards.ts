@@ -23,7 +23,9 @@ export interface UsePanelCardsOptions {
   readonly sessionCall: SessionCall
   /** Shared panel refs. */
   readonly refs: PanelRefs
-  /** Selected repository identity, or null when none is selected. */
+  /** Stable selected repository key, or null when none is selected. */
+  readonly repositoryKey: string | null
+  /** Current Host-assigned identity for opened diff tabs, or null. */
   readonly repoId: string | null
   /** Display-only repository root passed to diff tabs. */
   readonly repoRoot: string | undefined
@@ -69,6 +71,7 @@ export function usePanelCards(options: UsePanelCardsOptions): PanelCardsState {
     call,
     sessionCall,
     refs,
+    repositoryKey,
     repoId,
     repoRoot,
     visible,
@@ -84,8 +87,8 @@ export function usePanelCards(options: UsePanelCardsOptions): PanelCardsState {
     active: outputActive,
     channel,
   }).current
-  const details = useCommitDetails({ call, refs, repoId, selection })
-  const expansion = useCommitExpansion({ call, refs, repoId })
-  const diff = usePanelDiffTabs(tabActions, repoId ?? '', repoRoot)
+  const details = useCommitDetails({ call, refs, repositoryKey, selection })
+  const expansion = useCommitExpansion({ call, refs, repositoryKey })
+  const diff = usePanelDiffTabs(tabActions, repoId ?? '', repositoryKey, repoRoot)
   return { output, details, expansion, diff }
 }

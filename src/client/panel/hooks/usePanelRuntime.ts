@@ -123,6 +123,7 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeSt
   const operations = usePanelOperations({
     call,
     sessionCall,
+    repositoryKey: repositories.selectedRepositoryKey,
     repoId: repositories.selectedRepoId,
     t,
     refs,
@@ -146,6 +147,7 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeSt
     call,
     sessionCall,
     refs,
+    repositoryKey: repositories.selectedRepositoryKey,
     repoId: repositories.selectedRepoId,
     repoRoot,
     visible,

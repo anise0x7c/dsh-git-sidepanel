@@ -16,8 +16,8 @@ import type { PanelRefs } from '../menu.ts'
 export interface UseRepoStatusOptions {
   /** Repository-scoped caller bound to the selected identity. */
   readonly call: RepositoryCall
-  /** Selected repository identity, or null when none is selected. */
-  readonly repoId: string | null
+  /** Stable selected repository key, or null when none is selected. */
+  readonly repositoryKey: string | null
   /** Host context-menu trigger binding, or null. */
   readonly menuTrigger: MenuTriggerFactory | null
   /** Per-panel id. */
@@ -80,8 +80,8 @@ export interface RepoStatusState {
  * @returns status state, its loader and the panel wiring.
  */
 export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
-  const { call, repoId, menuTrigger, panelId, visible, refs } = options
-  const identity = repoId ?? ''
+  const { call, repositoryKey, menuTrigger, panelId, visible, refs } = options
+  const identity = repositoryKey ?? ''
   const identityRef = useRef(identity)
   useLayoutEffect(() => {
     identityRef.current = identity
@@ -145,7 +145,7 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
 
   const loadStatus = useCallback(
     (loadOptions: LoadStatusOptions = {}): Promise<void> => {
-      if (repoId === null) return Promise.resolve()
+      if (repositoryKey === null) return Promise.resolve()
       const requestIdentity = identity
       const silent = loadOptions.silent === true
       const active = activeRead.current
@@ -161,7 +161,7 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
       activeRead.current = { identity: requestIdentity, promise }
       return promise
     },
-    [drain, identity, repoId],
+    [drain, identity, repositoryKey],
   )
 
   // Switching repository hides the previous answer immediately, drops its
@@ -169,8 +169,8 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
   useEffect(() => {
     setAnswer(null)
     setFailureAnswer(null)
-    setLoadingAnswer({ identity, loading: repoId !== null })
-    if (repoId === null) {
+    setLoadingAnswer({ identity, loading: repositoryKey !== null })
+    if (repositoryKey === null) {
       activeRead.current = null
       queuedRead.current = null
       refs.inFlight.current = false
@@ -184,7 +184,7 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
       readAbort.current?.abort()
       readAbort.current = null
     }
-  }, [identity, repoId, loadStatus, refs])
+  }, [identity, repositoryKey, loadStatus, refs])
 
   useEffect(() => {
     if (!visible) return undefined
@@ -199,13 +199,13 @@ export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
   }, [visible, loadStatus, refs])
 
   const status =
-    answer !== null && answer.identity === identity && repoId !== null ? answer.status : null
+    answer !== null && answer.identity === identity && repositoryKey !== null ? answer.status : null
   const loadFailure =
-    failureAnswer !== null && failureAnswer.identity === identity && repoId !== null
+    failureAnswer !== null && failureAnswer.identity === identity && repositoryKey !== null
       ? failureAnswer.failure
       : null
   const loading =
-    repoId !== null &&
+    repositoryKey !== null &&
     (loadingAnswer === null || loadingAnswer.identity !== identity ? true : loadingAnswer.loading)
   const setLoadFailure = useCallback<Dispatch<SetStateAction<Failure | null>>>((next) => {
     const currentIdentity = identityRef.current

@@ -32,7 +32,9 @@ export interface UsePanelOperationsOptions {
   readonly call: RepositoryCall
   /** Session-addressed RPC caller for remote and picker flows. */
   readonly sessionCall: SessionCall
-  /** Selected repository identity, or null when none is selected. */
+  /** Stable selected repository key, or null when none is selected. */
+  readonly repositoryKey: string | null
+  /** Current Host-assigned identity for the picker, or null when none. */
   readonly repoId: string | null
   /** Locale binder. */
   readonly t: LocaleBinder
@@ -85,6 +87,7 @@ export function usePanelOperations(options: UsePanelOperationsOptions): PanelOpe
   const {
     call,
     sessionCall,
+    repositoryKey,
     repoId,
     t,
     refs,
@@ -102,7 +105,7 @@ export function usePanelOperations(options: UsePanelOperationsOptions): PanelOpe
   } = options
   const actions = useChangeActions({
     call,
-    repoId,
+    repositoryKey,
     t,
     refs,
     files,
@@ -120,6 +123,7 @@ export function usePanelOperations(options: UsePanelOperationsOptions): PanelOpe
     refs,
     repo,
     repoId,
+    repositoryKey,
     perform,
     open: pickerOpen,
     closePicker,
@@ -140,7 +144,7 @@ export function usePanelOperations(options: UsePanelOperationsOptions): PanelOpe
   const remote = useRemoteActions({
     call,
     sessionCall,
-    repoId,
+    repositoryKey,
     t,
     refs,
     repo,

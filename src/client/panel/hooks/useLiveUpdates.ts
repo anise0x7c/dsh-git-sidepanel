@@ -29,8 +29,10 @@ export interface UseLiveUpdatesOptions {
   readonly panelId: string
   /** Whether the tab is visible. */
   readonly visible: boolean
-  /** Selected repository identity, or null when none is selected. */
-  readonly repoId: string | null
+  /** Stable selected repository key, or null when none is selected. */
+  readonly repositoryKey: string | null
+  /** Current Host-assigned identity for the subscription release, or null. */
+  readonly targetRepoId: string | null
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Refresh after the working tree or index changed. */
@@ -89,7 +91,8 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
     sessionCall,
     panelId,
     visible,
-    repoId,
+    repositoryKey,
+    targetRepoId,
     refs,
     onWorktreeChange,
     onReferencesChange,
@@ -113,12 +116,12 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
     refs.watching.current = watching
   }, [refs, watching])
   useLayoutEffect(() => {
-    if (repoId !== null) target.current = repoId
-  }, [repoId])
+    if (targetRepoId !== null) target.current = targetRepoId
+  }, [targetRepoId])
   const { mounted } = useRequestGuard(refs)
 
   useEffect(() => {
-    if (repoId === null) {
+    if (repositoryKey === null || targetRepoId === null) {
       baseline.current = null
       refs.watching.current = false
       setWatching(false)
@@ -154,13 +157,13 @@ export function useLiveUpdates(options: UseLiveUpdatesOptions): LiveUpdatesState
     return () => {
       controller.abort()
     }
-  }, [call, panelId, refs, repoId, mounted])
+  }, [call, panelId, refs, repositoryKey, targetRepoId, mounted])
 
   useWatchPoll({
     call,
     panelId,
     visible,
-    repoId,
+    repositoryKey,
     refs,
     watching,
     baseline,

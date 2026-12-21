@@ -4,7 +4,7 @@
 
 import * as React from 'react'
 import { useEffect, useMemo, useState } from 'react'
-import { bindRepository, toFailure } from '../data/caller.ts'
+import { bindRepositoryTarget, toFailure } from '../data/caller.ts'
 import { baseName, errorText } from '../git/format.ts'
 import { FileIcon, RefreshIcon } from '../icons.tsx'
 import { menuTarget } from '../menu/trigger.ts'
@@ -89,14 +89,39 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
 
   const path = typeof params.path === 'string' && params.path !== '' ? params.path : null
   const repoId = typeof params.repoId === 'string' && params.repoId !== '' ? params.repoId : null
-  const call = useMemo(
-    () => (repoId === null ? null : bindRepository(sessionCall, repoId)),
-    [sessionCall, repoId],
-  )
   const commit = typeof params.commit === 'string' && params.commit !== '' ? params.commit : null
   const origPath =
     typeof params.origPath === 'string' && params.origPath !== '' ? params.origPath : undefined
   const cwd = typeof params.cwd === 'string' && params.cwd !== '' ? params.cwd : undefined
+  const repositoryKey =
+    typeof params.repositoryKey === 'string' && params.repositoryKey !== ''
+      ? params.repositoryKey
+      : undefined
+  // The tab stays bound to its originating repository: only a discovered entry
+  // with the same canonical root may replace a stale Host identity.
+  const originRoot = repositoryKey ?? cwd
+  const call = useMemo(() => {
+    if (repoId === null) return null
+    let activeId = repoId
+    return bindRepositoryTarget(sessionCall, {
+      repoId: () => activeId,
+      active: () => true,
+      recover: async (failedRepoId) => {
+        if (originRoot === undefined) return null
+        try {
+          const value = await sessionCall('repositories')
+          const match = Array.isArray(value.repositories)
+            ? value.repositories.find((entry) => entry.root === originRoot)
+            : undefined
+          if (match === undefined || match.repoId === failedRepoId) return null
+          activeId = match.repoId
+          return activeId
+        } catch {
+          return null
+        }
+      },
+    })
+  }, [sessionCall, repoId, originRoot])
   const staged = params.staged === true
   const untracked = params.untracked === true
 
