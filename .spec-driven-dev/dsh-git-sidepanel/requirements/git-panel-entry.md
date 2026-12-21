@@ -17,7 +17,7 @@ application with its own theme or vocabulary.
 
 Boundary: the panel uses the host's tokens and shared row style rather than
 fixed visual constants; exact measurements belong to the styles and their
-architecture tests, not to this requirement.
+browser/UI tests, not to this requirement.
 
 #### Scenario: Opening from the guide
 

@@ -15,6 +15,16 @@ Every file row SHALL show the application's file-type icon for its path, the
 file name with its dimmed directory in the flat list, and a status letter for
 added, modified, deleted, renamed, untracked or conflicted state at the row's
 end; when the application has no icon set, the plugin's document icon is used.
+Each file row SHALL expose one selection control carrying the row's
+status-and-path accessible name and opening the diff, with inline stage,
+unstage and discard controls as separate sibling controls that keep their own
+accessible names and disabled busy state. Pressing Enter or Space on the
+selection control SHALL open the diff; pressing Enter or Space on an inline
+action SHALL run only that action without opening the diff, and activating an
+inline action by pointer SHALL likewise leave the diff closed. The rest of the
+row surface SHALL remain a pointer target that opens the diff, while a busy
+operation SHALL disable the inline actions without disabling the selection
+control.
 Renamed files SHALL keep their original name visible. A partially staged file
 SHALL appear in both staged and unstaged groups, and a conflicted file SHALL
 stay under merge conflicts until resolved. A folder tree SHALL group each
@@ -75,6 +85,14 @@ path, never glob patterns or paths outside the repository.
   another sort order
 - **THEN** all groups update together without running Git or opening a diff,
   and the choice is restored when the panel reopens
+
+#### Scenario: Row activation stays with the focused control
+
+- **WHEN** the user activates a changed-file row's selection control or an
+  inline stage, unstage or discard control by pointer or by pressing Enter or
+  Space
+- **THEN** the selection control opens the diff, an inline action runs only its
+  own action without opening the diff, and disabled inline actions run nothing
 
 #### Scenario: Discard asks first
 

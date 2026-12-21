@@ -20,11 +20,23 @@ entered values and failure visible. It SHALL expose a named dialog and, when it
 carries explanatory copy, associate that copy as its description for assistive
 technology; the toolbar picker has no body copy. Plain confirmations SHALL focus Cancel,
 while creation and reference forms focus their first field, and the toolbar
-picker SHALL focus its filter field. Escape SHALL
-cancel an idle prompt without running Git, a busy prompt SHALL reject
-cancellation and duplicate submission, and closing SHALL restore focus to the
-originating control or row. A tag annotation SHALL accept ordinary Enter as a
-newline and submit only through its button or Ctrl/Cmd+Enter.
+picker SHALL focus its filter field. While a prompt is active it SHALL be a
+modal dialog that makes the rest of the panel inert and hidden from assistive
+technology without changing the panel's layout, keeps Tab and Shift+Tab within
+its available controls (skipping disabled, hidden and hidden-from-assistive-
+technology controls), and no longer traps focus or answers Escape while it is
+leaving. Escape SHALL be handled from anywhere in the document while a prompt
+is active: it SHALL cancel an idle prompt without running Git, a busy prompt
+SHALL consume it without cancelling and reject duplicate submission, and an
+IME composition SHALL neither cancel nor have its default prevented. Escape
+SHALL be consumed so a menu or card underneath does not also act on it. A tag
+annotation SHALL accept ordinary Enter as a newline and submit only through
+its button or Ctrl/Cmd+Enter.
+
+Cancelling, closing or successfully completing a prompt SHALL restore focus to
+the control or row that opened it, including the menu trigger when a command
+came from an auto-focused menu item; focus SHALL not move to a detached
+control or override a newer prompt that owns focus.
 
 Every success and failure SHALL use DSH's native Toast when available, in the
 user's language and with the host's placement, replacement and dismissal
@@ -60,6 +72,13 @@ not a Git failure.
   and presses Escape while idle
 - **THEN** the prompt closes without running Git, focus returns to where it
   came from, and a busy operation refuses duplicate submission
+
+#### Scenario: Modal prompt
+
+- **WHEN** the user opens a discard confirmation or a menu-command form
+- **THEN** the dialog is modal, the panel background is inert and hidden from
+  assistive technology, Tab cycles within the dialog, and Escape from anywhere
+  in the document cancels it when idle and returns focus to the opener
 
 #### Scenario: Notification without layout shift
 

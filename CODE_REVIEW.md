@@ -150,7 +150,7 @@ gitOrThrow: git-unavailable 503 Git could not be run on the Host.
 
 ### 11. 测试很多，但真正关键的路径被“自造世界”遮住了
 
-- 83 个测试文件、约 3.66 万行测试，产品源码约 3.2 万行。核心 UI 测试跑在自造的 `test/support/mini-react.ts`（1200+ 行）和 `test/support/ui-panel.ts` 上，不经过真实 React 调度、StrictMode、浏览器 CSS/布局/焦点/默认行为。
+- 83 个测试文件、约 3.66 万行测试，产品源码约 3.2 万行。核心 UI 测试当时跑在自造的测试渲染器和 `test/support/ui-panel.ts` 上，不经过真实 React 调度、StrictMode、浏览器 CSS/布局/焦点/默认行为。（后续已改为真实 ReactDOM + jsdom 的便携测试与 Playwright 真实浏览器 E2E。）
 - `scripts/verify-contract.ts:109-143` 注释明确说 “never renders”，React 是假的；`scripts/prepare-contract.ts:12-20` 只安装 DSH `0.3.0-rc.4`，而包声称支持 `>=0.2.2-rc.5 <0.4.0-0`。React 18 分支、0.2.2 admission fallback、Windows 路径/进程组基本都靠单测假数据过关。
 - CI 只跑 `ubuntu-latest`（`.github/workflows/check.yml`），但源码里有大量平台分支（`process.platform`、symlink、Windows drive、进程组、O_NOFOLLOW）。macOS/Windows 从没真正 CI 过。
 - 很多测试断言源码字符串或实现细节，例如 `test/tooling.test.ts:51-82` 用正则检查 `scripts/build.ts` 的配置文字；重构工具链就要改测试，价值低于维护成本。
@@ -158,7 +158,7 @@ gitOrThrow: git-unavailable 503 Git could not be run on the Host.
 
 ### 12. 门禁和文档治理明显过度设计，且门禁没有约束住真正的大文件
 
-- `AGENTS.md` 11KB、`docs/ARCHITECTURE.md` 62KB、`docs/STYLE.md` 10KB、`spec.md` 29KB 加 14 个 requirement 文件、自造 CSS Modules 转译器 `scripts/css-modules.ts`、自造架构 AST 门禁、hook 治理基线、样式所有权门禁。这个体量已经接近一个小型 IDE 插件的完整流程，远超一个 Git 侧栏的复杂度。
+- `AGENTS.md` 11KB、`docs/ARCHITECTURE.md` 62KB、`docs/STYLE.md` 10KB、`spec.md` 29KB 加 14 个 requirement 文件、自造 CSS Modules 转译器、自造架构 AST 门禁、hook 治理基线、样式所有权门禁。这个体量已经接近一个小型 IDE 插件的完整流程，远超一个 Git 侧栏的复杂度。
 - hook 基线给超标者记白名单（`test/support/hook-baseline.ts:24-55`），其中 `GitPanel` 22 个直接 hook 调用、`useRemoteActions` 21 个返回成员、`usePanelSurfaces` 19 个、`useChangeActions` 319 行/183 行/13 成员都被“批准”存在；而 `test/support/hook-shape.ts:53-68` 只量 `panel/hooks/` 和 `GitPanel`，930 行的 `src/client/panel/views/ScmToolbar.tsx` 与 714 行的 `src/client/panel/GitPanel.tsx` 本体几乎不受该规则约束。门禁存在感很强，但对最该拆的 UI 与组装层开了天窗。
 
 ### 13. 可访问性和交互细节远没有测试宣称的那么“打磨过”

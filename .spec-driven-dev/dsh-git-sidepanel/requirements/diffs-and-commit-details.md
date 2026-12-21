@@ -20,15 +20,16 @@ subject, author, relative time, message body when present, and changed files
 as a folder tree with file icons, status letters, rename origins and folder
 toggles, with a way back to the change list. Unbranched folder chains join
 with `/`, subfolders precede files, and every folder starts expanded whenever
-details open. Activating a file SHALL open that commit's diff. A commit with
-no changed files SHALL say so, a failed read SHALL offer retry, and a stale
-details request SHALL be reported instead of opening an empty view. The
-details card SHALL overlay the still-mounted change list, graph and commit box
-without changing their split or scroll positions, take no input underneath,
-and close through its back control or Escape unless a menu or prompt owns
-Escape first. Its appearance SHALL follow reduced-motion preferences. Toggling
-details SHALL not change the repository, and folder collapse state lasts only
-while that details view is open.
+details open. Activating a file row's selection control or its row surface
+SHALL open that commit's diff. A commit with no changed files SHALL say so, a
+failed read SHALL offer retry, and a stale details request SHALL be reported
+instead of opening an empty view. The details card SHALL overlay the
+still-mounted change list, graph and commit box without changing their split
+or scroll positions, take no input underneath, and close through its back
+control or Escape unless a menu or prompt owns Escape first. Its appearance
+SHALL follow reduced-motion preferences. Toggling details SHALL not change the
+repository, and folder collapse state lasts only while that details view is
+open.
 
 Why: reviewing a change must show exactly what Git compares, while inspecting a
 commit must not destroy the panel state the user was working in.

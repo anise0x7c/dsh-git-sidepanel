@@ -1,12 +1,12 @@
 ### Requirement: Installation and distribution
 
 The published plugin package SHALL ship the Host and browser JavaScript entry
-points and manifest metadata so DSH can load it without development
-dependencies or a compilation step. The build SHALL generate those entries
-and their source maps; Git SHALL not track them, a source checkout SHALL be
-built before DSH loads it, and the published package SHALL carry the entries
-without source maps or a source-map link. The package SHALL include the
-user-facing READMEs, screenshots, icon, locale metadata, license and
+points, its bundle patch and manifest metadata so DSH can load it without
+development dependencies or a compilation step. The build SHALL generate those
+entries and their source maps; Git SHALL not track them, a source checkout
+SHALL be built before DSH loads it, and the published package SHALL carry the
+entries without source maps or a source-map link. The package SHALL include
+the user-facing READMEs, screenshots, icon, locale metadata, license and
 third-party notices, and SHALL not include source, tests, source maps or
 internal guides such as `docs/` and `.spec-driven-dev/`.
 

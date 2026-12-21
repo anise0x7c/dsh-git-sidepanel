@@ -16,12 +16,12 @@ SHALL close only that menu. The Workspace header SHALL have no context menu.
 
 **View & Sort** SHALL offer View as Tree, View as List, Sort by Name, Sort by
 Path and Sort by Status with the active choices marked. **Checkout to...**
-SHALL list local branches, remote-tracking branches and tags, then a
-Checkout Commit... entry for a typed branch, tag or commit id; the current
-branch is unavailable, a remote branch checks out or creates its same-named
-local tracking branch, and a tag checks out detached. Success refreshes the
-summary and graph; failure keeps the current checkout and reports Git's
-failure.
+SHALL list local branches, remote-tracking branches and tags under their own
+headings directly in its expanded group, then a Checkout Commit... entry for a
+typed branch, tag or commit id; the current branch is unavailable, a remote
+branch checks out or creates its same-named local tracking branch, and a tag
+checks out detached. Success refreshes the summary and graph; failure keeps the
+current checkout and reports Git's failure.
 
 The **Branch** submenu SHALL offer merge into current branch, rebase current
 branch onto, create branch, create branch from a ref, rename current branch,
@@ -41,7 +41,9 @@ Drop Stash..., Drop All Stashes..., and View Stash.... Apply keeps the entry,
 Pop removes it, drop confirms first, and View opens the stash's changes in
 the details card against its first parent without modifying it. Apply, pop,
 drop and view entries list current stashes and are unavailable when none
-exists, with loading and retryable failure states.
+exists, with loading and retryable failure states. Opening one of these stash
+pickers SHALL collapse any other open stash picker, so the same stash list is
+shown at most once.
 
 The **Tags** submenu SHALL offer Create Tag..., Delete Tag..., Delete Remote
 Tag... and Push Tags. Create asks for a name and optional message at HEAD,

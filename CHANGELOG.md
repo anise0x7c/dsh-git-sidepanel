@@ -5,6 +5,36 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+- Make operation prompts and the toolbar picker modal dialogs: keep the panel
+  background inert and out of the accessibility tree, trap Tab and Shift+Tab
+  inside the open prompt, handle Escape across the document with busy and IME
+  rules, and restore focus to the control or menu trigger that opened the
+  prompt on cancel or successful completion.
+- Give panel dropdown menus a full keyboard model: open on the first available
+  command, move with arrows, Home/End and type-ahead while skipping unavailable
+  commands, expand or collapse in-place groups with the arrow keys, and return
+  focus to the trigger on Escape, including the commit menu's split button.
+- List Checkout to... branches and tags directly under their headings and keep
+  only one Stash picker open at a time, so the Source Control menu is shorter
+  and never repeats the same stash list.
+- Make the checked-out branch row in the toolbar picker natively disabled and
+  marked current instead of silently ignoring activation, and skip unavailable
+  rows in its roving keyboard navigation and filter entry.
+- Give change rows a separate selection button so inline stage, unstage and
+  discard controls keep their own keyboard activation without opening the diff.
+- Keep repository tree disclosure controls enabled and keyboard-reachable while
+  a Git write is running, so collapsing or expanding a subtree runs no Git and
+  changes no selection.
+- Simplify contributor tooling and guides: remove the project-specific
+  architecture and hook-structure checks and trim the engineering documentation,
+  while keeping the behavior suites, browser E2E and contract matrix.
+- Keep both READMEs, the contributor guides, the project spec and the
+  published package contents aligned, and remove unreferenced stale asset
+  files.
+- Move styles to standard CSS Modules compiled by Lightning CSS instead of a
+  project-owned transform, with stable path-scoped class names, semantic
+  cross-module context and real-browser computed-style/visual coverage in place
+  of the source-text style gate.
 - Reject malformed or oversized Session identities before resolving a
   directory, and clarify in the docs that Session and repository identities are
   addressing namespaces behind the owner-Peer/local trust fence rather than
@@ -69,6 +99,11 @@ is the `engines.dsh` range in `package.json`.
 - Require an explicit DSH root for the contract check, run it in CI and the
   release workflow against pinned public DSH packages, and run the read-only
   gate before `pnpm publish`.
+- Verify both supported DSH lines (0.2.2 and 0.3) from committed locked client
+  templates with real React/ReactDOM rendering, and cover the Host admission
+  fallback and owner-Peer shapes in the contract check.
+- Run the portable gate on Ubuntu, Windows and macOS, and run the Chromium
+  browser E2E smoke in CI.
 
 ## 1.7.0
 

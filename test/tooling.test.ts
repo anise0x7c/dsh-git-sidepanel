@@ -1,16 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -35,6 +26,17 @@ const tsconfig: {
   include?: string[]
 } = JSON.parse(await readFile(new URL('../tsconfig.json', import.meta.url), 'utf8'))
 
+/** Whether one `package.json` files entry covers a concrete repository path. */
+function packageEntryMatches(entry: string, file: string): boolean {
+  if (entry === file) return true
+  if (!entry.includes('*')) return false
+  const pattern = entry
+    .split('*')
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[^/]*')
+  return new RegExp(`^${pattern}$`).test(file)
+}
+
 test('the typecheck gate keeps the strict rules the tests rely on', () => {
   assert.equal(tsconfig.compilerOptions?.strict, true)
   assert.equal(tsconfig.compilerOptions?.exactOptionalPropertyTypes, true)
@@ -46,42 +48,15 @@ test('the typecheck gate keeps the strict rules the tests rely on', () => {
       `tsconfig.json must typecheck ${directory}`,
     )
   }
-})
-
-test('the JSX toolchain is classic across tsconfig, Biome and the client build', async () => {
+  assert.ok(included.includes('playwright.config.ts'), 'tsconfig.json typechecks the E2E config')
   assert.equal(tsconfig.compilerOptions?.jsx, 'react')
   assert.equal(tsconfig.compilerOptions?.jsxFactory, 'React.createElement')
   assert.equal(tsconfig.compilerOptions?.jsxFragmentFactory, 'React.Fragment')
-  const included = tsconfig.include ?? []
   assert.ok(included.includes('src/**/*.tsx'), 'tsconfig.json typechecks browser TSX')
   assert.ok(included.includes('test/**/*.tsx'), 'tsconfig.json typechecks TSX tests')
-
-  const biome: {
-    files: { includes: string[] }
-    javascript?: { jsxRuntime?: string; formatter?: { jsxQuoteStyle?: string } }
-  } = JSON.parse(await readFile(path.join(root, 'biome.json'), 'utf8'))
-  assert.ok(biome.files.includes.includes('src/**/*.tsx'))
-  assert.ok(biome.files.includes.includes('test/**/*.tsx'))
-  // `reactClassic` is what keeps Biome from rewriting the namespace import to
-  // `import type` when JSX is the only value use.
-  assert.equal(biome.javascript?.jsxRuntime, 'reactClassic')
-  assert.equal(biome.javascript?.formatter?.jsxQuoteStyle, 'single')
-
-  const build = await readFile(path.join(root, 'scripts/build.ts'), 'utf8')
-  assert.match(build, /jsx: 'transform'/)
-  assert.match(build, /jsxFactory: 'React\.createElement'/)
-  assert.match(build, /jsxFragment: 'React\.Fragment'/)
-  assert.doesNotMatch(build, /jsxFragmentFactory/, 'esbuild spells the fragment option jsxFragment')
-  assert.doesNotMatch(build, /jsx: 'automatic'/)
-  assert.match(build, /entryPoints: \['src\/host-entry\.ts'\]/)
-  assert.match(build, /entryPoints: \['src\/client-entry\.ts'\]/)
-  assert.match(
-    build,
-    /const CLIENT_EXTERNALS = \['react', '@deepseek-ai\/dsh-client-ui-primitives'\]/,
-  )
 })
 
-test('TypeScript, esbuild and the tsx loader agree on classic createElement/Fragment', async () => {
+test('TypeScript, esbuild and the tsx loader emit classic createElement/Fragment', async () => {
   const fixture = `
     import * as React from 'react'
     export const view = (
@@ -164,6 +139,10 @@ test('the maintenance gate checks without rebuilding or rewriting sources', () =
   assert.match(checkBuild, /--check/)
   assert.equal(manifest.scripts.precheck, undefined)
   assert.equal(manifest.scripts['pretest:run'], undefined)
+  // Browser E2E is a separate gate with its own build and browser cache, not
+  // part of the fast portable check that every change runs.
+  assert.ok(manifest.scripts['test:e2e'] !== undefined, 'the browser E2E gate has a script')
+  assert.doesNotMatch(manifest.scripts.check, /e2e/)
   // The schema library is the bundle's one runtime dependency: DSH reads an
   // exported `Config` through schemastery's own protocol, so the Host half
   // cannot declare its configuration without it. Nothing else may join it.
@@ -227,7 +206,14 @@ test('the declared Node range covers every supported Host and the CI matrix', as
     'the lockfile resolves the @types/node version the manifest declares',
   )
   const workflow = await readFile(path.join(root, '.github/workflows/check.yml'), 'utf8')
-  assert.match(workflow, /node: \[24, 26\]/)
+  // The portable gate covers every supported desktop platform on the Host
+  // runtime and the newer admitted Node line on Linux, without multiplying the
+  // whole matrix.
+  assert.match(workflow, /- os: ubuntu-latest\s+node: 24/)
+  assert.match(workflow, /- os: ubuntu-latest\s+node: 26/)
+  assert.match(workflow, /- os: windows-latest\s+node: 24/)
+  assert.match(workflow, /- os: macos-latest\s+node: 24/)
+  assert.doesNotMatch(workflow, /node: 22/)
   for (const name of ['README.md', 'README.zh.md']) {
     const text = await readFile(path.join(root, name), 'utf8')
     assert.ok(text.includes('24.21'), `${name} must state the runtime Node floor`)
@@ -319,35 +305,38 @@ test('generated entries ship in the package while local maps stay out of it', as
   const gate = workflow.indexOf('- run: pnpm check')
   const prepare = workflow.indexOf('scripts/prepare-contract.ts')
   const contract = workflow.indexOf('run: pnpm verify:contract')
+  assert.ok(gate !== -1 && prepare !== -1 && contract !== -1)
   assert.ok(gate < prepare && prepare < contract, 'CI runs the real DSH contract check')
   assert.match(
     workflow,
-    /DSH_ROOT: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-contract/,
-    'CI points the contract check at the published DSH registry root it prepared',
+    /profile: \['0\.2\.2', '0\.3'\]/,
+    'CI runs both supported DSH contract profiles',
   )
-  assert.doesNotMatch(workflow, /continue-on-error/, 'a failing contract check blocks CI')
+  assert.match(
+    workflow,
+    /prepare-contract\.ts --profile \$\{\{ matrix\.profile \}\}/,
+    'CI prepares each profile from its locked template',
+  )
+  assert.match(
+    workflow,
+    /verify:contract --profile \$\{\{ matrix\.profile \}\}/,
+    'CI verifies each prepared profile',
+  )
+  assert.match(
+    workflow,
+    /DSH_ROOT: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-contract\/\$\{\{ matrix\.profile \}\}/,
+    'CI points each contract check at its prepared profile root',
+  )
+  assert.match(workflow, /pnpm e2e:install/, 'CI installs the pinned Playwright Chromium')
+  assert.match(workflow, /pnpm test:e2e/, 'CI runs the real-browser E2E job')
+  assert.doesNotMatch(workflow, /continue-on-error/, 'a failing contract or E2E check blocks CI')
   // A manual publish must ship current entries too, not whatever a checkout
   // happened to build last, and run the same read-only gate before uploading.
   assert.equal(manifest.scripts.prepublishOnly, 'pnpm build && pnpm check')
   assert.equal(manifest.scripts['release:notes'], 'node --import tsx scripts/release-notes.ts')
 })
 
-test('the contract check requires an explicit DSH root and CI supplies a published one', async () => {
-  const verify = await readFile(path.join(root, 'scripts/verify-contract.ts'), 'utf8')
-  assert.doesNotMatch(
-    verify,
-    /DEFAULT_DSH_ROOT|'\/opt\//,
-    'the contract check never guesses an install',
-  )
-  const prepare = await readFile(path.join(root, 'scripts/prepare-contract.ts'), 'utf8')
-  for (const name of [
-    '@deepseek-ai/dsh-client-ui-context-menu',
-    '@deepseek-ai/dsh-client-ui-sidebar-right',
-    'react',
-    'zod',
-  ]) {
-    assert.ok(prepare.includes(name), `the contract root installs ${name}`)
-  }
+test('the contract check requires an explicit DSH root and never guesses an install', async () => {
   const baseEnv: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '' }
   delete baseEnv.DSH_ROOT
   const run = (args: string[], env: NodeJS.ProcessEnv) =>
@@ -379,23 +368,86 @@ test('the contract check requires an explicit DSH root and CI supplies a publish
   }
 })
 
-test('the published package excludes internal guides, source and tests', () => {
+test('the published package ships user-facing docs, metadata and assets without internal files', async () => {
   for (const internal of ['docs', '.spec-driven-dev', 'src', 'test', 'scripts']) {
     assert.ok(
       !manifest.files.some((entry) => entry === internal || entry.startsWith(`${internal}/`)),
       `package.json files must not publish ${internal}`,
     )
   }
+  for (const file of manifest.files) {
+    assert.ok(!file.endsWith('.map'), `package.json files must not publish source maps: ${file}`)
+  }
   for (const shipped of [
     'README.md',
     'README.zh.md',
     'LICENSE',
     'THIRD-PARTY-NOTICES.md',
+    'cordis.patch.yml',
+    'icon.svg',
+    'locale/*.json',
     'assets/cover.png',
     'assets/cover.zh.png',
     'assets/full-ui-preview.png',
   ]) {
     assert.ok(manifest.files.includes(shipped), `package.json files must publish ${shipped}`)
+  }
+  for (const file of [
+    'README.md',
+    'README.zh.md',
+    'LICENSE',
+    'THIRD-PARTY-NOTICES.md',
+    'cordis.patch.yml',
+    'icon.svg',
+  ]) {
+    assert.ok(existsSync(path.join(root, file)), `${file} must exist in the package sources`)
+  }
+  for (const file of await readdir(path.join(root, 'locale'))) {
+    assert.match(file, /\.json$/, 'locale metadata stays JSON')
+    assert.ok(
+      manifest.files.some((entry) => packageEntryMatches(entry, `locale/${file}`)),
+      `package.json files must publish locale/${file}`,
+    )
+  }
+  // Every file under assets/ must be a real published asset, so an unreferenced
+  // stale screenshot or icon cannot linger outside the package file list.
+  const assets = await readdir(path.join(root, 'assets'))
+  assert.ok(assets.length > 0, 'the package keeps its screenshots')
+  for (const file of assets) {
+    assert.ok(existsSync(path.join(root, 'assets', file)), `assets/${file} must exist`)
+    assert.ok(
+      manifest.files.includes(`assets/${file}`),
+      `package.json files must publish assets/${file}`,
+    )
+  }
+})
+
+test('both READMEs link to existing local files and reference only packaged images', async () => {
+  const images = new Set<string>()
+  for (const name of ['README.md', 'README.zh.md']) {
+    const text = await readFile(path.join(root, name), 'utf8')
+    for (const match of text.matchAll(/(!?)\[[^\]]*\]\(([^)]+)\)/g)) {
+      const image = match[1] === '!'
+      let target = (match[2] ?? '').trim()
+      if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1)
+      if (target === '' || target.startsWith('#') || /^[a-z][a-z\d+.-]*:/i.test(target)) continue
+      const relative = target.split('#')[0] ?? ''
+      assert.ok(relative !== '', `${name} has a local target`)
+      assert.ok(
+        existsSync(path.join(root, relative)),
+        `${name} links to missing local file ${relative}`,
+      )
+      if (!image) continue
+      images.add(relative)
+      assert.ok(
+        manifest.files.some((entry) => packageEntryMatches(entry, relative)),
+        `${name} image ${relative} must be published in package.json files`,
+      )
+    }
+  }
+  assert.ok(images.size > 0, 'the READMEs show packaged screenshots')
+  for (const file of await readdir(path.join(root, 'assets'))) {
+    assert.ok(images.has(`assets/${file}`), `assets/${file} must be referenced by a README`)
   }
 })
 
@@ -409,6 +461,7 @@ test('the release workflow creates the GitHub Release for the tagged version', a
   assert.doesNotMatch(workflow, /npm publish/)
   const build = workflow.indexOf('run: pnpm build')
   const gate = workflow.indexOf('run: pnpm check')
+  const contractJob = workflow.indexOf('contracts:')
   const prepare = workflow.indexOf('scripts/prepare-contract.ts')
   const contract = workflow.indexOf('run: pnpm verify:contract')
   const notes = workflow.indexOf('scripts/release-notes.ts')
@@ -424,12 +477,20 @@ test('the release workflow creates the GitHub Release for the tagged version', a
     assert.notEqual(index, -1, `the workflow keeps the ${step} step`)
   }
   assert.ok(build < gate, 'the ignored artifacts are built before the read-only gate')
-  assert.ok(gate < prepare && prepare < contract, 'the release prepares the real DSH contract')
+  assert.ok(contractJob !== -1 && contractJob < prepare, 'the release has a contract matrix job')
+  assert.match(workflow, /needs: contracts/, 'the release waits for both contract profiles')
+  assert.match(workflow, /profile: \['0\.2\.2', '0\.3'\]/)
+  assert.ok(prepare < contract, 'the release prepares the real DSH contract')
   assert.ok(contract < release, 'a red gate or contract check stops the release')
   assert.match(
     workflow,
-    /DSH_ROOT: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-contract/,
-    'the release contract check uses the published DSH registry root',
+    /DSH_ROOT: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-contract\/\$\{\{ matrix\.profile \}\}/,
+    'the release contract check uses each prepared profile root',
+  )
+  assert.match(
+    workflow,
+    /verify:contract --profile \$\{\{ matrix\.profile \}\}/,
+    'the release checks both contract profiles',
   )
   assert.doesNotMatch(workflow, /continue-on-error/)
   assert.ok(notes < release, 'the release body is the composed notes file')
@@ -444,10 +505,10 @@ test('the distributed Host entry loads and disposes without a compiler or develo
     // plugin; a link to the workspace copy stands in for that install here.
     const scope = path.join(directory, 'node_modules', '@deepseek-ai')
     await mkdir(scope, { recursive: true })
-    await symlink(
-      await realpath(path.join(root, 'node_modules', '@deepseek-ai', 'schemastery')),
+    await cp(
+      path.join(root, 'node_modules', '@deepseek-ai', 'schemastery'),
       path.join(scope, 'schemastery'),
-      'dir',
+      { recursive: true },
     )
     const program = `
       import assert from 'node:assert/strict'

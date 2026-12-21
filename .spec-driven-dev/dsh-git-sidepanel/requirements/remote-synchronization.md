@@ -36,14 +36,16 @@ change stored remote configuration or the URLs Git uses for fetch, pull, push
 and publish; the panel never writes a displayed redacted URL back over the
 stored remote.
 
-The branch section of the toolbar picker panel SHALL list remote-tracking branches separately as
-`remote/branch`, excluding symbolic remote `HEAD` pointers, with the current
-local branch marked and independent loading, failure and empty states for
-local and remote groups. Choosing a remote branch SHALL only mark it pending;
-confirming the toolbar picker SHALL check out a same-named local branch,
-creating it with that remote branch as upstream when missing and leaving an
-existing local branch's upstream unchanged; failure keeps the current branch
-and reports Git's message.
+The branch column of the toolbar picker panel SHALL list local branches and
+remote-tracking branches separately, showing remote-tracking branches as
+`remote/branch` under their own heading and excluding symbolic remote `HEAD`
+pointers, with the current local branch marked and unavailable and loading,
+failure and empty states for the branch list. Choosing a remote branch SHALL
+apply at once while the panel stays open, checking out a same-named local
+branch, creating it with that remote branch as upstream when missing and
+leaving an existing local branch's upstream unchanged; failure keeps the
+current branch and reports Git's message, and the branch column refreshes in
+place.
 
 Only one remote operation SHALL run at a time. Success SHALL show a localized
 success notice and refresh summary and graph; failure SHALL use the warning

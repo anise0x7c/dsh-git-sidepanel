@@ -12,19 +12,23 @@ it is narrow. A filter field SHALL narrow both columns at once, each column
 SHALL show its row count, and the applied repository and checked-out branch
 SHALL be marked; a repository row SHALL show its kind glyph and, for a nested
 repository, its parent path. Choosing a repository or branch there SHALL apply
-at once: a repository row switches the panel to that repository, a branch row
-checks out that local or remote-tracking branch, and choosing the
-already-checked-out branch SHALL run no Git. The panel SHALL stay open after
-either choice and its branch list SHALL refresh in place; it SHALL have no
-confirm action, and **Close** or Escape SHALL only close it and return focus to
-the picker trigger. The user SHALL be able to switch to any discovered
-repository, even while the Repositories partition is hidden, and a repository
-switch there SHALL behave like choosing its row in the partition. Opening the
-picker SHALL focus its filter field, each column SHALL be one keyboard stop
-whose rows the arrow keys, Home and End move through, and rows SHALL be
-unavailable while a write runs. When no repository is discovered for the
-Session, the panel SHALL explain that and offer **New Repository...**,
-**Clone...** and **Refresh** instead of change actions.
+at once: a repository row switches the panel to that repository and a branch
+row checks out that local or remote-tracking branch. The checked-out branch
+row SHALL remain marked with its check glyph but SHALL be unavailable to
+pointer and keyboard activation, so it cannot be triggered into a no-op; the
+applied repository row SHALL stay selectable. The panel SHALL stay open after
+a choice and its branch list SHALL refresh in place; it SHALL have no confirm
+action, and **Close** or Escape SHALL only close it and return focus to the
+picker trigger. The user SHALL be able to switch to any discovered repository,
+even while the Repositories partition is hidden, and a repository switch there
+SHALL behave like choosing its row in the partition. Opening the picker SHALL
+focus its filter field, each column SHALL be one keyboard stop whose available
+rows the arrow keys, Home and End move through while skipping unavailable
+rows, ArrowDown from the filter SHALL enter the first available row or stay in
+the filter when none is available, and rows SHALL be unavailable while a write
+runs. When no repository is discovered for the Session, the panel SHALL
+explain that and offer **New Repository...**, **Clone...** and **Refresh**
+instead of change actions.
 
 The Repositories partition SHALL list the repository containing the Session
 directory and repositories below it as a tree indented under their nearest
@@ -60,8 +64,10 @@ Branch otherwise. A row's Sync action SHALL show the same up-arrow and
 down-arrow indicators with that repository's ahead and behind counts, omitting
 zero counts; list-only rows use the Host's counts while the selected row
 follows its live status. Activating a row action on another repository SHALL
-select that repository first. Rows, selection controls, disclosures and row
-actions SHALL be unavailable while a write runs.
+select that repository first. While a write runs, row selection controls and
+row actions SHALL be unavailable, while each disclosure SHALL stay available
+and keyboard-reachable so collapsing or expanding a subtree runs no Git and
+changes no selection.
 A row's adaptive action and divergence SHALL reflect branch, upstream and
 remote configuration changes made in the panel or by Git, while opening or
 refreshing the Repositories partition SHALL keep those row actions current
@@ -160,8 +166,18 @@ repository identity from resolving under another Session label.
 - **WHEN** the user moves through the list with arrow keys, Home or End and
   activates a row with Enter, Space or the context-menu key
 - **THEN** focus stays within one roving tab stop, the selected row remains
-  visible under expanded ancestors, and rows, disclosures and actions are
-  unavailable while a write runs
+  visible under expanded ancestors, and collapsing a selected repository's
+  ancestor leaves it expanded
+
+#### Scenario: Repository disclosures while a write runs
+
+- **GIVEN** a repository tree with a collapsible ancestor and a running write
+- **WHEN** the user collapses or expands a repository's subtree with its
+  disclosure by pointer or keyboard
+- **THEN** the disclosure stays available and keyboard-reachable while row
+  selection and row actions are unavailable, the subtree hides or shows
+  without running Git or changing the selection, and the selected repository's
+  ancestors stay expanded
 
 #### Scenario: Choices apply at once and the panel stays open
 
@@ -170,7 +186,18 @@ repository identity from resolving under another Session label.
 - **WHEN** the user chooses another repository or branch
 - **THEN** the repository switch or branch checkout runs at once, the row is
   marked applied, the panel stays open and the branch column refreshes
-- **AND** the checked-out branch runs no checkout when chosen again
+- **AND** the checked-out branch row is marked current with its check glyph and
+  is unavailable to pointer and keyboard activation, so it runs no Git
+
+#### Scenario: Keyboard navigation skips the checked-out branch
+
+- **GIVEN** the toolbar picker lists the checked-out branch beside another
+  branch and no write is running
+- **WHEN** the user enters the list with ArrowDown from the filter or moves
+  through it with arrow keys, Home or End
+- **THEN** the checked-out branch is disabled and marked current, focus moves
+  only between available rows, and when the filter leaves only the checked-out
+  branch available, focus stays in the filter with Close and Escape still usable
 
 #### Scenario: Close the toolbar picker
 

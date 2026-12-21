@@ -118,9 +118,12 @@ SOFTWARE.
 - **React** and **`@deepseek-ai/dsh-client-ui-primitives`** are loaded from the
   DSH host at runtime and are declared externals; the browser artifact bundles
   neither.
-- **esbuild**, **Biome**, **tsx**, **TypeScript**, **`@types/node`** and
-  **`@types/react`** are development dependencies used to build and check the
-  plugin; they are not part of the distributed files.
+- **esbuild**, **Lightning CSS**, **Biome**, **tsx**, **TypeScript**,
+  **`@types/node`** and **`@types/react`** are development dependencies used to
+  build and check the plugin; they are not part of the distributed files.
+- **ReactDOM**, **Playwright** (with its Chromium browser), **jsdom** and their
+  type packages are development and test dependencies; they are not part of
+  the distributed files.
 - **DeepSeek Harness** is the host the plugin runs in. Its APIs are consumed
   through documented contracts; no DSH source code is bundled.
 
