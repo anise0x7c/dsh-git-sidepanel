@@ -9,25 +9,25 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import type { HistoryResult } from '../../src/shared/git.ts'
 import { translate } from '../support/fake-ctx.ts'
-import { createMenuMock } from '../support/fake-menu.ts'
 import { createRepo, createStatus, HISTORY, STATUS } from '../support/fixtures.ts'
-import type { CapturedTarget, TestElement } from '../support/types.ts'
+import type { CapturedTarget } from '../support/types.ts'
 import {
   buttonByText,
   buttonContaining,
   buttonInside,
   createHarness,
+  createMenuCapture,
   disposeUiLifetimes,
-  elementOf,
   fileOpenButton,
   finishMotion,
   floatingPanel,
   focusedElement,
-  lastTarget,
+  graphMenuTarget,
   loadComponents,
   loadUiPanel,
   menuActionId,
   menuActions,
+  menuTargetFor,
   mountGit,
   runMenuAction,
 } from '../support/ui-panel.ts'
@@ -36,27 +36,24 @@ afterEach(disposeUiLifetimes)
 
 await loadUiPanel()
 
-test('right-clicking a change binds its target without calling the Host', async () => {
+test('a change row captures its file target and resolves commands without calling the Host', async () => {
   const mounted = await mountGit()
   const before = mounted.calls.length
-  const rows = mounted.harness.findAll(
-    (element) =>
-      String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-      element.props?.title === 'src/app.js',
+  const target = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'src/app.js',
   )
-  mounted.harness.contextmenu(rows[rows.length - 1], { clientX: 40, clientY: 60 })
-  assert.equal(mounted.menu.opens.length, 1)
-  const open = mounted.menu.opens[0]
-  assert.ok(open, 'no context-menu target was bound')
-  assert.deepEqual(open.point, { x: 40, y: 60 })
-  const target = open.target
   assert.equal(target.kind, 'gitSidepanelItem')
   assert.equal(target.value.sessionId, 'session-1')
   assert.equal(target.value.kind, 'file')
   assert.equal(target.value.section, 'changes')
   assert.equal(target.value.path, 'src/app.js')
   assert.equal(target.value.cwd, '/repo')
-  assert.equal(mounted.calls.length, before, 'opening a menu must not call the Host')
+  assert.equal(typeof target.value.panelId, 'string')
+  assert.equal(mounted.calls.length, before, 'resolving a menu target must not call the Host')
   assert.deepEqual(
     menuActions(mounted.components, target).map((action) => action.id),
     [
@@ -73,32 +70,28 @@ test('right-clicking a change binds its target without calling the Host', async 
 
 test('every listed object resolves at least one menu command', async () => {
   const mounted = await mountGit()
-  const byClass = (name: string): TestElement[] =>
-    mounted.harness.findAll((element) => String(element.props?.className ?? '').includes(name))
-  const changedFile = mounted.harness
-    .findAll(
-      (element) =>
-        String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-        element.props?.title === 'src/app.js',
-    )
-    .at(-1)
-  assert.ok(changedFile, 'no changed file rendered')
-  const group = mounted.harness.findAll(
-    (element) => element.props?.['data-section'] === 'changes',
-  )[0]
-  assert.ok(group, 'no change group rendered')
-  const commitRow = byClass('dshgg-graphRow')[0]
-  assert.ok(commitRow, 'no commit row rendered')
-  const surfaces: Array<[label: string, element: TestElement]> = [
-    ['changed file', changedFile],
-    ['change group header', elementOf(group.children[0])],
-    ['commit', commitRow],
+  const surfaces: Array<[label: string, target: CapturedTarget]> = [
+    [
+      'changed file',
+      menuTargetFor(
+        mounted,
+        (candidate) =>
+          candidate.value.kind === 'file' &&
+          candidate.value.section === 'changes' &&
+          candidate.value.path === 'src/app.js',
+      ),
+    ],
+    [
+      'change group header',
+      menuTargetFor(
+        mounted,
+        (candidate) => candidate.value.kind === 'section' && candidate.value.section === 'changes',
+      ),
+    ],
+    ['commit', graphMenuTarget(mounted)],
   ]
-  for (const [label, element] of surfaces) {
-    const before = mounted.menu.opens.length
-    mounted.harness.contextmenu(element, { clientX: 5, clientY: 6 })
-    assert.equal(mounted.menu.opens.length, before + 1, `${label} did not bind a menu target`)
-    const ids = menuActions(mounted.components, lastTarget(mounted.menu)).map((action) => action.id)
+  for (const [label, target] of surfaces) {
+    const ids = menuActions(mounted.components, target).map((action) => action.id)
     assert.ok(ids.length > 0, `${label} resolved an empty menu`)
   }
   await mounted.harness.dispose()
@@ -106,13 +99,13 @@ test('every listed object resolves at least one menu command', async () => {
 
 test('a menu command stages through the panel like the inline control', async () => {
   const mounted = await mountGit()
-  const rows = mounted.harness.findAll(
-    (element) =>
-      String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-      element.props?.title === 'src/app.js',
+  const target = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'src/app.js',
   )
-  mounted.harness.contextmenu(rows[rows.length - 1])
-  const target = lastTarget(mounted.menu)
   await runMenuAction(mounted.components, target, 'stage')
   await mounted.harness.flush()
   const stageCall = mounted.calls.find((call) => call.op === 'stage')
@@ -126,13 +119,14 @@ test('a menu command stages through the panel like the inline control', async ()
 
 test('a changed-file menu ignores its path through the shared action refresh', async () => {
   const mounted = await mountGit()
-  const rows = mounted.harness.findAll(
-    (element) =>
-      String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-      element.props?.title === 'src/app.js',
+  const target = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'src/app.js',
   )
-  mounted.harness.contextmenu(rows[rows.length - 1])
-  await runMenuAction(mounted.components, lastTarget(mounted.menu), 'ignore')
+  await runMenuAction(mounted.components, target, 'ignore')
   await mounted.harness.flush()
   const ignore = mounted.calls.find((call) => call.op === 'ignore')
   assert.equal(ignore?.path, 'src/app.js')
@@ -146,14 +140,14 @@ test('a changed-file menu ignores its path through the shared action refresh', a
     false,
     'no inline notice is rendered',
   )
-  const untracked = mounted.harness.findAll(
-    (element) =>
-      String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-      element.props?.title === 'README.md',
-  )[0]
-  assert.ok(untracked)
-  mounted.harness.contextmenu(untracked)
-  await runMenuAction(mounted.components, lastTarget(mounted.menu), 'ignore')
+  const untracked = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'README.md',
+  )
+  await runMenuAction(mounted.components, untracked, 'ignore')
   await mounted.harness.flush()
   assert.equal(mounted.calls.filter((call) => call.op === 'ignore').at(-1)?.path, 'README.md')
   assert.deepEqual(mounted.components.notifications.pop(), {
@@ -165,13 +159,14 @@ test('a changed-file menu ignores its path through the shared action refresh', a
 
 test('a failed ignore refreshes no success Toast and reports its error', async () => {
   const mounted = await mountGit({ failOp: 'ignore' })
-  const rows = mounted.harness.findAll(
-    (element) =>
-      String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-      element.props?.title === 'src/app.js',
+  const target = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'src/app.js',
   )
-  mounted.harness.contextmenu(rows[rows.length - 1])
-  await runMenuAction(mounted.components, lastTarget(mounted.menu), 'ignore')
+  await runMenuAction(mounted.components, target, 'ignore')
   await mounted.harness.flush()
   assert.ok(
     mounted.components.notifications.some(
@@ -226,21 +221,30 @@ test('commit submenus run checkout, creation and confirmed deletion', async () =
   const mounted = await mountGit({ history })
   const doc = globalThis.document
   let focusRestores = 0
+  let focusingRow = false
   const onFocus = (event: FocusEvent): void => {
     const target = event.target
-    if (target instanceof Element && target.closest('[class*="dshgg-graphRow_"]') !== null) {
+    if (
+      !focusingRow &&
+      target instanceof Element &&
+      target.closest('[class*="dshgg-graphRow_"]') !== null
+    ) {
       focusRestores += 1
     }
   }
   doc.addEventListener('focus', onFocus, true)
   const openMenu = async (): Promise<CapturedTarget> => {
-    const row = mounted.harness.findAll((element) =>
+    const [row] = mounted.harness.findAll((element) =>
       String(element.props?.className ?? '').includes('dshgg-graphRow'),
-    )[0]
+    )
     assert.ok(row, 'no graph row rendered')
-    mounted.harness.contextmenu(row, { clientX: 1, clientY: 2 })
     await mounted.harness.flush()
-    return lastTarget(mounted.menu)
+    if (focusedElement() !== row) {
+      focusingRow = true
+      mounted.harness.focus(row)
+      focusingRow = false
+    }
+    return graphMenuTarget(mounted)
   }
   const target = await openMenu()
   assert.deepEqual(target.value.branchHeads, [
@@ -351,12 +355,13 @@ test('commit submenus run checkout, creation and confirmed deletion', async () =
 
 test('a failed tag creation keeps the dialog text and reports the failure', async () => {
   const mounted = await mountGit({ failOp: 'create-tag' })
-  const row = mounted.harness.findAll((element) =>
-    String(element.props?.className ?? '').includes('dshgg-graphRow'),
-  )[0]
-  assert.ok(row)
-  mounted.harness.contextmenu(row)
-  await runMenuAction(mounted.components, lastTarget(mounted.menu), 'create-tag')
+  assert.ok(
+    mounted.harness.findAll((element) =>
+      String(element.props?.className ?? '').includes('dshgg-graphRow'),
+    )[0],
+    'no graph row rendered',
+  )
+  await runMenuAction(mounted.components, graphMenuTarget(mounted), 'create-tag')
   await mounted.harness.flush()
   const name = mounted.harness.findAll(
     (element) => element.type === 'input' && element.props['aria-label'] === 'menu.referenceName',
@@ -415,13 +420,14 @@ test('a failed tag creation keeps the dialog text and reports the failure', asyn
 
 test('a menu discard keeps the panel confirmation before calling the Host', async () => {
   const mounted = await mountGit()
-  const rows = mounted.harness.findAll(
-    (element) =>
-      String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-      element.props?.title === 'src/app.js',
+  const target = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'src/app.js',
   )
-  mounted.harness.contextmenu(rows[rows.length - 1])
-  await runMenuAction(mounted.components, lastTarget(mounted.menu), 'discard')
+  await runMenuAction(mounted.components, target, 'discard')
   await mounted.harness.flush()
   assert.equal(mounted.calls.filter((call) => call.op === 'discard').length, 0)
   assert.match(mounted.harness.text(), /confirm\.discardTitle/)
@@ -435,12 +441,10 @@ test('a menu discard keeps the panel confirmation before calling the Host', asyn
 
 test('a group header menu stages every change in the group', async () => {
   const mounted = await mountGit()
-  const section = mounted.harness.findAll(
-    (element) => element.props?.['data-section'] === 'changes',
-  )[0]
-  assert.ok(section, 'no changes group rendered')
-  mounted.harness.contextmenu(elementOf(section.children[0]))
-  const target = lastTarget(mounted.menu)
+  const target = menuTargetFor(
+    mounted,
+    (candidate) => candidate.value.kind === 'section' && candidate.value.section === 'changes',
+  )
   assert.equal(target.value.kind, 'section')
   assert.equal(target.value.section, 'changes')
   assert.deepEqual(
@@ -456,7 +460,7 @@ test('a group header menu stages every change in the group', async () => {
   await mounted.harness.dispose()
 })
 
-test('the keyboard context-menu gesture binds the focused row', async () => {
+test('the file row keeps menu semantics off its container and its selection button opens the diff', async () => {
   const mounted = await mountGit()
   const rows = mounted.harness.findAll(
     (element) =>
@@ -469,12 +473,6 @@ test('the keyboard context-menu gesture binds the focused row', async () => {
   assert.equal(row.props['aria-haspopup'], undefined, 'menu ARIA stays off the plain row')
   const openButton = fileOpenButton(row)
   assert.equal(openButton.props['aria-haspopup'], 'menu')
-  mounted.harness.keydown(openButton, { key: 'F10', shiftKey: true })
-  assert.equal(mounted.menu.opens.length, 1)
-  const open = mounted.menu.opens[0]
-  assert.ok(open, 'the keyboard gesture bound no menu target')
-  assert.equal(open.target.value.path, 'src/app.js')
-  assert.equal(open.target.value.kind, 'file')
   // Enter on the native selection button stays a diff activation, not a menu.
   let prevented = false
   mounted.harness.keydown(openButton, {
@@ -483,7 +481,6 @@ test('the keyboard context-menu gesture binds the focused row', async () => {
       prevented = true
     },
   })
-  assert.equal(mounted.menu.opens.length, 1)
   assert.equal(prevented, false, 'the row does not hijack Enter with a custom key handler')
   assert.equal(mounted.openedTabs.length, 0, 'jsdom does not synthesize the native button click')
   mounted.harness.click(openButton)
@@ -512,12 +509,13 @@ test('a menu command for another session is ignored', async () => {
 
 test('commit rows and the diff header bind their copy targets', async () => {
   const mounted = await mountGit()
-  const graphRow = mounted.harness.findAll((element) =>
-    String(element.props?.className ?? '').includes('dshgg-graphRow'),
-  )[0]
-  assert.ok(graphRow, 'no graph row rendered')
-  mounted.harness.contextmenu(graphRow, { clientX: 1, clientY: 2 })
-  const commitTarget = lastTarget(mounted.menu)
+  assert.ok(
+    mounted.harness.findAll((element) =>
+      String(element.props?.className ?? '').includes('dshgg-graphRow'),
+    )[0],
+    'no graph row rendered',
+  )
+  const commitTarget = graphMenuTarget(mounted)
   assert.equal(commitTarget.value.kind, 'commit')
   assert.equal(commitTarget.value.oid, 'a'.repeat(40))
   assert.equal(commitTarget.value.subject, 'Fix the sidebar')
@@ -558,7 +556,7 @@ test('commit rows and the diff header bind their copy targets', async () => {
     props: {},
   })
   const components = loadComponents(harness)
-  const menu = createMenuMock()
+  const captured: CapturedTarget[] = []
   const tab = {
     id: 'tab-2',
     title: 'Diff',
@@ -584,15 +582,15 @@ test('commit rows and the diff header bind their copy targets', async () => {
       panel: { id: 'pane-1', isFloating: false },
       tab,
     }),
-    useContextMenu: menu.useContextMenu,
+    useContextMenu: createMenuCapture(captured),
   })
   await harness.render()
   const header = harness.findAll((element) =>
     String(element.props?.className ?? '').includes('dshgg-diffHeader'),
   )[0]
   assert.ok(header, 'no diff header rendered')
-  harness.contextmenu(header, { clientX: 3, clientY: 4 })
-  const diffTarget = lastTarget(menu)
+  const diffTarget = [...captured].reverse().find((target) => target.value.kind === 'diff')
+  assert.ok(diffTarget, 'no diff menu target was captured')
   assert.equal(diffTarget.value.kind, 'diff')
   assert.equal(diffTarget.value.path, 'src/app.js')
   assert.equal(diffTarget.value.cwd, '/repo')
@@ -616,8 +614,13 @@ test('a busy panel rejects a menu command without a second write', async () => {
   )
   const row = rows[rows.length - 1]
   assert.ok(row)
-  mounted.harness.contextmenu(row)
-  const target = lastTarget(mounted.menu)
+  const target = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'src/app.js',
+  )
   mounted.harness.click(buttonInside(row, 'actions.stage'))
   await runMenuAction(mounted.components, target, 'stage')
   assert.deepEqual(mounted.components.notifications, [{ text: 'menu.busy', success: false }])
@@ -652,8 +655,14 @@ test('menu copies absolute paths from the repository root, not the Session direc
       String(element.props?.className ?? '').includes('dshgg-fileRow') &&
       element.props?.title === 'apps/web/src/app.js',
   )
-  mounted.harness.contextmenu(rows[rows.length - 1])
-  const target = lastTarget(mounted.menu)
+  assert.ok(rows.length > 0, 'the nested file row is missing')
+  const target = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'apps/web/src/app.js',
+  )
   assert.equal(target.value.cwd, '/repo')
   const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   const copied: string[] = []
@@ -708,12 +717,10 @@ test('a group discard uses the group confirmation wording', async () => {
     ],
   })
   const mounted = await mountGit({ status })
-  const section = mounted.harness.findAll(
-    (element) => element.props?.['data-section'] === 'changes',
-  )[0]
-  assert.ok(section, 'the changes section did not render')
-  mounted.harness.contextmenu(elementOf(section.children[0]))
-  const target = lastTarget(mounted.menu)
+  const target = menuTargetFor(
+    mounted,
+    (candidate) => candidate.value.kind === 'section' && candidate.value.section === 'changes',
+  )
   await runMenuAction(mounted.components, target, 'discard-all')
   await mounted.harness.flush()
   assert.match(mounted.harness.text(), /confirm\.discardAllTitle/)
@@ -729,23 +736,19 @@ test('commit rows are keyboard focus stops with menu semantics', async () => {
   assert.ok(graphRow, 'no graph row rendered')
   assert.equal(graphRow.props.tabIndex, 0)
   assert.equal(graphRow.props['aria-haspopup'], 'menu')
-  mounted.harness.keydown(graphRow, { key: 'ContextMenu' })
-  assert.equal(mounted.menu.opens.length, 1)
-  const open = mounted.menu.opens[0]
-  assert.ok(open, 'the keyboard gesture bound no menu target')
-  assert.equal(open.target.value.kind, 'commit')
+  assert.equal(graphMenuTarget(mounted).value.kind, 'commit')
   await mounted.harness.dispose()
 })
 
 test('a menu command from another pane of the same Session is ignored', async () => {
   const mounted = await mountGit()
-  const rows = mounted.harness.findAll(
-    (element) =>
-      String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-      element.props?.title === 'src/app.js',
+  const target = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'src/app.js',
   )
-  mounted.harness.contextmenu(rows[rows.length - 1])
-  const target = lastTarget(mounted.menu)
   assert.equal(typeof target.value.panelId, 'string')
   const foreign = {
     kind: 'gitSidepanelItem',

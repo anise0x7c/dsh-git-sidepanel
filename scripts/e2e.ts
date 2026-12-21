@@ -2,7 +2,8 @@
 /**
  * Run or install the Playwright browser E2E gate without writing to HOME.
  *
- * The wrapper keeps the browser binary, Playwright cache and output under the
+ * The wrapper rebuilds the Host and browser artifacts before running
+ * Playwright, keeps the browser binary, Playwright cache and output under the
  * ignored `.temp/cache/` and `.temp/e2e/` directories, reports a missing
  * browser clearly instead of skipping silently, and forwards any extra
  * arguments to Playwright.
@@ -58,6 +59,17 @@ async function main(): Promise<number> {
       ].join('\n'),
     )
     return 1
+  }
+  const build = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/build.ts'], {
+    cwd: root,
+    env,
+    stdio: 'inherit',
+  })
+  if (build.status !== 0) {
+    console.error(
+      'test:e2e: building the Host and browser artifacts failed; Playwright did not run.',
+    )
+    return build.status ?? 1
   }
   const result = spawnSync(process.execPath, [cli, 'test', ...args], {
     cwd: root,

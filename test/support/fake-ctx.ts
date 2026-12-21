@@ -4,23 +4,15 @@
  * `loadClientBundle` installs a real jsdom browser host, evaluates the built
  * artifact once and records the stylesheets it installs into the real head;
  * `createFakeContext` builds the recording Cordis plugin context the bundle's
- * `apply` receives; `createMenuService` is a stand-in for the host's shared
- * context-menu registry.
- *
- * The menu stand-in mirrors the shipped registry, not the bundle's assumptions:
- * `register` stores a contribution by target family, and `resolve(target)` calls
- * the contribution with the **captured target's value** — never with the
- * `{ kind, value }` wrapper the trigger received. It returns an owned occurrence
- * `{ dispose, ready, select, source }`; `source.getSnapshot()` exposes
- * presentation-only action views whose ids are `<contributionId>/<actionId>`,
- * and `select(id)` executes the captured callback once. Encoding the wrong shape
- * here is exactly how the empty-menu defect fixed in 7cac4e6 stayed hidden.
+ * `apply` receives. The optional shared services are captured through the
+ * smallest recording surface: contributions and notifications are stored, but
+ * the shipped menu registry's resolution and selection rules are exercised by
+ * the real DSH end-to-end tests instead of a mirrored stand-in here.
  */
 import assert from 'node:assert/strict'
 import type { ComponentType } from 'react'
 import { createBrowserEnvironment } from './browser-dom.ts'
 import type {
-  CapturedTarget,
   ClientContext,
   ClientModule,
   ClientRegistration,
@@ -28,21 +20,18 @@ import type {
   ConfigFormOp,
   ConfigFormSnapshot,
   ConfigFormsService,
-  ContextMenuAction,
   ContextMenuContribution,
+  ContextMenusService,
   FakeContext,
+  FakeMenuRecorder,
   FakeRecords,
   LoadedBrowser,
   LocaleBinder,
   LocaleDictionaries,
   LocaleParams,
   MenuNotification,
-  MenuResolution,
-  MenuService,
   SlotRegisterOptions,
   TestComponent,
-  TestContextMenusService,
-  TestMenuActionView,
 } from './types.ts'
 
 /**
@@ -138,37 +127,18 @@ async function evaluateClientBundle(): Promise<LoadedBrowser> {
   return browser
 }
 
-/** One nested action shape the stand-in projects. */
-interface NestedAction extends ContextMenuAction {
-  children?: readonly NestedAction[]
-}
-
-/** Read a human message from an unknown rejection, as the registry reports it. */
-function failureText(error: unknown): string {
-  if (error instanceof Error && error.message !== '') return error.message
-  return 'contextMenu.failed'
-}
-
 /**
- * Stand-in for the shared context-menu registry.
+ * Capture the optional shared context-menu service for the bundle's `apply`.
  *
- * Registered contributions are matched by target family and resolved with the
- * captured target's value, as the shipped registry does. The returned record
- * also exposes test conveniences (`views`, `select`) outside the service object,
- * so tests exercise the same host-shaped `resolve` the real page uses.
- * @returns `contextMenus` stand-in plus recorders and helpers.
+ * Only registration and notification are recorded; how the shipped registry
+ * resolves and selects contributions is verified against real DSH.
+ * @returns `contextMenus` recorder plus registered contributions and notices.
  */
-export function createMenuService(): MenuService {
+export function createMenuRecorder(): FakeMenuRecorder {
   const contributions: ContextMenuContribution[] = []
   const notifications: MenuNotification[] = []
-
-  const contextMenus: TestContextMenusService = {
+  const contextMenus: ContextMenusService = {
     register(contribution) {
-      const duplicate = contributions.find(
-        (candidate) => candidate.target === contribution.target && candidate.id === contribution.id,
-      )
-      if (duplicate !== undefined)
-        throw new Error(`Duplicate menu contribution: ${contribution.target}/${contribution.id}`)
       contributions.push(contribution)
       return () => {
         const index = contributions.indexOf(contribution)
@@ -178,127 +148,8 @@ export function createMenuService(): MenuService {
     notify(text, success = false) {
       notifications.push({ text, success })
     },
-    resolve(target) {
-      const providers = contributions
-        .filter((contribution) => contribution.target === target.kind)
-        .sort((left, right) => left.order - right.order || left.id.localeCompare(right.id))
-      const lifetime = new AbortController()
-      const callbacks = new Map<
-        string,
-        { contribution: ContextMenuContribution; action: NestedAction }
-      >()
-      const pending: Array<Promise<unknown>> = []
-      const views: TestMenuActionView[] = []
-      const accept = (
-        contribution: ContextMenuContribution,
-        actions: readonly ContextMenuAction[],
-      ) => {
-        if (lifetime.signal.aborted) return
-        const project = (action: NestedAction, parent: string): TestMenuActionView => {
-          const id = `${parent}/${encodeURIComponent(action.id)}`
-          callbacks.set(id, { contribution, action })
-          const { run: _run, failureLabel: _failureLabel, children, ...view } = action
-          return {
-            ...view,
-            id,
-            ...(children === undefined
-              ? {}
-              : { children: children.map((child) => project(child, id)) }),
-          }
-        }
-        views.push(
-          ...(actions as readonly NestedAction[]).map((action) =>
-            project(action, encodeURIComponent(contribution.id)),
-          ),
-        )
-      }
-      for (const contribution of providers) {
-        let result: ReturnType<ContextMenuContribution['resolve']>
-        try {
-          result = contribution.resolve(target.value, lifetime.signal)
-        } catch (error) {
-          notifications.push({ text: failureText(error), success: false })
-          continue
-        }
-        if (result instanceof Promise) {
-          pending.push(
-            result.then(
-              (actions) => accept(contribution, actions),
-              (error) => notifications.push({ text: failureText(error), success: false }),
-            ),
-          )
-        } else {
-          accept(contribution, result ?? [])
-        }
-      }
-      const dispose = () => {
-        if (lifetime.signal.aborted) return
-        lifetime.abort()
-        callbacks.clear()
-      }
-      return {
-        dispose,
-        ready: Promise.all(pending).then(() => {}),
-        source: { getSnapshot: () => views },
-        select(id) {
-          const selected = callbacks.get(id)
-          if (lifetime.signal.aborted || selected === undefined) return
-          if (selected.action.disabled || selected.action.children !== undefined) return
-          dispose()
-          try {
-            const result = selected.action.run?.()
-            if (result instanceof Promise) {
-              result.catch(() =>
-                notifications.push({
-                  text: selected.action.failureLabel ?? 'contextMenu.failed',
-                  success: false,
-                }),
-              )
-            }
-          } catch (error) {
-            notifications.push({
-              text: selected.action.failureLabel ?? failureText(error),
-              success: false,
-            })
-          }
-        },
-      }
-    },
   }
-
-  return {
-    contextMenus,
-    contributions,
-    notifications,
-    /**
-     * Presentation views the shared overlay would render for a captured target.
-     * A contribution that resolves synchronously publishes during `resolve`, so
-     * the snapshot is populated immediately.
-     * @param target - captured trigger target.
-     * @returns action views.
-     */
-    views(target: CapturedTarget): TestMenuActionView[] {
-      const resolution: MenuResolution = contextMenus.resolve(target)
-      const snapshot = resolution.source.getSnapshot()
-      resolution.dispose()
-      return snapshot
-    },
-    /**
-     * Select one resolved action and wait for its callback's asynchronous work.
-     * The host's `select` returns void, so tests settle one macrotask afterwards.
-     * @param target - captured trigger target.
-     * @param id - resolved action id (`<contributionId>/<actionId>`).
-     */
-    async select(target: CapturedTarget, id: string): Promise<void> {
-      const resolution = contextMenus.resolve(target)
-      const view = resolution.source.getSnapshot().find((candidate) => candidate.id === id)
-      assert.ok(view, `no context-menu action "${id}"`)
-      resolution.select(id)
-      await new Promise<void>((resolve) => {
-        setImmediate(resolve)
-      })
-    },
-  }
+  return { contextMenus, contributions, notifications }
 }
 
 /**
@@ -316,7 +167,7 @@ export function createFakeContext(
     configForms?: ConfigFormsService
   } = {},
 ): FakeContext {
-  const menu = createMenuService()
+  const menu = createMenuRecorder()
   const effectCleanups: Array<() => void> = []
   const records: FakeRecords = {
     localeDictionaries: [],

@@ -466,9 +466,6 @@ test('the commit graph header owns fetch, pull, push and the overflow menu', asy
     hasClass(element, 'dshgg-sectionHeader'),
   )
   assert.ok(header, 'no graph section header rendered')
-  const headerMenuOpens = mounted.menu.opens.length
-  mounted.harness.contextmenu(header, { clientX: 3, clientY: 4 })
-  assert.equal(mounted.menu.opens.length, headerMenuOpens, 'the graph header has no context menu')
   assert.equal(header.props['aria-haspopup'], undefined)
   assert.equal(
     graphHeaderButton(mounted, 'menu.more').props.title,

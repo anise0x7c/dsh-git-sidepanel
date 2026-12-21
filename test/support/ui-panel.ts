@@ -24,7 +24,6 @@ import type {
   OutputResult,
   RemotesResult,
   RepositoriesResult,
-  RepositoryEntry,
   RepositorySyncAction,
   StashesResult,
   StatusResult,
@@ -39,7 +38,6 @@ import {
   loadClientBundle,
   translate,
 } from './fake-ctx.ts'
-import { createMenuMock } from './fake-menu.ts'
 import {
   BRANCHES,
   COMMIT_DETAILS,
@@ -57,16 +55,15 @@ import { createHarness as createHarnessRuntime } from './react-harness.ts'
 import type {
   CapturedTarget,
   ClientRegistration,
+  ContextMenuAction,
   ContextMenuContribution,
   ContextMenusService,
   FetchResponseLike,
-  MenuMock,
   MenuNotification,
   OpenedTab,
   RpcRequestRecord,
   SlotRegistration,
   TestComponent,
-  TestContextMenusService,
   TestElement,
   TestHarness,
   TestMenuActionView,
@@ -166,7 +163,7 @@ export interface MountOptions {
   /** Locale override for long translated copy and action labels. */
   t?: typeof translate
   diff?: boolean
-  /** Provide the host's context-menu trigger hook; false removes only the trigger. */
+  /** Supply the host's trigger hook seam; false mounts without it. */
   menus?: boolean
   /** Provide the optional shared notification/menu service to `ctx.inject`. */
   menuService?: boolean
@@ -187,7 +184,7 @@ export interface LoadedComponents {
   diff: TestComponent
   gitTitle: TestComponent
   diffTitle: TestComponent
-  contextMenus: TestContextMenusService
+  contextMenus: ContextMenusService
   contributions: ContextMenuContribution[]
   /** Toasts the bundle delivered through the host service. */
   notifications: MenuNotification[]
@@ -208,7 +205,8 @@ export interface MountedGit {
   openedTabs: OpenedTab[]
   components: LoadedComponents
   useTabInfo: UiTabInfo
-  menu: MenuMock
+  /** Targets the components handed to the injected trigger binding. */
+  menuTargets: CapturedTarget[]
   /** The profile configuration form the panel's view and order choices travel through. */
   form: FakeConfigForm
 }
@@ -338,6 +336,40 @@ export function createHarness(options: Parameters<typeof createHarnessRuntime>[0
 }
 
 /**
+ * Read the output channel name of one RPC request, defaulting to Git's log.
+ * @param value - request channel field.
+ * @returns channel key.
+ */
+function outputChannel(value: unknown): OutputChannel {
+  return value === 'commit' ? 'commit' : value === 'plugin' ? 'plugin' : 'git'
+}
+
+/**
+ * Record the menu targets components hand to the host trigger binding.
+ *
+ * Only the capture seam is provided here; pointer coordinates, keyboard
+ * gestures and the overlay are the real DSH page's responsibility.
+ * @param targets - list receiving each captured target.
+ * @returns the injected trigger hook.
+ */
+export function createMenuCapture(targets: CapturedTarget[]): () => unknown {
+  return () => ({
+    getTriggerProps(target: unknown, handlers: Record<string, unknown> = {}) {
+      const resolved = typeof target === 'function' ? (target as () => unknown)() : target
+      if (
+        resolved !== null &&
+        typeof resolved === 'object' &&
+        'kind' in resolved &&
+        'value' in resolved
+      ) {
+        targets.push(resolved as CapturedTarget)
+      }
+      return handlers
+    },
+  })
+}
+
+/**
  * Build one harness, load the bundle components against it, and mount a panel.
  * @param options - mount options.
  * @returns mounted test context.
@@ -356,11 +388,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     'commit-details': options.commitDetails ?? COMMIT_DETAILS,
     'generate-commit-message': { message: options.commitMessage ?? '修复: 由 AI 生成提交信息' },
   }
-  let liveRepositories: RepositoriesResult = {
-    ...(options.repositories ?? REPOSITORIES),
-    repositories: [...(options.repositories ?? REPOSITORIES).repositories],
-  }
-  const repositoryPages = options.repositoryPages ?? [liveRepositories]
+  const repositoryPages = options.repositoryPages ?? [options.repositories ?? REPOSITORIES]
   const failedRepositoryPages = new Set(options.failRepositoryPages ?? [])
   let repositoryPage = 0
   let statusPage = 0
@@ -389,6 +417,22 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
         ? { ...PLUGIN_OUTPUT, entries: [...PLUGIN_OUTPUT.entries] }
         : options.pluginOutput,
   }
+  const ok = (value: unknown): FetchResponseLike => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ ok: true, value }),
+  })
+  const fail = (): FetchResponseLike => ({
+    ok: false,
+    status: 409,
+    json: async () => ({
+      ok: false,
+      error: {
+        code: options.failCode ?? 'git-command-failed',
+        message: options.failMessage ?? 'git said no',
+      },
+    }),
+  })
   const harness = createHarness({
     fetch: async (
       _url: string,
@@ -398,328 +442,84 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
       calls.push(request)
       signals.push(init.signal ?? new AbortController().signal)
       if (request.op === options.pending?.op) await options.pending.until
-      if (request.op === 'repositories') {
-        const index = repositoryPage
-        repositoryPage += 1
-        const gate = options.repositoryGates?.[index]
+      const paced = async (index: number, gates?: (Promise<void> | undefined)[]): Promise<void> => {
+        const gate = gates?.[index]
         if (gate !== undefined) await gate
-        if (failedRepositoryPages.has(index) || options.failOp === 'repositories') {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: {
-                code: options.failCode ?? 'git-command-failed',
-                message: options.failMessage ?? 'git said no',
-              },
-            }),
-          }
-        }
-        const page =
-          options.repositoryPages === undefined
-            ? liveRepositories
-            : repositoryPages[Math.min(index, repositoryPages.length - 1)]
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ ok: true, value: page }),
-        }
+      }
+      if (request.op === 'repositories') {
+        const index = repositoryPage++
+        await paced(index, options.repositoryGates)
+        if (failedRepositoryPages.has(index) || options.failOp === 'repositories') return fail()
+        return ok(repositoryPages[Math.min(index, repositoryPages.length - 1)])
       }
       if (request.op === 'repository-sync-states') {
         const repoIds = Array.isArray(request.repoIds) ? request.repoIds : []
-        const countsOf = (repoId: string) => options.syncCounts?.[repoId]
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: {
-              actions: repoIds.map((repoId) => {
-                const id = repoId as string
-                const counts = countsOf(id)
-                return {
-                  repoId,
-                  action: options.syncActions?.[id] ?? 'none',
-                  ahead: counts?.ahead ?? 0,
-                  behind: counts?.behind ?? 0,
-                }
-              }),
-            },
+        return ok({
+          actions: repoIds.map((repoId) => {
+            const id = repoId as string
+            const counts = options.syncCounts?.[id]
+            return {
+              repoId,
+              action: options.syncActions?.[id] ?? 'none',
+              ahead: counts?.ahead ?? 0,
+              behind: counts?.behind ?? 0,
+            }
           }),
-        }
-      }
-      if (request.op === 'init') {
-        if (options.failOp === 'init') {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: {
-                code: options.failCode ?? 'git-command-failed',
-                message: options.failMessage ?? 'git said no',
-              },
-            }),
-          }
-        }
-        const repoId = 'repo-new'
-        const root = liveRepositories.sessionDirectory
-        const name =
-          root
-            .split('/')
-            .filter((part) => part !== '')
-            .at(-1) ?? 'repo'
-        const entry: RepositoryEntry = {
-          repoId,
-          name,
-          root,
-          relativePath: '',
-          containsSession: true,
-          kind: 'repository',
-        }
-        liveRepositories = {
-          ...liveRepositories,
-          repositories: [
-            ...liveRepositories.repositories.filter((candidate) => !candidate.containsSession),
-            entry,
-          ],
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: { ok: true, branch: request.branch, repoId },
-          }),
-        }
-      }
-      if (request.op === 'clone') {
-        if (options.failOp === 'clone') {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: {
-                code: options.failCode ?? 'git-command-failed',
-                message: options.failMessage ?? 'git said no',
-              },
-            }),
-          }
-        }
-        const relativePath = typeof request.path === 'string' ? request.path : 'clone'
-        const repoId = 'repo-cloned'
-        const base = liveRepositories.sessionDirectory.replace(/\/$/, '')
-        const entry: RepositoryEntry = {
-          repoId,
-          name:
-            relativePath
-              .split('/')
-              .filter((part) => part !== '')
-              .at(-1) ?? relativePath,
-          root: `${base}/${relativePath}`,
-          relativePath,
-          containsSession: false,
-          kind: 'repository',
-        }
-        liveRepositories = {
-          ...liveRepositories,
-          repositories: [...liveRepositories.repositories, entry],
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: { ok: true, path: relativePath, repoId },
-          }),
-        }
+        })
       }
       if (request.op === 'status') {
-        const index = statusPage
-        statusPage += 1
-        const gate = options.statusGates?.[index]
-        if (gate !== undefined) await gate
-        if (failedStatusPages.has(index) || options.failOp === 'status') {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: {
-                code: options.failCode ?? 'git-command-failed',
-                message: options.failMessage ?? 'git said no',
-              },
-            }),
-          }
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: statusPages[Math.min(index, statusPages.length - 1)],
-          }),
-        }
+        const index = statusPage++
+        await paced(index, options.statusGates)
+        if (failedStatusPages.has(index) || options.failOp === 'status') return fail()
+        return ok(statusPages[Math.min(index, statusPages.length - 1)])
       }
       if (request.op === 'watch') {
-        const index = watchPage
-        watchPage += 1
-        const gate = options.watchGates?.[index]
-        if (gate !== undefined) await gate
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: options.watchState?.() ?? { watching: true, worktree: 0, references: 0 },
-          }),
-        }
+        const index = watchPage++
+        await paced(index, options.watchGates)
+        return ok(options.watchState?.() ?? { watching: true, worktree: 0, references: 0 })
       }
       if (request.op === 'references') {
-        const index = referencePage
-        referencePage += 1
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: referencePages[Math.min(index, referencePages.length - 1)],
-          }),
-        }
+        const index = referencePage++
+        return ok(referencePages[Math.min(index, referencePages.length - 1)])
       }
       if (request.op === 'remotes') {
-        const index = remotesPage
-        remotesPage += 1
-        const gate = options.remotesGates?.[index]
-        if (gate !== undefined) await gate
-        if (failedRemotesPages.has(index) || options.failOp === 'remotes') {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: {
-                code: options.failCode ?? 'git-command-failed',
-                message: options.failMessage ?? 'git said no',
-              },
-            }),
-          }
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: remotesPages[Math.min(index, remotesPages.length - 1)],
-          }),
-        }
+        const index = remotesPage++
+        await paced(index, options.remotesGates)
+        if (failedRemotesPages.has(index) || options.failOp === 'remotes') return fail()
+        return ok(remotesPages[Math.min(index, remotesPages.length - 1)])
       }
-      if (request.op === 'unwatch') {
-        return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
-      }
-      if (request.op === 'output') {
-        const channel: OutputChannel =
-          request.channel === 'commit' ? 'commit' : request.channel === 'plugin' ? 'plugin' : 'git'
-        const output = outputByChannel[channel]
-        const since = typeof request.since === 'number' ? request.since : 0
-        const entries = output.entries.filter((entry) => entry.seq > since).slice(0, 500)
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: {
-              entries,
-              cursor: entries.at(-1)?.seq ?? since,
-              truncated: output.truncated,
-            },
-          }),
-        }
-      }
-      if (request.op === 'clear-output') {
-        const channel: OutputChannel =
-          request.channel === 'commit' ? 'commit' : request.channel === 'plugin' ? 'plugin' : 'git'
-        outputByChannel[channel] = { ...outputByChannel[channel], entries: [] }
-        return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
-      }
+      if (request.op === 'unwatch') return ok({ ok: true })
+      if (request.op === 'output') return ok(outputByChannel[outputChannel(request.channel)])
+      if (request.op === 'clear-output') return ok({ ok: true })
       if (request.op === 'history') {
-        const index = historyPage
-        historyPage += 1
-        const gate = options.historyGates?.[index]
-        if (gate !== undefined) await gate
-        if (failedHistoryPages.has(index)) {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: {
-                code: options.failCode ?? 'git-command-failed',
-                message: options.failMessage ?? 'git said no',
-              },
-            }),
-          }
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: historyPages[Math.min(index, historyPages.length - 1)],
-          }),
-        }
+        const index = historyPage++
+        await paced(index, options.historyGates)
+        if (failedHistoryPages.has(index)) return fail()
+        return ok(historyPages[Math.min(index, historyPages.length - 1)])
       }
       if (request.op === 'commit-details') {
-        const index = commitDetailsPage
-        commitDetailsPage += 1
-        const gate = options.commitDetailsGates?.[index]
-        if (gate !== undefined) await gate
-        if (failedCommitDetailsPages.has(index) || options.failOp === 'commit-details') {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: {
-                code: options.failCode ?? 'git-command-failed',
-                message: options.failMessage ?? 'git said no',
-              },
-            }),
-          }
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ ok: true, value: responses['commit-details'] }),
-        }
+        const index = commitDetailsPage++
+        await paced(index, options.commitDetailsGates)
+        if (failedCommitDetailsPages.has(index) || options.failOp === 'commit-details')
+          return fail()
+        return ok(responses['commit-details'])
       }
-      if (options.failOp !== undefined && request.op === options.failOp) {
-        return {
-          ok: false,
-          status: 409,
-          json: async () => ({
-            ok: false,
-            error: {
-              code: options.failCode ?? 'git-command-failed',
-              message: options.failMessage ?? 'git said no',
-            },
-          }),
-        }
+      if (options.failOp !== undefined && request.op === options.failOp) return fail()
+      if (request.op === 'init') {
+        return ok({ ok: true, branch: request.branch, repoId: 'repo-new' })
+      }
+      if (request.op === 'clone') {
+        return ok({
+          ok: true,
+          path: typeof request.path === 'string' ? request.path : 'clone',
+          repoId: 'repo-cloned',
+        })
       }
       const branchValue =
         request.op === 'branches' && typeof request.repoId === 'string'
           ? options.branchesByRepo?.[request.repoId]
           : undefined
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          ok: true,
-          value: branchValue ?? responses[request.op] ?? { ok: true },
-        }),
-      }
+      return ok(branchValue ?? responses[request.op] ?? { ok: true })
     },
     component: null,
     props: {},
@@ -758,13 +558,12 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     ...(options.configForms === false ? {} : { configForms: { get: () => form.form } }),
   })
   const component = options.diff === true ? components.diff : components.git
-  const menu = createMenuMock()
+  const menuTargets: CapturedTarget[] = []
   const panelProps: TestProps = {
     sessionId: 'session-1',
     t: options.t ?? translate,
     useTabInfo: options.tabInfo ?? useTabInfo,
-    useSessions: () => undefined,
-    ...(options.menus === false ? {} : { useContextMenu: menu.useContextMenu }),
+    ...(options.menus === false ? {} : { useContextMenu: createMenuCapture(menuTargets) }),
   }
   const toast = nativeToastHost(components)
   if (toast === undefined) {
@@ -785,7 +584,7 @@ export async function mountGit(options: MountOptions = {}): Promise<MountedGit> 
     })
   }
   await harness.render()
-  return { harness, calls, signals, openedTabs, components, useTabInfo, menu, form }
+  return { harness, calls, signals, openedTabs, components, useTabInfo, menuTargets, form }
 }
 
 /** Read one registered slot component, failing loudly when the seat is empty. */
@@ -832,54 +631,35 @@ export interface MountedSettings {
 export async function mountSettings(options: MountSettingsOptions = {}): Promise<MountedSettings> {
   const calls: RpcRequestRecord[] = []
   const form = options.form ?? createConfigForm()
+  const ok = (value: unknown): FetchResponseLike => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ ok: true, value }),
+  })
+  const fail = (message: string): FetchResponseLike => ({
+    ok: false,
+    status: 409,
+    json: async () => ({ ok: false, error: { code: 'git-command-failed', message } }),
+  })
   const harness = createHarness({
     fetch: async (_url: string, init: { body: string }): Promise<FetchResponseLike> => {
       const request = JSON.parse(init.body) as RpcRequestRecord
       calls.push(request)
       if (request.op === 'ai-commit-prompt') {
-        if (options.failPrompt?.() === true) {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: { code: 'git-command-failed', message: 'no preview' },
-            }),
-          }
-        }
+        if (options.failPrompt?.() === true) return fail('no preview')
         const settings = request.settings as AiCommitSettings | undefined
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            ok: true,
-            value: {
-              system: `system:${settings?.language ?? 'auto'}/${settings?.scope ?? 'all'}/${settings?.instructions ?? ''}`,
-              template: 'template:<N>',
-              limits: { provider: 200, model: 200, instructions: 2_000 },
-            },
-          }),
-        }
+        return ok({
+          system: `system:${settings?.language ?? 'auto'}/${settings?.scope ?? 'all'}/${settings?.instructions ?? ''}`,
+          template: 'template:<N>',
+          limits: { provider: 200, model: 200, instructions: 2_000 },
+        })
       }
       if (request.op === 'ai-commit-models') {
         if (options.modelsGate !== undefined) await options.modelsGate
-        if (options.failModels === true) {
-          return {
-            ok: false,
-            status: 409,
-            json: async () => ({
-              ok: false,
-              error: { code: 'git-command-failed', message: 'no routes' },
-            }),
-          }
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ ok: true, value: options.models ?? { providers: [] } }),
-        }
+        if (options.failModels === true) return fail('no routes')
+        return ok(options.models ?? { providers: [] })
       }
-      return { ok: true, status: 200, json: async () => ({ ok: true, value: { ok: true } }) }
+      return ok({ ok: true })
     },
     component: null,
     props: {},
@@ -1452,12 +1232,43 @@ export function documentKeydown(
   return { prevented, stopped }
 }
 
-/** Capture a fresh graph-row target through the host-shaped context menu. */
+/**
+ * Capture the latest menu target matching one predicate.
+ * @param mounted - mounted panel.
+ * @param predicate - target matcher.
+ * @returns matching target, failing when none was captured.
+ */
+export function menuTargetFor(
+  mounted: MountedGit,
+  predicate: (target: CapturedTarget) => boolean,
+): CapturedTarget {
+  const target = [...mounted.menuTargets].reverse().find(predicate)
+  assert.ok(target, 'no matching context-menu target was captured')
+  return target
+}
+
+/**
+ * Unique commit-row targets in rendered graph order, using the latest render.
+ * @param mounted - mounted panel.
+ * @returns captured commit targets, newest target values.
+ */
+export function commitMenuTargets(mounted: MountedGit): CapturedTarget[] {
+  const seen = new Set<string>()
+  const targets: CapturedTarget[] = []
+  for (const target of [...mounted.menuTargets].reverse()) {
+    if (target.value.kind !== 'commit' || typeof target.value.oid !== 'string') continue
+    if (seen.has(target.value.oid)) continue
+    seen.add(target.value.oid)
+    targets.push(target)
+  }
+  return targets.reverse()
+}
+
+/** Capture the first graph row's target. */
 export function graphMenuTarget(mounted: MountedGit): CapturedTarget {
-  const [row] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-graphRow'))
-  assert.ok(row)
-  mounted.harness.contextmenu(row)
-  return lastTarget(mounted.menu)
+  const [target] = commitMenuTargets(mounted)
+  assert.ok(target, 'no commit-row menu target was captured')
+  return target
 }
 
 /** Open an inline discard without executing the repository operation. */
@@ -1533,13 +1344,15 @@ export function commitCard(harness: TestHarness): TestElement {
   return card
 }
 
-/** Open one commit's details view through its row's View Details menu action. */
+/**
+ * Resolve one commit row's captured target and run its View Details action.
+ * @param mounted - mounted panel.
+ * @param index - commit target index in graph order.
+ */
 export async function openCommitDetails(mounted: MountedGit, index = 0): Promise<void> {
-  const row = graphRows(mounted.harness)[index]
-  assert.ok(row, 'no graph row rendered')
-  mounted.harness.contextmenu(row, { clientX: 1, clientY: 2 })
-  await mounted.harness.flush()
-  await runMenuAction(mounted.components, lastTarget(mounted.menu), 'view-details')
+  const target = commitMenuTargets(mounted)[index]
+  assert.ok(target, 'no commit row rendered')
+  await runMenuAction(mounted.components, target, 'view-details')
   await mounted.harness.flush()
 }
 
@@ -1547,46 +1360,71 @@ export async function openCommitDetails(mounted: MountedGit, index = 0): Promise
 export const MENU_ID = 'git-sidepanel.actions'
 
 /** A resolved action id as the shared registry publishes it. */
-export const menuActionId = (id: string): string => `${MENU_ID}/${id}`
+export const menuActionId = (id: string): string => `${MENU_ID}/${encodeURIComponent(id)}`
 
-/** Resolve the actions the shared overlay would show for a captured trigger target.
- *
- * The stand-in mirrors the shipped registry, which calls a contribution with the
- * captured target's value rather than the `{ kind, value }` wrapper the trigger
- * received. Calling the contribution directly with the wrapper would hide the
- * contract mismatch that opened empty menus in the real page.
+/** The one context-menu contribution registered by the loaded bundle. */
+function menuContribution(components: LoadedComponents): ContextMenuContribution {
+  assert.equal(components.contributions.length, 1, 'no context-menu contribution was registered')
+  const [contribution] = components.contributions
+  assert.ok(contribution)
+  return contribution
+}
+
+/**
+ * Resolve the contribution's raw actions for a captured target value, the
+ * only input the published `ContextMenuContribution.resolve` contract passes.
  */
+function resolveContribution(
+  components: LoadedComponents,
+  target: CapturedTarget,
+): readonly ContextMenuAction[] {
+  const actions = menuContribution(components).resolve(target.value, new AbortController().signal)
+  assert.ok(Array.isArray(actions), 'the contribution resolves synchronously')
+  return actions
+}
+
+/** Project plugin actions to the namespaced views the shared overlay shows. */
+function publishedActions(
+  parent: string,
+  actions: readonly ContextMenuAction[],
+): TestMenuActionView[] {
+  return actions.map((action) => {
+    const { run: _run, failureLabel: _failureLabel, children, ...view } = action
+    const id = `${parent}/${encodeURIComponent(action.id)}`
+    return {
+      ...view,
+      id,
+      ...(children === undefined ? {} : { children: publishedActions(id, children) }),
+    }
+  })
+}
+
+/** Resolve the actions the shared overlay shows for a captured target. */
 export function menuActions(
   components: LoadedComponents,
   target: CapturedTarget,
 ): TestMenuActionView[] {
-  assert.equal(components.contributions.length, 1, 'no context-menu contribution was registered')
-  return components.contextMenus.resolve(target).source.getSnapshot()
+  const contribution = menuContribution(components)
+  return publishedActions(
+    encodeURIComponent(contribution.id),
+    resolveContribution(components, target),
+  )
 }
 
-/** Read the most recently bound target, failing when no menu opened. */
-export function lastTarget(menu: MenuMock): CapturedTarget {
-  const open = menu.opens.at(-1)
-  assert.ok(open, 'no context-menu target was bound')
-  return open.target
-}
-
-/** Resolve and run one root or nested action from a captured menu target. */
+/** Resolve and run one root or nested configuration-menu action directly. */
 export async function runMenuAction(
   components: LoadedComponents,
   target: CapturedTarget,
   ...ids: readonly [string, ...string[]]
 ): Promise<void> {
-  const resolution = components.contextMenus.resolve(target)
-  let candidates: readonly TestMenuActionView[] = resolution.source.getSnapshot()
-  let published = MENU_ID
+  let candidates = resolveContribution(components, target)
   for (const [index, id] of ids.entries()) {
-    published += `/${encodeURIComponent(id)}`
-    const action = candidates.find((candidate: TestMenuActionView) => candidate.id === published)
-    assert.ok(action, `no context-menu action "${published}"`)
+    const action = candidates.find((candidate) => candidate.id === id)
+    assert.ok(action, `no context-menu action "${ids.slice(0, index + 1).join(' > ')}"`)
     if (index === ids.length - 1) {
+      assert.equal(typeof action.run, 'function', `context-menu action "${id}" has no run callback`)
       await act(async () => {
-        resolution.select(action.id)
+        await action.run?.()
         await new Promise<void>((resolve) => {
           setImmediate(resolve)
         })

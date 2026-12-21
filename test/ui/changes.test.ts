@@ -711,11 +711,6 @@ test('the Workspace header carries the Source Control menu and its View & Sort c
       `opening the Source Control menu reads ${operation}`,
     )
   }
-  assert.equal(
-    mounted.menu.opens.length,
-    0,
-    'the Workspace menu does not use the host context menu',
-  )
   mounted.harness.click(viewItems(mounted)[0])
   await mounted.harness.flush()
   assert.equal(viewItems(mounted).length, 0, 'choosing a view closes the menu')

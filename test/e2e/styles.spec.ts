@@ -1,40 +1,42 @@
 /**
  * Real-browser visual and behavior checks for the standard CSS Modules build.
  *
- * These tests read computed styles, layout geometry and real interactions from
- * the shipped browser bundle in Chromium. They never inspect authored CSS
- * source text: scoped class prefixes, shared primitives, cross-module context,
- * themes, hover/focus states, reduced motion and every major surface are
- * exercised through the running DOM.
+ * These tests run against the real DSH Web application in Chromium: one
+ * dedicated DSH profile instance started by this file, real Git repositories,
+ * the real right Sidebar layout and the real `--dsw-*` theme tokens. Computed
+ * styles are compared with the live token values resolved from the running DSH
+ * document, so a token rename or value change surfaces here instead of
+ * drifting silently. They never inspect authored or generated CSS text: scoped
+ * class prefixes, shared primitives, cross-module context, themes, hover/focus
+ * states, reduced motion and every major surface are exercised through the
+ * running DOM. CSS compilation itself is covered by `test/css-modules.test.ts`.
  */
 
-import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { expect, type Locator, type Page, test } from '@playwright/test'
-import { openPanel, openView, rpcCalls, scopedClass, trackPage } from './support/page.ts'
-import {
-  commitAll,
-  createTempRoot,
-  git,
-  initRepo,
-  removeTempRoot,
-  writeRepoFile,
-} from './support/repo.ts'
-import { type E2eHostServer, startE2eHost } from './support/server.ts'
+import { expect, type Locator, type Page, type Request, test } from '@playwright/test'
+import { createGitRepo } from '../dsh/support/git-repo.ts'
+import { type DshTestInstance, startDsh } from '../dsh/support/instance.ts'
+import { openDshPage, openGitPanel } from '../dsh/support/page.ts'
 
-let host: E2eHostServer
+let dsh: DshTestInstance
+
+test.use({ locale: 'en-US' })
 
 test.beforeAll(async () => {
-  host = await startE2eHost()
+  // Missing or unsafe DSH_TEST_INSTALL_DIR / DSH_TEST_HOME fails here with
+  // provisioning instructions from resolveDshTestConfig; nothing is skipped.
+  dsh = await startDsh()
 })
 
 test.afterAll(async () => {
-  await host.close()
+  await dsh.stop()
 })
 
-function useSession(sessionId: string, directory: string): () => void {
-  host.addSession(sessionId, directory)
-  return () => host.removeSession(sessionId)
+/** Selector for one authored class by its stable `dshgg-<local>_` prefix. */
+function scopedClass(name: string): string {
+  return `[class*="${name}_"]`
 }
 
 /** Read selected computed properties from the first element matching a selector. */
@@ -65,6 +67,165 @@ async function styleOfLocator(
   }, properties)
 }
 
+/**
+ * Resolve one real DSH `--dsw-*` token through a hidden probe inside the live
+ * document, returning the same computed serialization as the element under
+ * test. This keeps expectations tied to the real host theme instead of a
+ * hand-copied token table.
+ */
+async function resolveToken(page: Page, token: string, property: string): Promise<string> {
+  return page.evaluate(
+    ({ token, property }) => {
+      const probe = document.createElement('div')
+      probe.style.position = 'absolute'
+      probe.style.visibility = 'hidden'
+      probe.style.setProperty(property, `var(${token})`)
+      document.body.append(probe)
+      const value = getComputedStyle(probe).getPropertyValue(property)
+      probe.remove()
+      return value
+    },
+    { token, property },
+  )
+}
+
+/** Resolve the font metrics carried by one real DSH `--dsw-font-*` token. */
+async function resolveFontToken(
+  page: Page,
+  token: string,
+): Promise<Record<'fontWeight' | 'fontSize' | 'lineHeight', string>> {
+  return page.evaluate((token) => {
+    const probe = document.createElement('div')
+    probe.style.position = 'absolute'
+    probe.style.visibility = 'hidden'
+    probe.style.font = `var(${token})`
+    document.body.append(probe)
+    const style = getComputedStyle(probe)
+    const value = {
+      fontWeight: style.fontWeight,
+      fontSize: style.fontSize,
+      lineHeight: style.lineHeight,
+    }
+    probe.remove()
+    return value
+  }, token)
+}
+
+/** Page error and console-error recorder for one page. */
+interface PageDiagnostics {
+  readonly errors: string[]
+  dispose(): void
+}
+
+function trackPage(page: Page): PageDiagnostics {
+  const errors: string[] = []
+  const onPageError = (error: Error): void => {
+    errors.push(`pageerror: ${error.message}`)
+  }
+  const onConsole = (message: { type(): string; text(): string }): void => {
+    if (message.type() === 'error') errors.push(`console.error: ${message.text()}`)
+  }
+  page.on('pageerror', onPageError)
+  page.on('console', onConsole)
+  return {
+    errors,
+    dispose() {
+      page.off('pageerror', onPageError)
+      page.off('console', onConsole)
+    },
+  }
+}
+
+/** Record the plugin's guarded RPC operations issued by one real page. */
+interface RpcRecorder {
+  readonly ops: string[]
+  dispose(): void
+}
+
+function trackRpc(page: Page): RpcRecorder {
+  const ops: string[] = []
+  const onRequest = (request: Request): void => {
+    if (request.method() !== 'POST') return
+    if (!request.url().endsWith('/api/dsh-git-sidepanel/rpc')) return
+    let parsed: unknown
+    try {
+      parsed = request.postDataJSON()
+    } catch {
+      return
+    }
+    if (parsed === null || typeof parsed !== 'object') return
+    const op = (parsed as { readonly op?: unknown }).op
+    if (typeof op === 'string') ops.push(op)
+  }
+  page.on('request', onRequest)
+  return {
+    ops,
+    dispose() {
+      page.off('request', onRequest)
+    },
+  }
+}
+
+/** Create a Workspace and Session for a directory and open its Git panel. */
+async function openSession(page: Page, directory: string): Promise<string> {
+  const workspaceId = await dsh.createWorkspace(directory)
+  const sessionId = await dsh.createSession({ workspaceId })
+  await openDshPage(page, dsh.tokenUrl)
+  await openGitPanel(page, sessionId)
+  return sessionId
+}
+
+/**
+ * Switch the real DSH theme through Settings -> General -> Appearance.
+ * The presenter updates `body[data-ds-dark-theme]` and the token palette.
+ */
+async function switchTheme(page: Page, theme: 'Light' | 'Dark'): Promise<void> {
+  await page.getByRole('button', { name: 'Account menu' }).click()
+  const settingsItem = page.getByRole('menuitem').filter({ hasText: /^Settings$/ })
+  await expect(settingsItem).toBeVisible()
+  await settingsItem.click()
+  const dialog = page.locator('[role="dialog"][aria-modal="true"]:visible')
+  await expect(dialog).toBeVisible()
+  const choice = dialog.getByRole('button', { name: theme, exact: true })
+  await expect(choice).toBeVisible()
+  await choice.click()
+  const dark = theme === 'Dark'
+  await expect
+    .poll(async () => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme')))
+    .toBe(dark)
+  await expect(page.locator('html')).toHaveAttribute('data-ds-theme-source', theme.toLowerCase())
+  await expect(choice).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[role="dialog"][aria-modal="true"]:visible')).toHaveCount(0)
+}
+
+/** Navigate the real Plugins page to the plugin's AI commit settings page. */
+async function openPluginSettings(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Plugins', exact: true }).first().click()
+  const bundle = page.locator('li[data-plugin-package="dsh-git-sidepanel"]')
+  await expect(bundle).toBeVisible()
+  await bundle.locator('button').first().click()
+  const configure = page.locator('button[aria-label^="Configure "]')
+  await expect(configure).toBeVisible()
+  await configure.click()
+  await expect(page.locator(scopedClass('dshgg-aiSettings'))).toBeVisible()
+}
+
+/** Drag the real right Sidebar resize handle down to its minimum width. */
+async function narrowRightBar(page: Page): Promise<void> {
+  const handle = page.locator('[data-side="rightbar"]')
+  const box = await handle.boundingBox()
+  if (box === null) throw new Error('the right Sidebar resize handle is not visible')
+  const viewport = page.viewportSize()
+  const targetX = (viewport?.width ?? 1280) * 0.9
+  const startX = box.x + box.width / 2
+  const startY = box.y + box.height / 2
+  await page.mouse.move(startX, startY)
+  await page.mouse.down()
+  await page.mouse.move(targetX, startY, { steps: 12 })
+  await page.mouse.up()
+}
+
 /** Viewport use/reduced-motion emulation helper for one page. */
 async function setReducedMotion(page: Page, reduce: boolean): Promise<void> {
   await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' })
@@ -73,20 +234,20 @@ async function setReducedMotion(page: Page, reduce: boolean): Promise<void> {
 test('scoped CSS Modules carry shared primitives, cross-module context and row geometry', async ({
   page,
 }) => {
-  const root = await createTempRoot()
-  const repo = await initRepo(path.join(root, 'alpha'))
-  const sessionId = `session-${randomUUID()}`
-  const releaseSession = useSession(sessionId, repo)
+  const repo = await createGitRepo({
+    name: 'styles-panel',
+    initialFile: { path: 'src/app.js', content: 'const value = 1\n' },
+    initialCommitMessage: 'Initial commit',
+  })
   const diagnostics = trackPage(page)
   try {
-    await writeRepoFile(repo, 'src/app.js', 'const value = 1\n')
-    await commitAll(repo, 'Initial commit')
-    await writeRepoFile(repo, 'docs/guide.md', '# Guide\n')
-    await commitAll(repo, 'Add guide')
-    await writeRepoFile(repo, 'src/app.js', 'const value = 2\n')
-    await writeRepoFile(repo, 'notes.txt', 'scratch\n')
+    await repo.writeFile('docs/guide.md', '# Guide\n')
+    await repo.stage()
+    await repo.commit('Add guide')
+    await repo.writeFile('src/app.js', 'const value = 2\n')
+    await repo.writeFile('notes.txt', 'scratch\n')
 
-    await openPanel(page, host.baseUrl, sessionId)
+    await openSession(page, repo.dir)
     const fileRow = page.locator(`${scopedClass('dshgg-fileRow')}[title="src/app.js"]`)
     await expect(fileRow).toBeVisible()
     await expect(page.locator(scopedClass('dshgg-graphRow'))).toHaveCount(2)
@@ -112,14 +273,12 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
       const tags = [
         ...document.querySelectorAll<HTMLStyleElement>('style[data-plugin="dsh-git-sidepanel"]'),
       ]
-      const css = tags.map((tag) => tag.textContent ?? '').join('\n')
       const section = document.querySelector<HTMLElement>('section[data-section="workspace"]')
       const header = section?.querySelector<HTMLElement>('[data-section-header]') ?? null
       const actions = section?.querySelector<HTMLElement>('[data-section-actions]') ?? null
       return {
         invalid,
         styleTagCount: tags.length,
-        css,
         toolbar: tokensOf('[class*="dshgg-toolbar_"]'),
         chip: tokensOf('[class*="dshgg-pickerChip_"]'),
         graphRow: tokensOf('[class*="dshgg-graphRow_"]'),
@@ -130,10 +289,6 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     })
     expect(audit.invalid).toEqual([])
     expect(audit.styleTagCount).toBe(1)
-    expect(audit.css).toContain('.dshgg-root')
-    expect(audit.css).toContain('.dshgg-toolbar_')
-    expect(audit.css).toContain('.dshgg-fileRow_')
-    expect(audit.css).not.toContain(':global(')
     expect(audit.headerExists).toBe(true)
     expect(audit.actionsExists).toBe(true)
 
@@ -151,6 +306,22 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     expect(fileFeature).toBeDefined()
     expect(graphShared).toBe(fileShared)
     expect(graphFeature?.split('_').at(-1)).not.toBe(graphShared?.split('_').at(-1))
+
+    // The unscoped root class receives the global shell rules; the scoped
+    // rules above are compiled by the CSS Modules pipeline covered in
+    // test/css-modules.test.ts.
+    const rootStyle = await styleOf(page, '.dshgg-root', [
+      'position',
+      'display',
+      'flex-direction',
+      'isolation',
+      'min-width',
+    ])
+    expect(rootStyle.position).toBe('relative')
+    expect(rootStyle.display).toBe('flex')
+    expect(rootStyle['flex-direction']).toBe('column')
+    expect(rootStyle.isolation).toBe('isolate')
+    expect(rootStyle['min-width']).toBe('0px')
 
     const toolbar = await styleOf(page, scopedClass('dshgg-toolbar'), [
       'height',
@@ -186,7 +357,9 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     expect(header.display).toBe('flex')
     expect(header['align-items']).toBe('center')
     expect(header.gap).toBe('2px')
-    expect(header['background-color']).toBe('rgb(255, 255, 255)')
+    expect(header['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-bg-base', 'background-color'),
+    )
 
     const row = await styleOfLocator(fileRow, [
       'height',
@@ -207,7 +380,9 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     expect(row['padding-left']).toBe('20px')
     expect(row['padding-right']).toBe('6px')
     expect(row.gap).toBe('6px')
-    expect(row['border-radius']).toBe('6px')
+    expect(row['border-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-md', 'border-top-left-radius'),
+    )
     expect(row.cursor).toBe('pointer')
     expect(row['user-select']).toBe('none')
 
@@ -221,9 +396,12 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     ])
     expect(chip.height).toBe('28px')
     expect(chip['border-top-width']).toBe('0px')
-    expect(chip['border-radius']).toBe('4px')
+    expect(chip['border-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-sm', 'border-top-left-radius'),
+    )
     expect(chip.display).toBe('flex')
     expect(chip['align-items']).toBe('center')
+    expect(chip.cursor).toBe('pointer')
 
     // Cross-module context: the section action strip sizes shared icon buttons
     // through the stable data attribute, while a file row applies its compact
@@ -268,7 +446,9 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     expect(graph.height).toBe('22px')
     expect(graph['padding-left']).toBe('6px')
     expect(graph['padding-right']).toBe('6px')
-    expect(graph['border-radius']).toBe('6px')
+    expect(graph['border-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-md', 'border-top-left-radius'),
+    )
     const graphLayer = await styleOf(page, scopedClass('dshgg-graphLayer'), [
       'position',
       'top',
@@ -299,9 +479,14 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
             .opacity,
       )
       .toBe('1')
+    const rowHoverBackground = await resolveToken(
+      page,
+      '--dsw-alias-interactive-bg-hover',
+      'background-color',
+    )
     await expect
       .poll(async () => (await styleOfLocator(fileRow, ['background-color']))['background-color'])
-      .toBe('rgba(208, 215, 222, 0.32)')
+      .toBe(rowHoverBackground)
 
     // Keyboard focus keeps the shared focus ring on the row surface while the
     // selection button owns the focus itself.
@@ -350,10 +535,16 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     expect(menuStyle.position).toBe('fixed')
     expect(menuStyle['min-width']).toBe('260px')
     expect(menuStyle.padding).toBe('4px')
-    expect(menuStyle['border-radius']).toBe('8px')
-    expect(menuStyle['background-color']).toBe('rgba(255, 255, 255, 0.94)')
+    expect(menuStyle['border-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-lg', 'border-top-left-radius'),
+    )
+    expect(menuStyle['background-color']).toBe(
+      await resolveToken(page, '--dsw-specific-menu', 'background-color'),
+    )
     expect(menuStyle['box-shadow']).not.toBe('none')
-    expect(menuStyle['backdrop-filter']).toBe('blur(12px)')
+    expect(menuStyle['backdrop-filter']).toBe(
+      await resolveToken(page, '--dsw-menu-backdrop-filter', 'backdrop-filter'),
+    )
 
     const firstItem = menu.getByRole('menuitem').first()
     await expect(firstItem).toBeVisible()
@@ -367,36 +558,37 @@ test('scoped CSS Modules carry shared primitives, cross-module context and row g
     expect(itemStyle['min-height']).toBe('32px')
     expect(itemStyle.gap).toBe('8px')
     expect(itemStyle.padding).toBe('5px 8px')
-    expect(itemStyle['border-radius']).toBe('6px')
+    expect(itemStyle['border-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-md', 'border-top-left-radius'),
+    )
     expect(itemStyle['background-color']).toBe('rgba(0, 0, 0, 0)')
     await firstItem.hover()
     await expect
       .poll(async () => (await styleOfLocator(firstItem, ['background-color']))['background-color'])
-      .toBe('rgba(208, 215, 222, 0.32)')
+      .toBe(rowHoverBackground)
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
     expect(diagnostics.errors).toEqual([])
   } finally {
     diagnostics.dispose()
-    releaseSession()
-    await removeTempRoot(root)
+    await repo.dispose()
   }
 })
 
 test('commit box, floating prompt and output overlay render their real surfaces', async ({
   page,
 }) => {
-  const root = await createTempRoot()
-  const repo = await initRepo(path.join(root, 'alpha'))
-  const sessionId = `session-${randomUUID()}`
-  const releaseSession = useSession(sessionId, repo)
+  const repo = await createGitRepo({
+    name: 'styles-commit',
+    initialFile: { path: 'src/app.js', content: 'base\n' },
+    initialCommitMessage: 'Base commit',
+  })
   const diagnostics = trackPage(page)
   try {
-    await writeRepoFile(repo, 'src/app.js', 'base\n')
-    await commitAll(repo, 'Base commit')
-    await writeRepoFile(repo, 'src/app.js', 'changed\n')
+    await repo.writeFile('src/app.js', 'changed\n')
 
-    await openPanel(page, host.baseUrl, sessionId)
+    await openSession(page, repo.dir)
+    const fileRow = page.locator(`${scopedClass('dshgg-fileRow')}[title="src/app.js"]`)
     await expect(page.getByRole('button', { name: 'Modified src/app.js' })).toBeVisible()
 
     const message = page.getByRole('textbox', { name: 'Commit' })
@@ -416,16 +608,28 @@ test('commit box, floating prompt and output overlay render their real surfaces'
     expect(box['box-sizing']).toBe('border-box')
     expect(box['padding-left']).toBe('8px')
     expect(box['padding-right']).toBe('36px')
-    expect(box['background-color']).toBe('rgb(255, 255, 255)')
+    expect(box['background-color']).toBe(
+      await resolveToken(page, '--dsw-specific-input-major', 'background-color'),
+    )
     expect(box['border-top-width']).toBe('1px')
-    expect(box['border-radius']).toBe('6px')
+    expect(box['border-top-color']).toBe(
+      await resolveToken(page, '--dsw-alias-border-l4', 'border-top-color'),
+    )
+    expect(box['border-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-md', 'border-top-left-radius'),
+    )
     expect(box['font-size']).toBe('13px')
     expect(box['line-height']).toBe('20px')
     expect(box.resize).toBe('none')
     await message.click()
+    const businessPrimary = await resolveToken(
+      page,
+      '--dsw-alias-state-business-primary',
+      'border-top-color',
+    )
     await expect
       .poll(async () => (await styleOfLocator(message, ['border-top-color']))['border-top-color'])
-      .toBe('rgb(9, 105, 218)')
+      .toBe(businessPrimary)
 
     const commitBox = await styleOfLocator(
       message.locator('xpath=ancestor::*[contains(@class,"dshgg-commitBox_")][1]'),
@@ -453,12 +657,20 @@ test('commit box, floating prompt and output overlay render their real surfaces'
       'font-weight',
     ])
     expect(mainStyle.height).toBe('28px')
-    expect(mainStyle['background-color']).toBe('rgb(9, 105, 218)')
-    expect(mainStyle.color).toBe('rgb(255, 255, 255)')
-    expect(mainStyle['border-top-left-radius']).toBe('4px')
+    expect(mainStyle['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-button-primary-fill', 'background-color'),
+    )
+    expect(mainStyle.color).toBe(
+      await resolveToken(page, '--dsw-alias-label-primary-foreground', 'color'),
+    )
+    expect(mainStyle['border-top-left-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-sm', 'border-top-left-radius'),
+    )
     expect(mainStyle['border-top-right-radius']).toBe('0px')
     expect(mainStyle['font-size']).toBe('12px')
-    expect(mainStyle['font-weight']).toBe('600')
+    expect(mainStyle['font-weight']).toBe(
+      (await resolveFontToken(page, '--dsw-font-xxs-strong-12')).fontWeight,
+    )
     const expand = actions.locator(scopedClass('dshgg-commitExpand'))
     const expandStyle = await styleOfLocator(expand, ['width', 'height', 'padding-left'])
     expect(expandStyle.width).toBe('30px')
@@ -472,7 +684,9 @@ test('commit box, floating prompt and output overlay render their real surfaces'
     ])
     expect(divider.width).toBe('0.5px')
     expect(divider['margin-top']).toBe('6px')
-    expect(divider['background-color']).toBe('rgb(255, 255, 255)')
+    expect(divider['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-label-primary-foreground', 'background-color'),
+    )
     expect(divider.opacity).toBe('0.35')
 
     await message.fill('A commit message')
@@ -492,11 +706,13 @@ test('commit box, floating prompt and output overlay render their real surfaces'
     expect(suggestStyle.width).toBe('24px')
     expect(suggestStyle.height).toBe('24px')
     expect(suggestStyle.right).toBe('3px')
-    expect(suggestStyle['border-radius']).toBe('4px')
+    expect(suggestStyle['border-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-sm', 'border-top-left-radius'),
+    )
     expect(suggestStyle['padding-left']).toBe('0px')
 
     // Floating discard prompt: modal bottom-anchored surface and motion.
-    const discard = page.getByRole('button', { name: 'Discard unstaged changes' })
+    const discard = fileRow.getByRole('button', { name: 'Discard unstaged changes' })
     await discard.click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toBeVisible()
@@ -520,7 +736,7 @@ test('commit box, floating prompt and output overlay render their real surfaces'
       'pointer-events',
     ])
     expect(layer.position).toBe('absolute')
-    expect(layer.zIndex ?? layer['z-index']).toBe('25')
+    expect(layer['z-index']).toBe('25')
     expect(layer.display).toBe('flex')
     expect(['flow-end', 'flex-end']).toContain(layer['justify-content'])
     expect(layer['align-items']).toBe('center')
@@ -544,9 +760,15 @@ test('commit box, floating prompt and output overlay render their real surfaces'
     expect(panelStyle['flex-direction']).toBe('column')
     expect(panelStyle['max-height']).toBe('100%')
     expect(panelStyle['border-top-width']).toBe('1px')
-    expect(panelStyle['border-radius']).toBe('8px')
-    expect(panelStyle['background-color']).toBe('rgba(255, 255, 255, 0.94)')
-    expect(panelStyle['backdrop-filter']).toBe('blur(12px)')
+    expect(panelStyle['border-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-lg', 'border-top-left-radius'),
+    )
+    expect(panelStyle['background-color']).toBe(
+      await resolveToken(page, '--dsw-specific-menu', 'background-color'),
+    )
+    expect(panelStyle['backdrop-filter']).toBe(
+      await resolveToken(page, '--dsw-menu-backdrop-filter', 'backdrop-filter'),
+    )
     expect(panelStyle['pointer-events']).toBe('auto')
     expect(panelStyle['animation-name']).toBe('dshgg-prompt-rise')
     expect(panelStyle['box-sizing']).toBe('border-box')
@@ -580,6 +802,14 @@ test('commit box, floating prompt and output overlay render their real surfaces'
       .click()
     const output = page.locator(scopedClass('dshgg-outputView'))
     await expect(output).toBeVisible()
+    const specificMenu = await resolveToken(page, '--dsw-specific-menu', 'background-color')
+    const menuBackdrop = await resolveToken(page, '--dsw-menu-backdrop-filter', 'backdrop-filter')
+    const codeBlock = await resolveToken(
+      page,
+      '--dsw-alias-markdown-code-block',
+      'background-color',
+    )
+    const radiusLarge = await resolveToken(page, '--dsw-radius-lg', 'border-top-left-radius')
     const cardStyle = await styleOf(page, scopedClass('dshgg-outputCard'), [
       'display',
       'flex-direction',
@@ -596,9 +826,9 @@ test('commit box, floating prompt and output overlay render their real surfaces'
     expect(cardStyle.overflow).toBe('hidden')
     expect(cardStyle['padding-bottom']).toBe('8px')
     expect(cardStyle['border-top-width']).toBe('1px')
-    expect(cardStyle['border-radius']).toBe('8px')
-    expect(cardStyle['background-color']).toBe('rgba(255, 255, 255, 0.94)')
-    expect(cardStyle['backdrop-filter']).toBe('blur(12px)')
+    expect(cardStyle['border-radius']).toBe(radiusLarge)
+    expect(cardStyle['background-color']).toBe(specificMenu)
+    expect(cardStyle['backdrop-filter']).toBe(menuBackdrop)
     expect(cardStyle['pointer-events']).toBe('auto')
     const cardMotion = await styleOf(page, scopedClass('dshgg-commitMotion'), [
       'position',
@@ -628,9 +858,9 @@ test('commit box, floating prompt and output overlay render their real surfaces'
       'border-top-left-radius',
     ])
     expect(selectedTabStyle.height).toBe('26px')
-    expect(selectedTabStyle['background-color']).toBe('rgb(246, 248, 250)')
+    expect(selectedTabStyle['background-color']).toBe(codeBlock)
     expect(selectedTabStyle['font-weight']).toBe('500')
-    expect(selectedTabStyle['border-top-left-radius']).toBe('8px')
+    expect(selectedTabStyle['border-top-left-radius']).toBe(radiusLarge)
     const unselectedTab = page
       .locator(`${scopedClass('dshgg-outputTab')}:not([aria-pressed="true"])`)
       .first()
@@ -651,36 +881,37 @@ test('commit box, floating prompt and output overlay render their real surfaces'
     expect(outputBody.overflow).toBe('auto')
     expect(outputBody['font-size']).toBe('11px')
     expect(outputBody['line-height']).toBe('18px')
-    expect(outputBody['background-color']).toBe('rgb(246, 248, 250)')
-    expect(outputBody['border-top-left-radius']).toBe('8px')
+    expect(outputBody['background-color']).toBe(codeBlock)
+    expect(outputBody['border-top-left-radius']).toBe(radiusLarge)
     expect(diagnostics.errors).toEqual([])
   } finally {
     diagnostics.dispose()
-    releaseSession()
-    await removeTempRoot(root)
+    await repo.dispose()
   }
 })
 
 test('the toolbar picker keeps two columns and stacks them in a narrow container', async ({
   page,
 }) => {
-  const root = await createTempRoot()
-  const workspace = path.join(root, 'workspace')
-  const alpha = await initRepo(path.join(workspace, 'alpha'))
-  const beta = await initRepo(path.join(workspace, 'beta'))
-  await writeRepoFile(alpha, 'alpha.txt', 'alpha\n')
-  await commitAll(alpha, 'Alpha initial')
-  await git(alpha, 'branch', 'feature/alpha')
-  await writeRepoFile(beta, 'beta.txt', 'beta\n')
-  await commitAll(beta, 'Beta initial')
-  await git(beta, 'branch', 'feature/beta')
-  const sessionId = `session-${randomUUID()}`
-  const releaseSession = useSession(sessionId, workspace)
+  const parent = await mkdtemp(path.join(tmpdir(), 'dsh-git-sidepanel-picker-'))
+  const alpha = await createGitRepo({
+    root: parent,
+    name: 'alpha',
+    initialFile: { path: 'alpha.txt', content: 'alpha\n' },
+  })
+  const beta = await createGitRepo({
+    root: parent,
+    name: 'beta',
+    initialFile: { path: 'beta.txt', content: 'beta\n' },
+  })
   const diagnostics = trackPage(page)
   try {
-    await openPanel(page, host.baseUrl, sessionId)
+    await alpha.git('branch', 'feature/alpha')
+    await beta.git('branch', 'feature/beta')
+    await openSession(page, parent)
+
     const chip = page.locator(scopedClass('dshgg-pickerChip'))
-    await expect(chip).toContainText('alpha')
+    await expect(chip).toContainText(alpha.id)
     await chip.click()
     const dialog = page.getByRole('alertdialog', { name: 'Switch repository and branch' })
     await expect(dialog).toBeVisible()
@@ -739,13 +970,15 @@ test('the toolbar picker keeps two columns and stacks them in a narrow container
     expect(heading.display).toBe('flex')
     expect(heading.gap).toBe('6px')
     expect(heading.padding).toBe('0px 6px 4px')
-    expect(heading.color).toBe('rgb(87, 96, 106)')
+    expect(heading.color).toBe(await resolveToken(page, '--dsw-alias-label-secondary', 'color'))
     expect(heading['font-size']).toBe('12px')
-    const currentRow = repositories.getByRole('button', { name: 'alpha' })
+    const currentRow = repositories.getByRole('button', { name: alpha.id })
     const currentStyle = await styleOfLocator(currentRow, ['color', 'width', 'height'])
-    expect(currentStyle.color).toBe('rgb(9, 105, 218)')
+    expect(currentStyle.color).toBe(
+      await resolveToken(page, '--dsw-alias-state-business-primary', 'color'),
+    )
     expect(currentStyle.height).toBe('22px')
-    const currentBranch = branches.getByRole('button', { name: 'main' })
+    const currentBranch = branches.getByRole('button', { name: 'main', exact: true })
     await expect(currentBranch).toBeDisabled()
     const currentBranchStyle = await styleOfLocator(currentBranch, [
       'color',
@@ -753,17 +986,17 @@ test('the toolbar picker keeps two columns and stacks them in a narrow container
       'cursor',
       'height',
     ])
-    expect(currentBranchStyle.color).toBe('rgb(9, 105, 218)')
+    expect(currentBranchStyle.color).toBe(
+      await resolveToken(page, '--dsw-alias-state-business-primary', 'color'),
+    )
     expect(currentBranchStyle.opacity).toBe('1')
     expect(currentBranchStyle.cursor).toBe('default')
     expect(currentBranchStyle.height).toBe('22px')
 
-    // The picker body is an inline-size container; a narrow pane stacks the two
-    // columns and turns the divider into a top border.
-    await page.evaluate(() => {
-      const element = document.getElementById('root')
-      if (element !== null) element.style.width = '320px'
-    })
+    // Drag the real right Sidebar resize handle down to its minimum width; the
+    // picker body is an inline-size container, so the two columns stack and
+    // the divider becomes a top border.
+    await narrowRightBar(page)
     await expect
       .poll(
         async () =>
@@ -792,40 +1025,34 @@ test('the toolbar picker keeps two columns and stacks them in a narrow container
     expect(narrowList['max-height']).toBe('88px')
 
     // Picking a branch still works through the styled rows.
-    await branches.getByRole('button', { name: 'feature/alpha' }).click()
+    await branches.getByRole('button', { name: 'feature/alpha', exact: true }).click()
     await expect.poll(() => chip.textContent()).toContain('feature/alpha')
     expect(diagnostics.errors).toEqual([])
   } finally {
     diagnostics.dispose()
-    releaseSession()
-    await removeTempRoot(root)
+    await alpha.dispose()
+    await beta.dispose()
+    await rm(parent, { recursive: true, force: true })
   }
 })
 
 test('the diff surface paints hunk and line colors in light and dark themes', async ({ page }) => {
-  const root = await createTempRoot()
-  const repo = await initRepo(path.join(root, 'alpha'))
-  const sessionId = `session-${randomUUID()}`
-  const releaseSession = useSession(sessionId, repo)
+  const repo = await createGitRepo({
+    name: 'styles-diff',
+    initialFile: { path: 'src/app.js', content: 'const first = 1\nconst second = 2\n' },
+    initialCommitMessage: 'Base commit',
+  })
   const diagnostics = trackPage(page)
+  const rpc = trackRpc(page)
+  let switchedToDark = false
   try {
-    await writeRepoFile(repo, 'src/app.js', 'const first = 1\nconst second = 2\n')
-    await commitAll(repo, 'Base commit')
-    await writeRepoFile(repo, 'src/app.js', 'const first = 1\nconst changed = 3\nconst extra = 4\n')
-    await openPanel(page, host.baseUrl, sessionId)
+    await repo.writeFile('src/app.js', 'const first = 1\nconst changed = 3\nconst extra = 4\n')
+    await openSession(page, repo.dir)
     await expect(page.getByRole('button', { name: 'Modified src/app.js' })).toBeVisible()
-    const calls = await rpcCalls(page)
-    const repoId = calls
-      .map((call) => call.body.repoId)
-      .find((value): value is string => typeof value === 'string' && value !== '')
-    expect(repoId).toBeDefined()
-    if (repoId === undefined) throw new Error('no repository id recorded')
-    await openView(page, host.baseUrl, {
-      session: sessionId,
-      view: 'diff',
-      path: 'src/app.js',
-      repoId,
-    })
+
+    // Start from the real light theme through the real Settings control.
+    await switchTheme(page, 'Light')
+    await page.getByRole('button', { name: 'Modified src/app.js' }).click()
     const diffRoot = page.locator(scopedClass('dshgg-diffRoot'))
     await expect(diffRoot).toBeVisible()
     const added = page.locator(`${scopedClass('dshgg-diffLine')}[data-type="+"]`).first()
@@ -843,9 +1070,15 @@ test('the diff surface paints hunk and line colors in light and dark themes', as
     ])
     expect(rootStyle.display).toBe('flex')
     expect(rootStyle['flex-direction']).toBe('column')
-    expect(rootStyle.height).toBe('900px')
+    // The diff tab fills its real Sidebar pane rather than a fixed 900px root.
+    const paneBody = diffRoot.locator('xpath=ancestor::*[@data-dockkit-pane-body][1]')
+    const paneBox = await paneBody.boundingBox()
+    const rootBox = await diffRoot.boundingBox()
+    expect(paneBox?.height ?? 0).toBeGreaterThan(0)
+    expect(rootBox?.height ?? 0).toBeCloseTo(paneBox?.height ?? -1, 1)
+    expect(Number.parseFloat(rootStyle.height ?? '')).toBeCloseTo(rootBox?.height ?? -1, 1)
     expect(rootStyle['min-height']).toBe('0px')
-    expect(rootStyle.color).toBe('rgb(31, 35, 40)')
+    expect(rootStyle.color).toBe(await resolveToken(page, '--dsw-alias-label-primary', 'color'))
     expect(rootStyle['font-size']).toBe('13px')
     const header = await styleOf(page, scopedClass('dshgg-diffHeader'), [
       'height',
@@ -865,7 +1098,9 @@ test('the diff surface paints hunk and line colors in light and dark themes', as
       'white-space',
       'text-overflow',
     ])
-    expect(name['font-weight']).toBe('600')
+    expect(name['font-weight']).toBe(
+      (await resolveFontToken(page, '--dsw-font-xs-strong-13')).fontWeight,
+    )
     expect(name['font-size']).toBe('13px')
     expect(name['white-space']).toBe('nowrap')
     expect(name['text-overflow']).toBe('ellipsis')
@@ -880,8 +1115,10 @@ test('the diff surface paints hunk and line colors in light and dark themes', as
     expect(badge.height).toBe('20px')
     expect(badge['line-height']).toBe('20px')
     expect(badge['border-radius']).toBe('999px')
-    expect(badge['background-color']).toBe('rgb(246, 248, 250)')
-    expect(badge.color).toBe('rgb(87, 96, 106)')
+    expect(badge['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-bg-module-platform', 'background-color'),
+    )
+    expect(badge.color).toBe(await resolveToken(page, '--dsw-alias-label-secondary', 'color'))
     expect(badge['font-size']).toBe('11px')
     const body = await styleOf(page, scopedClass('dshgg-diffBody'), [
       'overflow',
@@ -902,32 +1139,44 @@ test('the diff surface paints hunk and line colors in light and dark themes', as
     expect(line.display).toBe('grid')
     expect((line['grid-template-columns'] ?? '').startsWith('40px 40px 14px ')).toBe(true)
     expect(line['min-height']).toBe('20px')
-    expect(line['background-color']).toBe('rgb(230, 255, 236)')
+    expect(line['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-file-diff-added-bg', 'background-color'),
+    )
     const addedGutter = await styleOfLocator(added.locator(scopedClass('dshgg-gutter')).first(), [
       'background-color',
       'text-align',
       'user-select',
     ])
-    expect(addedGutter['background-color']).toBe('rgb(204, 255, 216)')
+    expect(addedGutter['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-file-diff-added-gutter', 'background-color'),
+    )
     expect(addedGutter['text-align']).toBe('right')
     expect(addedGutter['user-select']).toBe('none')
     const addedMarker = await styleOfLocator(added.locator(scopedClass('dshgg-marker')), [
       'color',
       'text-align',
     ])
-    expect(addedMarker.color).toBe('rgb(26, 127, 55)')
+    expect(addedMarker.color).toBe(
+      await resolveToken(page, '--dsw-alias-file-diff-added-marker', 'color'),
+    )
     expect(addedMarker['text-align']).toBe('center')
     const removedLine = await styleOfLocator(removed, ['background-color'])
-    expect(removedLine['background-color']).toBe('rgb(255, 235, 233)')
+    expect(removedLine['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-file-diff-deleted-bg', 'background-color'),
+    )
     const removedGutter = await styleOfLocator(
       removed.locator(scopedClass('dshgg-gutter')).first(),
       ['background-color'],
     )
-    expect(removedGutter['background-color']).toBe('rgb(255, 215, 213)')
+    expect(removedGutter['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-file-diff-deleted-gutter', 'background-color'),
+    )
     const removedMarker = await styleOfLocator(removed.locator(scopedClass('dshgg-marker')), [
       'color',
     ])
-    expect(removedMarker.color).toBe('rgb(207, 34, 46)')
+    expect(removedMarker.color).toBe(
+      await resolveToken(page, '--dsw-alias-file-diff-deleted-marker', 'color'),
+    )
     const code = await styleOfLocator(added.locator(scopedClass('dshgg-code')), [
       'white-space',
       'padding-left',
@@ -937,47 +1186,60 @@ test('the diff surface paints hunk and line colors in light and dark themes', as
     expect(code['padding-left']).toBe('10px')
     expect(code['padding-right']).toBe('10px')
 
-    await page.evaluate(() => document.body.setAttribute('data-ds-dark-theme', ''))
+    const lightRootColor = rootStyle.color
+    const lightAdded = line['background-color']
+    await switchTheme(page, 'Dark')
+    switchedToDark = true
+    expect(await page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(true)
     await expect
       .poll(async () => (await styleOfLocator(diffRoot, ['color'])).color)
-      .toBe('rgb(230, 237, 243)')
-    await expect
-      .poll(async () => (await styleOfLocator(added, ['background-color']))['background-color'])
-      .toBe('rgb(18, 38, 30)')
+      .toBe(await resolveToken(page, '--dsw-alias-label-primary', 'color'))
+    const darkRoot = await styleOfLocator(diffRoot, ['color'])
+    expect(darkRoot.color).not.toBe(lightRootColor)
+    const darkAdded = await styleOfLocator(added, ['background-color'])
+    expect(darkAdded['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-file-diff-added-bg', 'background-color'),
+    )
+    expect(darkAdded['background-color']).not.toBe(lightAdded)
     const darkRemoved = await styleOfLocator(removed, ['background-color'])
-    expect(darkRemoved['background-color']).toBe('rgb(37, 23, 28)')
+    expect(darkRemoved['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-file-diff-deleted-bg', 'background-color'),
+    )
     const darkBadge = await styleOfLocator(page.locator(scopedClass('dshgg-diffBadge')), [
       'background-color',
     ])
-    expect(darkBadge['background-color']).toBe('rgb(22, 27, 34)')
+    expect(darkBadge['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-bg-module-platform', 'background-color'),
+    )
 
     // The refresh control reloads through the real Host route.
-    const before = (await rpcCalls(page)).filter((call) => call.op === 'diff').length
+    const before = rpc.ops.filter((op) => op === 'diff').length
     await page.getByRole('button', { name: 'Reload diff' }).click()
-    await expect
-      .poll(async () => (await rpcCalls(page)).filter((call) => call.op === 'diff').length)
-      .toBeGreaterThan(before)
+    await expect.poll(() => rpc.ops.filter((op) => op === 'diff').length).toBeGreaterThan(before)
     expect(diagnostics.errors).toEqual([])
   } finally {
+    if (switchedToDark && !page.isClosed()) {
+      await switchTheme(page, 'Light').catch(() => undefined)
+    }
+    rpc.dispose()
     diagnostics.dispose()
-    releaseSession()
-    await removeTempRoot(root)
+    await repo.dispose()
   }
 })
 
 test('reduced motion removes transitions and entrance animations while keeping interactions', async ({
   page,
 }) => {
-  const root = await createTempRoot()
-  const repo = await initRepo(path.join(root, 'alpha'))
-  const sessionId = `session-${randomUUID()}`
-  const releaseSession = useSession(sessionId, repo)
+  const repo = await createGitRepo({
+    name: 'styles-motion',
+    initialFile: { path: 'src/app.js', content: 'base\n' },
+    initialCommitMessage: 'Base commit',
+  })
   const diagnostics = trackPage(page)
+  const rpc = trackRpc(page)
   try {
-    await writeRepoFile(repo, 'src/app.js', 'base\n')
-    await commitAll(repo, 'Base commit')
-    await writeRepoFile(repo, 'src/app.js', 'changed\n')
-    await openPanel(page, host.baseUrl, sessionId)
+    await repo.writeFile('src/app.js', 'changed\n')
+    await openSession(page, repo.dir)
     await expect(page.getByRole('button', { name: 'Modified src/app.js' })).toBeVisible()
 
     await setReducedMotion(page, false)
@@ -1015,31 +1277,41 @@ test('reduced motion removes transitions and entrance animations while keeping i
     // A real styling/interaction path still works with reduced motion on.
     const stage = page.getByRole('button', { name: 'Stage change' })
     await stage.click()
-    await expect
-      .poll(async () => (await rpcCalls(page)).filter((call) => call.op === 'stage').length)
-      .toBe(1)
+    await expect.poll(() => rpc.ops.filter((op) => op === 'stage').length).toBe(1)
     expect(diagnostics.errors).toEqual([])
   } finally {
+    rpc.dispose()
     diagnostics.dispose()
-    releaseSession()
-    await removeTempRoot(root)
+    await repo.dispose()
   }
 })
 
 test('the AI commit settings page renders its responsive cards, segments and preview', async ({
   page,
 }) => {
-  const root = await createTempRoot()
-  const repo = await initRepo(path.join(root, 'alpha'))
-  const sessionId = `session-${randomUUID()}`
-  const releaseSession = useSession(sessionId, repo)
+  const repo = await createGitRepo({ name: 'styles-settings' })
   const diagnostics = trackPage(page)
   try {
-    await openView(page, host.baseUrl, { session: sessionId, view: 'settings' })
+    const workspaceId = await dsh.createWorkspace(repo.dir)
+    await dsh.createSession({ workspaceId })
+    await openDshPage(page, dsh.tokenUrl)
+    await openPluginSettings(page)
     const settings = page.locator(scopedClass('dshgg-aiSettings'))
     await expect(settings).toBeVisible()
     const card = page.locator(scopedClass('dshgg-aiCard')).first()
     await expect(card).toBeVisible()
+
+    // The real Plugins page is wide at the default window; narrow the real
+    // browser viewport so the form's inline-size container takes its
+    // single-column layout.
+    await page.setViewportSize({ width: 800, height: 900 })
+    await expect
+      .poll(async () => Number.parseFloat((await styleOfLocator(settings, ['width'])).width ?? '0'))
+      .toBeLessThan(820)
+    const main = page.locator(scopedClass('dshgg-aiMain'))
+    const aside = page.locator(scopedClass('dshgg-aiAside'))
+    const before = await Promise.all([main.boundingBox(), aside.boundingBox()])
+    expect(before[0]?.y ?? 0).toBeLessThan(before[1]?.y ?? 0)
 
     const rootStyle = await styleOfLocator(settings, [
       'display',
@@ -1053,7 +1325,7 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(rootStyle['flex-direction']).toBe('column')
     expect(rootStyle.gap).toBe('20px')
     expect(rootStyle['min-width']).toBe('0px')
-    expect(rootStyle.color).toBe('rgb(31, 35, 40)')
+    expect(rootStyle.color).toBe(await resolveToken(page, '--dsw-alias-label-primary', 'color'))
     expect(rootStyle['container-type']).toBe('inline-size')
     const head = await styleOf(page, scopedClass('dshgg-aiHead'), [
       'display',
@@ -1072,7 +1344,7 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(title['font-size']).toBe('16px')
     expect(title['line-height']).toBe('24px')
     expect(title['font-weight']).toBe('500')
-    expect(title.color).toBe('rgb(31, 35, 40)')
+    expect(title.color).toBe(await resolveToken(page, '--dsw-alias-label-primary', 'color'))
     const description = await styleOf(page, scopedClass('dshgg-aiDescription'), [
       'font-size',
       'line-height',
@@ -1080,7 +1352,7 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     ])
     expect(description['font-size']).toBe('13px')
     expect(description['line-height']).toBe('20px')
-    expect(description.color).toBe('rgb(87, 96, 106)')
+    expect(description.color).toBe(await resolveToken(page, '--dsw-alias-label-secondary', 'color'))
     const body = await styleOf(page, scopedClass('dshgg-aiBody'), ['display', 'gap', 'min-width'])
     expect(body.display).toBe('grid')
     expect(body.gap).toBe('20px')
@@ -1096,9 +1368,15 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(cardStyle.display).toBe('flex')
     expect(cardStyle['flex-direction']).toBe('column')
     expect(cardStyle['border-top-width']).toBe('1px')
-    expect(cardStyle['border-top-color']).toBe('rgb(208, 215, 222)')
-    expect(cardStyle['border-top-left-radius']).toBe('12px')
-    expect(cardStyle['background-color']).toBe('rgb(246, 248, 250)')
+    expect(cardStyle['border-top-color']).toBe(
+      await resolveToken(page, '--dsw-alias-settings-card-stroke', 'border-top-color'),
+    )
+    expect(cardStyle['border-top-left-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-xl', 'border-top-left-radius'),
+    )
+    expect(cardStyle['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-settings-card-fill', 'background-color'),
+    )
     const rows = page.locator(scopedClass('dshgg-aiRow'))
     await expect(rows.first()).toBeVisible()
     const firstRow = await styleOfLocator(rows.first(), ['padding', 'gap'])
@@ -1106,6 +1384,11 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(firstRow.gap).toBe('8px')
     const secondRow = await styleOfLocator(rows.nth(1), ['border-top-width'])
     expect(secondRow['border-top-width']).toBe('1px')
+    const hoverFill = await resolveToken(
+      page,
+      '--dsw-alias-interactive-bg-hover',
+      'background-color',
+    )
     const segments = await styleOf(page, scopedClass('dshgg-aiSegments'), [
       'display',
       'flex-wrap',
@@ -1118,8 +1401,10 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(segments['flex-wrap']).toBe('wrap')
     expect(segments.gap).toBe('4px')
     expect(segments.padding).toBe('3px')
-    expect(segments['background-color']).toBe('rgba(208, 215, 222, 0.32)')
-    expect(segments['border-top-left-radius']).toBe('6px')
+    expect(segments['background-color']).toBe(hoverFill)
+    expect(segments['border-top-left-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-md', 'border-top-left-radius'),
+    )
     const segmentText = await styleOf(page, scopedClass('dshgg-aiSegmentText'), [
       'display',
       'min-height',
@@ -1131,14 +1416,18 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(segmentText['min-height']).toBe('28px')
     expect(segmentText['font-size']).toBe('13px')
     expect(segmentText['line-height']).toBe('20px')
-    expect(segmentText['border-top-left-radius']).toBe('4px')
+    expect(segmentText['border-top-left-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-sm', 'border-top-left-radius'),
+    )
     const segmentOn = await styleOf(page, scopedClass('dshgg-aiSegmentOn'), [
       'font-weight',
       'background-color',
       'box-shadow',
     ])
     expect(segmentOn['font-weight']).toBe('500')
-    expect(segmentOn['background-color']).toBe('rgb(255, 255, 255)')
+    expect(segmentOn['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-bg-layer-1', 'background-color'),
+    )
     expect(segmentOn['box-shadow']).not.toBe('none')
     const radio = page.locator(`${scopedClass('dshgg-aiSegmentInput')}`).first()
     const radioStyle = await styleOfLocator(radio, [
@@ -1168,6 +1457,27 @@ test('the AI commit settings page renders its responsive cards, segments and pre
       expect(outline['outline-width']).toBe('2px')
       expect(outline['outline-offset']).toBe('-2px')
     }
+
+    // The form is one column at the narrow real viewport and moves the preview
+    // aside once the real browser viewport gives the container enough width.
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect
+      .poll(
+        async () =>
+          (await styleOf(page, scopedClass('dshgg-aiBody'), ['grid-template-columns']))[
+            'grid-template-columns'
+          ] ?? '',
+      )
+      .toContain(' ')
+    const after = await Promise.all([main.boundingBox(), aside.boundingBox()])
+    expect(before[0]?.width ?? 0).toBeGreaterThan(0)
+    expect(after[0]?.x ?? 0).toBeLessThan(after[1]?.x ?? 0)
+    const asideStyle = await styleOfLocator(aside, ['position', 'top'])
+    expect(asideStyle.position).toBe('sticky')
+    expect(asideStyle.top).toBe('16px')
+
+    // Typing marks the field edited and enables the footer action, and reduced
+    // motion removes the segment transition.
     await page.getByText('A model I choose', { exact: true }).click()
     const textInput = page.locator(`input${scopedClass('dshgg-aiInput')}`).first()
     await expect(textInput).toBeVisible()
@@ -1183,8 +1493,12 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(inputStyle['padding-left']).toBe('12px')
     expect(inputStyle['padding-right']).toBe('12px')
     expect(inputStyle['border-top-width']).toBe('1px')
-    expect(inputStyle['border-top-left-radius']).toBe('6px')
-    expect(inputStyle['background-color']).toBe('rgb(234, 238, 242)')
+    expect(inputStyle['border-top-left-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-md', 'border-top-left-radius'),
+    )
+    expect(inputStyle['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-bg-layer-3', 'background-color'),
+    )
     const textarea = await styleOf(page, scopedClass('dshgg-aiTextarea'), [
       'min-height',
       'max-height',
@@ -1210,7 +1524,9 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(preview['max-height']).toBe('360px')
     expect(preview['font-size']).toBe('12px')
     expect(preview['line-height']).toBe('18px')
-    expect(preview['background-color']).toBe('rgb(246, 248, 250)')
+    expect(preview['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-markdown-code-block', 'background-color'),
+    )
     expect(preview['white-space']).toBe('pre-wrap')
     expect(preview.resize).toBe('none')
     const footer = await styleOf(page, scopedClass('dshgg-aiFooter'), [
@@ -1229,7 +1545,9 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(footer.display).toBe('flex')
     expect(footer.gap).toBe('8px 16px')
     expect(footer.padding).toBe('12px 0px')
-    expect(footer['background-color']).toBe('rgb(255, 255, 255)')
+    expect(footer['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-bg-base', 'background-color'),
+    )
     expect(footer['border-top-width']).toBe('1px')
     const actionsStyle = await styleOf(page, scopedClass('dshgg-aiActions'), [
       'display',
@@ -1250,37 +1568,16 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(primaryStyle.height).toBe('32px')
     expect(primaryStyle['padding-left']).toBe('14px')
     expect(primaryStyle['padding-right']).toBe('14px')
-    expect(primaryStyle['background-color']).toBe('rgb(9, 105, 218)')
-    expect(primaryStyle.color).toBe('rgb(255, 255, 255)')
-    expect(primaryStyle['border-top-left-radius']).toBe('6px')
+    expect(primaryStyle['background-color']).toBe(
+      await resolveToken(page, '--dsw-alias-button-primary-fill', 'background-color'),
+    )
+    expect(primaryStyle.color).toBe(
+      await resolveToken(page, '--dsw-alias-label-primary-foreground', 'color'),
+    )
+    expect(primaryStyle['border-top-left-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-md', 'border-top-left-radius'),
+    )
 
-    // The form is one column at the panel's narrow width and moves the preview
-    // aside once the container is wide enough.
-    const main = page.locator(scopedClass('dshgg-aiMain'))
-    const aside = page.locator(scopedClass('dshgg-aiAside'))
-    const before = await Promise.all([main.boundingBox(), aside.boundingBox()])
-    expect(before[0]?.y ?? 0).toBeLessThan(before[1]?.y ?? 0)
-    await page.evaluate(() => {
-      const element = document.getElementById('root')
-      if (element !== null) element.style.width = '1100px'
-    })
-    await expect
-      .poll(
-        async () =>
-          (await styleOf(page, scopedClass('dshgg-aiBody'), ['grid-template-columns']))[
-            'grid-template-columns'
-          ],
-      )
-      .toContain(' ')
-    const after = await Promise.all([main.boundingBox(), aside.boundingBox()])
-    expect(before[0]?.width ?? 0).toBeGreaterThan(0)
-    expect(after[0]?.x ?? 0).toBeLessThan(after[1]?.x ?? 0)
-    const asideStyle = await styleOfLocator(aside, ['position', 'top'])
-    expect(asideStyle.position).toBe('sticky')
-    expect(asideStyle.top).toBe('16px')
-
-    // Typing marks the field edited and enables the footer action, and reduced
-    // motion removes the segment transition.
     await page.locator(scopedClass('dshgg-aiTextarea')).fill('Keep commits terse.')
     await expect(page.getByText('Edited').first()).toBeVisible()
     const changedBadge = await styleOf(page, scopedClass('dshgg-aiChanged'), [
@@ -1291,8 +1588,10 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     ])
     expect(changedBadge['font-size']).toBe('11px')
     expect(changedBadge['line-height']).toBe('16px')
-    expect(changedBadge['background-color']).toBe('rgba(208, 215, 222, 0.32)')
-    expect(changedBadge['border-top-left-radius']).toBe('4px')
+    expect(changedBadge['background-color']).toBe(hoverFill)
+    expect(changedBadge['border-top-left-radius']).toBe(
+      await resolveToken(page, '--dsw-radius-sm', 'border-top-left-radius'),
+    )
     await setReducedMotion(page, false)
     const normalTransition = await styleOf(page, scopedClass('dshgg-aiSegmentText'), [
       'transition-duration',
@@ -1310,7 +1609,6 @@ test('the AI commit settings page renders its responsive cards, segments and pre
     expect(diagnostics.errors).toEqual([])
   } finally {
     diagnostics.dispose()
-    releaseSession()
-    await removeTempRoot(root)
+    await repo.dispose()
   }
 })

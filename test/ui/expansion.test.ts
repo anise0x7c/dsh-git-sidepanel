@@ -21,11 +21,11 @@ import {
   finishMotion,
   graphRows,
   hasClass,
-  lastTarget,
   loadUiPanel,
   type MountedGit,
   menuActionId,
   menuActions,
+  menuTargetFor,
   mountGit,
   openCommitDetails,
 } from '../support/ui-panel.ts'
@@ -322,10 +322,10 @@ test('past-commit files offer copy-only context menus', async () => {
     (element) => hasClass(element, 'dshgg-fileRow') && element.props?.title === 'src/app.js',
   )
   assert.equal(fileRows.length, 1)
-  mounted.harness.contextmenu(fileRows[0], { clientX: 7, clientY: 8 })
-  const open = mounted.menu.opens.at(-1)
-  assert.ok(open, 'no past-commit menu target was bound')
-  const target = open.target
+  const target = menuTargetFor(
+    mounted,
+    (candidate) => candidate.value.kind === 'commitFile' && candidate.value.path === 'src/app.js',
+  )
   assert.equal(target.value.kind, 'commitFile')
   assert.equal(target.value.path, 'src/app.js')
   assert.equal(target.value.cwd, '/repo')
@@ -342,8 +342,10 @@ test('past-commit files offer copy-only context menus', async () => {
   assert.ok(inline)
   assert.equal(inline.props['aria-haspopup'], 'menu')
   const before = mounted.calls.length
-  mounted.harness.contextmenu(inline, { clientX: 3, clientY: 4 })
-  const inlineTarget = lastTarget(mounted.menu)
+  const inlineTarget = menuTargetFor(
+    mounted,
+    (candidate) => candidate.value.kind === 'commitFile' && candidate.value.path === 'src/app.js',
+  )
   assert.equal(inlineTarget.value.kind, 'commitFile')
   assert.equal(inlineTarget.value.path, 'src/app.js')
   assert.equal(inlineTarget.value.cwd, '/repo')

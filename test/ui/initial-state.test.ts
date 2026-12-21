@@ -190,8 +190,26 @@ test('the missing-repository state creates a repository with the chosen branch a
     },
     files: [],
   })
+  const empty = { sessionDirectory: '/tmp/plain', repositories: [], truncated: false }
   const mounted = await mountGit({
-    repositories: { sessionDirectory: '/tmp/plain', repositories: [], truncated: false },
+    repositories: empty,
+    repositoryPages: [
+      empty,
+      {
+        sessionDirectory: '/tmp/plain',
+        repositories: [
+          {
+            repoId: 'repo-new',
+            name: 'plain',
+            root: '/tmp/plain',
+            relativePath: '',
+            containsSession: true,
+            kind: 'repository',
+          },
+        ],
+        truncated: false,
+      },
+    ],
     statusPages: [created],
   })
   mounted.harness.click(buttonByText(mounted.harness, 'scm.init'))

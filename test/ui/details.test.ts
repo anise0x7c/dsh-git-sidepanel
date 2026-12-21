@@ -7,8 +7,6 @@
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import * as React from 'react'
-import { inertValue } from '../../src/client/panel/inert.ts'
 import type { CommitDetails } from '../../src/shared/git.ts'
 import { COMMIT_DETAILS } from '../support/fixtures.ts'
 import type { TestElement } from '../support/types.ts'
@@ -23,12 +21,13 @@ import {
   fileOpenButton,
   finishMotion,
   floatingPanel,
+  graphMenuTarget,
   graphRows,
   hasClass,
-  lastTarget,
   loadUiPanel,
   menuActionId,
   menuActions,
+  menuTargetFor,
   mountGit,
   openCommitDetails,
   openToolbarMenu,
@@ -545,11 +544,7 @@ test('a hidden tab does not close its details card on Escape', async () => {
   )
 })
 
-test('the built card drives inert through real React 19 and the pure rule keeps the React 18 value', async () => {
-  // Real React 18 rendering is covered by the installed-DSH contract matrix
-  // (profile 0.2.2); the portable harness runs the real bundled React 19.
-  assert.equal(inertValue(React.version), true, 'the bundled React is 19 or newer')
-  assert.equal(inertValue('18.3.1'), '', 'React 18 receives the string form it supports')
+test('the built card drives inert through real React 19 and the DOM', async () => {
   const mounted = await mountGit()
   await openCommitDetails(mounted)
   const [underlay] = mounted.harness.findAll((element) => hasClass(element, 'dshgg-content'))
@@ -586,18 +581,17 @@ test('View Details stays available while an operation runs', async () => {
     release = resolve
   })
   const mounted = await mountGit({ pending: { op: 'stage', until } })
-  const row = mounted.harness.findAll(
-    (element) =>
-      String(element.props?.className ?? '').includes('dshgg-fileRow') &&
-      element.props?.title === 'src/app.js',
+  assert.ok(graphRows(mounted.harness)[0], 'no graph row rendered')
+  const fileTarget = menuTargetFor(
+    mounted,
+    (candidate) =>
+      candidate.value.kind === 'file' &&
+      candidate.value.section === 'changes' &&
+      candidate.value.path === 'src/app.js',
   )
-  mounted.harness.contextmenu(row[row.length - 1], { clientX: 1, clientY: 2 })
-  await runMenuAction(mounted.components, lastTarget(mounted.menu), 'stage')
+  await runMenuAction(mounted.components, fileTarget, 'stage')
   await mounted.harness.flush()
-  const graphRow = graphRows(mounted.harness)[0]
-  assert.ok(graphRow)
-  mounted.harness.contextmenu(graphRow, { clientX: 1, clientY: 2 })
-  const target = lastTarget(mounted.menu)
+  const target = graphMenuTarget(mounted)
   assert.equal(target.value.busy, true)
   const actions = menuActions(mounted.components, target)
   assert.equal(actions[0]?.id, menuActionId('view-details'))
@@ -616,10 +610,8 @@ test('View Details stays available while an operation runs', async () => {
 
 test('a stale View Details reports the target instead of opening', async () => {
   const mounted = await mountGit()
-  const graphRow = graphRows(mounted.harness)[0]
-  assert.ok(graphRow)
-  mounted.harness.contextmenu(graphRow, { clientX: 1, clientY: 2 })
-  const target = lastTarget(mounted.menu)
+  assert.ok(graphRows(mounted.harness)[0], 'no graph row rendered')
+  const target = graphMenuTarget(mounted)
   const stale = { ...target, value: { ...target.value, oid: 'c'.repeat(40) } }
   await runMenuAction(mounted.components, stale, 'view-details')
   await mounted.harness.flush()

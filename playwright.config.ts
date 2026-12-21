@@ -1,10 +1,11 @@
 /**
- * Playwright configuration for the real-browser E2E smoke.
+ * Playwright configuration for the real-browser E2E specs.
  *
- * These tests run the built Host and browser artifacts in Chromium against
- * temporary Git repositories. They are kept out of `pnpm check` because they
- * need a downloaded browser; `pnpm test:e2e` runs the same build and harness
- * preparation before starting Playwright. Browser binaries and reports stay
+ * Each spec file starts its own dedicated real DSH Web instance against
+ * temporary Git repositories and drives it with Chromium. The dedicated DSH
+ * installation and data directory come from DSH_TEST_INSTALL_DIR and
+ * DSH_TEST_HOME (validated in the global setup); `scripts/e2e.ts` rebuilds the
+ * artifacts before starting Playwright. Browser binaries and reports stay
  * under the ignored `.temp/` folder.
  */
 
@@ -25,7 +26,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: process.env.CI === 'true',
-  timeout: 30_000,
+  timeout: 45_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
   outputDir: '.temp/e2e/artifacts',
@@ -34,6 +35,10 @@ export default defineConfig({
     browserName: 'chromium',
     headless: true,
     viewport: { width: 1280, height: 900 },
+    // Pin the real DSH Web UI to English so its labels and the plugin's
+    // English dictionary stay deterministic regardless of the host locale.
+    locale: 'en-US',
+    colorScheme: 'light',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'off',

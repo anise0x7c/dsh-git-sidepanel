@@ -29,8 +29,14 @@ test('without host context menus the inline controls keep working', async () => 
   )
   const row = rows[rows.length - 1]
   assert.ok(row, 'the unstaged file row is missing')
-  mounted.harness.contextmenu(row)
-  assert.equal(mounted.menu.opens.length, 0, 'without host menus the row opens no context menu')
+  assert.equal(row.props['aria-haspopup'], undefined, 'no host trigger props reach the row')
+  assert.equal(
+    mounted.harness
+      .findAll((element) => String(element.props?.className ?? '').includes('dshgg-fileOpen'))
+      .some((element) => element.props['aria-haspopup'] !== undefined),
+    false,
+    'no file-row menu trigger is bound without host menus',
+  )
   mounted.harness.click(buttonInside(row, 'actions.stage'))
   await mounted.harness.flush()
   assert.deepEqual(mounted.calls.find((call) => call.op === 'stage')?.entries, [

@@ -66,6 +66,8 @@
     "release:notes": "node --import tsx scripts/release-notes.ts",
     "test": "pnpm build && pnpm test:run",
     "test:run": "node --import tsx --test test/*.test.ts test/unit/*.test.ts test/ui/*.test.ts",
+    "test:dsh": "node --import tsx --test test/dsh/*.test.ts",
+    "dsh-test:provision": "node --import tsx scripts/dsh-test/provision.ts",
     "test:e2e": "node --import tsx scripts/e2e.ts",
     "e2e:install": "node --import tsx scripts/e2e.ts --install",
     "typecheck": "tsc --noEmit",

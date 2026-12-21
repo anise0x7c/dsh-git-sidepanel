@@ -358,59 +358,22 @@ export interface CapturedTargetValue {
   [key: string]: unknown
 }
 
-/** One resolved menu occurrence returned by the registry stand-in. */
-export interface MenuResolution {
-  dispose(): void
-  ready: Promise<void>
-  source: { getSnapshot(): TestMenuActionView[] }
-  select(id: string): void
-}
-
-/** Toast recorder shared by the menu service. */
+/** Toast recorded through the minimal notification service stand-in. */
 export interface MenuNotification {
   text: string
   success: boolean
 }
 
-/** Menu service stand-in plus recorders and helpers. */
-export interface MenuService {
-  contextMenus: TestContextMenusService
+/**
+ * Minimal recorder for the optional shared context-menu service.
+ *
+ * It only captures registered contributions and notifications; resolving and
+ * selecting contributions is the plugin's own boundary, exercised directly.
+ */
+export interface FakeMenuRecorder {
+  contextMenus: ContextMenusService
   contributions: ContextMenuContribution[]
   notifications: MenuNotification[]
-  views(target: CapturedTarget): TestMenuActionView[]
-  select(target: CapturedTarget, id: string): Promise<void>
-}
-
-/** Context-menu registry plus the test-only resolve hook the shipped registry owns. */
-export interface TestContextMenusService extends ContextMenusService {
-  resolve(target: CapturedTarget): MenuResolution
-}
-
-/** Handler bag passed through `getTriggerProps`. */
-export interface MenuTriggerHandlers {
-  tabIndex?: number
-  'aria-haspopup'?: string
-  title?: string
-  onContextMenu?: TestEventHandler
-  onKeyDown?: TestEventHandler
-}
-
-/** Trigger props the fake binding returns. */
-export interface MenuTriggerProps extends MenuTriggerHandlers {
-  tabIndex: number
-  onContextMenu(event: TestEvent): void
-  onKeyDown(event: TestEvent): void
-}
-
-/** The fake binding object exposed to slots as `props.useContextMenu`. */
-export interface MenuTriggerBindings {
-  getTriggerProps(target: CapturedTarget, handlers?: MenuTriggerHandlers): MenuTriggerProps
-}
-
-/** Context-menu trigger mock. */
-export interface MenuMock {
-  opens: Array<{ target: CapturedTarget; point: { x: number; y: number } }>
-  useContextMenu: () => MenuTriggerBindings
 }
 
 /** One slot registration recorded from the bundle. */
@@ -431,7 +394,7 @@ export interface FakeRecords {
 export interface FakeContext {
   ctx: import('../../src/client/types/dsh.ts').ClientContext
   records: FakeRecords
-  menu: MenuService
+  menu: FakeMenuRecorder
   /** Dispose every effect the bundle registered, as unloading the plugin would. */
   dispose(): void
 }

@@ -16,6 +16,7 @@ import type {
   CapturedTargetValue,
   ClientModule,
   ClientRegistration,
+  ContextMenuAction,
   SidebarRightTarget,
   TestComponent,
   TestMenuActionView,
@@ -225,7 +226,6 @@ test('components render through real ReactDOM and expose stable markup entry poi
       sessionId: 'session-1',
       t: translate,
       useTabInfo,
-      useSessions: () => undefined,
     })
     await harness.render()
     const [panel] = harness.findAll((node) => node.props['data-dsh-git-sidepanel'] !== undefined)
@@ -309,14 +309,28 @@ test('the bundle contributes row, group, commit, and diff context-menu actions',
   assert.equal(contribution.target, 'gitSidepanelItem')
   assert.equal(typeof contribution.resolve, 'function')
 
-  const resolve = (value: CapturedTargetValue): TestMenuActionView[] =>
-    fake.menu.views({ kind: 'gitSidepanelItem', value })
+  const raw = (value: CapturedTargetValue): readonly ContextMenuAction[] => {
+    const actions = contribution.resolve(value, new AbortController().signal)
+    assert.ok(Array.isArray(actions), 'the contribution resolves synchronously')
+    return actions
+  }
+  const publish = (actions: readonly ContextMenuAction[], parent = MENU_ID): TestMenuActionView[] =>
+    actions.map((action) => {
+      const { run: _run, failureLabel: _failureLabel, children, ...view } = action
+      const id = `${parent}/${encodeURIComponent(action.id)}`
+      return {
+        ...view,
+        id,
+        ...(children === undefined ? {} : { children: publish(children, id) }),
+      }
+    })
+  const resolve = (value: CapturedTargetValue): TestMenuActionView[] => publish(raw(value))
   const ids = (value: CapturedTargetValue): string[] => MENU_IDS(resolve(value))
 
   // The registry hands the contribution the captured value, so an invoked row
   // always yields its commands (an empty list here means the menu opens empty).
   assert.ok(
-    resolve({ sessionId: 's1', kind: 'file', section: 'changes', path: 'src/app.js', cwd: '/repo' })
+    raw({ sessionId: 's1', kind: 'file', section: 'changes', path: 'src/app.js', cwd: '/repo' })
       .length > 0,
   )
 
@@ -517,9 +531,16 @@ test('menu copy actions write the clipboard and report the result', async () => 
   assert.ok(contribution, 'no context-menu contribution was registered')
   assert.equal(typeof contribution.resolve, 'function')
 
-  // Each select reopens the menu occurrence, as the real overlay does.
-  const runMenuAction = (value: CapturedTargetValue, id: string): Promise<void> =>
-    fake.menu.select({ kind: 'gitSidepanelItem', value }, menuActionId(id))
+  // Resolve the contribution with the captured value and run one action, as
+  // the shared overlay does after publishing the namespaced ids.
+  const runMenuAction = async (value: CapturedTargetValue, id: string): Promise<void> => {
+    const actions = contribution.resolve(value, new AbortController().signal)
+    assert.ok(Array.isArray(actions), 'the contribution resolves synchronously')
+    const action = actions.find((candidate) => candidate.id === id)
+    assert.ok(action, `no context-menu action "${id}"`)
+    assert.equal(typeof action.run, 'function', `action "${id}" has no run callback`)
+    await action.run?.()
+  }
   const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   const copied: string[] = []
   try {

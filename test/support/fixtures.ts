@@ -1,10 +1,11 @@
 /**
- * Shared Host response fixtures for the browser-half tests.
+ * Minimal render inputs for the browser-half UI tests.
  *
- * These mirror the `status`, `history`, and `branches` RPC values the Host
- * returns. Tests that need a variation build it from the shared repository
- * record (`createRepo`) and the shared file list, so every default record stays
- * identical across the suite.
+ * The payloads are typed against the shared RPC value types so jsdom tests can
+ * mount the built bundle without a running Host. Host behavior itself (paging,
+ * mutations, discovery and menu resolution) is covered by the real-DSH tests;
+ * tests that need a variation build it from the shared repository record
+ * (`createRepo`) and the shared file list.
  */
 import type {
   BranchesResult,
@@ -37,7 +38,7 @@ export const REPO: RepositoryStatus = {
 }
 
 /** Default discovered repository entry for the panel's Session directory. */
-export const REPOSITORY: RepositoryEntry = {
+const REPOSITORY: RepositoryEntry = {
   repoId: 'repo-1',
   name: 'repo',
   root: '/repo',
