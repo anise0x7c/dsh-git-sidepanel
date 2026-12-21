@@ -60,7 +60,8 @@ DSH_ROOT="$PWD/.temp/dsh-contract/0.3" pnpm verify:contract --profile 0.3
 
 单元、宿主与渲染 UI 测试只用 `node:test`——不要引入另一个测试框架。纯单元测试不依赖构建、DOM 或 Git；
 路由测试使用真实的临时 Git 仓库，并在 `after()` 清理。优先先写会失败的回归测试，不要为了让改动通过而弱化行为
-断言。测试分为四层：
+断言。进程内路由测试只保留真实 Host 无法按需触发的边界、错误路径与失败/竞态注入，不重复
+`test/dsh` 已覆盖的行为。测试分为四层：
 
 - **纯单元**测试覆盖规则，不依赖构建、DOM 或 Git 进程。
 - **jsdom 渲染 UI** 在 `test/ui/*.test.ts` 中通过真实 jsdom 文档、真实 React 19 与 ReactDOM

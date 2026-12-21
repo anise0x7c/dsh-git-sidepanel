@@ -131,7 +131,8 @@ XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime" pnpm install --frozen-lockfile
 截图、探针 HTML）都放在被忽略的 `.temp/` 下。
 
 `pnpm check` 中的便携测试套件覆盖纯单元测试、使用真实临时 Git 仓库的进程内 Host 路由
-测试，以及 jsdom 渲染 UI 测试：后者在真实 jsdom 文档中用真实 React 19 与 ReactDOM
+测试（只保留真实 Host 无法按需触发的边界、错误路径与失败/竞态注入，不重复 `test/dsh`
+已覆盖的行为），以及 jsdom 渲染 UI 测试：后者在真实 jsdom 文档中用真实 React 19 与 ReactDOM
 （`createRoot` + `act`）以及真实 hooks、effects、context、事件委托、焦点与 DOM 状态
 挂载构建产物；`jsdom` 仅作为该环境所需的开发依赖，保留的替身只用于注入确定性的失败与
 竞态。jsdom 菜单测试只保留最小 recorder/capture seam 与插件纯逻辑；真实 DSH 的菜单手势、

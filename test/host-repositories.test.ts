@@ -904,64 +904,6 @@ test('watch subscriptions are keyed by Session and panel and ignore mismatched r
   })
 })
 
-test('a late release for the previous repository leaves the new subscription watched', async () => {
-  const sessionDirectory = await mkdtemp(join(tmpRoot, 'watch-stale-'))
-  const repoA = await createRepository(sessionDirectory, 'alpha')
-  const repoB = await createRepository(sessionDirectory, 'beta')
-  const host = createFakeContext(sessionDirectory)
-  await withHostServer(host, async (baseUrl) => {
-    const result = await discover(baseUrl, 'session-1')
-    const a = entryByRoot(result, await realpath(repoA))
-    const b = entryByRoot(result, await realpath(repoB))
-    const panel = 'git-panel-switch'
-
-    const watchA = await rpc<WatchState>(baseUrl, {
-      sessionId: 'session-1',
-      op: 'watch',
-      repoId: a.repoId,
-      panel,
-    })
-    assert.equal(watchA.body.ok, true)
-    const watchB = await rpc<WatchState>(baseUrl, {
-      sessionId: 'session-1',
-      op: 'watch',
-      repoId: b.repoId,
-      panel,
-    })
-    assert.equal(watchB.body.ok, true)
-    if (!watchB.body.ok) return
-    const baseline = watchB.body.value
-
-    const late = await rpc<{ ok: true }>(baseUrl, {
-      sessionId: 'session-1',
-      op: 'unwatch',
-      panel,
-      repoId: a.repoId,
-    })
-    assert.equal(late.status, 200)
-    assert.equal(late.body.ok, true)
-
-    await writeFile(join(repoB, 'file.txt'), 'changed b\n')
-    const moved = await waitForWatch(
-      baseUrl,
-      'session-1',
-      b.repoId,
-      panel,
-      (state) => state.worktree > baseline.worktree,
-    )
-    assert.ok(moved.worktree > baseline.worktree)
-
-    const released = await rpc<{ ok: true }>(baseUrl, {
-      sessionId: 'session-1',
-      op: 'unwatch',
-      panel,
-      repoId: b.repoId,
-    })
-    assert.equal(released.status, 200)
-    assert.equal(released.body.ok, true)
-  })
-})
-
 test('unwatch releases a subscription after the Session directory disappears', async () => {
   const sessionDirectory = await mkdtemp(join(tmpRoot, 'watch-gone-'))
   const repo = await createRepository(sessionDirectory, 'repo')
@@ -1006,71 +948,6 @@ test('unwatch releases a subscription after the Session directory disappears', a
     }
   })
 })
-
-test('clone and init return addressable repository identities', async () => {
-  const source = await createRepository(tmpRoot, 'clone-source')
-  const sessionDirectory = await mkdtemp(join(tmpRoot, 'create-session-'))
-  await withSessionServerAsync(sessionDirectory, async (baseUrl) => {
-    const before = await discover(baseUrl, 'session-1')
-    assert.deepEqual(before.repositories, [])
-
-    const initialized = await rpc<{ ok: true; branch: string; repoId: string }>(baseUrl, {
-      sessionId: 'session-1',
-      op: 'init',
-      branch: 'trunk',
-    })
-    assert.equal(initialized.status, 200)
-    assert.equal(initialized.body.ok, true)
-    if (!initialized.body.ok) return
-    assert.equal(initialized.body.value.branch, 'trunk')
-    const afterInit = await discover(baseUrl, 'session-1')
-    assert.equal(afterInit.repositories[0]?.repoId, initialized.body.value.repoId)
-    assert.equal(afterInit.repositories[0]?.containsSession, true)
-    const status = await rpc<StatusResult>(baseUrl, {
-      sessionId: 'session-1',
-      op: 'status',
-      repoId: initialized.body.value.repoId,
-    })
-    assert.equal(status.status, 200)
-    if (status.body.ok) assert.equal(status.body.value.repo.unborn, true)
-
-    const cloned = await rpc<{ ok: true; path: string; repoId: string }>(baseUrl, {
-      sessionId: 'session-1',
-      op: 'clone',
-      url: source,
-      path: 'cloned',
-    })
-    assert.equal(cloned.status, 200)
-    assert.equal(cloned.body.ok, true)
-    if (!cloned.body.ok) return
-    assert.equal(cloned.body.value.path, 'cloned')
-    const afterClone = await discover(baseUrl, 'session-1')
-    const entry = afterClone.repositories.find((candidate) => candidate.relativePath === 'cloned')
-    assert.ok(entry)
-    assert.equal(entry.repoId, cloned.body.value.repoId)
-    assert.equal(entry.containsSession, false)
-  })
-})
-
-/** Run one callback against a session server created with the given directory. */
-async function withSessionServerAsync(
-  directory: string,
-  callback: (baseUrl: string) => Promise<void>,
-): Promise<void> {
-  const host = createFakeContext(directory)
-  const server = routeServer(host.routes)
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve)
-  })
-  try {
-    await callback(`http://127.0.0.1:${serverPort(server)}`)
-  } finally {
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve())
-    })
-    host.dispose()
-  }
-}
 
 /** Run one callback against an already-created Host context, disposing it afterwards. */
 async function withHostServer(

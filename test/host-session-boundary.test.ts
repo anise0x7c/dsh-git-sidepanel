@@ -1,10 +1,6 @@
 /**
- * Session addressing and the local trust boundary over real loopback routes.
- *
- * A Session id and a Host-assigned repository identity are addressing and
- * directory namespaces behind the owner-Peer/local trust fence, not per-Session
- * caller authorization. These tests lock both the input contract and the known
- * fact that a trusted local caller can name another Session it knows.
+ * Repository identity reissue across plugin instances over real loopback
+ * routes, behind the owner-Peer/local trust fence.
  */
 import assert from 'node:assert/strict'
 import { execFile as execFileCallback } from 'node:child_process'
@@ -13,12 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
-import type {
-  GitGraphRpcValues,
-  OutputResult,
-  RepositoriesResult,
-  StatusResult,
-} from '../src/shared/git.ts'
+import type { RepositoriesResult, StatusResult } from '../src/shared/git.ts'
 import { createFakeContext, routeServer, serverPort } from './support/host-server.ts'
 import type { RpcReply } from './support/types.ts'
 
@@ -65,11 +56,8 @@ interface StartedHost {
   readonly close: () => Promise<void>
 }
 
-async function startHost(
-  cwd: string,
-  sessionDirectories: Readonly<Record<string, string>> = {},
-): Promise<StartedHost> {
-  const host = createFakeContext(cwd, {}, { sessionDirectories })
+async function startHost(cwd: string): Promise<StartedHost> {
+  const host = createFakeContext(cwd)
   const server = routeServer(host.routes)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -97,161 +85,6 @@ before(async () => {
 
 after(async () => {
   await rm(tmpRoot, { recursive: true, force: true })
-})
-
-test('Session identity validation rejects malformed, oversized and unknown ids', async () => {
-  const repository = await createRepository('validation')
-  const host = await startHost(repository)
-  try {
-    const valid = await rpc<RepositoriesResult>(host.base, {
-      sessionId: 'session-1',
-      op: 'repositories',
-    })
-    assert.equal(valid.status, 200)
-    assert.equal(valid.body.ok, true)
-
-    for (const sessionId of ['bad session id', 's'.repeat(201), '../session-1', '', 42, null]) {
-      const rejected = await rpc<unknown>(host.base, { sessionId, op: 'repositories' })
-      assert.equal(rejected.status, 400, `malformed Session id ${JSON.stringify(sessionId)}`)
-      assert.equal(rejected.body.ok, false)
-      assert.equal(rejected.body.error.code, 'bad-request')
-    }
-    const missing = await rpc<unknown>(host.base, { op: 'repositories' })
-    assert.equal(missing.status, 400)
-    assert.equal(missing.body.ok, false)
-    assert.equal(missing.body.error.code, 'bad-request')
-
-    const unknown = await rpc<unknown>(host.base, {
-      sessionId: 'session-unknown',
-      op: 'repositories',
-    })
-    assert.equal(unknown.status, 404)
-    assert.equal(unknown.body.ok, false)
-    assert.equal(unknown.body.error.code, 'session-not-found')
-  } finally {
-    await host.close()
-  }
-})
-
-test('a Session label addresses its own directory and repository identity namespace', async () => {
-  const firstRepository = await createRepository('first')
-  const secondRepository = await createRepository('second')
-  const host = await startHost(firstRepository, { 'session-2': secondRepository })
-  try {
-    const first = await discover(host.base, 'session-1')
-    const second = await discover(host.base, 'session-2')
-    assert.equal(first.sessionDirectory, firstRepository)
-    assert.equal(second.sessionDirectory, secondRepository)
-    const firstEntry = first.repositories.find((entry) => entry.containsSession)
-    const secondEntry = second.repositories.find((entry) => entry.containsSession)
-    assert.ok(firstEntry)
-    assert.ok(secondEntry)
-    assert.equal(firstEntry.root, await realpath(firstRepository))
-    assert.equal(secondEntry.root, await realpath(secondRepository))
-
-    const firstStatus = await rpc<StatusResult>(host.base, {
-      sessionId: 'session-1',
-      op: 'status',
-      repoId: firstEntry.repoId,
-    })
-    const secondStatus = await rpc<StatusResult>(host.base, {
-      sessionId: 'session-2',
-      op: 'status',
-      repoId: secondEntry.repoId,
-    })
-    assert.equal(firstStatus.status, 200)
-    assert.equal(secondStatus.status, 200)
-    assert.equal(firstStatus.body.value.repo.root, await realpath(firstRepository))
-    assert.equal(secondStatus.body.value.repo.root, await realpath(secondRepository))
-
-    // A repository identity is bound to the named Session label, so the other
-    // Session treats it as foreign instead of resolving it.
-    const foreignFirst = await rpc<unknown>(host.base, {
-      sessionId: 'session-1',
-      op: 'status',
-      repoId: secondEntry.repoId,
-    })
-    const foreignSecond = await rpc<unknown>(host.base, {
-      sessionId: 'session-2',
-      op: 'status',
-      repoId: firstEntry.repoId,
-    })
-    for (const reply of [foreignFirst, foreignSecond]) {
-      assert.equal(reply.status, 404)
-      assert.equal(reply.body.ok, false)
-      assert.equal(reply.body.error.code, 'repository-not-found')
-    }
-  } finally {
-    await host.close()
-  }
-})
-
-test('known local trust boundary: a trusted local caller can address another Session it names', async () => {
-  const firstRepository = await createRepository('trusted-first')
-  const secondRepository = await createRepository('trusted-second')
-  const host = await startHost(firstRepository, { 'session-2': secondRepository })
-  try {
-    const first = await discover(host.base, 'session-1')
-    const second = await discover(host.base, 'session-2')
-    const firstEntry = first.repositories.find((entry) => entry.containsSession)
-    const secondEntry = second.repositories.find((entry) => entry.containsSession)
-    assert.ok(firstEntry)
-    assert.ok(secondEntry)
-
-    // The same trusted local request path first addresses session-1, then names
-    // session-2. The route fence is the caller boundary, not the Session id.
-    await writeFile(join(secondRepository, 'only-in-session-2.txt'), 'second\n')
-    const firstStatus = await rpc<StatusResult>(host.base, {
-      sessionId: 'session-1',
-      op: 'status',
-      repoId: firstEntry.repoId,
-    })
-    assert.equal(firstStatus.status, 200)
-    assert.equal(firstStatus.body.value.repo.root, await realpath(firstRepository))
-
-    const crossSession = await rpc<StatusResult>(host.base, {
-      sessionId: 'session-2',
-      op: 'status',
-      repoId: secondEntry.repoId,
-    })
-    assert.equal(crossSession.status, 200)
-    assert.equal(crossSession.body.value.repo.root, await realpath(secondRepository))
-    assert.ok(
-      crossSession.body.value.files.some((entry) => entry.path === 'only-in-session-2.txt'),
-      'naming session-2 reads that Session directory and repository state',
-    )
-
-    // Output entries are selected by the named label, so a trusted caller can
-    // read and clear the other Session's log by naming its label as well.
-    const secondLog = await rpc<OutputResult>(host.base, {
-      sessionId: 'session-2',
-      op: 'output',
-    })
-    assert.equal(secondLog.status, 200)
-    assert.ok(secondLog.body.value.entries.length > 0, 'session-2 recorded its own Git work')
-    const secondClear = await rpc<GitGraphRpcValues['clear-output']>(host.base, {
-      sessionId: 'session-2',
-      op: 'clear-output',
-    })
-    assert.equal(secondClear.status, 200)
-    assert.equal(secondClear.body.ok, true)
-    assert.deepEqual(
-      (await rpc<OutputResult>(host.base, { sessionId: 'session-2', op: 'output' })).body.value
-        .entries,
-      [],
-    )
-
-    const firstLog = await rpc<OutputResult>(host.base, {
-      sessionId: 'session-1',
-      op: 'output',
-    })
-    assert.ok(
-      firstLog.body.value.entries.length > 0,
-      'clearing the label the caller named leaves the other label intact',
-    )
-  } finally {
-    await host.close()
-  }
 })
 
 test('a new plugin instance issues fresh identities and rejects the old one', async () => {

@@ -81,7 +81,9 @@ per-run directories under `<DSH_TEST_HOME>/runs`, `.temp/e2e/`).
 - Use `node:test`; do not add another test runner. The suite has four layers:
   - **Pure unit:** no build, DOM or Git process. Portable Host-route tests run the
     route in-process with real temporary Git repositories and clean up in
-    `after()`.
+    `after()`. They keep only edge cases, error paths and failure/race injection
+    that the real Host cannot be driven into; do not duplicate behavior already
+    covered by `test/dsh/*.test.ts`.
   - **jsdom rendered UI:** `test/ui/*.test.ts` mounts the built bundle with real
     React 19 + ReactDOM (`createRoot`/`act`) in a real jsdom document. Assert
     roles, ARIA, focus and DOM behavior, not source text. Keep test doubles only

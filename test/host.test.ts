@@ -279,218 +279,6 @@ after(async () => {
   await rm(tmpRoot, { recursive: true, force: true })
 })
 
-test('health route answers only trusted loopback requests', async () => {
-  const trusted = await fetch(`${base}/api/dsh-git-sidepanel/health`, {
-    headers: { 'x-dsh-git-sidepanel': '1' },
-  })
-  assert.equal(trusted.status, 200)
-  assert.deepEqual(await trusted.json(), { ok: true, service: 'dsh-git-sidepanel' })
-  const untrusted = await fetch(`${base}/api/dsh-git-sidepanel/health`)
-  assert.equal(untrusted.status, 403)
-  const rpc = await call('status', {}, { untrusted: true })
-  assert.equal(rpc.status, 403)
-})
-
-test('status reports the branch and change groups', async () => {
-  const { status, body } = await call('status')
-  assert.equal(status, 200)
-  assert.equal(body.ok, true)
-  const repository = requireRepo(body.value)
-  assert.equal(repository.root, repo)
-  assert.equal(repository.branch, 'main')
-  assert.equal(repository.unborn, false)
-  assert.deepEqual(body.value.files, [])
-
-  await writeFile(join(repo, 'alpha.txt'), 'one\nTWO\n')
-  await writeFile(join(repo, 'beta.txt'), 'new file\n')
-  const next = await call('status')
-  const files = next.body.value.files
-  const alpha = fileByPath(files, 'alpha.txt')
-  const beta = fileByPath(files, 'beta.txt')
-  assert.equal(alpha.kind, 'ordinary')
-  assert.equal(alpha.x, '.')
-  assert.equal(alpha.y, 'M')
-  assert.equal(beta.kind, 'untracked')
-  assert.equal(beta.untracked, true)
-})
-
-test('status reports conflicted files with their paths', async () => {
-  const conflictRepo = await mkdtemp(join(tmpRoot, 'conflict-'))
-  await git(conflictRepo, 'init', '-b', 'main')
-  await git(conflictRepo, 'config', 'user.name', 'Git Graph Test')
-  await git(conflictRepo, 'config', 'user.email', 'git-sidepanel@example.test')
-  await mkdir(join(conflictRepo, 'src'), { recursive: true })
-  await writeFile(join(conflictRepo, 'src', 'conflicted.txt'), 'base\n')
-  await git(conflictRepo, 'add', '-A')
-  await git(conflictRepo, 'commit', '-m', 'base version')
-  await git(conflictRepo, 'checkout', '-b', 'feature')
-  await writeFile(join(conflictRepo, 'src', 'conflicted.txt'), 'feature version\n')
-  await git(conflictRepo, 'commit', '-am', 'feature version')
-  await git(conflictRepo, 'checkout', 'main')
-  await writeFile(join(conflictRepo, 'src', 'conflicted.txt'), 'main version\n')
-  await git(conflictRepo, 'commit', '-am', 'main version')
-  await assert.rejects(git(conflictRepo, 'merge', 'feature'))
-
-  const { status, body } = await withSessionServer(conflictRepo, (url) => callAt(url, 'status'))
-  assert.equal(status, 200)
-  assert.equal(body.ok, true)
-  const conflicted = body.value.files.find((file) => file.kind === 'unmerged')
-  assert.ok(conflicted, 'the conflicted file is reported as an unmerged entry')
-  assert.equal(conflicted.path, 'src/conflicted.txt')
-  assert.equal(conflicted.conflict, true)
-  assert.equal(conflicted.untracked, false)
-  assert.equal(conflicted.x, 'U')
-  assert.equal(conflicted.y, 'U')
-})
-
-test('the output channel reports this Session Git work and pages by cursor', async () => {
-  await call('clear-output')
-  const readStatusResult = await call('status')
-  assert.equal(readStatusResult.status, 200)
-
-  const first = await call('output')
-  assert.equal(first.status, 200)
-  assert.equal(first.body.ok, true)
-  assert.equal(first.body.value.truncated, false)
-  const entries = first.body.value.entries
-  assert.ok(entries.length > 0, 'the status read wrote output')
-  for (const entry of entries) {
-    assert.ok(entry.seq > 0)
-    assert.ok(entry.at > 0)
-    assert.ok(['info', 'warning', 'error'].includes(entry.level))
-    assert.notEqual(entry.message, '')
-  }
-  assert.ok(
-    entries.some((entry) => entry.scope === 'git' && entry.message.includes('git status')),
-    'the status command is named in the output',
-  )
-  const cursor = first.body.value.cursor
-  assert.equal(cursor, entries.at(-1)?.seq)
-
-  const settled = await call('output', { since: cursor })
-  assert.deepEqual(settled.body.value.entries, [], 'a cursor at the end returns nothing new')
-
-  await call('status')
-  const later = await call('output', { since: cursor })
-  assert.ok(later.body.value.entries.length > 0, 'new work appears after the old cursor')
-  assert.ok(later.body.value.entries.every((entry) => entry.seq > cursor))
-
-  const cleared = await call('clear-output')
-  assert.equal(cleared.body.ok, true)
-  const empty = await call('output')
-  assert.deepEqual(empty.body.value.entries, [], 'clearing removes only the Session entries')
-})
-
-test('output reads and clears select entries by the Session label they name', async () => {
-  const host = createFakeContext(repo, {}, { sessionDirectories: { 'session-2': repo } })
-  const extra = routeServer(host.routes)
-  await new Promise<void>((resolve) => extra.listen(0, '127.0.0.1', resolve))
-  const url = `http://127.0.0.1:${serverPort(extra)}`
-  try {
-    const firstStatus = await callAt(url, 'status')
-    assert.equal(firstStatus.status, 200)
-    const first = await callAt(url, 'output')
-    assert.ok(first.body.value.entries.length > 0)
-    const secondEmpty = await requestWithRepository<GitGraphRpcValues['output']>(
-      url,
-      'session-2',
-      'output',
-      {},
-    )
-    assert.equal(secondEmpty.status, 200)
-    if (secondEmpty.body.ok) {
-      assert.deepEqual(secondEmpty.body.value.entries, [], 'the other Session starts empty')
-    }
-
-    const secondStatus = await requestWithRepository<GitGraphRpcValues['status']>(
-      url,
-      'session-2',
-      'status',
-      {},
-    )
-    assert.equal(secondStatus.status, 200)
-    const second = await requestWithRepository<GitGraphRpcValues['output']>(
-      url,
-      'session-2',
-      'output',
-      {},
-    )
-    const secondCount = second.body.ok ? second.body.value.entries.length : 0
-    assert.ok(secondCount > 0, 'the second Session records its own Git work')
-
-    const cleared = await callAt(url, 'clear-output')
-    assert.equal(cleared.status, 200)
-    assert.deepEqual((await callAt(url, 'output')).body.value.entries, [])
-    const kept = await requestWithRepository<GitGraphRpcValues['output']>(
-      url,
-      'session-2',
-      'output',
-      {},
-    )
-    assert.equal(
-      kept.body.ok ? kept.body.value.entries.length : 0,
-      secondCount,
-      'clearing one Session leaves the other Session entries intact',
-    )
-  } finally {
-    await new Promise<void>((resolve) => extra.close(() => resolve()))
-    host.dispose()
-  }
-})
-
-test('the output channel opens outside a repository and rejects a bad cursor', async () => {
-  const outside = join(tmpRoot, 'output-plain')
-  await mkdir(outside, { recursive: true })
-  const result = await withSessionServer(outside, async (url) => {
-    const discovery = await callAt(url, 'repositories')
-    assert.equal(discovery.status, 200)
-    assert.ok(discovery.body.ok)
-    assert.deepEqual(discovery.body.value.repositories, [])
-    return callAt(url, 'output')
-  })
-  assert.equal(result.status, 200)
-  assert.equal(result.body.ok, true)
-  assert.deepEqual(
-    result.body.value.entries,
-    [],
-    'filesystem discovery runs no Git outside a repository',
-  )
-
-  const invalid = await call('output', { since: 'later' })
-  assert.equal(invalid.status, 400)
-  assert.equal(invalid.body.ok, false)
-  assert.equal(invalid.body.error.code, 'bad-request')
-
-  const commitChannel = await call('output', { channel: 'commit' })
-  assert.equal(commitChannel.status, 200)
-  assert.deepEqual(commitChannel.body.value.entries, [], 'the commit channel starts empty')
-
-  const invalidChannel = await call('output', { channel: 'other' })
-  assert.equal(invalidChannel.status, 400)
-  assert.equal(invalidChannel.body.ok, false)
-  assert.equal(invalidChannel.body.error.code, 'bad-request')
-})
-
-test('a refused request body is not exposed in the plugin channel', async () => {
-  const response = await fetch(`${base}/api/dsh-git-sidepanel/rpc`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-    body: '{',
-  })
-  assert.equal(response.status, 400)
-  const plugin = await call('output', { channel: 'plugin' })
-  assert.equal(
-    plugin.body.value.entries.some(
-      (entry) =>
-        entry.level === 'warning' &&
-        entry.scope === 'body' &&
-        entry.message === 'json-parse: 1 bytes',
-    ),
-    false,
-    'a refused body has no Session to belong to, so no panel reads it',
-  )
-})
-
 test('an unexpected dispatch failure is recorded in the plugin channel', async () => {
   // The Session registry throws once, so the failed request has no Host-side
   // explanation of its own; the following read resolves normally.
@@ -555,6 +343,8 @@ test('a named dispatch failure is not duplicated into the plugin channel', async
 })
 
 test('stage, unstage, diff, commit, and history work end to end', async () => {
+  await writeFile(join(repo, 'alpha.txt'), 'one\nTWO\n')
+  await writeFile(join(repo, 'beta.txt'), 'new file\n')
   const staged = await call('stage', { entries: [{ path: 'alpha.txt' }] })
   assert.equal(staged.body.ok, true)
   let status = (await call('status')).body.value
@@ -1262,44 +1052,6 @@ test('an unborn repository stages, unstages, and takes its first commit', async 
   })
 })
 
-test('a directory outside a repository reports no repository', async () => {
-  const outside = join(tmpRoot, 'plain')
-  await mkdir(outside, { recursive: true })
-  await writeFile(join(outside, 'file.txt'), 'x')
-  const host = createFakeContext(outside)
-  const other = routeServer(host.routes)
-  await new Promise<void>((resolve) => {
-    other.listen(0, '127.0.0.1', resolve)
-  })
-  const endpoint = `http://127.0.0.1:${serverPort(other)}/api/dsh-git-sidepanel/rpc`
-  try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-      body: JSON.stringify({ sessionId: 'session-1', op: 'repositories' }),
-    })
-    const body = (await response.json()) as RpcReply<GitGraphRpcValues['repositories']>
-    assert.equal(body.ok, true)
-    assert.ok(body.ok)
-    assert.deepEqual(body.value.repositories, [])
-    assert.equal(body.value.sessionDirectory, outside)
-    const refused = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-dsh-git-sidepanel': '1' },
-      body: JSON.stringify({ sessionId: 'session-1', op: 'status', repoId: 'repo-missing' }),
-    })
-    const refusedBody = (await refused.json()) as RpcReply<unknown>
-    assert.equal(refusedBody.ok, false)
-    assert.equal(refusedBody.error.code, 'repository-not-found')
-    assert.equal(refused.status, 404)
-  } finally {
-    await new Promise<void>((resolve) => {
-      other.close(() => resolve())
-    })
-    host.dispose()
-  }
-})
-
 test('a Host that cannot run Git reports that failure instead of an empty repository', async () => {
   const bin = await mkdtemp(join(tmpRoot, 'no-git-'))
   await writeFile(join(bin, 'git'), '#!/bin/sh\nexit 0\n')
@@ -1477,25 +1229,6 @@ test('a burst of working-tree changes becomes one watch update', async () => {
   }
 })
 
-test('remotes lists configured remotes in order with their push URLs', async () => {
-  const local = await createRemoteRepository('remotes-local-')
-  const fetchRemote = await createBareRemote('remotes-fetch-')
-  const pushRemote = await createBareRemote('remotes-push-')
-  await git(local, 'remote', 'add', 'origin', fetchRemote)
-  await git(local, 'remote', 'set-url', '--push', 'origin', pushRemote)
-  await git(local, 'remote', 'add', 'upstream', fetchRemote)
-
-  await withSessionServer(local, async (baseUrl) => {
-    const listed = await callAt(baseUrl, 'remotes')
-    assert.equal(listed.status, 200)
-    assert.equal(listed.body.ok, true)
-    assert.deepEqual(listed.body.value.remotes, [
-      { name: 'origin', fetchUrl: '<path>', pushUrl: '<path>' },
-      { name: 'upstream', fetchUrl: '<path>', pushUrl: '<path>' },
-    ])
-  })
-})
-
 test('repository-sync-states classifies sync, publish and none with upstream divergence', async () => {
   const local = await createRemoteRepository('sync-local-')
   const bare = await createBareRemote('sync-bare-')
@@ -1582,81 +1315,6 @@ test('fetch updates the default remote and fetch-prune removes a deleted remote 
   })
 })
 
-test('pull merges the upstream into the current branch', async () => {
-  const local = await createRemoteRepository('pull-local-')
-  const bare = await createBareRemote('pull-bare-')
-  await git(local, 'remote', 'add', 'origin', bare)
-  await git(local, 'push', '-q', '-u', 'origin', 'main')
-  const peer = await createPeer(bare, 'pull-peer-')
-  await writeFile(join(peer, 'remote.txt'), 'remote\n')
-  await git(peer, 'add', '-A')
-  await git(peer, 'commit', '-q', '-m', 'remote commit')
-  await git(peer, 'push', '-q', 'origin', 'main')
-  await writeFile(join(local, 'local.txt'), 'local\n')
-  await git(local, 'add', '-A')
-  await git(local, 'commit', '-q', '-m', 'local commit')
-
-  await withSessionServer(local, async (baseUrl) => {
-    const pulled = await callAt(baseUrl, 'pull')
-    assert.equal(pulled.status, 200)
-    assert.equal(pulled.body.ok, true)
-    const merged = (await git(local, 'rev-list', '--parents', '-n', '1', 'HEAD')).trim().split(' ')
-    assert.equal(merged.length, 3, 'the pull created a merge commit')
-    assert.equal(await readFile(join(local, 'remote.txt'), 'utf8'), 'remote\n')
-  })
-})
-
-test('pull with rebase replays local commits onto the upstream', async () => {
-  const local = await createRemoteRepository('rebase-local-')
-  const bare = await createBareRemote('rebase-bare-')
-  await git(local, 'remote', 'add', 'origin', bare)
-  await git(local, 'push', '-q', '-u', 'origin', 'main')
-  const peer = await createPeer(bare, 'rebase-peer-')
-  await writeFile(join(peer, 'remote.txt'), 'remote\n')
-  await git(peer, 'add', '-A')
-  await git(peer, 'commit', '-q', '-m', 'remote commit')
-  await git(peer, 'push', '-q', 'origin', 'main')
-  await writeFile(join(local, 'local.txt'), 'local\n')
-  await git(local, 'add', '-A')
-  await git(local, 'commit', '-q', '-m', 'local commit')
-
-  await withSessionServer(local, async (baseUrl) => {
-    const pulled = await callAt(baseUrl, 'pull', { rebase: true })
-    assert.equal(pulled.status, 200)
-    assert.equal(pulled.body.ok, true)
-    assert.equal((await git(local, 'rev-list', '--count', 'HEAD')).trim(), '3')
-    assert.equal(
-      (await git(local, 'rev-list', '--merges', '--count', 'HEAD')).trim(),
-      '0',
-      'the rebase produced no merge commit',
-    )
-    const subjects = (await git(local, 'log', '--format=%s')).trim().split('\n')
-    assert.ok(subjects.includes('local commit'))
-    assert.ok(subjects.includes('remote commit'))
-  })
-})
-
-test('push sends the current branch commits to its upstream', async () => {
-  const local = await createRemoteRepository('push-local-')
-  const bare = await createBareRemote('push-bare-')
-  await git(local, 'remote', 'add', 'origin', bare)
-  await git(local, 'push', '-q', '-u', 'origin', 'main')
-  await writeFile(join(local, 'local.txt'), 'local\n')
-  await git(local, 'add', '-A')
-  await git(local, 'commit', '-q', '-m', 'local commit')
-  const head = (await git(local, 'rev-parse', 'HEAD')).trim()
-
-  await withSessionServer(local, async (baseUrl) => {
-    const pushed = await callAt(baseUrl, 'push')
-    assert.equal(pushed.status, 200)
-    assert.equal(pushed.body.ok, true)
-    assert.equal(await refValue(bare, 'refs/heads/main'), head)
-    const status = requireRepo((await callAt(baseUrl, 'status')).body.value)
-    assert.equal(status.ahead, 0)
-    assert.equal(status.upstream, 'origin/main')
-  })
-})
-
 test('publish pushes a branch without an upstream and sets it', async () => {
   const local = await createRemoteRepository('publish-local-')
   const bare = await createBareRemote('publish-bare-')
@@ -1711,32 +1369,6 @@ test('publish falls back to the first configured remote without origin', async (
     assert.equal(published.body.ok, true)
     assert.equal(await refValue(firstBare, 'refs/heads/main'), head)
     assert.equal(await refValue(secondBare, 'refs/heads/main'), null)
-  })
-})
-
-test('sync pulls the upstream before it pushes', async () => {
-  const local = await createRemoteRepository('sync-local-')
-  const bare = await createBareRemote('sync-bare-')
-  await git(local, 'remote', 'add', 'origin', bare)
-  await git(local, 'push', '-q', '-u', 'origin', 'main')
-  const peer = await createPeer(bare, 'sync-peer-')
-  await writeFile(join(peer, 'remote.txt'), 'remote\n')
-  await git(peer, 'add', '-A')
-  await git(peer, 'commit', '-q', '-m', 'remote commit')
-  await git(peer, 'push', '-q', 'origin', 'main')
-  await writeFile(join(local, 'local.txt'), 'local\n')
-  await git(local, 'add', '-A')
-  await git(local, 'commit', '-q', '-m', 'local commit')
-
-  await withSessionServer(local, async (baseUrl) => {
-    const synced = await callAt(baseUrl, 'sync')
-    assert.equal(synced.status, 200)
-    assert.equal(synced.body.ok, true)
-    const head = (await git(local, 'rev-parse', 'HEAD')).trim()
-    assert.equal(await refValue(bare, 'refs/heads/main'), head)
-    assert.equal(await readFile(join(local, 'remote.txt'), 'utf8'), 'remote\n')
-    const merged = (await git(local, 'rev-list', '--parents', '-n', '1', 'HEAD')).trim().split(' ')
-    assert.equal(merged.length, 3, 'the sync merged the upstream before pushing')
   })
 })
 

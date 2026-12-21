@@ -87,32 +87,6 @@ after(async () => {
   await rm(tmpRoot, { recursive: true, force: true })
 })
 
-test('discarding unstaged changes restores from the index and keeps staged content', async () => {
-  const repo = await fixture('partial')
-  await writeFile(join(repo, 'note.txt'), 'v1\n')
-  await commitAll(repo)
-  await writeFile(join(repo, 'note.txt'), 'v1\nstaged\n')
-  await git(repo, 'add', 'note.txt')
-  await writeFile(join(repo, 'note.txt'), 'v1\nstaged\nworktree\n')
-
-  await withSessionServer(repo, async (baseUrl) => {
-    const before = entry(await filesAt(baseUrl), 'note.txt')
-    assert.equal(before.x, 'M')
-    assert.equal(before.y, 'M')
-
-    const discarded = await callAt(baseUrl, 'discard', {
-      side: 'worktree',
-      entries: [{ path: 'note.txt' }],
-    })
-    assert.equal(discarded.body.ok, true)
-    assert.equal(await readFile(join(repo, 'note.txt'), 'utf8'), 'v1\nstaged\n')
-    assert.equal(await indexContent(repo, 'note.txt'), 'v1\nstaged\n')
-    const after = entry(await filesAt(baseUrl), 'note.txt')
-    assert.equal(after.x, 'M')
-    assert.equal(after.y, '.')
-  })
-})
-
 test('discarding unstaged changes on a newly staged file keeps it staged and in the worktree', async () => {
   const repo = await fixture('staged-new')
   await writeFile(join(repo, 'base.txt'), 'base\n')
@@ -208,75 +182,6 @@ test('discard all applies each worktree target with its own semantics across mix
       files.some((file) => file.path === 'plain.txt' || file.path === 'temp.txt'),
       false,
     )
-  })
-})
-
-test('a discard batch continues after a failed item, reports discard-partial and keeps completed work', async () => {
-  const repo = await fixture('discard-partial-failure')
-  await writeFile(join(repo, 'tracked.txt'), 'base\n')
-  await writeFile(join(repo, 'staged.txt'), 'base\n')
-  await commitAll(repo)
-  await writeFile(join(repo, 'tracked.txt'), 'base\nchanged\n')
-  await writeFile(join(repo, 'staged.txt'), 'base\nstaged\n')
-  await git(repo, 'add', 'staged.txt')
-  await writeFile(join(repo, 'temp.txt'), 'temporary\n')
-
-  await withSessionServer(repo, async (baseUrl) => {
-    const discarded = await callAt(baseUrl, 'discard', {
-      side: 'worktree',
-      entries: [
-        { path: 'tracked.txt', untracked: false },
-        { path: 'staged.txt', untracked: true },
-        { path: 'temp.txt', untracked: true },
-      ],
-    })
-    assert.equal(discarded.body.ok, false)
-    assert.equal(discarded.body.error?.code, 'discard-partial')
-    assert.equal(await readFile(join(repo, 'tracked.txt'), 'utf8'), 'base\n')
-    assert.equal(await readFile(join(repo, 'staged.txt'), 'utf8'), 'base\nstaged\n')
-    assert.equal(await indexContent(repo, 'staged.txt'), 'base\nstaged\n')
-    await assert.rejects(lstat(join(repo, 'temp.txt')))
-    const files = await filesAt(baseUrl)
-    const staged = entry(files, 'staged.txt')
-    assert.equal(staged.x, 'M')
-    assert.equal(staged.y, '.')
-    assert.equal(
-      files.some((file) => file.path === 'tracked.txt'),
-      false,
-    )
-  })
-})
-
-test('unstaging a modified staged rename restores both paths without a staged deletion', async () => {
-  const repo = await fixture('unstage-rename')
-  await writeFile(join(repo, 'old.txt'), 'old\n')
-  await commitAll(repo)
-  await git(repo, 'mv', 'old.txt', 'new.txt')
-  await writeFile(join(repo, 'new.txt'), 'old\nmodified\n')
-
-  await withSessionServer(repo, async (baseUrl) => {
-    const before = entry(await filesAt(baseUrl), 'new.txt')
-    assert.equal(before.kind, 'renamed')
-    assert.equal(before.origPath, 'old.txt')
-
-    const unstaged = await callAt(baseUrl, 'unstage', {
-      entries: [{ path: 'new.txt', origPath: 'old.txt' }],
-    })
-    assert.equal(unstaged.body.ok, true)
-    const files = await filesAt(baseUrl)
-    const old = entry(files, 'old.txt')
-    assert.equal(old.x, '.')
-    assert.equal(old.y, 'D')
-    const renamed = entry(files, 'new.txt')
-    assert.equal(renamed.kind, 'untracked')
-    assert.equal(renamed.untracked, true)
-    assert.equal(
-      files.some((file) => file.x === 'D'),
-      false,
-      'no staged deletion remains after unstaging the rename',
-    )
-    assert.equal(await readFile(join(repo, 'new.txt'), 'utf8'), 'old\nmodified\n')
-    assert.equal(await indexContent(repo, 'old.txt'), 'old\n')
   })
 })
 

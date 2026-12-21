@@ -54,7 +54,7 @@ scripts/
                                    real-DSH environment validation, provisioning, isolated instance
   e2e.ts                            Playwright wrapper with workspace browser cache
 test/
-  *.test.ts, unit/, ui/             Host-route, tooling, pure unit and jsdom rendered-UI behavior
+  *.test.ts, unit/, ui/             Host-route edge cases, tooling, pure unit and jsdom rendered-UI behavior
   dsh/                              real-DSH Host integration specs and support
   e2e/                              real-DSH Chromium specs and support
   support/                          failure/race doubles, fixtures, shared support, graph oracle
@@ -251,7 +251,8 @@ node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install ro
 
 - **Tests**: `node:test` across `test/*.test.ts`, `test/unit/*.test.ts` and `test/ui/*.test.ts`. Pure unit
   tests need no build, DOM or Git; portable Host-route tests use real temporary Git repositories and
-  clean up in `after()`. jsdom rendered-UI tests mount the built bundle with real React 19 +
+  clean up in `after()`. They keep only edge cases, error paths and failure/race injection the real Host
+  cannot be driven into; do not duplicate behavior covered by `test/dsh/*.test.ts`. jsdom rendered-UI tests mount the built bundle with real React 19 +
   ReactDOM (`createRoot`/`act`) in a real jsdom document; their remaining doubles exist only for
   deterministic failure and race injection where the real Host cannot be driven into the state.
   `test/css-modules.test.ts` covers Lightning CSS compilation, scoping, `:global` and `composes`, and

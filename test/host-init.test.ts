@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { execFile as execFileCallback } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -89,45 +89,6 @@ after(async () => {
   await rm(tmpRoot, { recursive: true, force: true })
 })
 
-test('init creates a repository on the chosen branch without touching workspace files', async () => {
-  const directory = await mkdtemp(join(tmpRoot, 'files-'))
-  await writeFile(join(directory, 'existing.txt'), 'already here\n')
-  await writeFile(join(directory, '.gitignore'), 'mine\n')
-  await writeFile(join(directory, 'README.md'), 'my readme\n')
-  await writeFile(join(directory, 'LICENSE'), 'my license\n')
-  const result = await withSessionServer(directory, (url) =>
-    callAt(url, 'init', { branch: 'trunk' }),
-  )
-  assert.equal(result.status, 200)
-  assert.equal(result.body.ok, true)
-  if (!result.body.ok) return
-  assert.equal(result.body.value.ok, true)
-  assert.equal(result.body.value.branch, 'trunk')
-  assert.equal(typeof result.body.value.repoId, 'string')
-  assert.equal((await git(directory, 'symbolic-ref', '--short', 'HEAD')).trim(), 'trunk')
-  assert.equal(await readFile(join(directory, '.gitignore'), 'utf8'), 'mine\n')
-  assert.equal(await readFile(join(directory, 'README.md'), 'utf8'), 'my readme\n')
-  assert.equal(await readFile(join(directory, 'LICENSE'), 'utf8'), 'my license\n')
-  const status = (await git(directory, 'status', '--porcelain=v1', '--untracked-files=all'))
-    .trim()
-    .split('\n')
-    .sort()
-  assert.deepEqual(status, ['?? .gitignore', '?? LICENSE', '?? README.md', '?? existing.txt'])
-  await assert.rejects(git(directory, 'rev-parse', '--verify', 'HEAD'))
-})
-
-test('init creates a SHA-256 repository without an initial commit', async () => {
-  const directory = await mkdtemp(join(tmpRoot, 'sha256-'))
-  const result = await withSessionServer(directory, (url) =>
-    callAt(url, 'init', { branch: 'main', objectFormat: 'sha256' }),
-  )
-  assert.equal(result.status, 200)
-  assert.equal(result.body.ok, true)
-  assert.equal((await git(directory, 'rev-parse', '--show-object-format')).trim(), 'sha256')
-  assert.equal((await git(directory, 'symbolic-ref', '--short', 'HEAD')).trim(), 'main')
-  await assert.rejects(git(directory, 'rev-parse', '--verify', 'HEAD'))
-})
-
 test('init honors explicit SHA-1 even when Git defaults new repositories to SHA-256', async () => {
   const directory = await mkdtemp(join(tmpRoot, 'sha1-override-'))
   const previous = process.env.GIT_CONFIG_GLOBAL
@@ -157,40 +118,6 @@ test('init succeeds without a configured Git identity because no commit is made'
   assert.equal(result.status, 200)
   assert.equal(result.body.ok, true)
   await assert.rejects(git(directory, 'rev-parse', '--verify', 'HEAD'))
-})
-
-test('init refuses a directory that is already inside a repository', async () => {
-  const repository = await mkdtemp(join(tmpRoot, 'existing-'))
-  await git(repository, 'init', '-q', '-b', 'main')
-  const status = await withSessionServer(repository, async (url) => {
-    const result = await callAt(url, 'init', { branch: 'other' })
-    return result
-  })
-  assert.equal(status.status, 409)
-  assert.equal(status.body.ok, false)
-  if (!status.body.ok) assert.equal(status.body.error.code, 'repository-exists')
-  assert.equal((await git(repository, 'symbolic-ref', '--short', 'HEAD')).trim(), 'main')
-
-  const subdirectory = await mkdtemp(join(repository, 'nested-'))
-  const nestedResult = await withSessionServer(subdirectory, (url) =>
-    callAt(url, 'init', { branch: 'other' }),
-  )
-  assert.equal(nestedResult.status, 409)
-  assert.equal(nestedResult.body.ok, false)
-  if (!nestedResult.body.ok) assert.equal(nestedResult.body.error.code, 'repository-exists')
-  assert.equal(await exists(join(subdirectory, '.git')), false)
-})
-
-test('init refuses existing .git metadata that Git cannot resolve as a repository', async () => {
-  const directory = await mkdtemp(join(tmpRoot, 'metadata-'))
-  await mkdir(join(directory, '.git'))
-  const result = await withSessionServer(directory, (url) =>
-    callAt(url, 'init', { branch: 'main' }),
-  )
-  assert.equal(result.status, 409)
-  assert.equal(result.body.ok, false)
-  if (!result.body.ok) assert.equal(result.body.error.code, 'repository-exists')
-  assert.equal(await exists(join(directory, '.git')), true)
 })
 
 test('init refuses malformed .git files with repository-exists and writes nothing', async () => {

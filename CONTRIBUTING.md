@@ -57,7 +57,9 @@ User-visible behavior belongs in the [project spec](.spec-driven-dev/dsh-git-sid
 ## Tests
 Use `node:test`; no other runner. Pure unit tests need no build, DOM or Git; route tests use real
 temporary Git repositories cleaned up in `after()`. Prefer a failing regression test and never weaken an
-assertion. The suite has four layers:
+assertion. Portable in-process route tests keep only edge cases, error paths and failure/race injection
+the real Host cannot be driven into; do not duplicate behavior covered by `test/dsh`. The suite has
+four layers:
 
 - **Pure unit** tests cover rules with no build, DOM or Git process.
 - **jsdom rendered UI** in `test/ui/*.test.ts` mounts the built bundle with real React 19 + ReactDOM

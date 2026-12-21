@@ -174,7 +174,8 @@ project scratch output (caches, logs, screenshots, probe HTML) lives under the
 ignored `.temp/` folder.
 
 The portable suite in `pnpm check` covers pure unit tests, in-process Host route
-tests with real temporary Git repositories, and jsdom rendered-UI tests that
+tests with real temporary Git repositories for the edge cases, error paths and
+failure/race injection the real Host cannot be driven into, and jsdom rendered-UI tests that
 mount the built bundle on real React 19 and ReactDOM (`createRoot` + `act`) with
 real hooks, effects, context, event delegation, focus and DOM state; jsdom is a
 development dependency only for that environment, and its remaining doubles
