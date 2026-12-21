@@ -22,6 +22,8 @@ export interface UseCommitActionMenuOptions {
 export interface CommitActionMenuState {
   /** Element the dropdown renders inside; a pointerdown outside it closes. */
   readonly wrap: MutableRefObject<HTMLDivElement | null>
+  /** Element that receives focus again when Escape closes the menu. */
+  readonly trigger: MutableRefObject<HTMLButtonElement | null>
 }
 
 /**
@@ -32,8 +34,9 @@ export interface CommitActionMenuState {
 export function useCommitActionMenu(options: UseCommitActionMenuOptions): CommitActionMenuState {
   const { enabled, open, closeMenu } = options
   const wrap = useRef<HTMLDivElement | null>(null)
+  const trigger = useRef<HTMLButtonElement | null>(null)
 
-  useMenuDismiss({ open, wrapRef: wrap, onClose: closeMenu })
+  useMenuDismiss({ open, wrapRef: wrap, onClose: closeMenu, focusRef: trigger })
 
   // An unavailable commit action owns the panel, so the menu does not stay open
   // over a running operation or an emptied message.
@@ -41,5 +44,5 @@ export function useCommitActionMenu(options: UseCommitActionMenuOptions): Commit
     if (!enabled) closeMenu()
   }, [enabled, closeMenu])
 
-  return { wrap }
+  return { wrap, trigger }
 }

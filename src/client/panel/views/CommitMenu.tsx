@@ -20,6 +20,8 @@ export interface CommitMenuProps {
   readonly canPush: boolean
   /** Run the chosen commit variant. */
   readonly onChoose: (mode: CommitMode) => void
+  /** Chevron trigger that owns the menu, used as the prompt's focus origin. */
+  readonly returnFocusRef?: React.RefObject<HTMLButtonElement | null>
 }
 
 /**
@@ -45,7 +47,12 @@ export function CommitMenu(props: CommitMenuProps): React.ReactElement {
     />
   )
   return (
-    <MenuSurface label={t('commit.menu')} alignEnd className={cx(menus.commitMenu)}>
+    <MenuSurface
+      label={t('commit.menu')}
+      alignEnd
+      className={cx(menus.commitMenu)}
+      {...(props.returnFocusRef === undefined ? {} : { returnFocusRef: props.returnFocusRef })}
+    >
       {item('commit', t('commit.action'), props.blocked)}
       {item('amend', t('commit.amend'), props.blocked)}
       <MenuSeparator key='separator' />

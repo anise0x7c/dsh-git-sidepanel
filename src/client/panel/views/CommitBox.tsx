@@ -30,6 +30,8 @@ export interface CommitBoxProps {
   readonly menuOpen: boolean
   /** Wrapper the action menu renders inside for outside-press dismissal. */
   readonly menuWrapRef: React.RefObject<HTMLDivElement | null>
+  /** Expand control that receives focus again when Escape closes the menu. */
+  readonly menuTriggerRef: React.RefObject<HTMLButtonElement | null>
   /** Toggle the action menu. */
   readonly onToggleMenu: () => void
   /** Run the chosen commit variant. */
@@ -183,13 +185,20 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
                 aria-haspopup='menu'
                 aria-expanded={props.menuOpen}
                 disabled={disabled}
+                ref={props.menuTriggerRef}
                 onClick={props.onToggleMenu}
               >
                 <ChevronDownIcon size={12} />
               </button>,
             ]}
         {props.menuOpen && !syncing ? (
-          <CommitMenu t={t} blocked={disabled} canPush={props.canPush} onChoose={props.onChoose} />
+          <CommitMenu
+            t={t}
+            blocked={disabled}
+            canPush={props.canPush}
+            onChoose={props.onChoose}
+            returnFocusRef={props.menuTriggerRef}
+          />
         ) : null}
       </div>
     </div>

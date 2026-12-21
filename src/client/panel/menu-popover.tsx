@@ -9,13 +9,14 @@
  */
 
 import * as React from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { CheckIcon, ChevronDownIcon, MoreIcon } from '../icons.tsx'
 import { menuAnchor } from '../menu/anchor.ts'
 import controls from '../styles/controls.module.css'
 import { cx } from '../styles/cx.ts'
 import menus from '../styles/menus.module.css'
 import type { LocaleBinder } from '../types/dsh.ts'
+import { registerMenuOrigin } from './focus-origin.ts'
 
 const menuEscapeKeys = new WeakSet<KeyboardEvent>()
 
@@ -33,6 +34,41 @@ function flatChildren(children: React.ReactNode): React.ReactNode[] {
   if (children === undefined || children === null || typeof children === 'boolean') return []
   if (Array.isArray(children)) return children.flatMap((child) => flatChildren(child))
   return [children]
+}
+
+/** Whether a keyboard event belongs to an in-progress IME composition. */
+function isComposingKey(event: React.KeyboardEvent<HTMLElement>): boolean {
+  return event.nativeEvent?.isComposing === true || event.keyCode === 229
+}
+
+/** The currently focusable menu rows, in DOM order. */
+function menuItems(menu: HTMLElement): HTMLElement[] {
+  return Array.from(
+    menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
+  ).filter(
+    (item) =>
+      !(item as HTMLButtonElement).disabled && item.getAttribute('aria-disabled') !== 'true',
+  )
+}
+
+/** A menu row's visible label, normalized for case-insensitive type-ahead. */
+function menuLabel(item: HTMLElement): string {
+  return (item.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+/** Trigger a disclosure row's click handler without simulating a key press. */
+function activateControl(control: HTMLElement): void {
+  if (control instanceof HTMLButtonElement) control.click()
+}
+
+/** The disclosure row that owns one in-place group, when it is the group's previous sibling. */
+function groupDisclosure(group: Element): HTMLElement | null {
+  const previous = group.previousElementSibling
+  return previous instanceof HTMLElement &&
+    previous.getAttribute('role') === 'menuitem' &&
+    previous.hasAttribute('aria-expanded')
+    ? previous
+    : null
 }
 
 /** Options of the shared menu dismissal. */
@@ -92,6 +128,8 @@ export interface MenuSurfaceProps {
   readonly className?: string
   /** Position overrides for a popup that escapes a scrolling pane. */
   readonly style?: React.CSSProperties
+  /** Trigger that owns the menu, used as the prompt's focus origin. */
+  readonly returnFocusRef?: React.RefObject<HTMLElement | null>
   /** Rendered rows. */
   readonly children?: React.ReactNode
 }
@@ -102,11 +140,123 @@ export interface MenuSurfaceProps {
  * @returns the popup element.
  */
 export function MenuSurface(props: MenuSurfaceProps): React.ReactElement {
+  const surface = useRef<HTMLDivElement | null>(null)
+  const typeahead = useRef({ text: '', at: 0 })
+  const returnFocusRef = props.returnFocusRef
+  useLayoutEffect(() => {
+    const menu = surface.current
+    if (menu === null) return
+    const first = menuItems(menu)[0]
+    ;(first ?? menu).focus()
+  }, [])
+  useLayoutEffect(() => {
+    const menu = surface.current
+    if (menu === null || returnFocusRef === undefined) return undefined
+    return registerMenuOrigin(menu, () => returnFocusRef.current)
+  }, [returnFocusRef])
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (isComposingKey(event)) return
+    const menu = surface.current
+    if (menu === null) return
+    const key = event.key
+    if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      event.preventDefault()
+      event.stopPropagation()
+      typeahead.current = { text: '', at: 0 }
+      const items = menuItems(menu)
+      if (items.length === 0) return
+      const active = document.activeElement
+      const current = active instanceof HTMLElement ? items.indexOf(active) : -1
+      let next: number
+      if (key === 'Home') next = 0
+      else if (key === 'End') next = items.length - 1
+      else if (key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length
+      else next = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length
+      items[next]?.focus()
+      return
+    }
+    if (key === 'ArrowRight' || key === 'ArrowLeft') {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target === null) return
+      typeahead.current = { text: '', at: 0 }
+      const disclosure = target.closest<HTMLElement>('[role="menuitem"][aria-expanded]')
+      if (key === 'ArrowRight') {
+        if (disclosure === null || disclosure.getAttribute('aria-expanded') !== 'false') return
+        event.preventDefault()
+        event.stopPropagation()
+        activateControl(disclosure)
+        disclosure.focus()
+        return
+      }
+      if (disclosure !== null) {
+        if (disclosure.getAttribute('aria-expanded') === 'true') {
+          event.preventDefault()
+          event.stopPropagation()
+          activateControl(disclosure)
+          disclosure.focus()
+          return
+        }
+        const group = disclosure.closest('[role="group"]')
+        const owner = group === null ? null : groupDisclosure(group)
+        if (owner === null) return
+        event.preventDefault()
+        event.stopPropagation()
+        activateControl(owner)
+        owner.focus()
+        return
+      }
+      const group = target.closest('[role="group"]')
+      const owner = group === null ? null : groupDisclosure(group)
+      if (owner === null) return
+      event.preventDefault()
+      event.stopPropagation()
+      activateControl(owner)
+      owner.focus()
+      return
+    }
+    if (key.length === 1 && key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const now = Date.now()
+      const state = typeahead.current
+      if (now - state.at > 500) state.text = ''
+      const continuing = state.text !== ''
+      const char = key.toLowerCase()
+      const repeated = state.text === char
+      state.text = repeated ? char : state.text + char
+      state.at = now
+      const items = menuItems(menu)
+      if (items.length === 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const active = document.activeElement
+      const current = active instanceof HTMLElement ? items.indexOf(active) : -1
+      const currentItem = current < 0 ? undefined : items[current]
+      if (
+        !repeated &&
+        continuing &&
+        currentItem !== undefined &&
+        menuLabel(currentItem).startsWith(state.text)
+      )
+        return
+      const start = current < 0 ? 0 : current + 1
+      for (let step = 0; step < items.length; step += 1) {
+        const item = items[(start + step) % items.length]
+        if (item !== undefined && menuLabel(item).startsWith(state.text)) {
+          item.focus()
+          return
+        }
+      }
+    }
+  }
   return (
     <div
+      ref={surface}
       className={cx(menus.menu, props.alignEnd === true && menus.menuEnd, props.className)}
       role='menu'
       aria-label={props.label}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
       {...(props.style === undefined ? {} : { style: props.style })}
     >
       {...flatChildren(props.children)}
@@ -185,7 +335,10 @@ export function MenuDisclosure(props: MenuDisclosureProps): React.ReactElement {
       role='menuitem'
       className={cx(menus.menuItem, menus.menuDisclosure)}
       aria-expanded={props.expanded}
-      onClick={props.onToggle}
+      onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+        event.stopPropagation()
+        props.onToggle()
+      }}
     >
       <span className={menus.menuLabel}>{props.label}</span>
       <ChevronDownIcon size={12} className={cx(menus.menuCaret)} />
@@ -350,6 +503,7 @@ export function MoreActionsMenu(props: MoreActionsMenuProps): React.ReactElement
         <MenuSurface
           label={label}
           alignEnd
+          returnFocusRef={trigger}
           {...(props.menuClassName === undefined ? {} : { className: props.menuClassName })}
           {...(floatingStyle === undefined ? {} : { style: floatingStyle })}
         >

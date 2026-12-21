@@ -39,9 +39,8 @@ await loadUiPanel()
 
 /** Expand one in-place menu group. */
 async function openGroup(mounted: MountedGit, label: string): Promise<void> {
-  // The mini React runtime keeps a component's hook cells across an unmount, so
-  // a group that was expanded before the menu closed may already be expanded
-  // again. Real React resets it; the helper works for both runtimes.
+  // Closing the menu unmounts its rows, so a reopened group starts collapsed;
+  // checking the committed state keeps this helper idempotent.
   const disclosure = buttonContaining(mounted.harness, label)
   if (disclosure.props['aria-expanded'] === true) return
   mounted.harness.click(disclosure)
@@ -156,7 +155,6 @@ test('a local branch checkout runs through the shared wrapper and closes the men
   const mounted = await mountGit()
   await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.checkoutTo')
-  await openGroup(mounted, 'scm.localBranches')
   mounted.harness.click(menuItem(mounted, 'feature/sidebar'))
   await mounted.harness.flush()
   const checkout = mounted.calls.find((call) => call.op === 'checkout')
@@ -166,6 +164,47 @@ test('a local branch checkout runs through the shared wrapper and closes the men
     text: 'scm.checkoutDone',
     success: true,
   })
+  await mounted.harness.dispose()
+})
+
+test('Checkout to lists local branches, remote branches and tags directly under headings', async () => {
+  const mounted = await mountGit({
+    branches: createBranches(['main', 'feature/sidebar'], 'main', [
+      { name: 'origin/main', remote: 'origin', branch: 'main' },
+    ]),
+  })
+  await openWorkspaceMenu(mounted)
+  await openGroup(mounted, 'scm.checkoutTo')
+  const [group] = mounted.harness.findAll(
+    (element) =>
+      hasClass(element, 'dshgg-menuGroup') && element.props['aria-label'] === 'scm.checkoutTo',
+  )
+  assert.ok(group, 'Checkout to expands its group')
+  for (const nested of ['scm.localBranches', 'scm.remoteBranches', 'scm.tagsHeading']) {
+    assert.equal(
+      mounted.harness.findAll(
+        (element) =>
+          element.type === 'button' &&
+          hasClass(element, 'dshgg-menuDisclosure') &&
+          elementText(element) === nested,
+      ).length,
+      0,
+      `${nested} is a heading, not a nested disclosure`,
+    )
+  }
+  assert.deepEqual(
+    group.children
+      .filter(isElement)
+      .filter((child) => hasClass(child, 'dshgg-menuNote'))
+      .map((child) => elementText(child)),
+    ['scm.localBranches', 'scm.remoteBranches', 'scm.tagsHeading'],
+  )
+  assert.equal(menuItem(mounted, 'main').props['aria-checked'], true)
+  assert.equal(menuItem(mounted, 'main').props.disabled, true)
+  assert.equal(menuItem(mounted, 'feature/sidebar').props.disabled, false)
+  assert.equal(menuItem(mounted, 'origin/main').props.disabled, false)
+  assert.equal(menuItem(mounted, 'v1.0').props.disabled, false)
+  assert.ok(menuItem(mounted, 'scm.checkoutCommit'))
   await mounted.harness.dispose()
 })
 
@@ -380,7 +419,6 @@ test('Checkout to a tag checks the ref out with a detached HEAD', async () => {
   const mounted = await mountGit()
   await openWorkspaceMenu(mounted)
   await openGroup(mounted, 'scm.checkoutTo')
-  await openGroup(mounted, 'scm.tagsHeading')
   mounted.harness.click(menuItem(mounted, 'v1.0'))
   await mounted.harness.flush()
   const checkout = mounted.calls.find((call) => call.op === 'checkout-ref')
@@ -424,6 +462,32 @@ test('the latest stash rows act on the newest stash only when one exists', async
   await mounted.harness.flush()
   const apply = mounted.calls.filter((call) => call.op === 'stash-apply').at(-1)
   assert.equal(apply?.ref, 'stash@{0}')
+  await mounted.harness.dispose()
+})
+
+test('opening one Stash picker collapses the other open picker so the same list shows once', async () => {
+  const mounted = await mountGit()
+  await openWorkspaceMenu(mounted)
+  await openGroup(mounted, 'scm.stash')
+  await openGroup(mounted, 'stash.apply')
+  const stashItem = () =>
+    mounted.harness.findAll(
+      (element) =>
+        hasClass(element, 'dshgg-menuItem') &&
+        elementText(element) === 'WIP on main: work in progress',
+    )
+  assert.equal(stashItem().length, 1)
+  await openGroup(mounted, 'stash.pop')
+  assert.equal(
+    buttonContaining(mounted.harness, 'stash.apply').props['aria-expanded'],
+    false,
+    'opening Pop Stash... collapses Apply Stash...',
+  )
+  assert.equal(buttonContaining(mounted.harness, 'stash.pop').props['aria-expanded'], true)
+  assert.equal(stashItem().length, 1, 'the same stash list is shown once at a time')
+  mounted.harness.click(stashItem()[0])
+  await mounted.harness.flush()
+  assert.equal(opCount(mounted, 'stash-pop'), 1)
   await mounted.harness.dispose()
 })
 
