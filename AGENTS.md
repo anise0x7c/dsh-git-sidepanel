@@ -18,33 +18,11 @@ DeepSeek Harness (DSH) Web GUI.
 pnpm install --frozen-lockfile  # Linux sandbox prefix: XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"
 pnpm build                      # generate index.js and client.js (ignored by Git)
 pnpm check                      # typecheck, Biome, node:test, build freshness (read-only)
-pnpm test                       # build, then run the portable test suite
-pnpm test:dsh                   # real-DSH Host + Chromium UI suite (needs dedicated DSH, see below)
-pnpm test:dsh:install           # once: Chromium into .temp/cache/ms-playwright
+pnpm test                       # build, then run the node:test suite
 ```
 
 `pnpm check` never rebuilds, so run `pnpm build` first. Report a check you could
 not run as unverified.
-
-`pnpm test:dsh` runs against a dedicated real DSH 0.3.x
-installation and needs `DSH_TEST_INSTALL_DIR` (dedicated read-only 0.3.x copy
-containing `node_modules/@deepseek-ai/dsh/lib/bin.js`) and `DSH_TEST_HOME`
-(dedicated data root). Provision a copy from an existing installation; the
-source is only read and the default destination is `<DSH_TEST_HOME>/../install`:
-
-```bash
-node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <DSH install root>
-```
-
-`--install`, `--home` and `--force` override the copy location or replace a
-provisioned copy. Missing variables, a version outside 0.3.x, or paths pointing
-at the daily installation or `~/.dsh` must fail loudly with instructions; never
-fall back or skip silently, and never point either variable at the daily
-installation or `~/.dsh`. Optional variables are `DSH_TEST_NODE` (or
-`DSH_NODE_EXECUTABLE`), `DSH_TEST_KEEP=1`,
-`DSH_TEST_STARTUP_TIMEOUT_MS` and `DSH_TEST_STOP_TIMEOUT_MS`. Keep scratch
-output under `.temp/` (`.temp/cache/`, `.temp/dsh-test/{install,home,repos}` with
-per-run directories under `<DSH_TEST_HOME>/runs`, `.temp/dsh-test/artifacts`).
 
 ## Code conventions
 
@@ -73,36 +51,22 @@ per-run directories under `<DSH_TEST_HOME>/runs`, `.temp/dsh-test/artifacts`).
 
 ## Tests
 
-- The portable and jsdom suites use `node:test`; the real-DSH suite uses
-  Playwright Test (`@playwright/test`) with real Chromium. The suite has three
-  layers:
-  - **Pure unit:** no build, DOM or Git process. Portable Host-route tests run the
-    route in-process with real temporary Git repositories and clean up in
-    `after()`. They keep only edge cases, error paths and failure/race injection
-    that the real Host cannot be driven into; do not duplicate behavior already
-    covered by `test/dsh/*.test.ts`.
-  - **jsdom rendered UI:** `test/ui/*.test.ts` mounts the built bundle with real
-    React 19 + ReactDOM (`createRoot`/`act`) in a real jsdom document. Assert
-    roles, ARIA, focus and DOM behavior, not source text. Keep test doubles only
-    for deterministic failure and race injection where the real Host cannot be
-    driven into the state on demand; do not fake React state or use doubles to
-    replace real Host behavior. jsdom menu tests keep only the minimal
-    recorder/capture seam and plugin pure logic; real Host menu gestures,
-    ordering, disabled rows, focus restoration and native Toasts are covered in
-    `test/dsh/menus.spec.ts` and `test/dsh/panel.spec.ts`.
-    `test/support/fixtures.ts` only supplies render inputs for jsdom tests.
-  - **Real-DSH suite:** `test/dsh/*.test.ts` and `test/dsh/*.spec.ts`
-    (`pnpm test:dsh`) run under Playwright Test, with each test file starting its
-    own dedicated real DSH 0.3.x instance, a `git-sidepanel-test` profile
-    linking this checkout, and real temporary Git repositories cleaned up in
-    `afterAll()`. The `.test.ts` files drive the Host routes over HTTP; the
-    `.spec.ts` files drive the real DSH page, theme and menus in Chromium. Cover
-    layout, computed styles, hover/focus, reduced motion and native
-    interactions in the browser specs instead of grepping CSS; CSS Module
-    compilation stays in `test/css-modules.test.ts`. The suite needs the
-    dedicated-DSH variables above and Chromium (`pnpm test:dsh:install`);
-    `pnpm test:dsh` rebuilds the artifacts before starting Playwright. Keep
-    scripts and tests working on Linux, Windows and macOS.
+- The suite is small and local: `node:test` files run by `pnpm test` and
+  `pnpm check`. `test/git-rules.test.ts` covers the pure Git
+  parsing and commit-graph rules easiest to get subtly wrong;
+  `test/host.test.ts` drives the main Host flows over the loopback RPC route
+  with real temporary Git repositories; `test/safety.test.ts` locks down the key
+  safety boundaries (trust fence, Session and repository identity scoping, Git
+  process isolation, option-shaped input, redaction and bounded failure text).
+  `test/support/git-repo.ts` and `test/support/host.ts` are the only shared
+  helpers: temporary Git repositories and the minimal in-process Host server.
+- Stay at this scale. Host flows use real Git; keep test doubles out of the main
+  paths. Do not add a browser DOM environment, a real DSH installation or other
+  heavy test infrastructure.
+- UI, live refresh, AI commit messages and browser appearance are verified by
+  hand in an installed DSH when a change touches the interface or its
+  interactions, and before a release, not as a fixed PR gate. The
+  [manual checklist](CONTRIBUTING.md#tests) covers the steps.
 - Prefer a failing regression test first, and do not weaken behavioral assertions.
   Do not commit, push or bump versions unless explicitly asked.
 

@@ -11,26 +11,18 @@ issue，而不是直接交成品补丁。
 
 ## 环境与命令
 
-使用 Node ≥ 24.21 以及 `packageManager` 锁定的 pnpm。所有临时输出放在被忽略的 `.temp/` 下（缓存与浏览器在
-`.temp/cache/`，专用真实 DSH 安装、数据、运行文件与 Playwright 输出在 `.temp/dsh-test/`）。在 DSH 的 Linux `workspace-write` 沙箱下，安装命令前加 `XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`。
+使用 Node ≥ 24.21 以及 `packageManager` 锁定的 pnpm。所有临时输出放在被忽略的 `.temp/` 下
+（缓存在 `.temp/cache/`）。在 DSH 的 Linux `workspace-write` 沙箱下，安装命令前加
+`XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`。
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build          # 生成 index.js、client.js 与本地 source map（被忽略）
 pnpm check          # 类型检查、Biome、node:test、构建新鲜度（只读）
-pnpm test           # 先构建，再跑便携测试套件
-pnpm test:dsh       # 真实 DSH Host 与 Chromium UI 套件（需要专用 DSH 与 Chromium）
-pnpm test:dsh:install  # 一次：把 Playwright Chromium 安装到 .temp/cache/ms-playwright
+pnpm test           # 先构建，再跑 node:test 套件
 ```
 
 `pnpm check` 不会重建，先运行 `pnpm build`；生成的入口与 source map 被 Git 忽略，切勿手改。
-真实 DSH 套件需要 `DSH_TEST_INSTALL_DIR`（专用的 DSH 0.3.x 副本，包含
-`node_modules/@deepseek-ai/dsh/lib/bin.js`）与 `DSH_TEST_HOME`（专用数据根目录）。从已有安装复制副本：
-`node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <DSH install root>`；源目录只读，默认目标为
-`<DSH_TEST_HOME>/../install`（`--install`、`--home` 与 `--force` 可覆盖）。变量缺失、版本不在 0.3.x 范围，
-或路径指向日常安装或 `~/.dsh` 时会明确失败并给出 provision 说明，绝不回退或静默跳过。可选变量为
-`DSH_TEST_NODE`（或 `DSH_NODE_EXECUTABLE`）、`DSH_TEST_KEEP=1`、`DSH_TEST_STARTUP_TIMEOUT_MS` 与
-`DSH_TEST_STOP_TIMEOUT_MS`。`pnpm test:dsh` 会在启动 Playwright 前自行重建产物。
 
 ## 改动放在哪里
 
@@ -51,29 +43,32 @@ pnpm test:dsh:install  # 一次：把 Playwright Chromium 安装到 .temp/cache/
 
 ## 测试
 
-便携与 jsdom 测试使用 `node:test`，真实 DSH 套件使用 Playwright Test（`@playwright/test`）与真实 Chromium。
-纯单元测试不依赖构建、DOM 或 Git；
-路由测试使用真实的临时 Git 仓库，并在 `after()` 清理。优先先写会失败的回归测试，不要为了让改动通过而弱化行为
-断言。进程内路由测试只保留真实 Host 无法按需触发的边界、错误路径与失败/竞态注入，不重复
-`test/dsh` 已覆盖的行为。测试分为三层：
+测试套件刻意保持小规模、只在本机运行：`node:test` 文件由 `pnpm test` 与 `pnpm check`
+执行，不依赖浏览器、DSH 安装或额外的测试框架。优先先写会失败的回归测试，不要为了让改动
+通过而弱化行为断言。
 
-- **纯单元**测试覆盖规则，不依赖构建、DOM 或 Git 进程。
-- **jsdom 渲染 UI** 在 `test/ui/*.test.ts` 中通过真实 jsdom 文档、真实 React 19 与 ReactDOM
-  （`createRoot`、`act`）挂载构建产物。断言角色、ARIA、焦点与 DOM 结果；扩展共享支持代码，不要伪造
-  React 状态。保留替身只用于注入真实 Host 无法按需触发的确定性失败与竞态，不能用来替代真实 Host
-  行为。jsdom 菜单测试只保留最小 recorder/capture seam 与插件纯逻辑；宿主菜单手势、排序、禁用、
-  焦点恢复与原生 Toast 由 `test/dsh/menus.spec.ts` 与 `test/dsh/panel.spec.ts` 覆盖。
-  `test/support/fixtures.ts` 只提供 jsdom 渲染输入。
-- **真实 DSH 套件** 在 `test/dsh/`（`pnpm test:dsh`）中由 Playwright Test 运行，每个测试文件各自启动
-  专用的真实 DSH 0.3.x 实例、链接本检出目录的 `git-sidepanel-test` profile 与临时 Git 仓库，并在
-  `afterAll()` 清理。`*.test.ts` 通过 HTTP 驱动 Host 路由；`*.spec.ts` 在真实 Chromium 中驱动真实
-  DSH 页面、主题与菜单，浏览器辅助文件在 `test/dsh/support/{page,ui-page,ui-repo}.ts`。它需要上述
-  `DSH_TEST_INSTALL_DIR`、`DSH_TEST_HOME` 与 Chromium（`pnpm test:dsh:install`）。`pnpm test:dsh`
-  先重建产物，把输出留在 `.temp/dsh-test/artifacts`，缺少 Chromium 时给出安装命令并失败。不要用
-  文本匹配检查作者编写或生成的 CSS；CSS Module 编译由 `test/css-modules.test.ts` 覆盖。
+- `test/git-rules.test.ts` 覆盖最容易出错的纯 Git 解析与提交图规则。
+- `test/host.test.ts` 在环回 RPC 路由上用真实的临时 Git 仓库跑主要 Host 流程：发现、状态、
+  暂存、提交、历史与差异、分支与标签、stash、远程、fetch/pull/push/sync、初始化与克隆。
+- `test/safety.test.ts` 守住关键安全边界：信任栅栏、Session 与仓库身份范围、Git 进程隔离、
+  形似选项的输入、脱敏与有界失败文案。
+- `test/support/git-repo.ts` 与 `test/support/host.ts` 是仅有的共享辅助文件：临时 Git 仓库与
+  最小环回 Host。测试在 `after()` 中清理。
 
-CI 在 Ubuntu（Node 24/26）、Windows 与 macOS（Node 24）运行 `pnpm build && pnpm check`，并在 Ubuntu
-运行真实 DSH 套件；脚本与测试要能在三个平台运行。
+保持这个规模。只在保护核心 Host 行为、安全边界或少量易错纯规则的地方加测试；不要把 UI、
+实时刷新、AI 提交或浏览器测试加入每个 PR 的固定门槛。
+
+**手动检查。** 改动界面或交互、以及准备发版时，在已安装的 DSH 中手动检查：
+
+- 打开面板，检查主题与语言；
+- 切换仓库；
+- 走一遍暂存、丢弃与提交；
+- 查看差异与提交图；
+- 打开分支和远程菜单，并试一次同步；
+- 在插件外修改文件，确认面板会自动更新（必要时用刷新）。
+
+CI 在单个 Ubuntu job（Node 24）上运行 `pnpm build && pnpm check`；脚本与测试要能在
+Linux、Windows 与 macOS 运行。
 
 ## 安全与隐私
 
@@ -97,8 +92,8 @@ CI 在 Ubuntu（Node 24/26）、Windows 与 macOS（Node 24）运行 `pnpm build
 - 提交信息用 Conventional Commits，主语用祈使句，例如
   `feat(panel): add a More actions menu to the branch toolbar`；基于 `main` 变基，不要改版本号或推 tag。
   审阅前 CI 必须全绿；AI 辅助的工作必须按 [AI-DECLARATION.md](AI-DECLARATION.md) 声明，机器翻译的指南必须通读。
-- 打开 PR 之前：用 `pnpm build` 重新生成产物；`pnpm check` 通过；改到 Host 路由、交互、焦点或
-  样式契约时 `pnpm test:dsh` 通过；中英文 README、项目 spec 与 `CHANGELOG.md` 都与代码一致。
+- 打开 PR 之前：用 `pnpm build` 重新生成产物；`pnpm check` 通过；改到界面、交互或发布产物时
+  按上面的手动检查清单验证；中英文 README、项目 spec 与 `CHANGELOG.md` 都与代码一致。
 
 ## 发版
 

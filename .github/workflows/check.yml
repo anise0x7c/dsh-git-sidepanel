@@ -9,35 +9,6 @@ permissions:
 
 jobs:
   check:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # The supported 0.3 Host line ships Node 24.22.3 and its engines range
-        # also admits Node 26.
-        # Run every supported desktop platform on the Host runtime and cover
-        # the newer Node line on Linux, without multiplying the whole matrix.
-        include:
-          - os: ubuntu-latest
-            node: 24
-          - os: ubuntu-latest
-            node: 26
-          - os: windows-latest
-            node: 24
-          - os: macos-latest
-            node: 24
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm check
-
-  real-dsh:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,23 +18,5 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Restore the Playwright browser cache
-        uses: actions/cache@v4
-        with:
-          path: .temp/cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
-      - name: Install the pinned Playwright Chromium
-        run: pnpm test:dsh:install
-      - name: Provision a dedicated DSH 0.3.x installation
-        run: |
-          mkdir -p .temp/dsh-test/bootstrap
-          printf '%s\n' '{"name":"dsh-test-bootstrap","private":true}' > .temp/dsh-test/bootstrap/package.json
-          npm --prefix .temp/dsh-test/bootstrap install --no-save --no-package-lock --ignore-scripts --cache "$PWD/.temp/cache/npm" @deepseek-ai/dsh@0.3.0-rc.4
-          node --import tsx scripts/dsh-test/provision.ts --bootstrap-from .temp/dsh-test/bootstrap --install .temp/dsh-test/install
-      - name: Run the merged real-DSH suite
-        env:
-          DSH_TEST_INSTALL_DIR: ${{ github.workspace }}/.temp/dsh-test/install
-          DSH_TEST_HOME: ${{ github.workspace }}/.temp/dsh-test/home
-        run: pnpm test:dsh
+      - run: pnpm build
+      - run: pnpm check

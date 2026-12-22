@@ -48,13 +48,11 @@ src/
     diff/                           diff panel, pure line rendering, stylesheet
 scripts/
   build.ts, css-modules-plugin.ts  esbuild targets/watch/read-only check; Lightning CSS adapter
-  dsh-test/{config,provision,instance,run}.ts
-                                   real-DSH environment validation, provisioning, isolated instance,
-                                   Playwright runner with workspace browser cache
 test/
-  *.test.ts, unit/, ui/             Host-route edge cases, tooling, pure unit and jsdom rendered-UI behavior
-  dsh/                              real-DSH Playwright suite: Host specs, Chromium specs and support
-  support/                          failure/race doubles, fixtures, shared support, graph oracle
+  git-rules.test.ts                 pure Git parsing and commit-graph rules
+  host.test.ts                      main Host flows over the loopback route with real temporary Git repos
+  safety.test.ts                    trust fence, identity scoping, Git isolation, redaction
+  support/{git-repo,host}.ts        temporary Git repositories and minimal loopback Host helpers
 ```
 
 ## Dependency direction
@@ -109,8 +107,8 @@ test/
    loads 60 commits per page under a 600-commit total bound; reaching the end of the graph pane asks for
    the next page. The client tags history by canonical repository root and identity, aborts superseded
    reads and drops late answers on switches.
-5. The commit graph is a Code OSS `scmHistory.ts` port in `git/graph.ts`, checked against a literal
-   transcription in test support. The full list draws one path layer per color and stroke width; rows
+5. The commit graph is a Code OSS `scmHistory.ts` port in `git/graph.ts`, covered by focused pure-rule
+   tests in `test/git-rules.test.ts`. The full list draws one path layer per color and stroke width; rows
    carry nodes and expanded change-row padding. Commit metadata and files load lazily for the details
    card and expanded commits.
 6. Change actions share one busy lock, confirmation, failure handling and post-write status refresh.
@@ -222,11 +220,11 @@ Standard CSS Modules are compiled by Lightning CSS through `scripts/css-modules-
 `.module.css` exports scoped CSS text and a class map. `src/client/styles/index.ts` concatenates modules
 in cascade order and `styles.ts` injects one stylesheet per document under a refcounted lease. Feature
 styles sit beside their component; shared primitives live under `src/client/styles/`. See
-[the style guide](STYLE.md) for authoring rules and tests.
+[the style guide](STYLE.md) for authoring rules and manual verification.
 
 ## Build and quality gates
 
-TypeScript is strict, no-emit and includes source, scripts, tests, browser TSX and `playwright.config.ts`.
+TypeScript is strict, no-emit and includes source, scripts, tests and browser TSX.
 esbuild targets ES2022 and emits self-contained ESM for the Host and a CJS loader wrapper for the browser;
 both maps embed sources but the published artifacts strip the map link. `@deepseek-ai/schemastery` is the
 only runtime dependency and the Host entry's only non-builtin external; React and the UI primitives stay
@@ -237,74 +235,35 @@ transform, and `build.ts --check` verifies freshness without writing.
 pnpm install --frozen-lockfile
 pnpm build
 pnpm check        # typecheck, Biome, test:run, build --check (does not rebuild)
-pnpm test         # build, then unit and jsdom UI tests
-pnpm test:dsh         # real-DSH Host + Chromium UI suite (needs dedicated DSH, Chromium and DSH_TEST_* below)
-pnpm test:dsh:install # once: Chromium under .temp/cache/ms-playwright
-node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install root>
+pnpm test         # build, then the node:test suite
 ```
 
-- **Tests**: `node:test` across `test/*.test.ts`, `test/unit/*.test.ts` and `test/ui/*.test.ts`, plus
-  Playwright Test for the real-DSH suite. Pure unit
-  tests need no build, DOM or Git; portable Host-route tests use real temporary Git repositories and
-  clean up in `after()`. They keep only edge cases, error paths and failure/race injection the real Host
-  cannot be driven into; do not duplicate behavior covered by `test/dsh/*.test.ts`. jsdom rendered-UI tests mount the built bundle with real React 19 +
-  ReactDOM (`createRoot`/`act`) in a real jsdom document; their remaining doubles exist only for
-  deterministic failure and race injection where the real Host cannot be driven into the state.
-  `test/css-modules.test.ts` covers Lightning CSS compilation, scoping, `:global` and `composes`, and
-  ref writes stay out of render. jsdom menu tests keep only the minimal recorder/capture seam and
-  plugin pure logic; real Host menu gestures, ordering, disabled rows, focus restoration and native
-  Toasts live in `test/dsh/menus.spec.ts` and `test/dsh/panel.spec.ts`; `test/support/fixtures.ts`
-  only supplies render inputs for jsdom tests.
-- **Real-DSH suite**: `test/dsh/*.test.ts` and `test/dsh/*.spec.ts` (`pnpm test:dsh`) run under
-  Playwright Test, with each test file starting a dedicated real DSH 0.3.x instance, a
-  `git-sidepanel-test` profile linking this checkout and temporary Git repositories. The Host specs
-  cover smoke loading, trust fence/admission, Sessions, repositories, configuration, mutations,
-  watching and output channels; the Chromium specs drive the real DSH page, theme and menus, covering
-  DOM/focus/keyboard, real Git state, live tabs, themes, computed layout/styles and reduced motion; see
-  [Real-DSH test infrastructure](#real-dsh-test-infrastructure). Reports, traces and screenshots stay
-  under `.temp/dsh-test/artifacts`; a missing browser fails with the install command. CI runs the whole
-  suite in one Ubuntu job.
-- **CI**: `.github/workflows/check.yml` runs `pnpm build` + `pnpm check` on Ubuntu Node 24/26, Windows
-  Node 24 and macOS Node 24. The real-DSH suite runs in one Ubuntu job; it provisions a dedicated DSH
-  0.3.x copy, installs the pinned Chromium and sets `DSH_TEST_INSTALL_DIR`/`DSH_TEST_HOME`. Failures
-  block the run.
+- **Tests**: a small local `node:test` suite:
+  `test/git-rules.test.ts` for pure Git parsing and commit-graph rules, `test/host.test.ts` for the
+  main Host flows over the loopback RPC route with real temporary Git repositories, and
+  `test/safety.test.ts` for the trust fence, Session/repository identity scoping, Git process
+  isolation, option-shaped input, redaction and bounded failure text. `test/support/git-repo.ts`
+  and `test/support/host.ts` are the only shared helpers; tests clean up in `after()`. Keep test
+  doubles out of the main paths.
+- **Manual checks**: UI, live refresh, AI commit messages and browser appearance are checked by hand
+  in an installed DSH when the interface or its interactions change, and before a release; they are
+  not part of the fixed PR gate. See the [manual checklist](../CONTRIBUTING.md#tests).
+- **CI**: `.github/workflows/check.yml` runs a frozen install, `pnpm build` and `pnpm check` in a
+  single Ubuntu job on Node 24. Failures block the run.
 - **Release**: `prepublishOnly` runs `pnpm build && pnpm check`. Publishing is a manual `pnpm publish`
   (stable `X.Y.Z` under `latest`, previews `X.Y.Z-dev.N` under `dev`), followed by pushing `vX.Y.Z`;
   `release.yml` reruns the build, check and notes composition, then creates or refreshes the GitHub
   Release. No registry credentials live in CI; internal guides, source, tests and maps never ship.
 
-## Real-DSH test infrastructure
-
-- `scripts/dsh-test/config.ts` resolves and validates the dedicated real-DSH environment before any
-  test process starts. `DSH_TEST_INSTALL_DIR` must name a DSH 0.3.x installation root containing
-  `node_modules/@deepseek-ai/dsh/lib/bin.js`; `DSH_TEST_HOME` must name a dedicated data root outside
-  the daily home (`~/.dsh`, `DSH_HOME`), daily installation and the test install copy. Missing
-  variables, versions outside 0.3.x or unsafe paths throw `DshTestConfigError` with provisioning
-  instructions; there is no silent skip or fallback. Optional knobs: `DSH_TEST_NODE` (or
-  `DSH_NODE_EXECUTABLE`), `DSH_TEST_KEEP=1`, `DSH_TEST_STARTUP_TIMEOUT_MS` and
-  `DSH_TEST_STOP_TIMEOUT_MS`.
-- `scripts/dsh-test/provision.ts` copies an installation read-only with
-  `node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <install root>` (also exposed as
-  the `dsh-test:provision` script). The destination defaults to `<DSH_TEST_HOME>/../install`;
-  `--install`, `--home` and `--force` override or replace it. The copy records `install.json`, leaves
-  the source untouched and refuses destinations that overlap the source, the daily home or the daily
-  installation.
-- `scripts/dsh-test/instance.ts` starts one isolated real DSH Web instance per run: its own
-  `DSH_HOME` under `<DSH_TEST_HOME>/runs/<timestamp>-<random>`, a `git-sidepanel-test` profile linking
-  this checkout, a `token`→cookie exchange, plugin RPC and DSH Remote API clients, and cleanup unless
-  `DSH_TEST_KEEP=1`. `test/dsh/` uses it with temporary Git repositories under
-  `.temp/dsh-test/repos`; the Playwright Host and Chromium specs share the same instance helpers
-  against the real Host and page. Scratch layout is `.temp/dsh-test/{install,home,repos}` with
-  per-run directories under `<DSH_TEST_HOME>/runs`, plus `.temp/dsh-test/artifacts`.
-
 ## Adding code
 
-- New pure rules get a unit test; graph changes keep the Code OSS equivalence oracle green.
+- New pure rules get a focused test; graph changes keep the Code OSS graph rules covered in
+  `test/git-rules.test.ts`.
 - New state/request logic belongs in a hook; new rendering belongs in a view. Menu commands are entries
   in `panel/commands/*` plus view rows, reusing the shared runner, guards, busy lock and notice path.
 - Take async guards from `panel/hooks/guards.ts`; keep an eye on errors, abort paths and stale-repository
   answers.
 - Add a component stylesheet beside it and shared primitives under `src/client/styles/`; verify visual
-  changes in `pnpm test:dsh`.
+  changes by hand in an installed DSH.
 - Extend shared DTOs and validate Host inputs before adding an RPC operation; run `pnpm build && pnpm check`,
-  plus the real-DSH suite when registration or menu boundaries change.
+  plus the manual checklist when registration, menus or other interactions change.

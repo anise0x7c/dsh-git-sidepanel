@@ -5,6 +5,8 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+- Converge the test suite and CI on a small local `node:test` suite with manual
+  UI checks, replacing the real-DSH and browser test infrastructure.
 - Show rename information in the diff tab for staged and unstaged renamed
   files.
 - Report repository-exists without writing anything when New Repository...

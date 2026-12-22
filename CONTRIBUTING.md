@@ -6,29 +6,17 @@
 open an issue before adding a setting/RPC/host service, sending content off the machine, or changing a confirmation.
 
 ## Setup and commands
-Use Node ≥ 24.21 and the pinned pnpm; keep scratch under ignored `.temp/` (`.temp/cache/` for caches/browsers,
-`.temp/dsh-test/` for dedicated real-DSH installs, data, run files and Playwright output). In DSH's
-Linux sandbox, prefix installs with `XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`.
+Use Node ≥ 24.21 and the pinned pnpm; keep scratch under ignored `.temp/` (`.temp/cache/` for caches).
+In DSH's Linux sandbox, prefix installs with `XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`.
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build          # generate index.js, client.js and local source maps (ignored)
 pnpm check          # typecheck, Biome, node:test, build freshness (read-only)
-pnpm test           # build, then run the portable test suite
-pnpm test:dsh       # real-DSH Host + Chromium UI suite (needs dedicated DSH and Chromium)
-pnpm test:dsh:install  # once: Playwright Chromium into .temp/cache/ms-playwright
+pnpm test           # build, then run the node:test suite
 ```
 
 `pnpm check` never rebuilds; run `pnpm build` first. Generated entries/maps are ignored and never hand-edited.
-The real-DSH suite needs `DSH_TEST_INSTALL_DIR` (a dedicated DSH 0.3.x copy containing
-`node_modules/@deepseek-ai/dsh/lib/bin.js`) and `DSH_TEST_HOME` (a dedicated data root). Provision a copy from an
-existing installation with
-`node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <DSH install root>`; the source is only read and
-the default destination is `<DSH_TEST_HOME>/../install` (`--install`, `--home` and `--force` override it). Missing
-variables, versions outside 0.3.x, or paths pointing at the daily installation or `~/.dsh` fail loudly with
-provisioning instructions; never fall back or skip silently. Optional variables are `DSH_TEST_NODE` (or
-`DSH_NODE_EXECUTABLE`), `DSH_TEST_KEEP=1`, `DSH_TEST_STARTUP_TIMEOUT_MS` and `DSH_TEST_STOP_TIMEOUT_MS`.
-`pnpm test:dsh` rebuilds the artifacts before Playwright starts.
 
 ## Where a change belongs
 Host/Git code is in `src/host/`, browser code in `src/client/`, the wire contract in `src/shared/`. Read
@@ -48,34 +36,35 @@ User-visible behavior belongs in the [project spec](.spec-driven-dev/dsh-git-sid
 - Never write a ref's `current` in a component or hook render body; take async guards from `src/client/panel/hooks/guards.ts`.
 
 ## Tests
-The portable and jsdom suites use `node:test`; the real-DSH suite uses Playwright Test (`@playwright/test`)
-with real Chromium. Pure unit tests need no build, DOM or Git; route tests use real
-temporary Git repositories cleaned up in `after()`. Prefer a failing regression test and never weaken an
-assertion. Portable in-process route tests keep only edge cases, error paths and failure/race injection
-the real Host cannot be driven into; do not duplicate behavior covered by `test/dsh`. The suite has three
-layers:
+The suite is deliberately small and local: `node:test` files run by `pnpm test` and `pnpm check`,
+with no browser, DSH installation or extra test framework. Prefer a failing regression test first
+and never weaken an assertion.
 
-- **Pure unit** tests cover rules with no build, DOM or Git process.
-- **jsdom rendered UI** in `test/ui/*.test.ts` mounts the built bundle with real React 19 + ReactDOM
-  (`createRoot`, `act`) in a real jsdom document. Assert roles, ARIA, focus and DOM outcomes; extend the
-  shared support instead of faking React state. Keep doubles only for deterministic failure and race
-  injection where the real Host cannot be driven into that state, never to replace real Host behavior.
-  jsdom menu tests keep only the minimal recorder/capture seam and plugin pure logic; real Host menu
-  gestures, ordering, disabled rows, focus restoration and native Toasts live in
-  `test/dsh/menus.spec.ts` and `test/dsh/panel.spec.ts`. `test/support/fixtures.ts` only supplies jsdom
-  render inputs.
-- **Real-DSH suite** in `test/dsh/` (`pnpm test:dsh`) runs under Playwright Test, with each test file
-  starting its own dedicated real DSH 0.3.x instance, a `git-sidepanel-test` profile linking this
-  checkout and temporary Git repositories cleaned up in `afterAll()`. The `*.test.ts` files drive the
-  Host routes over HTTP; the `*.spec.ts` files drive the real DSH page, theme and menus in real
-  Chromium, with browser helpers in `test/dsh/support/{page,ui-page,ui-repo}.ts`. It needs
-  `DSH_TEST_INSTALL_DIR` and `DSH_TEST_HOME` as described above plus Chromium
-  (`pnpm test:dsh:install`). `pnpm test:dsh` rebuilds artifacts, keeps output under
-  `.temp/dsh-test/artifacts`, and fails with the install command when Chromium is missing. Do not grep
-  authored or generated CSS text in tests; `test/css-modules.test.ts` covers compilation.
+- `test/git-rules.test.ts` covers the pure Git parsing and commit-graph rules easiest to get subtly
+  wrong.
+- `test/host.test.ts` drives the main Host flows — discovery, status, staging, commit, history and
+  diffs, branches and tags, stash, remotes, fetch/pull/push/sync, init and clone — over the loopback
+  RPC route with real temporary Git repositories.
+- `test/safety.test.ts` locks down the key safety boundaries: the trust fence, Session and repository
+  identity scoping, Git process isolation, option-shaped input, redaction and bounded failure text.
+- `test/support/git-repo.ts` and `test/support/host.ts` are the only shared helpers: temporary Git
+  repositories and the minimal loopback Host. Tests clean up in `after()`.
 
-CI runs `pnpm build && pnpm check` on Ubuntu (Node 24/26), Windows and macOS (Node 24), plus the
-real-DSH suite on Ubuntu; keep scripts/tests working on all platforms.
+Keep the suite at this scale. Add tests that protect core Host behavior, a safety boundary or a small
+pure rule; do not add UI, live-refresh, AI-commit or browser tests to the fixed PR gate.
+
+**Manual checks.** When a change touches the interface or its interactions, or before a release,
+check the installed DSH by hand:
+
+- open the panel and check the theme and language;
+- switch repositories;
+- stage, discard and commit a change;
+- view the diff and the commit graph;
+- open the branch and remote menus and try one sync;
+- change a file outside the plugin and confirm the panel updates (use Refresh if needed).
+
+CI runs `pnpm build && pnpm check` in a single Ubuntu job on Node 24; keep scripts and tests working
+on Linux, Windows and macOS.
 
 ## Security and privacy
 Treat every path, diff, filename and model answer as untrusted input.
@@ -100,9 +89,9 @@ Treat every path, diff, filename and model answer as untrusted input.
 - Conventional Commits with an imperative subject (`feat(panel): ...`); rebase on `main`; do not bump
   versions or push tags. CI must be green; declare AI help per [AI-DECLARATION.md](AI-DECLARATION.md)
   and read translated guides end to end.
-- Before opening: build artifacts with `pnpm build`; pass `pnpm check`; run `pnpm test:dsh` when
-  Host routes, interactions, focus or style contracts change; keep both READMEs, the project spec and
-  `CHANGELOG.md` in step.
+- Before opening: build artifacts with `pnpm build`; pass `pnpm check`; run the manual checks above
+  when the interface, interactions or release artifacts change; keep both READMEs, the project spec
+  and `CHANGELOG.md` in step.
 
 ## Releases
 The maintainer cuts releases. A preview is a prerelease of the same package, never a second package,

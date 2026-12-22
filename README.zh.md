@@ -106,13 +106,11 @@ Linux 浏览器没有默认快捷键，请在 DSH 的快捷键设置中自行指
 ```bash
 pnpm install --frozen-lockfile  # 严格按提交的依赖图安装
 pnpm build                     # 生成 Host 与浏览器两侧产物
-pnpm test                      # 先构建，再运行便携测试套件
+pnpm test                      # 先构建，再运行 node:test 套件
 pnpm check                     # 只读质量门禁：类型、Biome、测试、产物新鲜度
 pnpm lint:fix                  # 应用安全的 Biome lint/导入/格式化修复
 pnpm format                    # 只做格式化
 pnpm dev                       # 同时监视两侧；Host 改动仍需重启
-pnpm test:dsh                  # 真实 DSH Host 与 Chromium UI 套件（需要专用 DSH，见下文）
-pnpm test:dsh:install          # 下载 Playwright Chromium 到 .temp/cache/ms-playwright（一次）
 ```
 
 在 DSH 的 `workspace-write` 沙箱下于 Linux 安装会以
@@ -128,51 +126,17 @@ XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime" pnpm install --frozen-lockfile
 终端以及 macOS/Windows 使用上面的原命令。项目的所有临时输出（缓存、日志、
 截图、探针 HTML）都放在被忽略的 `.temp/` 下。
 
-`pnpm check` 中的便携测试套件覆盖纯单元测试、使用真实临时 Git 仓库的进程内 Host 路由
-测试（只保留真实 Host 无法按需触发的边界、错误路径与失败/竞态注入，不重复 `test/dsh`
-已覆盖的行为），以及 jsdom 渲染 UI 测试：后者在真实 jsdom 文档中用真实 React 19 与 ReactDOM
-（`createRoot` + `act`）以及真实 hooks、effects、context、事件委托、焦点与 DOM 状态
-挂载构建产物；`jsdom` 仅作为该环境所需的开发依赖，保留的替身只用于注入确定性的失败与
-竞态。jsdom 菜单测试只保留最小 recorder/capture seam 与插件纯逻辑；真实 DSH 的菜单手势、
-排序、禁用、焦点恢复与原生 Toast 在 `test/dsh/menus.spec.ts` 与 `test/dsh/panel.spec.ts`
-中覆盖，`test/support/fixtures.ts` 只提供渲染输入。
+测试套件刻意保持小规模、只在本机运行：`pnpm test` 与 `pnpm check` 运行
+`node:test` 套件，覆盖纯 Git 解析与提交图规则、基于真实临时 Git 仓库的主要 Host 流程，
+以及关键安全边界。改动界面或在发版前，UI、实时刷新、AI 提交信息与浏览器表现会在已安装的
+DSH 中手动检查；见[贡献指南](CONTRIBUTING.zh.md#测试)。
 
-真实 DSH 行为由同一个 Playwright Test 套件覆盖：`pnpm test:dsh`。每个测试文件各自启动
-专用的真实 DSH 0.3.x Web 实例，使用链接本检出目录的专用 `git-sidepanel-test` profile
-与临时 Git 仓库；`test/dsh/*.test.ts` 通过 HTTP 驱动 Host 路由，`test/dsh/*.spec.ts`
-在真实 Chromium 中驱动真实 DSH 页面、主题与菜单。先运行一次 `pnpm test:dsh:install`
-（需要网络），把固定版本的浏览器安装到被忽略的 `.temp/cache/ms-playwright`；
-`pnpm test:dsh` 会重建产物，把报告、截图与 trace 留在 `.temp/dsh-test/artifacts`，
-缺少浏览器时给出安装命令并失败，而不是跳过。
-
-真实 DSH 套件需要 `DSH_TEST_INSTALL_DIR` 指向专用的只读 DSH 0.3.x 安装副本
-（包含 `node_modules/@deepseek-ai/dsh/lib/bin.js`），以及 `DSH_TEST_HOME` 指向专用
-数据根目录。变量缺失、版本不在 0.3.x 范围内，或路径指向日常安装或 `~/.dsh` 时会
-明确失败并给出 provision 说明，绝不回退或静默跳过。从已有安装复制专用副本（只读源
-目录）：
-
-```bash
-node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install root>
-```
-
-默认目标是 `<DSH_TEST_HOME>/../install`；可用 `--install`、`--home` 和 `--force`
-覆盖。可选变量为 `DSH_TEST_NODE`（或 `DSH_NODE_EXECUTABLE`）、`DSH_TEST_KEEP=1`、
-`DSH_TEST_STARTUP_TIMEOUT_MS` 与 `DSH_TEST_STOP_TIMEOUT_MS`。所有临时输出都留在被忽略
-的 `.temp/` 下：安装副本与数据在 `.temp/dsh-test/{install,home}`（每次运行目录在
-`<DSH_TEST_HOME>/runs` 下），临时 Git 仓库在 `.temp/dsh-test/repos`，Playwright 输出在
-`.temp/dsh-test/artifacts`。CI 在单个 Ubuntu job 中运行真实 DSH 套件，provision 专用的
-DSH 0.3.x 副本，并把 Chromium 缓存在 `.temp/cache/ms-playwright`。
-
-`pnpm check` 有意**不**先构建：缺失或过期的生成产物必须失败，而不是悄悄自我
-修复。`pnpm test:dsh` 会在启动 Playwright 前自行重建产物。CI 在冻结安装后运行 `pnpm build`，再在
-Ubuntu（Node 24 与 26）、Windows（Node 24）和 macOS（Node 24）上运行 `pnpm check`：
-Node 24 是 Host 运行时线，Node 26 是
-`engines.node` 范围同样允许的更新线。
+`pnpm check` 有意**不**先构建：缺失或过期的生成产物必须失败，而不是悄悄自我修复。
+CI 在单个 Ubuntu job（Node 24）中执行冻结安装、`pnpm build`，然后运行 `pnpm check`：
+Node 24 是受支持的 DSH 0.3 线所用的 Node 版本，也与 `engines.node` 一致。
 
 样式采用标准 CSS Modules，由 Lightning CSS 通过 esbuild 适配层编译；功能样式与
 组件放在一起，共享原语放在 `src/client/styles/` 下。见[样式](<docs/STYLE.md>)。
-`test/css-modules.test.ts` 检查编译后的类映射与 CSS 管线，`pnpm test:dsh` 在
-Chromium 中检查真实计算样式、布局、主题、hover/focus 状态与 reduced motion。
 
 `index.js` 与 `client.js` 由 `pnpm build` 生成，被 Git 忽略，并包含在发布包中；
 随之生成的 source map 只留在本地，不随包发布。切勿手改这些产物。从源码目录

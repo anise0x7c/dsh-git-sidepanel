@@ -148,13 +148,11 @@ yet, install the pinned version once with `npm i -g pnpm@12.26.0`; the
 ```bash
 pnpm install --frozen-lockfile  # install exactly the committed dependency graph
 pnpm build                     # generate both Host and browser artifacts
-pnpm test                      # build, then run the portable test suite
+pnpm test                      # build, then run the node:test suite
 pnpm check                     # read-only quality gate: types, Biome, tests, freshness
 pnpm lint:fix                  # apply safe Biome lint/import/format fixes
 pnpm format                    # formatting only
 pnpm dev                       # watch both halves; Host changes still need restart
-pnpm test:dsh                  # real-DSH Host + Chromium UI suite (needs dedicated DSH; see below)
-pnpm test:dsh:install          # download Playwright Chromium into .temp/cache/ms-playwright (once)
 ```
 
 On Linux under DSH's `workspace-write` sandbox the install is rejected with
@@ -171,65 +169,22 @@ Linux-only — a normal terminal, or macOS/Windows, needs the plain command. All
 project scratch output (caches, logs, screenshots, probe HTML) lives under the
 ignored `.temp/` folder.
 
-The portable suite in `pnpm check` covers pure unit tests, in-process Host route
-tests with real temporary Git repositories for the edge cases, error paths and
-failure/race injection the real Host cannot be driven into, and jsdom rendered-UI tests that
-mount the built bundle on real React 19 and ReactDOM (`createRoot` + `act`) with
-real hooks, effects, context, event delegation, focus and DOM state; jsdom is a
-development dependency only for that environment, and its remaining doubles
-exist to inject deterministic failures and races. jsdom menu tests keep only the
-minimal recorder/capture seam and plugin pure logic; real DSH menu gestures,
-ordering, disabled rows, focus restoration and native Toasts are exercised in
-`test/dsh/menus.spec.ts` and `test/dsh/panel.spec.ts`, while
-`test/support/fixtures.ts` only supplies render inputs.
-
-Real DSH behavior is covered by one Playwright Test suite, `pnpm test:dsh`. Each
-test file starts its own dedicated real DSH 0.3.x Web instance, using a
-dedicated `git-sidepanel-test` profile that links this checkout and temporary
-Git repositories. The `test/dsh/*.test.ts` files drive the Host routes over
-HTTP; the `test/dsh/*.spec.ts` files drive the real DSH page, theme and menus
-in real Chromium. Run `pnpm test:dsh:install` once (network required) to put
-the pinned browser under the ignored `.temp/cache/ms-playwright`;
-`pnpm test:dsh` rebuilds the artifacts, keeps reports, screenshots and traces
-under `.temp/dsh-test/artifacts`, and fails with the install command when
-Chromium is missing instead of skipping.
-
-The real-DSH suite needs `DSH_TEST_INSTALL_DIR` pointing at a dedicated
-read-only copy of a DSH 0.3.x installation (containing
-`node_modules/@deepseek-ai/dsh/lib/bin.js`) and `DSH_TEST_HOME` pointing at a
-dedicated data root. Missing variables, versions outside 0.3.x, or paths that
-point at the daily installation or `~/.dsh` fail loudly with provisioning
-instructions; they never fall back or skip silently. Provision a copy from an
-existing installation (the source is only read):
-
-```bash
-node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install root>
-```
-
-The default destination is `<DSH_TEST_HOME>/../install`; `--install`, `--home`
-and `--force` override it. Optional variables are `DSH_TEST_NODE` (or
-`DSH_NODE_EXECUTABLE`), `DSH_TEST_KEEP=1`, `DSH_TEST_STARTUP_TIMEOUT_MS` and
-`DSH_TEST_STOP_TIMEOUT_MS`. All scratch output stays under ignored `.temp/`:
-the install copy and data under `.temp/dsh-test/{install,home}` (per-run
-directories live under `<DSH_TEST_HOME>/runs`), temporary Git repositories under
-`.temp/dsh-test/repos`, and Playwright output under `.temp/dsh-test/artifacts`.
-CI runs the real-DSH suite in one Ubuntu job, provisioning a dedicated DSH
-0.3.x copy and caching Chromium under `.temp/cache/ms-playwright`.
+The test suite is deliberately small and local: `pnpm test` and `pnpm check`
+run a `node:test` suite covering pure Git parsing and commit-graph rules, the
+main Host flows against real temporary Git repositories, and the key safety
+boundaries. UI, live refresh, AI commit messages and browser appearance are
+checked manually in an installed DSH when the interface changes or before a
+release; see the [manual checklist](CONTRIBUTING.md#tests).
 
 `pnpm check` deliberately does **not** build first: missing or stale generated
-artifacts must fail rather than silently repair themselves. `pnpm test:dsh`
-rebuilds them before starting Playwright. CI runs `pnpm build` and then
-`pnpm check` after a frozen installation on Ubuntu
-(Node 24 and 26), Windows (Node 24) and macOS (Node 24): Node 24 is the Host
-runtime line, and Node 26 is the newer line the `engines.node` range also
-admits.
+artifacts must fail rather than silently repair themselves. CI runs a frozen
+install, `pnpm build` and then `pnpm check` in a single Ubuntu job on Node 24:
+Node 24 is the Node line the supported DSH 0.3 line runs on and matches
+`engines.node`.
 
 Styles are standard CSS Modules compiled by Lightning CSS through an esbuild
 adapter; feature styles sit beside their component and shared primitives under
-`src/client/styles/`. See [Styles](<docs/STYLE.md>). `test/css-modules.test.ts`
-checks the compiled class map and CSS pipeline, and `pnpm test:dsh` checks real
-computed styles, layout, themes, hover/focus states and reduced motion in
-Chromium.
+`src/client/styles/`. See [Styles](<docs/STYLE.md>).
 
 `index.js` and `client.js` are generated by `pnpm build`, ignored by Git, and
 included in the published package; the source maps generated beside them stay

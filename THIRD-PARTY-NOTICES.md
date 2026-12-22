@@ -29,10 +29,6 @@ layer, node gaps are a mask, an expanded commit widens its own node lane, and
 the palette is restyled within the original hue families. The deviations are
 listed in the module header and in the change record's design notes.
 
-`test/support/code-oss-scm-history.ts` is a literal, DOM-free transcription of
-the same upstream model and renderer. It is used only as an equivalence-test
-oracle and is not part of the distributed plugin.
-
 The reference badges, action structure, status letters and merge-base
 resolution follow Code OSS's Git and Source Control Graph behavior as
 observable behavior, without copying further source files.
@@ -129,9 +125,6 @@ SOFTWARE.
 - **esbuild**, **Lightning CSS**, **Biome**, **tsx**, **TypeScript**,
   **`@types/node`** and **`@types/react`** are development dependencies used to
   build and check the plugin; they are not part of the distributed files.
-- **ReactDOM**, **Playwright** (with its Chromium browser), **jsdom** and their
-  type packages are development and test dependencies; they are not part of
-  the distributed files.
 - **DeepSeek Harness** is the host the plugin runs in. Its APIs are consumed
   through documented contracts; no DSH source code is bundled.
 
