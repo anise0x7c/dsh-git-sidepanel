@@ -18,15 +18,16 @@ issue，而不是直接交成品补丁。
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm build          # 生成 index.js、client.js 与本地 source map（被忽略）
+pnpm build          # 生成 index.js、client.js、client.*.js chunk 与本地 source map（被忽略）
 pnpm check          # 类型检查、Biome、node:test、构建新鲜度（只读）
 pnpm test           # 先构建，再跑 node:test 套件
-pnpm dev            # 同时监视两侧；Host 改动仍需重启
+pnpm dev            # 串行重建 chunk 与入口并监视两侧；Host 改动仍需重启
 ```
 
-`pnpm check` 不会重建，先运行 `pnpm build`；生成的入口与 source map 被 Git 忽略，切勿手改。
+`pnpm check` 不会重建，先运行 `pnpm build`；生成的入口、chunk 与 source map 被 Git 忽略，切勿手改。
 修改源码后重新运行 `pnpm build`。Host 侧的改动需要重启 Host 才会生效；浏览器侧的更新取决于
-当前 DSH Web 的开发/重载设置。页面没有更新时刷新页面并核对实际提供的产物，不要另起服务器。
+当前 DSH Web 的开发/重载设置。页面没有更新时刷新页面并核对实际提供的入口与 chunk 产物，不要另起服务器。
+chunk 变化会改变写入 `client.js` 的摘要，因此陈旧页面需要重新加载入口才能取得新 chunk。
 
 ## 改动放在哪里
 
@@ -65,6 +66,13 @@ pnpm dev            # 同时监视两侧；Host 改动仍需重启
 **手动检查。** 改动界面或交互、以及准备发版时，在已安装的 DSH 中手动检查：
 
 - 打开面板，检查主题与语言；
+- 首次打开 Git 标签页、差异标签页与 AI 提交设置页，确认每个界面只在打开时按需请求自己的 chunk
+  （而不是在插件启动时），并在内容出现前显示本地化加载状态；
+- 让一个 chunk 加载失败（例如拦截或临时移除对应文件、中断请求），确认显示本地化失败文案与重试按钮，
+  同时其他标签页、指南入口、快捷键与菜单仍可使用；恢复 chunk 后点击重试；
+- 在 chunk 加载完成前关闭界面，确认迟到的结果被忽略；
+- 修改面板、差异或设置页的源码或样式后，等待 `pnpm build`（或一次完整的 `pnpm dev` 重建）结束，
+  刷新或热更新现有页面，确认浏览器请求了新的 chunk 与更新后的 `client.js` 修订，且改动生效；
 - 切换仓库；
 - 走一遍暂存、丢弃与提交；
 - 查看差异与提交图；

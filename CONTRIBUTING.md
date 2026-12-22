@@ -12,16 +12,18 @@ In DSH's Linux sandbox, prefix installs with `XDG_RUNTIME_DIR="$PWD/.temp/cache/
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm build          # generate index.js, client.js and local source maps (ignored)
+pnpm build          # generate index.js, client.js, client.*.js chunks and local source maps (ignored)
 pnpm check          # typecheck, Biome, node:test, build freshness (read-only)
 pnpm test           # build, then run the node:test suite
-pnpm dev            # watch both halves; Host changes still need restart
+pnpm dev            # watch and rebuild chunks + entries serially; Host changes still need restart
 ```
 
-`pnpm check` never rebuilds; run `pnpm build` first. Generated entries/maps are ignored and never hand-edited.
+`pnpm check` never rebuilds; run `pnpm build` first. Generated entries, chunks and maps are ignored and
+never hand-edited.
 After changing sources, rebuild with `pnpm build`. Host changes take effect only after a Host restart;
 browser updates depend on the running DSH Web reload setup. If an open page is stale, refresh it and
-check the served artifact rather than starting another server.
+check the served entry and chunk artifacts rather than starting another server. A chunk change changes
+the digest stamped into `client.js`, so reloading the entry is how a stale page picks up new chunks.
 
 ## Where a change belongs
 Host/Git code is in `src/host/`, browser code in `src/client/`, the wire contract in `src/shared/`. Read
@@ -62,6 +64,16 @@ pure rule; do not add UI, live-refresh, AI-commit or browser tests to the fixed 
 check the installed DSH by hand:
 
 - open the panel and check the theme and language;
+- open the Git tab, a diff tab and the AI commit settings page for the first time and confirm each
+  surface requests only its own chunk on demand (not at plugin startup) and shows its localized loading
+  state before the content appears;
+- make one chunk load fail (for example block or temporarily remove its file, or interrupt its request),
+  confirm the localized failure message and Retry button appear while other tabs, the guide entry,
+  shortcuts and menus stay usable, then restore the chunk and retry;
+- close a surface before its chunk finishes loading and confirm the late result is ignored;
+- after editing a panel, diff or settings source or stylesheet, let `pnpm build` (or a full `pnpm dev`
+  rebuild) finish, reload or hot-update the existing page, and confirm the browser requests the changed
+  chunk and the updated `client.js` revision and the change appears;
 - switch repositories;
 - stage, discard and commit a change;
 - view the diff and the commit graph;

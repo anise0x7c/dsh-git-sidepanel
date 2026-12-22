@@ -24,15 +24,17 @@ import {
   NS,
   ROW_CONFIG_KEY,
 } from './constants.ts'
-import { DiffPanel } from './diff/DiffPanel.tsx'
 import { GitBranchIcon } from './icons.tsx'
+import { LazyAiCommitSettings } from './lazy/AiCommitSettingsLazy.tsx'
+import { LazyDiffPanel } from './lazy/DiffPanelLazy.tsx'
+import { LazyGitPanel } from './lazy/GitPanelLazy.tsx'
 import { en } from './locale/en.ts'
 import { zh } from './locale/zh.ts'
 import { resolveMenuActions } from './menu/actions.ts'
+import { createCommandBus } from './menu/bus.ts'
 import { createChangePreferenceSource } from './panel/change-preference.ts'
-import { GitPanel } from './panel/GitPanel.tsx'
 import { createViewPreferenceSource } from './panel/view-preference.ts'
-import { AiCommitSettings } from './settings/AiCommitSettings.tsx'
+import { CSS as BASE_STYLES } from './styles/index.ts'
 import { installStyles } from './styles.ts'
 import { DiffTabTitle, GitTabTitle } from './titles.tsx'
 import { createToastStore, type Notify } from './toast/notify.ts'
@@ -123,6 +125,11 @@ export function apply(ctx: ClientContext): void {
   const changePreference = createChangePreferenceSource()
   // One profile-backed record of the three partition visibility flags.
   const viewPreference = createViewPreferenceSource()
+  // One command bus connects this plugin activation's entry-owned menu
+  // resolver to the panels its lazy chunk mounts. It stays in `apply` so a
+  // replacement activation creates a fresh bus and old panels unsubscribe on
+  // unmount.
+  const commands = createCommandBus()
   // One single-notice store backs every success and failure notice. The
   // guarded native Toast host renders it; when the host provides no Toast
   // component the same callback falls back to the shared notification service.
@@ -143,7 +150,7 @@ export function apply(ctx: ClientContext): void {
       console.warn('[git-sidepanel] shared toast failed', error)
     }
   }
-  ctx.effect(() => installStyles(), 'git-sidepanel: styles')
+  ctx.effect(() => installStyles('base', BASE_STYLES), 'git-sidepanel: styles')
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'git-sidepanel: dictionaries')
   if (hostToast !== undefined) {
     ctx.effect(
@@ -195,9 +202,9 @@ export function apply(ctx: ClientContext): void {
     ctx,
     'sidebar.right.pane.tab',
     GIT_ID,
-    GitPanel,
+    LazyGitPanel,
     'git-sidepanel: git tab body',
-    () => ({ notify, changePreference, viewPreference }),
+    () => ({ notify, changePreference, viewPreference, commands }),
   )
   registerPaneSlot(
     ctx,
@@ -210,7 +217,7 @@ export function apply(ctx: ClientContext): void {
     ctx,
     'sidebar.right.pane.tab',
     DIFF_ID,
-    DiffPanel,
+    LazyDiffPanel,
     'git-sidepanel: diff tab body',
     () => ({
       notify,
@@ -290,7 +297,7 @@ export function apply(ctx: ClientContext): void {
             id: MENU_CONTRIBUTION_ID,
             target: MENU_TARGET,
             order: 10,
-            resolve: (value) => resolveMenuActions(value, t, notify),
+            resolve: (value) => resolveMenuActions(value, t, notify, commands),
           }),
         'git-sidepanel: context menu actions',
       )
@@ -332,7 +339,7 @@ export function apply(ctx: ClientContext): void {
                 locale: NS,
                 inject: () => ({ settingsForm }),
               },
-              AiCommitSettings,
+              LazyAiCommitSettings,
             ),
           ),
         'git-sidepanel: AI commit row settings page',

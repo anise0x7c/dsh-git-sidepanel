@@ -1,26 +1,17 @@
 /**
- * Sidebar stylesheet assembly.
+ * Shared base stylesheet assembly.
  *
  * Every visual owner owns one `*.module.css` source: the shared foundation,
  * controls, chrome, menus, forms, states and overlays live under `styles/`,
- * while feature surfaces keep their module beside the component. Lightning CSS
- * scopes each class to its file, so this module is the single place that fixes
- * cascade order. Later modules still override earlier ones; keep shared
- * primitives before the feature surfaces that refine them.
+ * while feature surfaces keep their module beside the component and assemble
+ * it in their lazy chunk. Lightning CSS scopes each class to its file, so this
+ * module is the single place that fixes the base cascade order. Later modules
+ * still override earlier ones.
  *
- * Add a new module by importing its `css` export and placing it where its
- * cascade belongs. Every authored `*.module.css` belongs in this list.
+ * The entry bundle imports only this shared base. Feature styles are exported
+ * by `src/client/chunks/*` and installed when their loaded component mounts.
  */
 
-import { css as diff } from '../diff/DiffPanel.module.css'
-import { css as commitBox } from '../panel/views/CommitBox.module.css'
-import { css as commitDetails } from '../panel/views/CommitDetails.module.css'
-import { css as graph } from '../panel/views/graph/graph.module.css'
-import { css as output } from '../panel/views/OutputPanel.module.css'
-import { css as pickerPanel } from '../panel/views/PickerPanel.module.css'
-import { css as repositories } from '../panel/views/RepositoriesSection.module.css'
-import { css as syncStatus } from '../panel/views/SyncStatus.module.css'
-import { css as aiCommitSettings } from '../settings/AiCommitSettings.module.css'
 import { css as chrome } from './chrome.module.css'
 import { css as controls } from './controls.module.css'
 import { css as forms } from './forms.module.css'
@@ -29,22 +20,5 @@ import { css as menus } from './menus.module.css'
 import { css as overlays } from './overlays.module.css'
 import { css as states } from './states.module.css'
 
-/** Concatenated stylesheet, injected once per document by `styles.ts`. */
-export const CSS = [
-  foundation,
-  controls,
-  chrome,
-  menus,
-  forms,
-  states,
-  overlays,
-  commitBox,
-  commitDetails,
-  pickerPanel,
-  syncStatus,
-  repositories,
-  output,
-  graph,
-  diff,
-  aiCommitSettings,
-].join('\n')
+/** Concatenated base stylesheet, installed once per document by `styles.ts`. */
+export const CSS = [foundation, controls, chrome, menus, forms, states, overlays].join('\n')

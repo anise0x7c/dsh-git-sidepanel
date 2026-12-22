@@ -4,8 +4,7 @@
  */
 
 import type { LocaleBinder, MenuActionView } from '../types/dsh.ts'
-import type { PanelCommand } from './bus.ts'
-import { panelCommands } from './bus.ts'
+import type { CommandBus, PanelCommand } from './bus.ts'
 import { absolutePath, copyAndReport } from './clipboard.ts'
 import type { MenuTargetValue } from './trigger.ts'
 
@@ -64,12 +63,14 @@ export function menuAction(
  *   with, as the shared registry hands it to a contribution.
  * @param t - locale binder.
  * @param notify - host toast for clipboard feedback.
+ * @param commands - plugin-owned bus the mounted panel subscribes to.
  * @returns ordered actions for the shared overlay.
  */
 export function resolveMenuActions(
   value: unknown,
   t: LocaleBinder,
   notify: ((text: string, success: boolean) => void) | undefined,
+  commands: CommandBus,
 ): MenuAction[] {
   if (value === null || value === undefined || typeof value !== 'object') return []
   // The shared registry hands over JSON-shaped row data captured by a trigger;
@@ -85,7 +86,7 @@ export function resolveMenuActions(
   const command =
     (payload: MenuCommandPayload): (() => void) =>
     () =>
-      panelCommands.emit({ sessionId, panelId: target.panelId, ...payload })
+      commands.emit({ sessionId, panelId: target.panelId, ...payload })
   /**
    * Copy one value and report through the host toast.
    * @param text - text to copy.

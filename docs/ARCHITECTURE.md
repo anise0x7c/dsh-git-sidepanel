@@ -3,16 +3,18 @@
 `dsh-git-sidepanel` is one DSH bundle with two runtime halves and shared **type-only** wire contracts:
 
 - **Host**: `src/host-entry.ts` + `src/host/**`, bundled to Node ESM `index.js`.
-- **Browser**: `src/client-entry.ts` + `src/client/**`, bundled to the wrapped DSH artifact `client.js`.
-  React stays external and comes from the platform.
+- **Browser**: `src/client-entry.ts` + `src/client/**`, bundled to the wrapped DSH entry artifact
+  `client.js` and package-local lazy chunks `client.panel.js`, `client.diff.js` and
+  `client.settings.js`. React stays external and comes from the platform.
 - **Wire types**: `src/shared/git.ts`; type-only imports disappear from both builds, so the browser never
   imports Host execution code.
 
-`pnpm build` generates both entries and their source maps; Git ignores them. The npm package ships the
-JavaScript entries without maps or a map link, plus `cordis.patch.yml`, `icon.svg`, `locale/*.json`, both
-READMEs and their `assets/` images, the localized plugin detail documents and preview images under
-`docs/`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. It excludes source, tests, internal contributor guides
-(`docs/ARCHITECTURE.md`, `docs/STYLE.md`, `.spec-driven-dev/`), scripts and source maps.
+`pnpm build` generates both entries, the three browser chunks and their source maps; Git ignores them.
+The npm package ships the JavaScript entries and chunks without maps or a map link, plus
+`cordis.patch.yml`, `icon.svg`, `locale/*.json`, both READMEs and their `assets/` images, the localized
+plugin detail documents and preview images under `docs/`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. It
+excludes source, tests, internal contributor guides (`docs/ARCHITECTURE.md`, `docs/STYLE.md`,
+`.spec-driven-dev/`), scripts and source maps.
 
 ## Directory map
 
@@ -36,7 +38,9 @@ src/
   client-entry.ts                   browser exports only
   client/
     plugin.ts, titles.tsx, constants.ts, locale/{en,zh}.ts      registrations, Sidebar tabs/guide/shortcut/menus, limits, dictionaries
-    styles.ts, styles/              stylesheet lease, shared modules, cascade order, cx
+    chunks/{panel,diff,settings}.tsx lazy feature entries exporting the real component and its CSS text
+    lazy/                           require.async wrappers, load/retry state, keyed CSS boundary
+    styles.ts, styles/              keyed stylesheet leases, shared base modules, cascade order, cx
     data/caller.ts                  only fetch layer (addressed RPC, abort/timeout)
     git/, menu/                     pure formatting/lists/trees/graph port; menu bus/anchor/actions
     host-file-icon.tsx, icons.tsx, toast/, settings/            guarded host primitives, icons, notice store, AI settings page
@@ -48,7 +52,7 @@ src/
     panel/{controls,rows,Section,FloatingPanel,menu-popover}.tsx    shared presentational primitives
     diff/                           diff panel, pure line rendering, stylesheet
 scripts/
-  build.ts, css-modules-plugin.ts  esbuild targets/watch/read-only check; Lightning CSS adapter
+  build.ts, css-modules-plugin.ts  entry/chunk targets, chunk digest, watch/read-only check; Lightning CSS adapter
 test/
   git-rules.test.ts                 pure Git parsing and commit-graph rules
   host.test.ts                      main Host flows over the loopback route with real temporary Git repos
@@ -188,14 +192,30 @@ cancellation stop the POSIX process group (bounded settle); failures carry struc
 `git-timeout`, `git-output-limit`, `git-cancelled`, `git-command-failed`). Failure text and findings are
 bounded and redacted for credentials and absolute paths.
 
-**Browser loader and Slot.** The factory calls `window.__ModuleLoader__.load({ id, factory })` and returns
-`{ inject, apply }`. It registers nothing and touches no DOM outside `apply`; registrations use
-`ctx.effect` and style leases are shared across module replacements. The platform supplies `react`; the
-only other runtime external is the guarded `@deepseek-ai/dsh-client-ui-primitives` (file icon and native
-Toast wrappers). The bundle registers the right-Sidebar tab types and keyed `sidebar.right.pane.tab`
-bodies/titles for Git and diff, a guide entry, and optional shortcut, context-menu and config-form
-bindings. `props.useContextMenu` is bound once in `useMemo`; classes are CSS Modules scoped; visible copy
-comes from the bound `gitSidepanel` dictionaries.
+**Browser loader and Slot.** The entry factory calls
+`window.__ModuleLoader__.load({ id, factory })` and returns `{ inject, apply }`. It registers nothing and
+touches no DOM outside `apply`; registrations use `ctx.effect` and style leases are shared across module
+replacements. The platform supplies `react`; the only other runtime external is the guarded
+`@deepseek-ai/dsh-client-ui-primitives` (file icon and native Toast wrappers). The entry registers the
+right-Sidebar tab types, titles, guide entry, optional shortcut, context-menu actions, preference source,
+config-form binding and the shared base stylesheet. The keyed `sidebar.right.pane.tab` bodies for Git and
+diff and the config form point at lazy wrappers rather than the real components, so startup materializes
+no panel, diff or AI-settings code. `dsh.client.immediately` stays `true`; it controls the prefetch
+phase, not whether a body is split into a lazy chunk.
+
+Each lazy wrapper requests its chunk only when first mounted, using the loader-injected `require` face
+and the literal `require.async('./client.panel.js')`, `./client.diff.js` or `./client.settings.js`
+(typed in `src/client/lazy/require.ts`). While pending it renders a localized loading state; on rejection
+it renders the localized failure message with a Retry button that starts one fresh request; a result that
+settles after unmount is ignored. Each chunk entry registers with
+`window.__ModuleLoader__.load({ id, chunk, deps: [], factory })` and the Host serves the chunk by its
+file name on demand; the entry never imports the feature source or feature CSS directly. A chunk exports
+the real component together with the CSS text of its feature styles. `ChunkBoundary` installs that CSS
+under the `panel`, `diff` or `settings` lease key for as long as the loaded component is mounted and
+releases it on unmount. Chunks keep the same externals and classic JSX transform as the entry.
+
+`props.useContextMenu` is bound once in `useMemo`; classes are CSS Modules scoped; visible copy comes
+from the bound `gitSidepanel` dictionaries.
 
 **Output channels.** Per plugin instance, Session label and channel (`git`, `commit`, `plugin`; default
 `git`), capped at 1,000 entries each. Reads use a cursor and clear only the named Session's channel. Every
@@ -218,19 +238,39 @@ projections through `getProjections`.
 ## Styles
 
 Standard CSS Modules are compiled by Lightning CSS through `scripts/css-modules-plugin.ts`; each
-`.module.css` exports scoped CSS text and a class map. `src/client/styles/index.ts` concatenates modules
-in cascade order and `styles.ts` injects one stylesheet per document under a refcounted lease. Feature
-styles sit beside their component; shared primitives live under `src/client/styles/`. See
+`.module.css` exports scoped CSS text and a class map. `src/client/styles/index.ts` concatenates only the
+shared base modules (foundation, controls, chrome, menus, forms, states, overlays) in cascade order; the
+entry installs that text under the `base` lease key through `ctx.effect`. Feature styles sit beside their
+component and are assembled by the owning chunk entry in `src/client/chunks/*`: the panel chunk carries
+commit box, commit details, picker, sync status, repositories, output and graph styles, while the diff
+and settings chunks carry their panel styles. A chunk exports its feature CSS text, and `ChunkBoundary`
+installs it under the `panel`, `diff` or `settings` key while the real component is mounted, releasing it
+on unmount. `styles.ts` keeps one keyed `<style data-plugin="dsh-git-sidepanel" data-style-key="...">`
+lease per document and owner key, refcounted and shared across module replacements (a table left by the
+older single-stylesheet build is adopted as the `base` lease); a tag is removed only after its last hold
+and only when created by the plugin. Shared primitives live under `src/client/styles/`. See
 [the style guide](STYLE.md) for authoring rules and manual verification.
 
 ## Build and quality gates
 
 TypeScript is strict, no-emit and includes source, scripts, tests and browser TSX.
-esbuild targets ES2022 and emits self-contained ESM for the Host and a CJS loader wrapper for the browser;
-both maps embed sources but the published artifacts strip the map link. `@deepseek-ai/schemastery` is the
-only runtime dependency and the Host entry's only non-builtin external; React and the UI primitives stay
-external on the browser half. The build validates wrappers, externals, source maps and the classic JSX
-transform, and `build.ts --check` verifies freshness without writing.
+esbuild targets ES2022 and emits self-contained ESM for the Host and a CJS loader wrapper for the browser
+entry and each lazy chunk. Every artifact keeps its source map beside it in the checkout, ignored by Git,
+while published artifacts strip the map link and the package excludes maps. `@deepseek-ai/schemastery` is
+the only runtime dependency and the Host entry's only non-builtin external; React and the UI primitives
+stay external on the browser half, including in chunks.
+
+`scripts/build.ts` builds the three chunks first, validates each registration (`chunk` name, empty
+`deps`, real component and `CSS` exports, required feature sources, no repeated base CSS), and hashes
+each published chunk artifact with SHA-256. The ordered digest is written into the `client.js` banner
+before the entry builds, so any chunk change produces a new entry revision; the Host's chunk route serves
+the chunk files on demand and the new entry never points at a chunk that is not written yet (publishing
+writes chunks before the entry). Entry validation rejects literal `require.async` calls that are missing,
+bundled feature sources from `panel/views`, `panel/hooks`, `diff` or `settings`, leaked feature CSS text
+and undeclared host externals. `build.ts --check` compares every entry and chunk artifact read-only
+without rewriting stale output; `--watch` serializes complete pipeline rebuilds (chunks, digest, entry,
+Host) and publishes only a full validated set. The build also validates wrappers, externals, source maps
+and the classic JSX transform.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -248,7 +288,8 @@ pnpm test         # build, then the node:test suite
   doubles out of the main paths.
 - **Manual checks**: UI, live refresh, AI commit messages and browser appearance are checked by hand
   in an installed DSH when the interface or its interactions change, and before a release; they are
-  not part of the fixed PR gate. See the [manual checklist](../CONTRIBUTING.md#tests).
+  not part of the fixed PR gate; the checklist includes first-open chunk requests, retry after a failed
+  chunk load and chunk-change reload verification. See the [manual checklist](../CONTRIBUTING.md#tests).
 - **CI**: `.github/workflows/check.yml` runs a frozen install, `pnpm build` and `pnpm check` in a
   single Ubuntu job on Node 24. Failures block the run.
 - **Release**: `prepublishOnly` runs `pnpm build && pnpm check`. Publishing is a manual `pnpm publish`
@@ -264,7 +305,9 @@ pnpm test         # build, then the node:test suite
   in `panel/commands/*` plus view rows, reusing the shared runner, guards, busy lock and notice path.
 - Take async guards from `panel/hooks/guards.ts`; keep an eye on errors, abort paths and stale-repository
   answers.
-- Add a component stylesheet beside it and shared primitives under `src/client/styles/`; verify visual
-  changes by hand in an installed DSH.
+- Add a component stylesheet beside it and shared primitives under `src/client/styles/`; route feature
+  CSS through the owning chunk entry under `src/client/chunks/*` rather than the base index, and give a
+  new heavy surface a chunk entry plus lazy wrapper. Verify visual and loading changes by hand in an
+  installed DSH, including the chunk's first open and failure/retry states.
 - Extend shared DTOs and validate Host inputs before adding an RPC operation; run `pnpm build && pnpm check`,
   plus the manual checklist when registration, menus or other interactions change.

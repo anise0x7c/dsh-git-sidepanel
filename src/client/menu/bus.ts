@@ -94,5 +94,3 @@ export function createCommandBus(): CommandBus {
     },
   }
 }
-
-export const panelCommands: CommandBus = createCommandBus()

@@ -16,7 +16,7 @@ DeepSeek Harness (DSH) Web GUI.
 
 ```bash
 pnpm install --frozen-lockfile  # Linux sandbox prefix: XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"
-pnpm build                      # generate index.js and client.js (ignored by Git)
+pnpm build                      # generate index.js, client.js, client.*.js and maps (ignored by Git)
 pnpm check                      # typecheck, Biome, node:test, build freshness (read-only)
 pnpm test                       # build, then run the node:test suite
 ```
@@ -29,7 +29,7 @@ not run as unverified.
 - Two-space indent, single quotes, no semicolons, English comments; bind every
   visible string through `ctx.locale.bind('gitSidepanel')` and keep both
   dictionaries and placeholders in sync.
-- Never hand-edit `index.js`, `client.js` or their maps. Keep the `./client`
+- Never hand-edit `index.js`, `client.js`, `client.*.js` or their maps. Keep the `./client`
   export and `@deepseek-ai/schemastery` as the only runtime dependency (imported
   only by `src/host/config.ts`). Do not add `GIT_*` passthrough or shell-based
   Git calls; preserve the trust fence and existing confirmations.

@@ -7,6 +7,8 @@ node_modules/
 /index.js.map
 /client.js
 /client.js.map
+/client.*.js
+/client.*.js.map
 
 # Every project scratch/temporary folder lives under .temp/ (never at the root)
 .temp/

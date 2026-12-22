@@ -1,5 +1,6 @@
 /** Compose the source-control tab for one Session. */
 import * as React from 'react'
+import type { CommandBus } from '../menu/bus.ts'
 import type { Notify } from '../toast/notify.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
 import type { ChangePreferenceSource } from './change-preference.ts'
@@ -20,6 +21,8 @@ export interface GitPanelProps {
   readonly useTabInfo: TabInfoHook
   readonly useContextMenu?: UseContextMenu
   readonly notify: Notify
+  /** Plugin-owned menu command bus the panel subscribes to. */
+  readonly commands: CommandBus
   /** Profile record of the change groups' file view and display order. */
   readonly changePreference: ChangePreferenceSource
   /** Profile record of the three partition visibility flags. */
@@ -28,7 +31,7 @@ export interface GitPanelProps {
 
 /** Render and wire the Session's toolbar, split, and transient surfaces. */
 export function GitPanel(props: GitPanelProps) {
-  const { sessionId, t, notify } = props
+  const { sessionId, t, notify, commands } = props
   const runtime = usePanelRuntime(props)
   const { refs, layout, surfaces, changeView, repository, operations, cards, closePicker } = runtime
   const requests = createPanelRequests({
@@ -47,6 +50,7 @@ export function GitPanel(props: GitPanelProps) {
     sessionId,
     t,
     notify,
+    commands,
     refs,
     repository,
     operations,

@@ -7,9 +7,10 @@
 
 /* The output card keeps the details card's border, frosted surface and motion,
  * but it scrolls its body instead of the whole card, so its toolbar stays put
- * while the log grows. The selector carries the root for the same specificity
- * as the card base and relies on this module's later cascade position. */
-:global(.dshgg-root) .outputCard {
+ * while the log grows. Repeating the scoped class raises specificity above the
+ * base card rule, so this override survives either stylesheet being installed
+ * or refreshed first. */
+:global(.dshgg-root) .outputCard.outputCard {
   display: flex;
   flex-direction: column;
   overflow: hidden;

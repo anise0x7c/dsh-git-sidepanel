@@ -3,6 +3,7 @@
  * reference operations, confirmations and diff openers owned by the runtime.
  */
 
+import type { CommandBus } from '../../menu/bus.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { PanelRefs } from '../menu.ts'
@@ -21,6 +22,8 @@ export interface UsePanelCommandsOptions {
   readonly t: LocaleBinder
   /** Host Toast delivery for stale/busy feedback. */
   readonly notify: Notify
+  /** Plugin-owned bus the panel subscribes to. */
+  readonly commands: CommandBus
   /** Shared panel refs. */
   readonly refs: PanelRefs
   /** Repository state and derived rows. */
@@ -46,7 +49,7 @@ export function usePanelCommands(options: UsePanelCommandsOptions): void {
   const { mergeRows, stagedRows, changedRows } = groups
   const { dispatch } = surfaces
   const { panelId } = statusState
-  useMenuCommands({
+  useMenuCommands(options.commands, {
     sessionId: options.sessionId,
     panelId,
     repo: repository.repo,

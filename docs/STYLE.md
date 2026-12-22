@@ -1,7 +1,8 @@
 # Styles
 
-The browser half authors standard CSS Modules and ships one injected stylesheet.
-Components import a default class map; `scripts/css-modules-plugin.ts` compiles
+The browser half authors standard CSS Modules and ships one shared base
+stylesheet in the entry plus one feature stylesheet per lazy chunk. Components
+import a default class map; `scripts/css-modules-plugin.ts` compiles
 `*.module.css` with [Lightning CSS](https://lightningcss.dev) and emits scoped
 CSS text plus the class map. There is no project-owned parser or scoping pass.
 
@@ -9,9 +10,13 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
 
 - Lightning CSS scopes each local class to the project-relative module path as
   `dshgg-[local]_[path-hash]`, stable across content edits, rebuilds and
-  platforms. `src/client/styles/index.ts` concatenates module `css` exports in
-  cascade order; `src/client/styles.ts` refcounts one
-  `<style data-plugin="dsh-git-sidepanel">` tag per document.
+  platforms. `src/client/styles/index.ts` concatenates only the shared base
+  modules in cascade order; each `src/client/chunks/*` entry exports the CSS
+  text of its feature modules. `src/client/styles.ts` refcounts keyed
+  `<style data-plugin="dsh-git-sidepanel" data-style-key="...">` tags per
+  document and owner key (`base`, `panel`, `diff`, `settings`); the entry holds
+  `base`, while a loaded chunk's component holds its feature key only while
+  mounted.
 - Standard CSS Modules features (`:global(...)`, `composes`, camelCase classes)
   stay available. Keyframes stay global and `dshgg-*` prefixed. Components import
   the default map and combine classes with `cx`; the DOM carries only the scoped
@@ -21,8 +26,9 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
 
 - Shared primitives live in `src/client/styles/` (foundation, controls, chrome,
   menus, forms, states, overlays). A feature keeps `<Component>.module.css`
-  beside its component and adds new stylesheets to `styles/index.ts` at the
-  cascade position they need.
+  beside its component and adds its `css` export to the owning chunk entry
+  under `src/client/chunks/` at the cascade position it needs. Only shared
+  base styles belong in `styles/index.ts`.
 - Use host tokens (`var(--dsw-*)` / `var(--ds-*)`); the one raw palette is the
   Code OSS commit-graph palette (`--dshgg-scm-*`) in `graph.module.css` with dark
   variants under `body[data-ds-dark-theme]`.
@@ -45,5 +51,6 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
 
 Run `pnpm check` for types, lint, tests and build freshness. After changing
 styles, open the panel in an installed DSH and check the affected surfaces in
-the light and dark themes, including hover/focus states and reduced motion where
-relevant.
+the light and dark themes, including hover/focus states and reduced motion
+where relevant. For a feature stylesheet, also verify its chunk's first open and
+that the styles apply only while the loaded surface is mounted.
