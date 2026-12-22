@@ -1,5 +1,5 @@
 /**
- * Real-browser E2E for the shipped browser bundle and Host routes.
+ * Real-DSH Chromium coverage for the shipped browser bundle and Host routes.
  *
  * Every test starts a Session in a real, dedicated DSH Web instance, opens the
  * Git sidepanel in its right Sidebar and drives the real Chromium page with
@@ -11,8 +11,8 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { type DshTestInstance, startDsh } from '../dsh/support/instance.ts'
-import { openDshPage, openGitPanel } from '../dsh/support/page.ts'
+import { type DshTestInstance, startDsh } from './support/instance.ts'
+import { openDshPage, openGitPanel } from './support/page.ts'
 import {
   contrastRatio,
   expectNoClientErrors,
@@ -23,7 +23,7 @@ import {
   trackPage,
   trackRpc,
   watchAnswer,
-} from './support/page.ts'
+} from './support/ui-page.ts'
 import {
   commitAll,
   createTempRoot,
@@ -35,7 +35,7 @@ import {
   readRepoFile,
   removeTempRoot,
   writeRepoFile,
-} from './support/repo.ts'
+} from './support/ui-repo.ts'
 
 let dsh: DshTestInstance
 

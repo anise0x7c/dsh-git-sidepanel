@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rename, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { test } from '@playwright/test'
 import type { DiffResult, StatusResult } from '../../src/shared/git.ts'
 import {
   cleanupDshTest,
@@ -38,7 +38,7 @@ async function callRepository<T>(op: string, params: Record<string, unknown> = {
   return requireDsh().rpcValue<T>(op, { sessionId, repoId, ...params })
 }
 
-before(async () => {
+test.beforeAll(async () => {
   const current = await startDsh()
   dsh = current
   await waitForPlugin(current)
@@ -83,7 +83,7 @@ before(async () => {
   repoId = containingRepository(discovered).repoId
 })
 
-after(async () => {
+test.afterAll(async () => {
   await cleanupDshTest(dsh, repos, tempRoots)
 })
 

@@ -66,17 +66,15 @@
     "release:notes": "node --import tsx scripts/release-notes.ts",
     "test": "pnpm build && pnpm test:run",
     "test:run": "node --import tsx --test test/*.test.ts test/unit/*.test.ts test/ui/*.test.ts",
-    "test:dsh": "node --import tsx --test test/dsh/*.test.ts",
+    "test:dsh": "node --import tsx scripts/dsh-test/run.ts",
+    "test:dsh:install": "node --import tsx scripts/dsh-test/run.ts --install",
     "dsh-test:provision": "node --import tsx scripts/dsh-test/provision.ts",
-    "test:e2e": "node --import tsx scripts/e2e.ts",
-    "e2e:install": "node --import tsx scripts/e2e.ts --install",
     "typecheck": "tsc --noEmit",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "check": "pnpm typecheck && pnpm lint && pnpm test:run && pnpm check:build",
-    "check:build": "node --import tsx scripts/build.ts --check",
-    "verify:contract": "node --import tsx scripts/verify-contract.ts"
+    "check:build": "node --import tsx scripts/build.ts --check"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-client-ui-primitives": ">=0.3.0-rc.4 <0.4.0-0",

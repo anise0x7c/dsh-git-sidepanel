@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { test } from '@playwright/test'
 import type { OutputResult, RepositoriesResult, StatusResult } from '../../src/shared/git.ts'
 import {
   cleanupDshTest,
@@ -42,7 +42,7 @@ function requireDsh(): DshTestInstance {
   return dsh
 }
 
-before(async () => {
+test.beforeAll(async () => {
   const current = await startDsh()
   dsh = current
   await waitForPlugin(current)
@@ -68,7 +68,7 @@ before(async () => {
   repoIdB = containingRepository(await discoverRepositories(current, sessionB)).repoId
 })
 
-after(async () => {
+test.afterAll(async () => {
   await cleanupDshTest(dsh, repos, plainDir === '' ? [] : [plainDir])
 })
 

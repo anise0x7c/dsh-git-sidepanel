@@ -44,10 +44,10 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
 ## Verify
 
 Run `pnpm check` for types, lint, CSS Modules compilation, unit/UI behavior and
-build freshness, then `pnpm test:e2e` for real-browser visual and interaction
+build freshness, then `pnpm test:dsh` for real-browser visual and interaction
 checks. `test/css-modules.test.ts` compiles real modules and covers scoping,
 stable path hashes, isolation, `:global`, `composes` and invalid CSS failures;
-`test/e2e/styles.spec.ts` reads computed styles, layout, light/dark themes,
+`test/dsh/styles.spec.ts` reads computed styles, layout, light/dark themes,
 hover/focus and reduced motion against the built bundle in Chromium. UI tests
 locate elements through stable `dshgg-<local>_` prefixes (`hasClass` /
 `scopedClass`) without hashes; no test greps authored CSS source text.

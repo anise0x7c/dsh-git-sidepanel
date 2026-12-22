@@ -1,5 +1,5 @@
 /**
- * Temporary Git workspace fixtures for the real-browser E2E smoke.
+ * Temporary Git workspace fixtures for the real-DSH Chromium specs.
  *
  * Every repository lives below one `mkdtemp` root under the OS temp directory,
  * uses a local identity, and is cleaned up by its test. No helper writes inside

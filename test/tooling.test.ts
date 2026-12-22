@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -139,10 +139,13 @@ test('the maintenance gate checks without rebuilding or rewriting sources', () =
   assert.match(checkBuild, /--check/)
   assert.equal(manifest.scripts.precheck, undefined)
   assert.equal(manifest.scripts['pretest:run'], undefined)
-  // Browser E2E is a separate gate with its own build and browser cache, not
-  // part of the fast portable check that every change runs.
-  assert.ok(manifest.scripts['test:e2e'] !== undefined, 'the browser E2E gate has a script')
-  assert.doesNotMatch(manifest.scripts.check, /e2e/)
+  // The real-DSH suite is a separate gate with its own dedicated DSH install,
+  // browser cache and artifact build, not part of the fast portable check.
+  assert.ok(manifest.scripts['test:dsh'] !== undefined, 'the real-DSH suite has a script')
+  assert.ok(manifest.scripts['test:dsh:install'] !== undefined, 'the browser install has a script')
+  assert.equal(manifest.scripts['test:e2e'], undefined)
+  assert.equal(manifest.scripts['e2e:install'], undefined)
+  assert.doesNotMatch(manifest.scripts.check, /test:dsh/)
   // The schema library is the bundle's one runtime dependency: DSH reads an
   // exported `Config` through schemastery's own protocol, so the Host half
   // cannot declare its configuration without it. Nothing else may join it.
@@ -300,35 +303,15 @@ test('generated entries ship in the package while local maps stay out of it', as
     /- run: pnpm build\s*\n\s*- run: pnpm check/,
     'CI builds the ignored artifacts before the read-only gate',
   )
-  const gate = workflow.indexOf('- run: pnpm check')
-  const prepare = workflow.indexOf('scripts/prepare-contract.ts')
-  const contract = workflow.indexOf('run: pnpm verify:contract')
-  assert.ok(gate !== -1 && prepare !== -1 && contract !== -1)
-  assert.ok(gate < prepare && prepare < contract, 'CI runs the real DSH contract check')
-  assert.match(workflow, /profile: \['0\.3'\]/, 'CI runs the supported DSH contract profile')
-  assert.match(
-    workflow,
-    /prepare-contract\.ts --profile \$\{\{ matrix\.profile \}\}/,
-    'CI prepares each profile from its locked template',
-  )
-  assert.match(
-    workflow,
-    /verify:contract --profile \$\{\{ matrix\.profile \}\}/,
-    'CI verifies each prepared profile',
-  )
-  assert.match(
-    workflow,
-    /DSH_ROOT: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-contract\/\$\{\{ matrix\.profile \}\}/,
-    'CI points each contract check at its prepared profile root',
-  )
-  assert.match(workflow, /pnpm e2e:install/, 'CI installs the pinned Playwright Chromium')
-  assert.match(workflow, /pnpm test:e2e/, 'CI runs the real-browser E2E job')
+  assert.doesNotMatch(workflow, /contract/, 'CI has no separate contract profile layer')
+  assert.match(workflow, /pnpm test:dsh:install/, 'CI installs the pinned Playwright Chromium')
+  assert.match(workflow, /run: pnpm test:dsh$/m, 'CI runs the merged real-DSH suite')
+  assert.doesNotMatch(workflow, /test:e2e|e2e:install|test\/e2e/)
   const provision = workflow.indexOf('scripts/dsh-test/provision.ts')
-  const hostSuite = workflow.indexOf('run: pnpm test:dsh')
-  const e2eSuite = workflow.indexOf('run: pnpm test:e2e')
+  const realDshSuite = workflow.indexOf('run: pnpm test:dsh\n')
   assert.ok(
-    provision !== -1 && provision < hostSuite && provision < e2eSuite,
-    'CI provisions a dedicated DSH 0.3.x copy before the real-DSH suites',
+    provision !== -1 && provision < realDshSuite,
+    'CI provisions a dedicated DSH 0.3.x copy before the real-DSH suite',
   )
   assert.match(
     workflow,
@@ -338,50 +321,18 @@ test('generated entries ship in the package while local maps stay out of it', as
   assert.match(
     workflow,
     /DSH_TEST_INSTALL_DIR: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-test\/install/,
-    'CI points the real-DSH suites at the provisioned installation',
+    'CI points the real-DSH suite at the provisioned installation',
   )
   assert.match(
     workflow,
     /DSH_TEST_HOME: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-test\/home/,
-    'CI points the real-DSH suites at a dedicated data root',
+    'CI points the real-DSH suite at a dedicated data root',
   )
-  assert.doesNotMatch(workflow, /continue-on-error/, 'a failing contract or E2E check blocks CI')
+  assert.doesNotMatch(workflow, /continue-on-error/, 'a failing real-DSH check blocks CI')
   // A manual publish must ship current entries too, not whatever a checkout
   // happened to build last, and run the same read-only gate before uploading.
   assert.equal(manifest.scripts.prepublishOnly, 'pnpm build && pnpm check')
   assert.equal(manifest.scripts['release:notes'], 'node --import tsx scripts/release-notes.ts')
-})
-
-test('the contract check requires an explicit DSH root and never guesses an install', async () => {
-  const baseEnv: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '' }
-  delete baseEnv.DSH_ROOT
-  const run = (args: string[], env: NodeJS.ProcessEnv) =>
-    spawnSync(process.execPath, ['--import', 'tsx', 'scripts/verify-contract.ts', ...args], {
-      cwd: root,
-      env,
-      encoding: 'utf8',
-    })
-  const missing = run([], baseEnv)
-  assert.equal(missing.status, 1)
-  assert.match(missing.stderr, /DSH root is required; pass --dsh-root <path> or set DSH_ROOT/)
-  assert.match(run([], { ...baseEnv, DSH_ROOT: '   ' }).stderr, /DSH root is required/)
-
-  const directory = await mkdtemp(path.join(tmpdir(), 'dsh-git-sidepanel-contract-'))
-  try {
-    const fromEnv = path.join(directory, 'from-env')
-    const fromCli = path.join(directory, 'from-cli')
-    const envOnly = run([], { ...baseEnv, DSH_ROOT: fromEnv })
-    assert.equal(envOnly.status, 1)
-    assert.ok(envOnly.stderr.includes(`DSH installation not found at ${fromEnv}`))
-    const cliWins = run(['--dsh-root', fromCli], { ...baseEnv, DSH_ROOT: fromEnv })
-    assert.equal(cliWins.status, 1)
-    assert.ok(cliWins.stderr.includes(`DSH installation not found at ${fromCli}`))
-    assert.ok(!cliWins.stderr.includes(fromEnv), '--dsh-root takes precedence over DSH_ROOT')
-  } finally {
-    assert.equal(path.dirname(directory), tmpdir())
-    assert.ok(path.basename(directory).startsWith('dsh-git-sidepanel-contract-'))
-    await rm(directory, { recursive: true, force: true })
-  }
 })
 
 test('the published package ships user-facing docs, metadata and assets without internal files', async () => {
@@ -477,37 +428,18 @@ test('the release workflow creates the GitHub Release for the tagged version', a
   assert.doesNotMatch(workflow, /npm publish/)
   const build = workflow.indexOf('run: pnpm build')
   const gate = workflow.indexOf('run: pnpm check')
-  const contractJob = workflow.indexOf('contracts:')
-  const prepare = workflow.indexOf('scripts/prepare-contract.ts')
-  const contract = workflow.indexOf('run: pnpm verify:contract')
   const notes = workflow.indexOf('scripts/release-notes.ts')
   const release = workflow.indexOf('gh release create')
   for (const [step, index] of [
     ['build', build],
     ['gate', gate],
-    ['contract preparation', prepare],
-    ['contract check', contract],
     ['notes', notes],
     ['release', release],
   ] as const) {
     assert.notEqual(index, -1, `the workflow keeps the ${step} step`)
   }
   assert.ok(build < gate, 'the ignored artifacts are built before the read-only gate')
-  assert.ok(contractJob !== -1 && contractJob < prepare, 'the release has a contract matrix job')
-  assert.match(workflow, /needs: contracts/, 'the release waits for the supported contract profile')
-  assert.match(workflow, /profile: \['0\.3'\]/)
-  assert.ok(prepare < contract, 'the release prepares the real DSH contract')
-  assert.ok(contract < release, 'a red gate or contract check stops the release')
-  assert.match(
-    workflow,
-    /DSH_ROOT: \$\{\{ github\.workspace \}\}\/\.temp\/dsh-contract\/\$\{\{ matrix\.profile \}\}/,
-    'the release contract check uses each prepared profile root',
-  )
-  assert.match(
-    workflow,
-    /verify:contract --profile \$\{\{ matrix\.profile \}\}/,
-    'the release checks the supported contract profile',
-  )
+  assert.doesNotMatch(workflow, /contract/, 'the release has no separate contract profile layer')
   assert.doesNotMatch(workflow, /continue-on-error/)
   assert.ok(notes < release, 'the release body is the composed notes file')
 })

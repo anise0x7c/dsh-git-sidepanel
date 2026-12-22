@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * Run or install the Playwright browser E2E gate without writing to HOME.
+ * Run or install the merged real-DSH Playwright suite without writing to HOME.
  *
- * The wrapper rebuilds the Host and browser artifacts before running
- * Playwright, keeps the browser binary, Playwright cache and output under the
- * ignored `.temp/cache/` and `.temp/e2e/` directories, reports a missing
- * browser clearly instead of skipping silently, and forwards any extra
- * arguments to Playwright.
+ * The suite drives the HTTP-level Host tests and the Chromium UI specs against
+ * the same dedicated DSH installation. The wrapper rebuilds the Host and
+ * browser artifacts before running Playwright, keeps the browser binary and
+ * Playwright cache under the ignored `.temp/cache/` directory, lets the config
+ * place output in `.temp/dsh-test/artifacts`, reports a missing browser
+ * clearly instead of skipping silently, and forwards any extra arguments to
+ * Playwright.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -15,7 +17,7 @@ import { mkdir, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const cache = path.join(root, '.temp', 'cache')
 const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH ?? path.join(cache, 'ms-playwright')
 const runtime = path.join(cache, 'runtime')
@@ -52,8 +54,8 @@ async function main(): Promise<number> {
   if (!(await browserInstalled())) {
     console.error(
       [
-        `test:e2e: Playwright Chromium is not installed in ${browsers}.`,
-        'Run `pnpm e2e:install` once (network required) to download the pinned browser into',
+        `test:dsh: Playwright Chromium is not installed in ${browsers}.`,
+        'Run `pnpm test:dsh:install` once (network required) to download the pinned browser into',
         'the ignored .temp/cache/ms-playwright directory, or set PLAYWRIGHT_BROWSERS_PATH to',
         'an existing Playwright browser installation.',
       ].join('\n'),
@@ -67,7 +69,7 @@ async function main(): Promise<number> {
   })
   if (build.status !== 0) {
     console.error(
-      'test:e2e: building the Host and browser artifacts failed; Playwright did not run.',
+      'test:dsh: building the Host and browser artifacts failed; Playwright did not run.',
     )
     return build.status ?? 1
   }

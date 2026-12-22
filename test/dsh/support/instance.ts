@@ -1,5 +1,5 @@
 /**
- * node:test-friendly wrappers around the real-DSH instance API.
+ * Playwright-friendly wrappers around the real-DSH instance API.
  */
 import {
   type DshTestConfig,

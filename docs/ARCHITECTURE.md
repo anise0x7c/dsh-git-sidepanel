@@ -48,15 +48,12 @@ src/
     diff/                           diff panel, pure line rendering, stylesheet
 scripts/
   build.ts, css-modules-plugin.ts  esbuild targets/watch/read-only check; Lightning CSS adapter
-  contract-profiles.ts, contract/<profile>/, prepare-contract.ts, verify-contract.ts
-                                   supported DSH profile pins, locked templates, prepare/verify
-  dsh-test/{config,provision,instance}.ts
-                                   real-DSH environment validation, provisioning, isolated instance
-  e2e.ts                            Playwright wrapper with workspace browser cache
+  dsh-test/{config,provision,instance,run}.ts
+                                   real-DSH environment validation, provisioning, isolated instance,
+                                   Playwright runner with workspace browser cache
 test/
   *.test.ts, unit/, ui/             Host-route edge cases, tooling, pure unit and jsdom rendered-UI behavior
-  dsh/                              real-DSH Host integration specs and support
-  e2e/                              real-DSH Chromium specs and support
+  dsh/                              real-DSH Playwright suite: Host specs, Chromium specs and support
   support/                          failure/race doubles, fixtures, shared support, graph oracle
 ```
 
@@ -241,15 +238,13 @@ pnpm install --frozen-lockfile
 pnpm build
 pnpm check        # typecheck, Biome, test:run, build --check (does not rebuild)
 pnpm test         # build, then unit and jsdom UI tests
-pnpm test:dsh     # real-DSH Host integration (needs dedicated DSH and DSH_TEST_* below)
-pnpm e2e:install  # once: Chromium under .temp/cache/ms-playwright
-pnpm test:e2e     # rebuild artifacts, then real-DSH Chromium E2E
-node --import tsx scripts/prepare-contract.ts --profile 0.3
-DSH_ROOT="$PWD/.temp/dsh-contract/0.3" pnpm verify:contract --profile 0.3
+pnpm test:dsh         # real-DSH Host + Chromium UI suite (needs dedicated DSH, Chromium and DSH_TEST_* below)
+pnpm test:dsh:install # once: Chromium under .temp/cache/ms-playwright
 node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install root>
 ```
 
-- **Tests**: `node:test` across `test/*.test.ts`, `test/unit/*.test.ts` and `test/ui/*.test.ts`. Pure unit
+- **Tests**: `node:test` across `test/*.test.ts`, `test/unit/*.test.ts` and `test/ui/*.test.ts`, plus
+  Playwright Test for the real-DSH suite. Pure unit
   tests need no build, DOM or Git; portable Host-route tests use real temporary Git repositories and
   clean up in `after()`. They keep only edge cases, error paths and failure/race injection the real Host
   cannot be driven into; do not duplicate behavior covered by `test/dsh/*.test.ts`. jsdom rendered-UI tests mount the built bundle with real React 19 +
@@ -258,32 +253,25 @@ node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install ro
   `test/css-modules.test.ts` covers Lightning CSS compilation, scoping, `:global` and `composes`, and
   ref writes stay out of render. jsdom menu tests keep only the minimal recorder/capture seam and
   plugin pure logic; real Host menu gestures, ordering, disabled rows, focus restoration and native
-  Toasts live in `test/e2e/menus.spec.ts` and `test/e2e/panel.spec.ts`; `test/support/fixtures.ts`
+  Toasts live in `test/dsh/menus.spec.ts` and `test/dsh/panel.spec.ts`; `test/support/fixtures.ts`
   only supplies render inputs for jsdom tests.
-- **Real-DSH Host integration**: `test/dsh/*.test.ts` (`pnpm test:dsh`) runs `node:test`, with each test
-  file starting a dedicated real DSH 0.3.x instance, a `git-sidepanel-test` profile linking this checkout and
-  temporary Git repositories. It covers smoke loading, trust fence/admission, Sessions, repositories,
-  configuration, mutations, watching and output channels; see [Real-DSH test infrastructure](#real-dsh-test-infrastructure).
-- **E2E**: `@playwright/test` + real Chromium against the real DSH page, theme and menus, with each spec
-  starting its own dedicated DSH instance and temporary Git repositories. Coverage includes
-  DOM/focus/keyboard, real Git state, live tabs, themes, computed
-  layout/styles and reduced motion. Reports, traces and screenshots stay under `.temp/e2e/artifacts`; a
-  missing browser fails with the install command. CI runs it in its own Ubuntu job.
-- **Contract profile**: `scripts/contract/0.3/` commits `package.json` and `package-lock.json` for 0.3
-  only: DSH client registries `0.3.0-rc.4` with React/ReactDOM `19.3.1` and Zod `4.6.6`.
-  `prepare-contract.ts --profile 0.3` copies the template to `.temp/dsh-contract/0.3` and runs
-  `npm ci --ignore-scripts` with the npm cache under `.temp/cache/npm`. `verify-contract` needs an
-  explicit `--dsh-root` or `DSH_ROOT`, validates installed versions, renders registered components with
-  the profile's real React/ReactDOM and checks the 0.3 Host admission shape.
+- **Real-DSH suite**: `test/dsh/*.test.ts` and `test/dsh/*.spec.ts` (`pnpm test:dsh`) run under
+  Playwright Test, with each test file starting a dedicated real DSH 0.3.x instance, a
+  `git-sidepanel-test` profile linking this checkout and temporary Git repositories. The Host specs
+  cover smoke loading, trust fence/admission, Sessions, repositories, configuration, mutations,
+  watching and output channels; the Chromium specs drive the real DSH page, theme and menus, covering
+  DOM/focus/keyboard, real Git state, live tabs, themes, computed layout/styles and reduced motion; see
+  [Real-DSH test infrastructure](#real-dsh-test-infrastructure). Reports, traces and screenshots stay
+  under `.temp/dsh-test/artifacts`; a missing browser fails with the install command. CI runs the whole
+  suite in one Ubuntu job.
 - **CI**: `.github/workflows/check.yml` runs `pnpm build` + `pnpm check` on Ubuntu Node 24/26, Windows
-  Node 24 and macOS Node 24. Separate Ubuntu jobs run the 0.3 contract profile, the real-DSH Host
-  integration suite and real-DSH Playwright E2E; the real-DSH jobs provision a dedicated DSH 0.3.x copy
-  and set `DSH_TEST_INSTALL_DIR`/`DSH_TEST_HOME`. Failures block the run.
+  Node 24 and macOS Node 24. The real-DSH suite runs in one Ubuntu job; it provisions a dedicated DSH
+  0.3.x copy, installs the pinned Chromium and sets `DSH_TEST_INSTALL_DIR`/`DSH_TEST_HOME`. Failures
+  block the run.
 - **Release**: `prepublishOnly` runs `pnpm build && pnpm check`. Publishing is a manual `pnpm publish`
   (stable `X.Y.Z` under `latest`, previews `X.Y.Z-dev.N` under `dev`), followed by pushing `vX.Y.Z`;
-  `release.yml` reruns the 0.3 contract profile, build, check and notes composition, then creates or
-  refreshes the GitHub Release. No registry credentials live in CI; internal guides, source, tests and
-  maps never ship.
+  `release.yml` reruns the build, check and notes composition, then creates or refreshes the GitHub
+  Release. No registry credentials live in CI; internal guides, source, tests and maps never ship.
 
 ## Real-DSH test infrastructure
 
@@ -305,9 +293,9 @@ node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install ro
   `DSH_HOME` under `<DSH_TEST_HOME>/runs/<timestamp>-<random>`, a `git-sidepanel-test` profile linking
   this checkout, a `token`→cookie exchange, plugin RPC and DSH Remote API clients, and cleanup unless
   `DSH_TEST_KEEP=1`. `test/dsh/` uses it with temporary Git repositories under
-  `.temp/dsh-test/repos`; `test/e2e/` uses the same instance for Playwright against the real page.
-  Scratch layout is `.temp/dsh-test/{install,home,repos}` with per-run directories under
-  `<DSH_TEST_HOME>/runs`, plus `.temp/e2e/artifacts`.
+  `.temp/dsh-test/repos`; the Playwright Host and Chromium specs share the same instance helpers
+  against the real Host and page. Scratch layout is `.temp/dsh-test/{install,home,repos}` with
+  per-run directories under `<DSH_TEST_HOME>/runs`, plus `.temp/dsh-test/artifacts`.
 
 ## Adding code
 
@@ -317,7 +305,6 @@ node --import tsx scripts/dsh-test/provision.ts --bootstrap-from <dsh install ro
 - Take async guards from `panel/hooks/guards.ts`; keep an eye on errors, abort paths and stale-repository
   answers.
 - Add a component stylesheet beside it and shared primitives under `src/client/styles/`; verify visual
-  changes in `pnpm test:e2e`.
+  changes in `pnpm test:dsh`.
 - Extend shared DTOs and validate Host inputs before adding an RPC operation; run `pnpm build && pnpm check`,
-  plus the 0.3 contract profile and the real-DSH Host integration/E2E suites when registration or menu
-  boundaries change.
+  plus the real-DSH suite when registration or menu boundaries change.

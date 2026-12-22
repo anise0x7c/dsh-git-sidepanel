@@ -19,20 +19,15 @@ pnpm install --frozen-lockfile  # Linux sandbox prefix: XDG_RUNTIME_DIR="$PWD/.t
 pnpm build                      # generate index.js and client.js (ignored by Git)
 pnpm check                      # typecheck, Biome, node:test, build freshness (read-only)
 pnpm test                       # build, then run the portable test suite
-pnpm test:dsh                   # real-DSH Host integration (needs dedicated DSH, see below)
-pnpm e2e:install                # once: Chromium into .temp/cache/ms-playwright
-pnpm test:e2e                   # rebuild artifacts, then real-DSH Chromium E2E
-pnpm verify:contract --profile 0.3   # needs --dsh-root <path> or DSH_ROOT
+pnpm test:dsh                   # real-DSH Host + Chromium UI suite (needs dedicated DSH, see below)
+pnpm test:dsh:install           # once: Chromium into .temp/cache/ms-playwright
 ```
 
-`pnpm check` never rebuilds, so run `pnpm build` first. After a registration,
-context-menu or Slot change, prepare the 0.3 profile with
-`node --import tsx scripts/prepare-contract.ts --profile 0.3` and point
-`DSH_ROOT` at `.temp/dsh-contract/0.3`. Report a check you could not run as
-unverified.
+`pnpm check` never rebuilds, so run `pnpm build` first. Report a check you could
+not run as unverified.
 
-`pnpm test:dsh` and `pnpm test:e2e` run against a dedicated real DSH 0.3.x
-installation and need `DSH_TEST_INSTALL_DIR` (dedicated read-only 0.3.x copy
+`pnpm test:dsh` runs against a dedicated real DSH 0.3.x
+installation and needs `DSH_TEST_INSTALL_DIR` (dedicated read-only 0.3.x copy
 containing `node_modules/@deepseek-ai/dsh/lib/bin.js`) and `DSH_TEST_HOME`
 (dedicated data root). Provision a copy from an existing installation; the
 source is only read and the default destination is `<DSH_TEST_HOME>/../install`:
@@ -49,7 +44,7 @@ installation or `~/.dsh`. Optional variables are `DSH_TEST_NODE` (or
 `DSH_NODE_EXECUTABLE`), `DSH_TEST_KEEP=1`,
 `DSH_TEST_STARTUP_TIMEOUT_MS` and `DSH_TEST_STOP_TIMEOUT_MS`. Keep scratch
 output under `.temp/` (`.temp/cache/`, `.temp/dsh-test/{install,home,repos}` with
-per-run directories under `<DSH_TEST_HOME>/runs`, `.temp/e2e/`).
+per-run directories under `<DSH_TEST_HOME>/runs`, `.temp/dsh-test/artifacts`).
 
 ## Code conventions
 
@@ -78,7 +73,9 @@ per-run directories under `<DSH_TEST_HOME>/runs`, `.temp/e2e/`).
 
 ## Tests
 
-- Use `node:test`; do not add another test runner. The suite has four layers:
+- The portable and jsdom suites use `node:test`; the real-DSH suite uses
+  Playwright Test (`@playwright/test`) with real Chromium. The suite has three
+  layers:
   - **Pure unit:** no build, DOM or Git process. Portable Host-route tests run the
     route in-process with real temporary Git repositories and clean up in
     `after()`. They keep only edge cases, error paths and failure/race injection
@@ -91,23 +88,21 @@ per-run directories under `<DSH_TEST_HOME>/runs`, `.temp/e2e/`).
     driven into the state on demand; do not fake React state or use doubles to
     replace real Host behavior. jsdom menu tests keep only the minimal
     recorder/capture seam and plugin pure logic; real Host menu gestures,
-    ordering, disabled rows, focus restoration and native Toasts are covered by
-    `test/e2e/menus.spec.ts` and `test/e2e/panel.spec.ts`.
+    ordering, disabled rows, focus restoration and native Toasts are covered in
+    `test/dsh/menus.spec.ts` and `test/dsh/panel.spec.ts`.
     `test/support/fixtures.ts` only supplies render inputs for jsdom tests.
-  - **Real-DSH Host integration:** `test/dsh/*.test.ts` (`pnpm test:dsh`) runs
-    `node:test`, with each test file starting its own dedicated real DSH 0.3.x
-    instance, a `git-sidepanel-test` profile linking this checkout, and real
-    temporary Git repositories cleaned up in `after()`. It needs the required
-    dedicated-DSH variables above and must run after `pnpm build`.
-  - **Real-DSH end-to-end:** `test/e2e/*.spec.ts` (`pnpm test:e2e`) drives the
-    real DSH page, theme and menus in Playwright with real Chromium; each spec
-    starts its own dedicated DSH instance and temporary Git repositories. Cover
+  - **Real-DSH suite:** `test/dsh/*.test.ts` and `test/dsh/*.spec.ts`
+    (`pnpm test:dsh`) run under Playwright Test, with each test file starting its
+    own dedicated real DSH 0.3.x instance, a `git-sidepanel-test` profile
+    linking this checkout, and real temporary Git repositories cleaned up in
+    `afterAll()`. The `.test.ts` files drive the Host routes over HTTP; the
+    `.spec.ts` files drive the real DSH page, theme and menus in Chromium. Cover
     layout, computed styles, hover/focus, reduced motion and native
-    interactions there instead of grepping CSS; CSS Module compilation stays in
-    `test/css-modules.test.ts`.
-- Contract profile `0.3` lives in `scripts/contract/0.3/` as committed
-  `package.json` and `package-lock.json` templates; update the profile and its
-  lockfile together. Keep scripts and tests working on Linux, Windows and macOS.
+    interactions in the browser specs instead of grepping CSS; CSS Module
+    compilation stays in `test/css-modules.test.ts`. The suite needs the
+    dedicated-DSH variables above and Chromium (`pnpm test:dsh:install`);
+    `pnpm test:dsh` rebuilds the artifacts before starting Playwright. Keep
+    scripts and tests working on Linux, Windows and macOS.
 - Prefer a failing regression test first, and do not weaken behavioral assertions.
   Do not commit, push or bump versions unless explicitly asked.
 

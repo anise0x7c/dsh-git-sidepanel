@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { test } from '@playwright/test'
 import type {
   GraphReferences,
   HistoryResult,
@@ -142,11 +142,11 @@ async function openRepoSession(
   return { sessionId, repoId: await repoIdFor(sessionId, root), root }
 }
 
-before(async () => {
+test.beforeAll(async () => {
   dsh = await startDsh()
 })
 
-after(async () => {
+test.afterAll(async () => {
   const instance = dsh
   await instance?.stop()
   if (instance !== undefined) {

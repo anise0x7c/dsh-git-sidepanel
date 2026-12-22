@@ -41,7 +41,7 @@ async function commitEmpty(repo: string, message: string): Promise<void> {
 
 async function bareRemote(name: string): Promise<string> {
   const directory = await mkdtemp(join(tmpRoot, `${name}-`))
-  await git(directory, 'init', '-q', '--bare')
+  await git(directory, 'init', '-q', '--bare', '-b', 'main')
   return directory
 }
 

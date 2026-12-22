@@ -16,9 +16,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, type Locator, type Page, type Request, test } from '@playwright/test'
-import { createGitRepo } from '../dsh/support/git-repo.ts'
-import { type DshTestInstance, startDsh } from '../dsh/support/instance.ts'
-import { openDshPage, openGitPanel } from '../dsh/support/page.ts'
+import { createGitRepo } from './support/git-repo.ts'
+import { type DshTestInstance, startDsh } from './support/instance.ts'
+import { openDshPage, openGitPanel } from './support/page.ts'
 
 let dsh: DshTestInstance
 

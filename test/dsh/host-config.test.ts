@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { after, before, test } from 'node:test'
+import { test } from '@playwright/test'
 import type { AiCommitModelsResult, AiCommitPromptPreview } from '../../src/shared/git.ts'
 import {
   cleanupDshTest,
@@ -31,7 +31,7 @@ function requireDsh(): DshTestInstance {
   return dsh
 }
 
-before(async () => {
+test.beforeAll(async () => {
   const env: NodeJS.ProcessEnv = { ...process.env }
   delete env.DEEPSEEK_API_KEY
   const current = await startDsh({ env })
@@ -49,7 +49,7 @@ before(async () => {
   repoId = containingRepository(await discoverRepositories(current, sessionId)).repoId
 })
 
-after(async () => {
+test.afterAll(async () => {
   await cleanupDshTest(dsh, repos)
 })
 

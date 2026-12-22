@@ -10,8 +10,8 @@ import { execFile as execFileCallback, spawn } from 'node:child_process'
 import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
 import { devNull, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
+import { test } from '@playwright/test'
 import { MAX_GRAPH_COMMITS, MAX_HISTORY_COMMITS } from '../../src/host/git/history.ts'
 import { MAX_DESCENDANT_DEPTH, MAX_REPOSITORIES } from '../../src/host/repositories.ts'
 import type {
@@ -131,7 +131,7 @@ function requireCommit(history: HistoryResult, oid: string): CommitSummary {
   return commit
 }
 
-before(async () => {
+test.beforeAll(async () => {
   const current = await startDsh()
   dsh = current
   await waitForPlugin(current)
@@ -193,7 +193,7 @@ before(async () => {
   opsRepoId = containingRepository(await discoverRepositories(current, opsSession)).repoId
 })
 
-after(async () => {
+test.afterAll(async () => {
   await cleanupDshTest(dsh, repos, tempRoots)
 })
 

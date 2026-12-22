@@ -1,6 +1,5 @@
 /**
- * Real-DSH end-to-end coverage for the host context menus and the operations
- * they start.
+ * Real-DSH coverage for the host context menus and the operations they start.
  *
  * The plugin's pure menu resolution and its own dropdowns stay covered in
  * jsdom; these tests drive the published DSH context-menu registry, pointer and
@@ -10,9 +9,9 @@
 
 import path from 'node:path'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { type DshTestInstance, startDsh } from '../dsh/support/instance.ts'
-import { openDshPage, openGitPanel } from '../dsh/support/page.ts'
-import { expectNoClientErrors, scopedClass, trackPage, trackRpc } from './support/page.ts'
+import { type DshTestInstance, startDsh } from './support/instance.ts'
+import { openDshPage, openGitPanel } from './support/page.ts'
+import { expectNoClientErrors, scopedClass, trackPage, trackRpc } from './support/ui-page.ts'
 import {
   commitAll,
   createTempRoot,
@@ -22,7 +21,7 @@ import {
   readRepoFile,
   removeTempRoot,
   writeRepoFile,
-} from './support/repo.ts'
+} from './support/ui-repo.ts'
 
 let dsh: DshTestInstance
 

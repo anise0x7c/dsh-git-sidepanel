@@ -23,8 +23,8 @@ import {
 } from 'node:fs/promises'
 import { devNull, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
+import { test } from '@playwright/test'
 import type {
   CheckoutRefResult,
   CheckoutResult,
@@ -184,11 +184,11 @@ async function statusOf(sessionId: string, repoId: string): Promise<StatusResult
   return ok<StatusResult>('status', sessionId, { repoId })
 }
 
-before(async () => {
+test.beforeAll(async () => {
   dsh = await startDsh()
 })
 
-after(async () => {
+test.afterAll(async () => {
   const instance = dsh
   await instance?.stop()
   if (instance !== undefined) {

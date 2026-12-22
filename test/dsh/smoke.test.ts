@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { after, test } from 'node:test'
+import { test } from '@playwright/test'
 import type { RepositoriesResult, StatusResult } from '../../src/shared/git.ts'
 import { createGitRepo, type GitRepo } from './support/git-repo.ts'
 import { type DshTestInstance, startDsh } from './support/instance.ts'
@@ -19,7 +19,7 @@ import { type DshTestInstance, startDsh } from './support/instance.ts'
 let instance: DshTestInstance | undefined
 let repo: GitRepo | undefined
 
-after(async () => {
+test.afterAll(async () => {
   await repo?.dispose()
   await instance?.stop()
 })
@@ -83,10 +83,10 @@ function extractBootPayload(html: string): {
   }
 }
 
-test('real DSH loads dsh-git-sidepanel and serves its guarded RPC routes', async (t) => {
+test('real DSH loads dsh-git-sidepanel and serves its guarded RPC routes', async () => {
   const dsh = await startDsh()
   instance = dsh
-  t.diagnostic(
+  console.log(
     `DSH ${dsh.dshVersion} ready in ${dsh.startupMs}ms at ${dsh.baseUrl} (run ${dsh.runDir})`,
   )
   assert.match(dsh.baseUrl, /^http:\/\/127\.0\.0\.1:\d+$/)
@@ -209,7 +209,7 @@ test('real DSH loads dsh-git-sidepanel and serves its guarded RPC routes', async
   assert.equal(anonymousPage.status, 401)
 
   // Cleanup: the instance stops, its run directory disappears and its process
-  // exits. The `after()` hook repeats cleanup idempotently on failure paths.
+  // exits. The `test.afterAll()` hook repeats cleanup idempotently on failure paths.
   await gitRepo.dispose()
   assert.equal(existsSync(gitRepo.dir), false, 'temporary repository removed')
   await dsh.stop()

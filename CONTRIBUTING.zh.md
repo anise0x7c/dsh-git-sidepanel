@@ -12,18 +12,15 @@ issue，而不是直接交成品补丁。
 ## 环境与命令
 
 使用 Node ≥ 24.21 以及 `packageManager` 锁定的 pnpm。所有临时输出放在被忽略的 `.temp/` 下（缓存与浏览器在
-`.temp/cache/`，专用真实 DSH 安装、数据与运行文件在 `.temp/dsh-test/`，Playwright 输出在 `.temp/e2e/`）。在 DSH 的 Linux `workspace-write` 沙箱下，安装命令前加 `XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`。
+`.temp/cache/`，专用真实 DSH 安装、数据、运行文件与 Playwright 输出在 `.temp/dsh-test/`）。在 DSH 的 Linux `workspace-write` 沙箱下，安装命令前加 `XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`。
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build          # 生成 index.js、client.js 与本地 source map（被忽略）
 pnpm check          # 类型检查、Biome、node:test、构建新鲜度（只读）
 pnpm test           # 先构建，再跑便携测试套件
-pnpm test:dsh       # 真实 DSH Host 集成测试（需要专用 DSH）
-pnpm e2e:install    # 一次：把 Playwright Chromium 安装到 .temp/cache/ms-playwright
-pnpm test:e2e       # 重建产物，再运行真实 DSH Chromium E2E
-node --import tsx scripts/prepare-contract.ts --profile 0.3
-DSH_ROOT="$PWD/.temp/dsh-contract/0.3" pnpm verify:contract --profile 0.3
+pnpm test:dsh       # 真实 DSH Host 与 Chromium UI 套件（需要专用 DSH 与 Chromium）
+pnpm test:dsh:install  # 一次：把 Playwright Chromium 安装到 .temp/cache/ms-playwright
 ```
 
 `pnpm check` 不会重建，先运行 `pnpm build`；生成的入口与 source map 被 Git 忽略，切勿手改。
@@ -33,11 +30,7 @@ DSH_ROOT="$PWD/.temp/dsh-contract/0.3" pnpm verify:contract --profile 0.3
 `<DSH_TEST_HOME>/../install`（`--install`、`--home` 与 `--force` 可覆盖）。变量缺失、版本不在 0.3.x 范围，
 或路径指向日常安装或 `~/.dsh` 时会明确失败并给出 provision 说明，绝不回退或静默跳过。可选变量为
 `DSH_TEST_NODE`（或 `DSH_NODE_EXECUTABLE`）、`DSH_TEST_KEEP=1`、`DSH_TEST_STARTUP_TIMEOUT_MS` 与
-`DSH_TEST_STOP_TIMEOUT_MS`。两个套件都加载构建产物；`pnpm test:dsh` 需先运行 `pnpm build`，
-`pnpm test:e2e` 会在启动 Playwright 前自行重建。`pnpm verify:contract` 必须显式传入 `--dsh-root <路径>` 或设置 `DSH_ROOT`，
-不会猜测安装位置；`prepare-contract.ts` 把 `scripts/contract/0.3/` 中提交的模板复制到
-`.temp/dsh-contract/0.3` 并运行 `npm ci`。动到注册、上下文菜单或 Slot 契约时运行 0.3 profile，跑不了的
-检查要说明，不能写成已验证。
+`DSH_TEST_STOP_TIMEOUT_MS`。`pnpm test:dsh` 会在启动 Playwright 前自行重建产物。
 
 ## 改动放在哪里
 
@@ -58,31 +51,29 @@ DSH_ROOT="$PWD/.temp/dsh-contract/0.3" pnpm verify:contract --profile 0.3
 
 ## 测试
 
-单元、宿主与渲染 UI 测试只用 `node:test`——不要引入另一个测试框架。纯单元测试不依赖构建、DOM 或 Git；
+便携与 jsdom 测试使用 `node:test`，真实 DSH 套件使用 Playwright Test（`@playwright/test`）与真实 Chromium。
+纯单元测试不依赖构建、DOM 或 Git；
 路由测试使用真实的临时 Git 仓库，并在 `after()` 清理。优先先写会失败的回归测试，不要为了让改动通过而弱化行为
 断言。进程内路由测试只保留真实 Host 无法按需触发的边界、错误路径与失败/竞态注入，不重复
-`test/dsh` 已覆盖的行为。测试分为四层：
+`test/dsh` 已覆盖的行为。测试分为三层：
 
 - **纯单元**测试覆盖规则，不依赖构建、DOM 或 Git 进程。
 - **jsdom 渲染 UI** 在 `test/ui/*.test.ts` 中通过真实 jsdom 文档、真实 React 19 与 ReactDOM
   （`createRoot`、`act`）挂载构建产物。断言角色、ARIA、焦点与 DOM 结果；扩展共享支持代码，不要伪造
   React 状态。保留替身只用于注入真实 Host 无法按需触发的确定性失败与竞态，不能用来替代真实 Host
   行为。jsdom 菜单测试只保留最小 recorder/capture seam 与插件纯逻辑；宿主菜单手势、排序、禁用、
-  焦点恢复与原生 Toast 由 `test/e2e/menus.spec.ts` 与 `test/e2e/panel.spec.ts` 覆盖。
+  焦点恢复与原生 Toast 由 `test/dsh/menus.spec.ts` 与 `test/dsh/panel.spec.ts` 覆盖。
   `test/support/fixtures.ts` 只提供 jsdom 渲染输入。
-- **真实 DSH Host 集成** 在 `test/dsh/*.test.ts`（`pnpm test:dsh`）中用 `node:test` 针对每次运行启动的
-  专用真实 DSH 0.3.x 实例、链接本检出目录的 `git-sidepanel-test` profile 与临时 Git 仓库运行。它需要
-  上述 `DSH_TEST_INSTALL_DIR`、`DSH_TEST_HOME` 与构建后的产物。
-- **真实 DSH 端到端** 在 Playwright `test/e2e/*.spec.ts` 中用真实 Chromium 驱动真实 DSH 页面、主题与
-  菜单，辅助文件在 `test/e2e/support/{page,repo}.ts`。每个 spec 各自启动专用的真实 DSH 实例与临时 Git
-  仓库。`pnpm test:e2e` 先重建产物，把输出留在 `.temp/e2e/artifacts`，缺少 Chromium 时给出安装命令并
-  失败。不要用文本匹配检查作者编写或生成的 CSS；CSS Module 编译由
-  `test/css-modules.test.ts` 覆盖。
-- `0.3` 契约 profile 用提交的 `scripts/contract/0.3/package.json` 与 `package-lock.json` 锁定受支持的
-  0.3 DSH 线，绝不手工解析版本。`verify:contract` 用该 profile 的真实 React/ReactDOM 渲染已注册组件，
-  并检查 0.3 Host 的准入形状。CI 在 Ubuntu（Node 24/26）、Windows 与 macOS（Node 24）运行
-  `pnpm build && pnpm check`，并在 Ubuntu 运行 0.3 契约 job、真实 DSH Host 集成与浏览器 E2E；脚本与
-  测试要能在三个平台运行。
+- **真实 DSH 套件** 在 `test/dsh/`（`pnpm test:dsh`）中由 Playwright Test 运行，每个测试文件各自启动
+  专用的真实 DSH 0.3.x 实例、链接本检出目录的 `git-sidepanel-test` profile 与临时 Git 仓库，并在
+  `afterAll()` 清理。`*.test.ts` 通过 HTTP 驱动 Host 路由；`*.spec.ts` 在真实 Chromium 中驱动真实
+  DSH 页面、主题与菜单，浏览器辅助文件在 `test/dsh/support/{page,ui-page,ui-repo}.ts`。它需要上述
+  `DSH_TEST_INSTALL_DIR`、`DSH_TEST_HOME` 与 Chromium（`pnpm test:dsh:install`）。`pnpm test:dsh`
+  先重建产物，把输出留在 `.temp/dsh-test/artifacts`，缺少 Chromium 时给出安装命令并失败。不要用
+  文本匹配检查作者编写或生成的 CSS；CSS Module 编译由 `test/css-modules.test.ts` 覆盖。
+
+CI 在 Ubuntu（Node 24/26）、Windows 与 macOS（Node 24）运行 `pnpm build && pnpm check`，并在 Ubuntu
+运行真实 DSH 套件；脚本与测试要能在三个平台运行。
 
 ## 安全与隐私
 
@@ -106,9 +97,8 @@ DSH_ROOT="$PWD/.temp/dsh-contract/0.3" pnpm verify:contract --profile 0.3
 - 提交信息用 Conventional Commits，主语用祈使句，例如
   `feat(panel): add a More actions menu to the branch toolbar`；基于 `main` 变基，不要改版本号或推 tag。
   审阅前 CI 必须全绿；AI 辅助的工作必须按 [AI-DECLARATION.md](AI-DECLARATION.md) 声明，机器翻译的指南必须通读。
-- 打开 PR 之前：用 `pnpm build` 重新生成产物；`pnpm check` 通过；动过边界时 0.3 契约 profile 通过；改到
-  Host 路由时 `pnpm test:dsh` 通过，改到交互、焦点或样式契约时 Playwright E2E 通过；中英文 README、
-  项目 spec 与 `CHANGELOG.md` 都与代码一致。
+- 打开 PR 之前：用 `pnpm build` 重新生成产物；`pnpm check` 通过；改到 Host 路由、交互、焦点或
+  样式契约时 `pnpm test:dsh` 通过；中英文 README、项目 spec 与 `CHANGELOG.md` 都与代码一致。
 
 ## 发版
 
@@ -118,9 +108,9 @@ DSH_ROOT="$PWD/.temp/dsh-contract/0.3" pnpm verify:contract --profile 0.3
   分支，改动落在短命分支上，合并后删除。
 - **正式版用 `X.Y.Z`。** 在同一个改动里更新 `version` 与 [CHANGELOG.md](CHANGELOG.md)，重新生成被忽略的产物，
   手动 `pnpm publish`（`prepublishOnly` 会运行 `pnpm build && pnpm check`），再推送 `vX.Y.Z`。
-  [Release workflow](.github/workflows/release.yml) 会对锁定的 0.3 profile 重跑契约检查、构建与 `pnpm check`，
-  然后用该版本的 changelog 段落创建 GitHub Release；门禁或契约检查失败会中止。不要手动创建 release。改变分发
-  内容时同步更新 [LICENSE](LICENSE) 与 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+  [Release workflow](.github/workflows/release.yml) 会重跑构建与 `pnpm check`，然后用该版本的
+  changelog 段落创建 GitHub Release；门禁失败会中止。不要手动创建 release。改变分发内容时同步更新
+  [LICENSE](LICENSE) 与 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 - **预览版用 `X.Y.Z-dev.N`**，手动 `pnpm publish --tag dev` 发布并打上 `vX.Y.Z-dev.N` tag；工作流会把它标为
   pre-release。`latest` 始终指向最新正式版——每次发布后用 `npm dist-tag ls dsh-git-sidepanel` 确认；不要给
   已发布的版本重打 tag 或重新发布，递增 `N` 即可。工作流不需要 npm 凭据；重试时从 Actions 页面针对已有 tag

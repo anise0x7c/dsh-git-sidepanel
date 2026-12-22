@@ -4,7 +4,7 @@
  * These are pure route-registration contracts: no HTTP, DOM or Git process.
  * The WebServer enforces each route's `auth: 'required'` policy itself; the
  * handler no longer consults Connection, and the local trust fence is covered
- * by the real loopback route tests and the contract profile.
+ * by the real loopback route tests and the real-DSH Host integration suite.
  */
 
 import assert from 'node:assert/strict'

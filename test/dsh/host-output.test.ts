@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { realpath, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { after, before, test } from 'node:test'
+import { test } from '@playwright/test'
 import type {
   CommitResult,
   OutputResult,
@@ -89,11 +89,11 @@ function assertBoundedLines(entries: OutputResult['entries']): void {
   }
 }
 
-before(async () => {
+test.beforeAll(async () => {
   dsh = await startDsh()
 })
 
-after(async () => {
+test.afterAll(async () => {
   const instance = dsh
   await instance?.stop()
   if (instance !== undefined) {
