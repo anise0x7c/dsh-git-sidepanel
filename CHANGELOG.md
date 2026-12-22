@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.7.1
 - Declare no versioning rules or compatibility promise for version numbers.
 - Require DSH 0.3 and React 19.
 - Show renames in the diff tab and stage, unstage or discard them by original path.
