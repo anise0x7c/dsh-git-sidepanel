@@ -6,9 +6,11 @@ development dependencies or a compilation step. The build SHALL generate those
 entries and their source maps; Git SHALL not track them, a source checkout
 SHALL be built before DSH loads it, and the published package SHALL carry the
 entries without source maps or a source-map link. The package SHALL include
-the user-facing READMEs, screenshots, icon, locale metadata, license and
-third-party notices, and SHALL not include source, tests, source maps or
-internal guides such as `docs/` and `.spec-driven-dev/`.
+the user-facing READMEs, screenshots, localized plugin detail documents and
+their preview images, icon, locale metadata, license and third-party notices,
+and SHALL not include source, tests, source maps or internal contributor
+guides such as `docs/ARCHITECTURE.md`, `docs/STYLE.md` and
+`.spec-driven-dev/`.
 
 The plugin SHALL ship its own license and a third-party notices document that
 names every contained or derived component, its license and copyright holder,

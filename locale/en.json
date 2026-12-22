@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Git source control",
-    "description": "A Code OSS-style Git sidebar in the right Sidebar: review changes, stage and unstage files, commit, inspect unified diffs, follow the commit graph, and synchronize with and manage remotes."
+    "description": "A Code OSS-style Git sidebar in the right Sidebar for reviewing changes, committing, inspecting diffs and managing branches, remotes and history.",
+    "detail": "docs/DETAIL.md"
   }
 }

@@ -10,8 +10,9 @@
 
 `pnpm build` generates both entries and their source maps; Git ignores them. The npm package ships the
 JavaScript entries without maps or a map link, plus `cordis.patch.yml`, `icon.svg`, `locale/*.json`, both
-READMEs and their `assets/` images, `LICENSE` and `THIRD-PARTY-NOTICES.md`. It excludes source, tests,
-internal guides (`docs/`, `.spec-driven-dev/`), scripts and source maps.
+READMEs and their `assets/` images, the localized plugin detail documents and preview images under
+`docs/`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. It excludes source, tests, internal contributor guides
+(`docs/ARCHITECTURE.md`, `docs/STYLE.md`, `.spec-driven-dev/`), scripts and source maps.
 
 ## Directory map
 

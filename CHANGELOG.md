@@ -3,6 +3,11 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+- Show a compact localized vector cover preview on the plugin details page instead of the README.
+- Keep the plugin description to one concise sentence.
+- Restore the plugin market's cover and screenshot metadata.
+
 ## 1.7.1
 - Declare no versioning rules or compatibility promise for version numbers.
 - Require DSH 0.3 and React 19.
