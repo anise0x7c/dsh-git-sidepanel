@@ -24,8 +24,8 @@
  * message.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { sanitizeFailureText } from '../shared/failure-text.ts'
 import type { OutputChannel, OutputEntry, OutputLevel, OutputResult } from '../shared/git.ts'
-import { sanitizeFailureText } from './failure-text.ts'
 
 /** Entries each channel retains before discarding the oldest. */
 export const MAX_OUTPUT_ENTRIES = 1_000

@@ -31,8 +31,9 @@ chunk 变化会改变写入 `client.js` 的摘要，因此陈旧页面需要重�
 
 ## 改动放在哪里
 
-宿主与 Git 操作在 `src/host/`，浏览器代码在 `src/client/`，线上契约在 `src/shared/`。移动跨模块逻辑前先读
-[架构说明](docs/ARCHITECTURE.md)，尤其是[目录地图](docs/ARCHITECTURE.md#directory-map)与
+宿主与 Git 操作在 `src/host/`，浏览器代码在 `src/client/`，仅类型的线上契约与纯运行时共享模块
+（如有界失败文案脱敏）在 `src/shared/`。移动跨模块逻辑前先读[架构说明](docs/ARCHITECTURE.md)，
+尤其是[目录地图](docs/ARCHITECTURE.md#directory-map)与
 [依赖方向](docs/ARCHITECTURE.md#dependency-direction)。用户可见行为写进[项目 spec](.spec-driven-dev/dsh-git-sidepanel/spec.md) 与 README。
 
 ## 代码约定

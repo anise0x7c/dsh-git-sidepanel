@@ -1,6 +1,6 @@
 # Architecture
 
-`dsh-git-sidepanel` is one DSH bundle with two runtime halves and shared **type-only** wire contracts:
+`dsh-git-sidepanel` is one DSH bundle with two runtime halves and shared code under `src/shared/`:
 
 - **Host**: `src/host-entry.ts` + `src/host/**`, bundled to Node ESM `index.js`.
 - **Browser**: `src/client-entry.ts` + `src/client/**`, bundled to the wrapped DSH entry artifact
@@ -8,6 +8,9 @@
   `client.settings.js`. React stays external and comes from the platform.
 - **Wire types**: `src/shared/git.ts`; type-only imports disappear from both builds, so the browser never
   imports Host execution code.
+- **Shared runtime**: `src/shared/failure-text.ts` is a pure, Node/DOM-free bounded redaction module
+  bundled into each half. The Host passes options such as `root`, `sensitivePaths` and `maxLines`; the
+  browser uses defaults. Neither half imports the other at runtime.
 
 `pnpm build` generates both entries, the three browser chunks and their source maps; Git ignores them.
 The npm package ships the JavaScript entries and chunks without maps or a map link, plus
@@ -20,7 +23,9 @@ excludes source, tests, internal contributor guides (`docs/ARCHITECTURE.md`, `do
 
 ```text
 src/
-  host-entry.ts, shared/git.ts    guarded routes/envelopes; type-only wire DTOs
+  host-entry.ts                    guarded routes/envelopes
+  shared/git.ts                    type-only wire DTOs
+  shared/failure-text.ts           pure bounded failure-text redaction bundled into both halves
   host/
     context.ts, config.ts, session.ts, validation.ts, rpc.ts
                                    structural DSH types, schemastery Config,
@@ -33,7 +38,7 @@ src/
                                    status/history/diff parsing, ignore rules, cached sync state
     repositories.ts, repository-directory.ts    filesystem discovery and per-instance authenticated repository identities
     watch/{classify,registry}.ts   pure event classification and shared per-repository watchers
-    output.ts, failure-text.ts, errors.ts, request-signal.ts    Session-keyed logs, redaction, typed failures, cancellation
+    output.ts, errors.ts, request-signal.ts    Session-keyed logs, typed failures, cancellation
     ai-commit-{settings,models}.ts, suggest.ts                  AI settings, model routes, prompt/streaming
   client-entry.ts                   browser exports only
   client/
@@ -62,11 +67,12 @@ test/
 
 ## Dependency direction
 
-- Host and browser code never import each other at runtime; `src/shared/` is imported type-only. Pure
-  client modules (`git/format`, `git/list`, `git/tree`, `git/repository-tree`, `git/graph`, `menu/anchor`,
-  `panel/split`, `panel/scroll`, `panel/autosize`, `panel/change-*`, `panel/picker-filter`,
-  `panel/repository-tree-state`, command tables, dialog vocabularies) import no React, no `ctx` and no
-  request layer.
+- Host and browser code never import each other at runtime. `src/shared/git.ts` is imported type-only;
+  `src/shared/failure-text.ts` is a pure, Node/DOM-free runtime module bundled independently into each
+  half (the Host supplies options, the browser uses defaults). Pure client modules (`git/format`,
+  `git/list`, `git/tree`, `git/repository-tree`, `git/graph`, `menu/anchor`, `panel/split`, `panel/scroll`,
+  `panel/autosize`, `panel/change-*`, `panel/picker-filter`, `panel/repository-tree-state`, command tables,
+  dialog vocabularies) import no React, no `ctx` and no request layer.
 - Views render and dispatch; hooks own requests and state; only `data/caller.ts` calls `fetch`. The Host
   validates untrusted request fields at the boundary instead of relying on TypeScript types.
 - The trust fence, body reader, Session resolution, failure text and request-signal

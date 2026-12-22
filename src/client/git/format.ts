@@ -4,9 +4,9 @@
  * it directly.
  */
 
+import { sanitizeFailureText } from '../../shared/failure-text.ts'
 import type { ChangeEntry, Failure } from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
-import { sanitizeFailureText } from './failure-text.ts'
 
 /**
  * Reference family, as Code OSS's Git extension classifies a decoration:

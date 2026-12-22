@@ -6,9 +6,10 @@
  * than ordinary repository reads: a timeout maps to `remote-timeout`, while
  * spawn, output-limit and ordinary exit failures use the shared classification.
  */
+
+import { sanitizeFailureText } from '../../shared/failure-text.ts'
 import type { RemoteInfo } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
-import { sanitizeFailureText } from '../failure-text.ts'
 import { gitExitCode, gitFailure, gitOrThrow, runGit } from './exec.ts'
 
 /** Bound for one network-facing Git command. */

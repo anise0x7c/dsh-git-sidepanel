@@ -7,7 +7,11 @@ import assert from 'node:assert/strict'
 import { chmod, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { MAX_FAILURE_TEXT } from '../src/host/failure-text.ts'
+import {
+  MAX_FAILURE_TEXT,
+  redactSensitiveText,
+  sanitizeFailureText,
+} from '../src/shared/failure-text.ts'
 import type { RepositoriesResult, StatusResult } from '../src/shared/git.ts'
 import { git, makeTempDir, makeTempRoot, removeTempRoot, write } from './support/git-repo.ts'
 import { call, HEALTH_PATH, type RpcResult, sendRpc, startHost, withHost } from './support/host.ts'
@@ -310,6 +314,32 @@ test('option-shaped inputs are rejected before Git can treat them as options', a
     assert.equal((await git(repo, 'status', '--porcelain')).trim(), '')
     await assert.rejects(stat(join(repo, 'cloned')))
   })
+})
+
+test('shared failure text redacts by default and honors explicit options', () => {
+  assert.equal(sanitizeFailureText('  \n '), '')
+  assert.equal(
+    redactSensitiveText('token https://u:p@h/r?api_key=x&view=1'),
+    'token https://***@h/r?view=1',
+  )
+  assert.equal(
+    sanitizeFailureText(
+      'fatal: https://alice:secret@example.test/r.git?token=t&keep=1 at /srv/file.ts',
+    ),
+    'fatal: https://***@example.test/r.git?keep=1 at <path>',
+  )
+  assert.equal(sanitizeFailureText('one\ntwo\nthree\nfour\nfive'), 'one\ntwo\nthree\nfour\n…')
+  assert.equal(sanitizeFailureText('one\ntwo\nthree', { maxLines: 2 }), 'one\ntwo\n…')
+  const bounded = Array.from(sanitizeFailureText('y'.repeat(100), { maxLength: 40 }))
+  assert.equal(bounded.length, 40)
+  assert.equal(bounded.at(-1), '…')
+  assert.equal(
+    sanitizeFailureText(
+      'at /tmp/work/repo/src/a.ts and /tmp/work/private/key.txt and /tmp/work/repo',
+      { root: '/tmp/work/repo', sensitivePaths: ['/tmp/work/private/key.txt'] },
+    ),
+    'at src/a.ts and <path> and <repository>',
+  )
 })
 
 test('remote URLs are redacted for display without changing stored configuration', async () => {

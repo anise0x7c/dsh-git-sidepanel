@@ -1,12 +1,15 @@
 /**
- * Bounded, credential- and path-safe text shared by Host failures, logs and
- * browser responses.
+ * Bounded, credential- and path-safe failure text shared by the Host and
+ * browser bundles.
+ *
+ * This pure runtime module is bundled separately into each side's artifact and
+ * must stay free of Node and DOM APIs. The Host passes redaction and clipping
+ * options; the browser calls {@link sanitizeFailureText} with the defaults.
  *
  * Remote URLs lose userinfo and credential-like query parameters, absolute
  * filesystem paths become `<path>` (or a repository-relative path when a known
  * repository root contains them), and the result keeps only a few leading
- * lines up to a bounded character count. The browser half mirrors these rules
- * for unmapped Host failures it displays.
+ * lines up to a bounded character count.
  */
 
 /** Longest failure text returned to the browser or recorded in a log. */

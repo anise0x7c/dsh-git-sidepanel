@@ -17,8 +17,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type ChildProcess, spawn } from 'node:child_process'
 import { resolve } from 'node:path'
+import { redactSensitiveText, sanitizeFailureText } from '../../shared/failure-text.ts'
 import { GitGraphError } from '../errors.ts'
-import { redactSensitiveText, sanitizeFailureText } from '../failure-text.ts'
 import { logError, logInfo, logWarning } from '../output.ts'
 import { currentRequestSignal } from '../request-signal.ts'
 

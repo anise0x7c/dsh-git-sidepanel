@@ -26,8 +26,8 @@
  */
 import { type Dirent, watch as fsWatch, lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { sanitizeFailureText } from '../../shared/failure-text.ts'
 import type { WatchState } from '../../shared/git.ts'
-import { sanitizeFailureText } from '../failure-text.ts'
 import { type GitDirectories, readGitDirectories } from '../git/exec.ts'
 import { logInfo, logPluginWarning, logWarning, runWithOutputSession } from '../output.ts'
 import { classifyGitDirectoryEntry, classifyWorktreeEntry, type WatchChange } from './classify.ts'

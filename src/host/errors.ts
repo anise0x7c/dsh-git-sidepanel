@@ -4,7 +4,7 @@
  * Every route answers with a JSON envelope; errors that a caller may act on
  * carry a stable code and an HTTP status instead of a raw exception.
  */
-import { sanitizeFailureText } from './failure-text.ts'
+import { sanitizeFailureText } from '../shared/failure-text.ts'
 
 /** A failure that crosses the wire with a stable code and a human message. */
 export class GitGraphError extends Error {

@@ -26,7 +26,8 @@ check the served entry and chunk artifacts rather than starting another server. 
 the digest stamped into `client.js`, so reloading the entry is how a stale page picks up new chunks.
 
 ## Where a change belongs
-Host/Git code is in `src/host/`, browser code in `src/client/`, the wire contract in `src/shared/`. Read
+Host/Git code is in `src/host/`, browser code in `src/client/`, and type-only wire contracts plus pure
+shared runtime modules (such as bounded failure-text redaction) in `src/shared/`. Read
 [Architecture](docs/ARCHITECTURE.md) ([directory map](docs/ARCHITECTURE.md#directory-map),
 [dependency direction](docs/ARCHITECTURE.md#dependency-direction)) before moving logic across a boundary.
 User-visible behavior belongs in the [project spec](.spec-driven-dev/dsh-git-sidepanel/spec.md) and README.
