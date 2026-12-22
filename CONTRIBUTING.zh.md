@@ -14,15 +14,19 @@ issue，而不是直接交成品补丁。
 使用 Node ≥ 24.21 以及 `packageManager` 锁定的 pnpm。所有临时输出放在被忽略的 `.temp/` 下
 （缓存在 `.temp/cache/`）。在 DSH 的 Linux `workspace-write` 沙箱下，安装命令前加
 `XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`。
+若机器上还没有 pnpm，先执行一次 `npm i -g pnpm@12.26.0`。
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build          # 生成 index.js、client.js 与本地 source map（被忽略）
 pnpm check          # 类型检查、Biome、node:test、构建新鲜度（只读）
 pnpm test           # 先构建，再跑 node:test 套件
+pnpm dev            # 同时监视两侧；Host 改动仍需重启
 ```
 
 `pnpm check` 不会重建，先运行 `pnpm build`；生成的入口与 source map 被 Git 忽略，切勿手改。
+修改源码后重新运行 `pnpm build`。Host 侧的改动需要重启 Host 才会生效；浏览器侧的更新取决于
+当前 DSH Web 的开发/重载设置。页面没有更新时刷新页面并核对实际提供的产物，不要另起服务器。
 
 ## 改动放在哪里
 
@@ -96,6 +100,8 @@ Linux、Windows 与 macOS 运行。
   按上面的手动检查清单验证；中英文 README、项目 spec 与 `CHANGELOG.md` 都与代码一致。
 
 ## 发版
+
+本仓库不遵循 SemVer 或任何其它版本规范；版本号和发版时机完全由维护者凭个人喜好决定，major/minor/patch 数字不附带兼容性承诺，也不代表改动大小；下面只固定版本号字符串格式与发布流程。
 
 维护者负责发版。预览版是同一个包的预发布版本，绝不是第二个包、第二个索引源或第二条目录条目。
 

@@ -68,7 +68,9 @@ not run as unverified.
   interactions, and before a release, not as a fixed PR gate. The
   [manual checklist](CONTRIBUTING.md#tests) covers the steps.
 - Prefer a failing regression test first, and do not weaken behavioral assertions.
-  Do not commit, push or bump versions unless explicitly asked.
+  Do not commit, push or bump versions unless explicitly asked. The project has
+  no SemVer or other versioning policy; the maintainer picks version numbers by
+  feel, with no compatibility promise.
 
 ## Spec-driven development
 

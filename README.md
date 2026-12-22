@@ -8,202 +8,52 @@
 
 ![The Source control panel in the right Sidebar, and the commit graph beside it](assets/cover.png)
 
-A Git sidebar in the style of VS Code-family editors, with the workflow you
-already know 😉.
-
-
+A Git sidebar for the DeepSeek Harness (DSH) Web GUI, in the style of VS Code-family editors.
 
 ## Features
 
-- **Polished UI**: a Code OSS Git graph, the Host's file icons, near-native
-  styling, native toasts, and floating panels with frosted-glass backdrops plus
-  enter/leave animations.
-- **Repository setup**: create a repository from a folder that is not one yet
-  by confirming its initial branch and object hash algorithm (SHA-1 or SHA-256),
-  with no starter files or initial commit; or clone a remote into a new folder.
-- **Multiple repositories and views**: the toolbar menu can show a
-  **Repositories** partition listing the Session directory's repository and
-  work trees up to four levels below it, nested under their nearest enclosing
-  repository with indentation only. Rows use Code OSS's repository glyph for
-  ordinary repositories, its archive glyph for submodules and its worktree
-  glyph for linked worktrees; a selected ordinary repository shows the tinted
-  selected-repository icon, while selected submodules and worktrees keep their
-  kind glyph tinted. Parent rows also offer a disclosure control
-  to collapse or expand their subtree, and switch the whole panel — status,
-  branch, graph, diffs and every Git action — to any discovered repository.
-  The Repositories list is one roving keyboard tab stop: arrow keys move
-  between rows, Left and Right collapse or expand a subtree or move to the
-  parent or first child, Home and End jump to the ends, and the context-menu
-  key opens that row's actions. A parent's disclosure stays available by
-  pointer and keyboard while a write runs, collapsing or expanding its subtree
-  without selecting a repository or running Git.
-  Each repository row omits its path and places an adaptive action immediately
-  left of its Source Control actions menu: the button is hidden without a
-  remote, a detached HEAD or an unborn branch, runs Sync when the branch tracks
-  an upstream, and runs Publish Branch otherwise, selecting that row's
-   repository first when needed. The toolbar picker's branch summary and a
-   tracked row's Sync action show ahead and behind with up and down arrows and
-   counts; all Sync
-  actions share a double-arrow icon, while Refresh keeps a single arrow. The
-  menu opens from the trailing overflow control or a right-click.
-  The Workspace menu and repository row menu omit Show Output, which remains
-  in the toolbar menu.
-  Discovery runs even while the Repositories partition is hidden, so a Session
-  directory outside a repository opens on the first repository discovered
-   below it instead of the no-repository state. The toolbar shows the selected
-  repository and branch in one picker whose floating panel lists discovered
-  repositories and the target repository's branches in two independently
-  scrolling columns, stacking them when the panel is narrow. A filter narrows
-  both columns, the arrow keys, Home and End move through each list while
-  skipping unavailable rows, and the applied repository and current branch are
-  marked. The checked-out branch row is marked current but disabled, so
-  pointer and keyboard activation cannot trigger it. Choosing a repository or
-  branch applies it at once while the panel stays open; Close or Escape only
-  closes the panel.
-  Repositories, Workspace and Commit graph can each be shown or hidden
-  independently (Repositories is off by default); the choice is stored in the
-  profile, and all repository operations are addressed by Host-assigned IDs.
-- **AI commit messages**: one click writes a commit message from the changes,
-  and the page behind the component's name on DSH's Plugins page configures
-  the language, model, described changes and extra instructions.
-- **Menus, prompts and keyboard access**: a dropdown menu focuses its first
-  available command when it opens, moves with the arrow keys, Home/End and
-  type-ahead while skipping unavailable commands, expands or collapses
-  in-place groups with the arrow keys, and returns focus to its trigger on
-  Escape.
-  **Checkout to...** lists local and remote-tracking branches and tags directly
-  under their headings, and opening one stash picker closes any other open
-  stash picker so the same stash list is never repeated. Open prompts are
-  modal dialogs: the panel behind them is inert and hidden from assistive
-  technology, Tab and Shift+Tab stay inside the open prompt, Escape is handled
-  across the document (cancelling only when idle and not during IME
-  composition), and closing restores focus to the control or menu trigger that
-  opened it. Each change row has a separate selection button for its diff, so
-  its inline stage, unstage and discard controls activate on their own without
-  opening the diff.
-- **Restrained on purpose**: Git runs on the Host's RPC route with argument
-  vectors, never through a shell. The plugin stores no credentials, discards
-  inherited Git-specific environment variables, and disables repository
-  fsmonitor commands, including during status polling. Normal local Git
-  configuration still applies and remains trusted: configured hooks, credential
-  helpers and transports can run commands or use stored credentials. The routes
-  sit behind the Host's owner-Peer admission and the local trust fence;
-  Session and repository ids are addressing and directory namespaces, not
-  per-Session authentication, so any trusted local Peer that knows a Session id
-  can address that Session. Do not deploy the plugin as multi-user isolation on
-  a shared Host.
+- **Changes, diffs and commits**: review staged and unstaged changes and their diffs, stage, unstage, discard or commit, and view commit details.
+- **Commit graph and history**: browse the commit graph and history, check out branches, tags and commits, and manage branches, tags, stashes and remotes.
+- **Multiple repositories and worktrees**: discover repositories and linked worktrees around the current Session, switch between them, and show or hide the Repositories, Workspace and Commit graph sections independently.
+- **Remote operations and repository setup**: fetch, pull, push, sync and publish branches, clone a remote repository, or turn a folder into a new Git repository.
+- **AI commit messages**: generate a commit message from the current changes, with the language, model and extra instructions configurable on the plugin's settings page.
+- **Theme and keyboard**: follow the DSH light and dark themes, use the English and Chinese interface, and drive the panel, its menus, prompts and pickers from the keyboard.
 
-
+Git runs locally on the Host through argument vectors, the plugin stores no credentials, and it is not a multi-user isolation boundary on a shared Host. Normal local Git configuration, including hooks, credential helpers and transports, remains trusted.
 
 ## Screenshots
 
 ![Whole layout](assets/full-ui-preview.png)
 
-*The Source control tab in the right sidebar: workspace changes, the commit box,
-and a commit graph with branch and tag badges.*
-
-
+*The Source control tab in the right sidebar: workspace changes, the commit box, and a commit graph with branch and tag badges.*
 
 ## Install and open
 
 ### 1. From a source checkout
 
-Clone this repository, then install and build it with the pinned pnpm
-(`pnpm install --frozen-lockfile && pnpm build`) before adding that directory
-through **Plugins → Add plugin** in DSH, or `install_bundle` with the directory.
-The generated entries are not tracked, so an unbuilt checkout cannot load; the
-published package ships them, so installing from npm needs no build. The plugin
-needs DSH `>=0.3.0-rc.4 <0.4.0-0` and runs in DSH's Web GUI on Windows, macOS and
-Linux. Open it from the right Sidebar's guide, or
-with `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and the
-Windows/macOS Web interface; Linux Web browsers have no default shortcut, so
-assign one in DSH's keyboard settings.
+Clone this repository, then install and build it before adding the directory through **Plugins → Add plugin** in DSH, or with `install_bundle`:
 
-After changing sources, rebuild the artifacts. Host changes take effect only
-after a Host restart; browser update behavior depends on the running DSH Web
-development/reload setup. If the open page does not update, refresh it and verify
-the served artifact rather than starting another server.
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+The source checkout does not ship the generated entries, so an unbuilt directory cannot load. The npm package already includes them, so installing from npm needs no build.
 
 ### 2. DSH Market
 
-Search and install `dsh-git-sidepanel` in
-[dshmarket](https://github.com/dsh-market/dsh-market) plugin, need install
-the market plugin first.
+Install the [dshmarket](https://github.com/dsh-market/dsh-market) plugin, then search for and install `dsh-git-sidepanel`.
 
-### 3. DSH built-in manager
-Click Plugin button on right sidebar of DSH and choose `Add plugin` on
-top right of the page, type `dsh-git-sidepanel` in the input box and confirm.
+### 3. DSH built-in plugin manager
 
+Click the Plugins button in DSH's right sidebar, choose **Add plugin** at the top right, enter `dsh-git-sidepanel` and confirm.
 
+The plugin requires DSH `>=0.3.0-rc.4 <0.4.0-0` and runs in DSH's Web GUI on Windows, macOS and Linux. Open it from the right Sidebar guide, or press `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and on the Windows/macOS Web interface. Linux browsers have no default shortcut; assign one in DSH's keyboard settings.
 
 ## Development
 
-For development, use Node ≥ 24.21 and the pnpm version pinned in
-`packageManager` (12.26.0). That floor is not a development preference: the
-supported DSH 0.3 line runs Node 24 and `engines.node` states the same range, so
-the Node that can load the plugin can also build it. If the machine has no pnpm
-yet, install the pinned version once with `npm i -g pnpm@12.26.0`; the
-`packageManager` pin keeps every later command on 12.26.0.
-
-```bash
-pnpm install --frozen-lockfile  # install exactly the committed dependency graph
-pnpm build                     # generate both Host and browser artifacts
-pnpm test                      # build, then run the node:test suite
-pnpm check                     # read-only quality gate: types, Biome, tests, freshness
-pnpm lint:fix                  # apply safe Biome lint/import/format fixes
-pnpm format                    # formatting only
-pnpm dev                       # watch both halves; Host changes still need restart
-```
-
-On Linux under DSH's `workspace-write` sandbox the install is rejected with
-`ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK`: pnpm 12 keeps its store lock in
-`$XDG_RUNTIME_DIR`, outside the workspace. Run it as
-
-```bash
-mkdir -p .temp/cache/runtime
-XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime" pnpm install --frozen-lockfile
-```
-
-instead; pnpm then keeps its store under `node_modules/`. This workaround is
-Linux-only — a normal terminal, or macOS/Windows, needs the plain command. All
-project scratch output (caches, logs, screenshots, probe HTML) lives under the
-ignored `.temp/` folder.
-
-The test suite is deliberately small and local: `pnpm test` and `pnpm check`
-run a `node:test` suite covering pure Git parsing and commit-graph rules, the
-main Host flows against real temporary Git repositories, and the key safety
-boundaries. UI, live refresh, AI commit messages and browser appearance are
-checked manually in an installed DSH when the interface changes or before a
-release; see the [manual checklist](CONTRIBUTING.md#tests).
-
-`pnpm check` deliberately does **not** build first: missing or stale generated
-artifacts must fail rather than silently repair themselves. CI runs a frozen
-install, `pnpm build` and then `pnpm check` in a single Ubuntu job on Node 24:
-Node 24 is the Node line the supported DSH 0.3 line runs on and matches
-`engines.node`.
-
-Styles are standard CSS Modules compiled by Lightning CSS through an esbuild
-adapter; feature styles sit beside their component and shared primitives under
-`src/client/styles/`. See [Styles](<docs/STYLE.md>).
-
-`index.js` and `client.js` are generated by `pnpm build`, ignored by Git, and
-included in the published package; the source maps generated beside them stay
-out of it. Never hand-edit them. A source checkout must build before testing or
-installing it;
-installing the published package needs no build, TypeScript loader or development
-dependencies. Development dependencies do not run install scripts; platform binary packages provide esbuild, Lightning CSS and Biome directly.
-
-Development types follow the Node 24 line (`@types/node` `^24.19.5`). A manual
-`pnpm publish` runs `prepublishOnly`, which rebuilds the artifacts and runs
-`pnpm check` before uploading; the Release workflow runs the same build and check
-before it creates the GitHub Release.
-
-See [Architecture](<docs/ARCHITECTURE.md>) for module layout, loader contracts
-and the build/test setup, [Contributing](<CONTRIBUTING.md>) /
-[中文](<CONTRIBUTING.zh.md>) for the contributor path and review rules, and
-[Changelog](<CHANGELOG.md>) for released changes.
+Use Node ≥ 24.21 and the pnpm version pinned in `packageManager`. Setup, commands and checks are in [Contributing](<CONTRIBUTING.md>) / [中文](<CONTRIBUTING.zh.md>); module layout is in [Architecture](<docs/ARCHITECTURE.md>) and styles in [Styles](<docs/STYLE.md>).
 
 ## License
 
-MIT — see [LICENSE](<LICENSE>). Third-party components and their licenses are
-listed in [THIRD-PARTY-NOTICES.md](<THIRD-PARTY-NOTICES.md>).
+MIT — see [LICENSE](<LICENSE>). Third-party components and their licenses are listed in [THIRD-PARTY-NOTICES.md](<THIRD-PARTY-NOTICES.md>).
