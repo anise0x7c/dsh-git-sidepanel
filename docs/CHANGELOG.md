@@ -11,6 +11,9 @@ is the `engines.dsh` range in `package.json`.
 - Collapse each repository block from its title in a multi-repository Workspace,
   and indent repository headers, change groups and file rows as distinct
   nesting levels with a smaller step for file rows.
+- Indent repository rows and status notes in the Repositories section with the
+  same nesting hierarchy as the Workspace, including the smaller file-row step
+  for child repositories.
 - Restore breathing gaps above the Workspace header and below the Commit graph
   header.
 - Keep the repository and branch picker in two side-by-side columns at every

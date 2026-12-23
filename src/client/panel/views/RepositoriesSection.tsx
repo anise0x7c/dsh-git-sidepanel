@@ -11,6 +11,7 @@ import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
+import { indentForLevel } from '../indent.ts'
 import {
   rangeSelection,
   replaceSelection,
@@ -22,11 +23,11 @@ import { Section } from '../Section.tsx'
 import classes from './RepositoriesSection.module.css'
 import { RepositoryTreeRow } from './RepositoryTreeRow.tsx'
 
-/** Shared row horizontal padding; top-level repository rows start here. */
+/** Shared row horizontal padding before the section's nesting inset. */
 const REPO_ROW_BASE_INSET = 6
 /** Square side of the disclosure control, matching the shared row height. */
 const REPO_DISCLOSURE_SIZE = 22
-/** Gap between a disclosure control and the row's icon slot. */
+/** Gap between a disclosure control and the row's content. */
 const REPO_DISCLOSURE_GAP = 2
 
 /** Props of the Repositories partition. */
@@ -124,11 +125,11 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
       : rows.find((row) => row.entry.repoId === props.selectedRepoId) !== undefined
         ? props.selectedRepoId
         : (rows[0]?.entry.repoId ?? null)
-  const hasTree = rows.some((row) => row.hasChildren)
-  // Only nested lists reserve a disclosure column; a flat list starts at the
-  // shared row padding with no extra inset.
-  const rowInset = REPO_ROW_BASE_INSET + (hasTree ? REPO_DISCLOSURE_SIZE : 0)
+  // Repository rows reserve the disclosure column and sit one header level
+  // below the section title, matching a repository header in the Workspace.
+  const rowInset = REPO_ROW_BASE_INSET + indentForLevel(1) + REPO_DISCLOSURE_SIZE
   const disclosureInset = rowInset - REPO_DISCLOSURE_SIZE - REPO_DISCLOSURE_GAP
+  const noteIndent = REPO_ROW_BASE_INSET + indentForLevel(1)
   const toggleCollapsed = (repoId: string): void => {
     const entry = props.repositories.find((candidate) => candidate.repoId === repoId)
     if (entry === undefined) return
@@ -181,7 +182,7 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
       >
         <div className={classes.repoBody}>
           {props.failure === null ? null : (
-            <div className={states.note}>
+            <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
               {errorText(t, props.failure)}{' '}
               <button type='button' className={controls.linkBtn} onClick={props.onRetry}>
                 {t('retry')}
@@ -189,15 +190,19 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
             </div>
           )}
           {props.loading && props.repositories.length === 0 && props.failure === null ? (
-            <div className={states.note}>{t('repositories.loading')}</div>
+            <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
+              {t('repositories.loading')}
+            </div>
           ) : null}
           {props.repositories.length > 0 && !containsSession ? (
-            <div className={states.note}>
+            <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
               {t('repositories.discovered', { n: props.repositories.length })}
             </div>
           ) : null}
           {props.truncated ? (
-            <div className={states.note}>{t('repositories.truncated')}</div>
+            <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
+              {t('repositories.truncated')}
+            </div>
           ) : null}
           {props.repositories.length === 0 ? null : (
             /* biome-ignore lint/a11y/noRedundantRoles: Safari drops implicit list semantics when list-style is none. */

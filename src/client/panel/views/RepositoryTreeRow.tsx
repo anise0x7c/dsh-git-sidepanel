@@ -22,10 +22,10 @@ import menus from '../../styles/menus.module.css'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
 import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
+import { repositoryNestingInset } from '../indent.ts'
 import { MoreActionsMenu } from '../menu-popover.tsx'
 import type { SelectionModifier } from '../repository-selection.ts'
 import { repositoryParentId } from '../repository-tree-state.ts'
-import { ROW_INDENT } from '../rows.tsx'
 import classes from './RepositoriesSection.module.css'
 import { SyncStatus } from './SyncStatus.tsx'
 
@@ -107,6 +107,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
   const { t, row, rows, index, busy } = props
   const { entry, depth, hasChildren, collapsed } = row
   const actionTabIndex = busy || !props.active ? -1 : 0
+  const depthInset = repositoryNestingInset(depth)
   const icon =
     entry.kind === 'submodule' ? (
       <ArchiveIcon size={16} />
@@ -187,7 +188,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
       className={cx(controls.row, classes.repoRow)}
       data-depth={String(depth)}
       style={{
-        paddingLeft: `${props.rowInset + ROW_INDENT * depth}px`,
+        paddingLeft: `${props.rowInset + depthInset}px`,
       }}
       onClick={(event) => {
         if (!busy) props.onSelect(entry.repoId, selectionModifier(event))
@@ -204,7 +205,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
         <button
           type='button'
           className={classes.disclosure}
-          style={{ left: `${props.disclosureInset + ROW_INDENT * depth}px` }}
+          style={{ left: `${props.disclosureInset + depthInset}px` }}
           aria-label={disclosureLabel}
           aria-expanded={!collapsed}
           title={disclosureLabel}

@@ -110,7 +110,7 @@ test/
   `src/shared/failure-text.ts` is a pure, Node/DOM-free runtime module bundled independently into each
   half (the Host supplies options, the browser uses defaults). Pure client modules (`git/format`,
   `git/list`, `git/tree`, `git/repository-tree`, `git/graph`, `menu/anchor`, `panel/split`, `panel/scroll`,
-  `panel/autosize`, `panel/change-*`, `panel/workspace-indent`, `panel/picker-filter`, `panel/repository-tree-state`,
+  `panel/autosize`, `panel/change-*`, `panel/indent`, `panel/picker-filter`, `panel/repository-tree-state`,
   `panel/repository-sync`, command vocabulary, dialog vocabularies) import no React, no `ctx` and
   no request layer.
 - `panel/panel-model.ts` is the stable public entry for the pure panel model, and

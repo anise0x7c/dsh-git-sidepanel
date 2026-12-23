@@ -20,10 +20,10 @@ import type { ChangeGroupMode } from '../change-groups.ts'
 import { visibleChangeGroups } from '../change-groups.ts'
 import type { CollapsedFolders } from '../change-view.ts'
 import { IconButton } from '../controls.tsx'
+import type { WorkspaceGroupLevel } from '../indent.ts'
+import { indentForLevel, indentForRow } from '../indent.ts'
 import { renderFileRows, renderFileTree } from '../rows.tsx'
 import { Section } from '../Section.tsx'
-import type { WorkspaceGroupLevel } from '../workspace-indent.ts'
-import { workspaceFileIndent, workspaceIndent } from '../workspace-indent.ts'
 
 /** Props of the three change groups. */
 export interface ChangeGroupsProps {
@@ -82,8 +82,8 @@ export interface ChangeGroupsProps {
  */
 export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
   const t = props.t
-  const headerIndent = workspaceIndent(props.level)
-  const fileIndent = workspaceFileIndent(props.level)
+  const headerIndent = indentForLevel(props.level)
+  const fileIndent = indentForRow(props.level)
   const sectionId = (mode: ChangeGroupMode): string =>
     props.sectionIdPrefix === undefined ? mode : `${props.sectionIdPrefix}:${mode}`
   const sectionOpen = (mode: ChangeGroupMode): boolean =>

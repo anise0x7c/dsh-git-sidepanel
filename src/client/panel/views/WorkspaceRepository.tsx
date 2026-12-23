@@ -24,7 +24,7 @@ import { changeGroupSectionPrefix } from '../change-groups.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import type { ChangeViewState } from '../hooks/useChangeView.ts'
 import type { WorkspaceRepositoryView } from '../hooks/useRepositoryView.ts'
-import { workspaceGroupLevel, workspaceIndent } from '../workspace-indent.ts'
+import { indentForLevel, workspaceGroupLevel } from '../indent.ts'
 import { ChangeGroups } from './ChangeGroups.tsx'
 import { CommitBox } from './CommitBox.tsx'
 import classes from './WorkspaceSection.module.css'
@@ -117,8 +117,8 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
   const sectionId = changeGroupSectionPrefix(view.key)
   const repositoryOpen = !props.showHeader || props.openSections[sectionId] !== false
   const groupLevel = workspaceGroupLevel(props.showHeader)
-  const contentIndent = workspaceIndent(groupLevel)
-  const repositoryHeaderIndent = workspaceIndent(1)
+  const contentIndent = indentForLevel(groupLevel)
+  const repositoryHeaderIndent = indentForLevel(1)
   const bodyId = React.useId()
   return (
     <section

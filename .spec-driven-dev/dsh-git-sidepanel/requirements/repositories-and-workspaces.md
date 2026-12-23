@@ -56,11 +56,13 @@ Home and End move to the first and last row, and the context-menu key opens
 that row's Source Control actions. Repositories that enclose others SHALL offer
 a disclosure that hides or shows their subtree without selecting it, and the
 selected repository's ancestors SHALL stay expanded so the selected row
-remains visible. Top-level repository rows SHALL use the shared
-row padding with no extra inset, and a nested repository list SHALL reserve a
-disclosure column so each nested level adds the shared nesting step. A
-repository's disclosure control SHALL offer a square hit area that keeps its
-twisty in the reserved disclosure column. A Session directory that is not itself a
+remains visible. Repository rows SHALL reserve a disclosure column and start one
+header nesting level below the Repositories title. Direct child repositories
+SHALL sit at the Workspace's file-row step below their parent repository, deeper
+descendants SHALL add one header nesting step per level, and status notes under
+the section SHALL follow the first level. A repository's disclosure control
+SHALL offer a square hit area in that column so a row's icon and name keep the
+same grid whether or not it has children. A Session directory that is not itself a
   repository SHALL show the found count in the Repositories partition and
   select the default repository when descendants exist; only zero repositories
   show the empty state. Discovery SHALL include the containing repository and
