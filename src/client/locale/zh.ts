@@ -112,6 +112,8 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'commit.syncHint': '将本地提交与上游分支同步',
   'commit.suggest': 'AI 生成提交信息',
   'commit.suggesting': '正在生成…',
+  'commit.suggestStop': '终止生成',
+  'commit.suggestStopConfirm': '确认终止',
   'commit.suggestHint':
     '用插件 AI 提交设置中选择的模型根据改动生成提交信息（插件 → dsh-git-sidepanel）',
   'commit.suggestUnavailable': '没有可概括的改动，先修改文件再生成。',

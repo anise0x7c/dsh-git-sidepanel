@@ -3,8 +3,8 @@
  */
 
 import * as React from 'react'
-import { useLayoutEffect, useRef } from 'react'
-import { CheckIcon, ChevronDownIcon, SparkleIcon, SyncIcon } from '../../icons.tsx'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { CheckIcon, ChevronDownIcon, SparkleIcon, StopIcon, SyncIcon } from '../../icons.tsx'
 import controls from '../../styles/controls.module.css'
 import { cx } from '../../styles/cx.ts'
 import foundation from '../../styles/foundation.module.css'
@@ -50,6 +50,8 @@ export interface CommitBoxProps {
   readonly onChange: (message: string) => void
   /** Ask the session's model for a commit message. */
   readonly onSuggest: () => void
+  /** Stop the running generation without touching the draft. */
+  readonly onStopSuggest: () => void
 }
 
 /**
@@ -60,6 +62,7 @@ export interface CommitBoxProps {
 export function CommitBox(props: CommitBoxProps): React.ReactElement {
   const t = props.t
   const messageArea = useRef<HTMLTextAreaElement | null>(null)
+  const [stopArmed, setStopArmed] = useState(false)
   // Size the box before it paints, so a message that is already wrapped when the
   // panel shows it never flashes at one line.
   // biome-ignore lint/correctness/useExhaustiveDependencies: props.message regrows the box; it is not read here.
@@ -86,8 +89,10 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
       ? t('commit.committing')
       : t('commit.action')
   const title = syncing ? t('commit.syncHint') : props.hint
-  const suggestTitle = props.suggesting
-    ? t('commit.suggesting')
+  const suggesting = props.suggesting
+  const armed = suggesting && stopArmed
+  const suggestTitle = suggesting
+    ? t(armed ? 'commit.suggestStopConfirm' : 'commit.suggestStop')
     : props.busy !== null
       ? t('menu.busy')
       : props.canSuggest
@@ -108,27 +113,45 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   )
   // The generation control floats inside the message box, so the box grows and
   // shrinks exactly as before; the textarea reserves room for it and the button
-  // stays out of the typed text. A running generation keeps the control
-  // focusable — it only reports `aria-disabled` — so keyboard focus never
-  // falls back to the document, and a second press is guarded instead of
-  // disabling the element under the pointer. The sparkle stays and floats up
-  // and down while the model writes (see `CommitBox.module.css`), so the
-  // control keeps the identity it invites the click with.
-  const suggestBusy = props.suggesting
+  // stays out of the typed text. While the model writes, the control becomes a
+  // stop button; the first press arms termination and paints it red, so a
+  // stray click never ends a running generation. The toolbar's indeterminate
+  // progress bar carries the loading state.
+  const suggestDisabled = !suggesting && (props.busy !== null || !props.canSuggest)
   const suggest = (
     <button
       type='button'
       className={classes.commitSuggest}
-      disabled={props.busy !== null || !props.canSuggest}
-      aria-disabled={suggestBusy || props.busy !== null ? 'true' : undefined}
+      disabled={suggestDisabled}
       title={suggestTitle}
-      aria-label={suggestBusy ? t('commit.suggesting') : t('commit.suggest')}
-      aria-busy={suggestBusy ? 'true' : undefined}
+      aria-label={suggesting ? suggestTitle : t('commit.suggest')}
+      aria-busy={suggesting ? 'true' : undefined}
+      data-stop-armed={armed ? 'true' : undefined}
       onClick={() => {
-        if (!suggestBusy) props.onSuggest()
+        if (suggesting) {
+          if (!armed) {
+            setStopArmed(true)
+            return
+          }
+          setStopArmed(false)
+          props.onStopSuggest()
+          return
+        }
+        if (suggestDisabled) return
+        setStopArmed(false)
+        props.onSuggest()
+      }}
+      onBlur={() => {
+        setStopArmed(false)
+      }}
+      onKeyDown={(event: React.KeyboardEvent<HTMLButtonElement>) => {
+        if (event.key === 'Escape' && stopArmed) {
+          event.preventDefault()
+          setStopArmed(false)
+        }
       }}
     >
-      <SparkleIcon size={13} />
+      {suggesting ? <StopIcon size={13} /> : <SparkleIcon size={13} />}
     </button>
   )
   // The running state is the one piece of progress a screen reader cannot get
@@ -136,7 +159,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   // focus on the control.
   const suggestionStatus = (
     <span className={foundation.srOnly} role='status' aria-live='polite'>
-      {suggestBusy ? t('commit.suggesting') : ''}
+      {suggesting ? t(armed ? 'commit.suggestStopConfirm' : 'commit.suggesting') : ''}
     </span>
   )
   return (

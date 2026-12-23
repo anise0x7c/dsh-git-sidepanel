@@ -313,6 +313,7 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHa
       repository.status.loading ||
       repository.history.graphLoading ||
       repository.history.moreLoading ||
+      actions.suggestion.suggesting ||
       actions.busy !== null ||
       repository.repositories.loading,
   })

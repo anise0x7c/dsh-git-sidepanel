@@ -113,6 +113,8 @@ export const en = {
   'commit.syncHint': 'Syncs the local commits with the upstream',
   'commit.suggest': 'AI commit message',
   'commit.suggesting': 'Generating…',
+  'commit.suggestStop': 'Stop generating',
+  'commit.suggestStopConfirm': 'Confirm stop',
   'commit.suggestHint':
     'Writes a commit message from the changes with the model chosen in the plugin’s AI commit settings (Plugins → dsh-git-sidepanel)',
   'commit.suggestUnavailable': 'Nothing to describe: make a change first.',

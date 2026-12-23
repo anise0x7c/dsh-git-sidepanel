@@ -76,44 +76,25 @@
   cursor: default;
 }
 
-.commitSuggest[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: default;
-}
-
 @media (hover: hover) {
-  .commitSuggest:hover:not(:disabled):not([aria-disabled="true"]) {
+  .commitSuggest:hover:not(:disabled) {
     color: var(--dsw-alias-label-primary);
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
 
-/* While the model writes, the sparkle stays itself and drifts up and down
-   around its resting place like something floating on a ripple: it rises three
-   pixels above the line, sinks the same distance below it, and eases through
-   each crest and trough. The 13px icon sits in a 24px button, so the drift
-   stays inside its hover surface, and transforming the icon touches no layout
-   or hit area. */
-.commitSuggest[aria-busy="true"] svg {
-  animation: dshgg-suggest-float 2.4s infinite;
+/* While the model writes, the control shows a filled stop glyph. The first
+   press arms termination and adopts the destructive tone until a second press
+   or focus leaving the button disarms it. */
+.commitSuggest[data-stop-armed="true"] {
+  color: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-alias-state-error-primary);
 }
 
-@keyframes dshgg-suggest-float {
-  0%,
-  50%,
-  100% {
-    transform: translateY(0);
-    animation-timing-function: cubic-bezier(0.4, 0.6, 0.6, 1);
-  }
-
-  25% {
-    transform: translateY(-3px);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 0.4);
-  }
-
-  75% {
-    transform: translateY(3px);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 0.4);
+@media (hover: hover) {
+  .commitSuggest[data-stop-armed="true"]:hover:not(:disabled) {
+    color: var(--dsw-alias-label-primary-foreground);
+    background: var(--dsw-alias-state-error-secondary);
   }
 }
 
@@ -172,12 +153,4 @@
 .commitActions .commitMain:hover:not(:disabled),
 .commitActions .commitExpand:hover:not(:disabled) {
   background: var(--dsw-alias-button-primary-hover);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  /* The generation control still reports its running state; the sparkle just
-     stops drifting. */
-  .commitSuggest[aria-busy="true"] svg {
-    animation: none;
-  }
 }

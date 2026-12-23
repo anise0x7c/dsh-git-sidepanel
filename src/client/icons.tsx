@@ -111,6 +111,15 @@ export function RefreshIcon(props: IconProps): React.ReactElement {
   ])
 }
 
+/** Filled square that ends a running generation. */
+export function StopIcon(props: IconProps): React.ReactElement {
+  const size = props?.size ?? 14
+  return svgIcon(size, <rect x='4' y='4' width='8' height='8' rx='1.2' />, {
+    fill: 'currentColor',
+    className: props?.className,
+  })
+}
+
 /** Synchronize glyph from Code OSS's `sync` codicon. */
 export function SyncIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 14

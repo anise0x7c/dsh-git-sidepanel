@@ -170,6 +170,7 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
           suggesting={actions.suggestion.suggesting}
           onChange={actions.setMessage}
           onSuggest={actions.suggestion.suggest}
+          onStopSuggest={actions.suggestion.stop}
         />
       )}
       {initialPhase !== null ? (

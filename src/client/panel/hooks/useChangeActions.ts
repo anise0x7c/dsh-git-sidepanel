@@ -35,6 +35,8 @@ export interface CommitSuggestionControls {
   readonly suggesting: boolean
   /** Ask the session's model for a commit message and fill the box. */
   readonly suggest: () => void
+  /** Stop a running generation without changing the draft. */
+  readonly stop: () => void
 }
 
 /** Action state and handlers. */
@@ -81,7 +83,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     [store],
   )
   const suggestion = useCommitSuggestion({ store, runtime })
-  const { message, setMessage, suggesting, suggest } = suggestion
+  const { message, setMessage, suggesting, suggest, invalidateSuggestion } = suggestion
 
   const stage = useCallback(
     (entries: readonly ChangeEntry[]): Promise<OkResult | undefined> =>
@@ -129,7 +131,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     stage,
     unstage,
     ignore,
-    suggestion: { suggesting, suggest },
+    suggestion: { suggesting, suggest, stop: invalidateSuggestion },
     requestCommit,
     confirmAction,
   }

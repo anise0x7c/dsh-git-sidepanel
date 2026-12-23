@@ -37,12 +37,18 @@ unchanged; late answers after typing or committing SHALL be discarded.
 Credential-looking paths SHALL be left out of the request with a count of
 skipped files. A clean workspace, nothing to describe, busy panel, missing
 model route, empty or over-limit answer, timeout or failure SHALL be reported
-without changing existing text. The waiting control SHALL keep its sparkle
-icon and report generation to assistive technology, and reduced motion SHALL
-hold it still. The generation deadline SHALL hold even when the model provider
-ignores cancellation, and a streamed answer that exceeds the Host's bounded
-output size SHALL be stopped and reported as an over-limit failure without
-changing existing text.
+without changing existing text. While generation runs, the control SHALL report
+generation to assistive technology and show a stop icon in place of the resting
+sparkle, and the panel toolbar SHALL show its indeterminate progress bar as it
+does for refresh and sync. The first activation of the stop control SHALL arm
+termination and turn the control red; a second activation while armed SHALL
+stop the generation without changing the commit message. Generation ending, the
+control losing focus or Escape SHALL disarm it and restore its resting
+appearance, and reduced motion SHALL hold the toolbar's progress bar still. The
+generation deadline SHALL hold even when the model provider ignores
+cancellation, and a streamed answer that exceeds the Host's bounded output
+size SHALL be stopped and reported as an over-limit failure without changing
+existing text.
 
 The plugin's settings page on the Plugins page SHALL configure language, model
 route, described scope and extra instructions. It SHALL preview the prompt for
@@ -91,3 +97,10 @@ receives the selected change excerpt.
 - **THEN** generation returns promptly as a timeout or over-limit failure,
   leaves the commit message unchanged, and does not buffer the stream without
   limit
+
+#### Scenario: Terminate a running generation
+
+- **WHEN** a generation is running and the user activates its control twice,
+  with the second activation while termination is armed
+- **THEN** generation stops, the draft stays as it was, and no failure is
+  reported
