@@ -11,6 +11,12 @@ import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
+import {
+  rangeSelection,
+  replaceSelection,
+  type SelectionModifier,
+  toggleSelection,
+} from '../repository-selection.ts'
 import { selectedRepositoryAncestors } from '../repository-tree-state.ts'
 import { Section } from '../Section.tsx'
 import classes from './RepositoriesSection.module.css'
@@ -37,6 +43,8 @@ export interface RepositoriesSectionProps {
   readonly repositories: readonly RepositoryEntry[]
   /** Selected Host-assigned identity, or null. */
   readonly selectedRepoId: string | null
+  /** Canonical roots included in the Workspace view. */
+  readonly selectedKeys: readonly string[]
   /** Whether discovery is running. */
   readonly loading: boolean
   /** Failed discovery request, if any. */
@@ -51,8 +59,8 @@ export interface RepositoriesSectionProps {
   readonly syncActions: ReadonlyMap<string, RepositoryRowSyncState>
   /** Menu rows for the selected repository, shown while its menu is open. */
   readonly menuContent?: React.ReactNode
-  /** Switch to one repository. */
-  readonly onSelect: (repoId: string) => void
+  /** Apply one multi-selection and its active repository. */
+  readonly onSelection: (repoKeys: readonly string[], activeKey: string) => void
   /** Run the adaptive sync or publish action for one repository. */
   readonly onSync: (repoId: string) => void
   /** Open or close one repository's actions menu. */
@@ -73,6 +81,8 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
   // the user left it.
   const [collapsedRoots, setCollapsedRoots] = React.useState<ReadonlySet<string>>(() => new Set())
   const [activeRepoId, setActiveRepoId] = React.useState<string | null>(props.selectedRepoId)
+  const anchorRef = React.useRef<string | null>(null)
+  const selectedKeySet = new Set(props.selectedKeys)
   const rowRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
   const containsSession = props.repositories.some((entry) => entry.containsSession)
   const lockedRepoIds = selectedRepositoryAncestors(props.repositories, props.selectedRepoId)
@@ -106,6 +116,8 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
       .map((entry) => entry.repoId),
   )
   const rows = buildRepositoryTree(props.repositories, { collapsed: collapsedRepoIds })
+  const activeKey =
+    props.repositories.find((entry) => entry.repoId === props.selectedRepoId)?.root ?? null
   const activeId =
     rows.find((row) => row.entry.repoId === activeRepoId) !== undefined
       ? activeRepoId
@@ -138,6 +150,21 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
   const registerRow = (repoId: string, node: HTMLButtonElement | null): void => {
     if (node === null) rowRefs.current.delete(repoId)
     else rowRefs.current.set(repoId, node)
+  }
+  const selectRows = (repoId: string, modifier: SelectionModifier): void => {
+    if (props.busy) return
+    const root = props.repositories.find((entry) => entry.repoId === repoId)?.root
+    if (root === undefined) return
+    const visibleOrder = rows.map((row) => row.entry.root)
+    const allOrder = props.repositories.map((entry) => entry.root)
+    const next =
+      modifier === 'range'
+        ? rangeSelection(visibleOrder, anchorRef.current, root)
+        : modifier === 'toggle'
+          ? toggleSelection(allOrder, props.selectedKeys, activeKey, root)
+          : replaceSelection(root)
+    if (modifier !== 'range') anchorRef.current = root
+    props.onSelection(next.repoKeys, next.activeKey)
   }
   return (
     <div
@@ -183,6 +210,7 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                   index={index}
                   rows={rows}
                   selected={row.entry.repoId === props.selectedRepoId}
+                  checked={selectedKeySet.has(row.entry.root)}
                   active={row.entry.repoId === activeId}
                   busy={props.busy}
                   rowInset={rowInset}
@@ -190,7 +218,7 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                   syncState={props.syncActions.get(row.entry.repoId)}
                   menuOpen={props.menuOpen}
                   menuContent={props.menuContent}
-                  onSelect={props.onSelect}
+                  onSelect={selectRows}
                   onSync={props.onSync}
                   onToggleMenu={props.onToggleMenu}
                   onToggleCollapsed={toggleCollapsed}

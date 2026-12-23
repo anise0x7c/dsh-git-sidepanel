@@ -86,7 +86,14 @@ export function resolveMenuActions(
   const command =
     (payload: MenuCommandPayload): (() => void) =>
     () =>
-      commands.emit({ sessionId, panelId: target.panelId, ...payload })
+      commands.emit({
+        sessionId,
+        panelId: target.panelId,
+        ...(typeof target.repoKey === 'string' && target.repoKey !== ''
+          ? { repoKey: target.repoKey }
+          : {}),
+        ...payload,
+      })
   /**
    * Copy one value and report through the host toast.
    * @param text - text to copy.

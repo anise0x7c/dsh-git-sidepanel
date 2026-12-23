@@ -14,6 +14,7 @@ import { css as output } from '../panel/views/OutputPanel.module.css'
 import { css as pickerPanel } from '../panel/views/PickerPanel.module.css'
 import { css as repositories } from '../panel/views/RepositoriesSection.module.css'
 import { css as syncStatus } from '../panel/views/SyncStatus.module.css'
+import { css as workspaceSection } from '../panel/views/WorkspaceSection.module.css'
 
 export { GitPanel } from '../panel/GitPanel.tsx'
 
@@ -24,6 +25,7 @@ export const CSS = [
   pickerPanel,
   syncStatus,
   repositories,
+  workspaceSection,
   output,
   graph,
 ].join('\n')

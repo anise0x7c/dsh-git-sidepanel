@@ -34,6 +34,7 @@ import type { PanelState } from './state.ts'
 import { transitionStatus } from './status.ts'
 import { transitionSuggestion } from './suggestion.ts'
 import { transitionSurfacesEvent } from './surfaces.ts'
+import { reconcileWorkspace, transitionWorkspace } from './workspace.ts'
 import { transitionWrite } from './write.ts'
 
 /**
@@ -52,6 +53,13 @@ function transitionCore(state: PanelState, event: PanelEvent): TransitionResult 
     case 'repository-sync/load-failed':
     case 'repository-sync/load-finished':
       return transitionRepositorySync(state, event)
+    case 'workspace/status-load-started':
+    case 'workspace/status-queued':
+    case 'workspace/status-loaded':
+    case 'workspace/status-load-failed':
+    case 'workspace/status-finished':
+    case 'workspace/commit-menu-toggled':
+      return transitionWorkspace(state, event)
     case 'surfaces/event':
       return transitionSurfacesEvent(state, event)
     case 'changes/message-set':
@@ -114,6 +122,7 @@ function transitionCore(state: PanelState, event: PanelEvent): TransitionResult 
     case 'discovery/load-failed':
     case 'discovery/load-cancelled':
     case 'discovery/select-requested':
+    case 'discovery/selection-requested':
       return transitionDiscovery(state, event, core)
     case 'status/load-started':
     case 'status/queued':
@@ -213,6 +222,7 @@ export function transitionPanel(state: PanelState, event: PanelEvent): Transitio
   }
   result = reconcileCommitDetails(state, event, result)
   result = reconcileOutputPolling(result)
+  result = reconcileWorkspace(state, result)
 
   const wasOpen = isScmMenuOpen(state.surfaces.menu)
   const isOpen = isScmMenuOpen(result.state.surfaces.menu)

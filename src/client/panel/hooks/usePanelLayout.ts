@@ -6,7 +6,6 @@
 
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'
-import type { ChangeGroupMode } from '../change-groups.ts'
 import { allSectionsCollapsed, DEFAULT_SPLIT_RATIO } from '../split.ts'
 import type { PanelViewsState, UsePanelViewsOptions } from './usePanelViews.ts'
 import { usePanelViews } from './usePanelViews.ts'
@@ -64,10 +63,10 @@ export interface PanelLayoutState {
  */
 export function panelFoldState(
   openSections: Readonly<Record<string, boolean>>,
-  changeGroups: readonly ChangeGroupMode[],
+  changeGroups: readonly string[],
 ): PanelFoldState {
   const workspaceCollapsed = openSections.workspace !== true
-  const groupsCollapsed = allSectionsCollapsed(changeGroups, openSections)
+  const groupsCollapsed = allSectionsCollapsed(changeGroups, openSections, true)
   const graphCollapsed = openSections.graph !== true
   // The workspace body folds to the Workspace header alone when that section
   // closes, and to the Workspace plus group headers when every group closes.
@@ -94,7 +93,10 @@ export function usePanelLayout(options: UsePanelViewsOptions): PanelLayoutState 
   const [splitRatio, setSplitRatio] = useState(DEFAULT_SPLIT_RATIO)
   const graphPane = useRef<HTMLDivElement | null>(null)
   const toggleSection = useCallback((id: string): void => {
-    setOpenSections((current) => ({ ...current, [id]: current[id] !== true }))
+    setOpenSections((current) => ({
+      ...current,
+      [id]: current[id] === undefined ? false : current[id] !== true,
+    }))
   }, [])
   return { openSections, splitRatio, setSplitRatio, graphPane, toggleSection, views, toggleView }
 }

@@ -11,6 +11,19 @@ opening after an upgrade imports an earlier release's browser-stored choices
 once and drops the old keys. Sorting SHALL support Name, Path and Status,
 affect every group and file sibling, and leave tree folders name-ordered.
 
+When several repositories are selected, the Workspace SHALL present one block
+per selected repository in repository-list order. Each block SHALL show that
+repository's own merge, staged and unstaged groups, untracked-collapsed note,
+loading failure with retry and clean-workspace note, with at most one active
+write running across the panel. When more than one repository is selected, each
+block SHALL show a header with the repository name and its branch, detached or
+unborn label; a single selected repository SHALL keep the unlabeled block.
+Change view, sort and folder expansion are shared presentation choices, while
+each repository's groups, section collapse state and actions stay independent:
+staging, unstaging, discarding, discarding all and opening a diff from a block
+SHALL target only that block's repository, and a write running for one
+repository SHALL disable change actions in the other blocks until it finishes.
+
 Every file row SHALL show the application's file-type icon for its path, the
 file name with its dimmed directory in the flat list, and a status letter for
 added, modified, deleted, renamed, untracked or conflicted state pinned to the
@@ -73,7 +86,8 @@ failures SHALL be reported without claiming the file was ignored.
 
 Why: users need to review exactly what belongs in the next commit and undo or
 discard work deliberately, while the chosen view stays stable between
-refreshes and repositories.
+refreshes and repositories and several selected repositories can be reviewed
+and staged independently without mixing their changes.
 
 Boundary: the view, sort order and folder state are presentation preferences;
 staging, discarding and ignore rules remain the repository's state. File
@@ -137,3 +151,19 @@ path, never glob patterns or paths outside the repository.
 - **WHEN** the user adds a working-change file to `.gitignore`
 - **THEN** one root-anchored literal rule is added without duplicates or
   following links, and the file's listed state reflects the next refresh
+
+#### Scenario: Act on one of several Workspace repositories
+
+- **GIVEN** two repositories are selected in the Workspace and both have
+  unstaged changes
+- **WHEN** the user stages or discards a file in the second repository's block
+- **THEN** only the second repository receives that write, its confirmation
+  names the second repository's change, its groups and status refresh, and the
+  first repository's changes, draft and status stay unchanged
+
+#### Scenario: Other repository blocks remain visible while a write runs
+
+- **GIVEN** two repositories are selected and a write is running for the first
+- **WHEN** the user views the second repository's block
+- **THEN** its groups and clean note stay rendered, while its commit and change
+  actions are unavailable until the write finishes

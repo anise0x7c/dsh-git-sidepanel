@@ -14,7 +14,7 @@ A Git sidebar for the DeepSeek Harness (DSH) Web GUI, in the style of VS Code-fa
 
 - **Changes, diffs and commits**: review staged and unstaged changes and their diffs, stage, unstage, discard or commit, and view commit details.
 - **Commit graph and history**: browse the commit graph and history, check out branches, tags and commits, and manage branches, tags, stashes and remotes.
-- **Multiple repositories and worktrees**: discover repositories and linked worktrees around the current Session, switch between them, and show or hide the Repositories, Workspace and Commit graph sections independently.
+- **Multiple repositories and worktrees**: discover repositories and linked worktrees around the current Session, select several at once to manage their changes and drafts side by side while the toolbar and commit graph follow the active one, and show or hide the Repositories, Workspace and Commit graph sections independently.
 - **Remote operations and repository setup**: fetch, pull, push, sync and publish branches, clone a remote repository, or turn a folder into a new Git repository.
 - **AI commit messages**: generate a commit message from the current changes, with the language, model and extra instructions configurable on the plugin's settings page.
 - **Theme and keyboard**: follow the DSH light and dark themes, use the English and Chinese interface, and drive the panel, its menus, prompts and pickers from the keyboard.

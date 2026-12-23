@@ -41,6 +41,15 @@ taking pointer input; brief work SHALL be held long enough not to flash and
 recent work SHALL bridge continuously. Reduced-motion preferences SHALL be
 honored by motion and progress indicators.
 
+The Workspace pane SHALL stack one repository block per selected repository in
+repository-list order, separated without hiding the single-repository block's
+branch summary or clean state. Each block's commit message input grows and
+scrolls independently, and each repository's change-group sections keep their
+own collapse state while the pane itself folds to its header and the pinned
+group-header rule applies to the scrolling Workspace content. A repository
+block whose write is locked by another repository's running write SHALL stay in
+place with its draft visible and its controls unavailable.
+
 Why: the sidebar is narrow and users compare changes with history side by
 side; layouts must preserve context instead of rebuilding it on every action.
 
@@ -66,5 +75,14 @@ behavior commitments.
 
 - **WHEN** the user scrolls a long change group and collapses or expands the
   Workspace section
-- **THEN** the headers pin and mask rows as they scroll, and a collapsed pane
-  folds to its headers while the divider becomes inert until expansion
+  - **THEN** the headers pin and mask rows as they scroll, and a collapsed pane
+    folds to its headers while the divider becomes inert until expansion
+
+#### Scenario: Stacked repository blocks keep independent boxes
+
+- **GIVEN** two repositories with different commit-message drafts are selected
+- **WHEN** the user grows one draft with several lines or collapses one
+  repository's staged section
+- **THEN** only that repository's commit box height or section state changes,
+  while the other block and the Workspace pane's own fold state stay as they
+  were

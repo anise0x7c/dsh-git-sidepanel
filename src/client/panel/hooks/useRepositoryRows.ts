@@ -15,12 +15,16 @@ import { type RepositoryRowSyncState, useRepositorySyncStates } from './useRepos
 export interface UseRepositoryRowsOptions extends UseRepositoryMenuOptions {
   /** Panel store holding the row sync-state slice. */
   readonly store: PanelStore
+  /** Replace the selected Workspace repositories and make one active. */
+  readonly selectRepositories: (repoKeys: readonly string[], activeKey: string) => void
 }
 
 /** Repository-row menu and adaptive action state. */
 export interface RepositoryRowsState extends RepositoryMenuState {
   /** Adaptive sync or publish action and divergence keyed by repository identity. */
   readonly syncActions: ReadonlyMap<string, RepositoryRowSyncState>
+  /** Replace the selected Workspace repositories and make one active. */
+  readonly selectRepositories: (repoKeys: readonly string[], activeKey: string) => void
 }
 
 /**
@@ -39,5 +43,6 @@ export function useRepositoryRows(options: UseRepositoryRowsOptions): Repository
     toggleRepositoryMenu: menu.toggleRepositoryMenu,
     syncRepository: menu.syncRepository,
     syncActions: sync.actions,
+    selectRepositories: options.selectRepositories,
   }
 }

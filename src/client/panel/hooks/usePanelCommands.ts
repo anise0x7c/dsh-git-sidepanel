@@ -15,7 +15,6 @@ import type { BranchesState } from './useBranches.ts'
 import type { ChangeActionsState } from './useChangeActions.ts'
 import type { CommitMenuActionsState } from './useCommitMenuActions.ts'
 import { useMenuCommands } from './useMenuCommands.ts'
-import type { PanelDiffActions } from './usePanelDiffTabs.ts'
 
 /** Inputs of {@link usePanelCommands}. */
 export interface UsePanelCommandsOptions {
@@ -66,7 +65,15 @@ export interface UsePanelCommandsOptions {
   /** Open the confirmation dialog. */
   readonly setConfirm: (confirm: ConfirmState | null) => void
   /** Open one file's diff. */
-  readonly openDiff: PanelDiffActions['openDiff']
+  readonly openDiff: (entry: ChangeEntry, mode: 'staged' | 'changes', repoKey?: string) => void
+  /** Resolve another selected repository's change pools by canonical root. */
+  readonly repositoryEntries?: (repoKey: string) => {
+    readonly repo: RepositoryStatus | null
+    readonly files: readonly ChangeEntry[]
+    readonly stagedFiles: readonly ChangeEntry[]
+    readonly changedFiles: readonly ChangeEntry[]
+    readonly mergeFiles: readonly ChangeEntry[]
+  } | null
 }
 
 /**
@@ -99,6 +106,7 @@ export function usePanelCommands(options: UsePanelCommandsOptions): void {
     showDetails,
     setConfirm,
     openDiff,
+    repositoryEntries,
   } = options
   useMenuCommands(commands, {
     sessionId,
@@ -128,5 +136,6 @@ export function usePanelCommands(options: UsePanelCommandsOptions): void {
     setConfirm,
     notify,
     openDiff,
+    ...(repositoryEntries === undefined ? {} : { repositoryEntries }),
   })
 }

@@ -111,6 +111,8 @@ export interface PanelDiscoveryReads {
   reload(options?: ReloadRepositoriesOptions): Promise<DiscoverySelection | null>
   /** Switch to one listed repository; ignored while a write runs. */
   select(repoId: string): void
+  /** Replace the selected Workspace repositories and make one active. */
+  selectMany(repoKeys: readonly string[], activeKey: string): void
 }
 
 /** Status read operations. */
@@ -190,6 +192,16 @@ export interface PanelRepositorySyncReads {
   cancel(requestId?: number): void
 }
 
+/** Workspace status read operations for non-active selected repositories. */
+export interface PanelWorkspaceReads {
+  /** Load the status of one selected non-active repository. */
+  load(repoKey: string, options?: LoadStatusOptions): Promise<void>
+  /** Abort the active read of one repository. */
+  cancel(repoKey: string): void
+  /** Abort active reads of repositories that left the selection. */
+  cancelMany(repoKeys: readonly string[]): void
+}
+
 /** Commit-details read operations. */
 export interface PanelDetailsReads {
   /** Execute one model-started details read. */
@@ -226,6 +238,8 @@ export interface PanelOutputReads {
 export interface PanelReadRuntime {
   /** Stable repository-scoped caller with identity recovery. */
   readonly repositoryCall: RepositoryCall
+  /** Repository-scoped caller bound to one canonical root with identity recovery. */
+  readonly repositoryCallFor: (repoKey: string | null) => RepositoryCall
   /** Session-addressed caller with the current configured transport ports. */
   readonly sessionCall: SessionCall
   /** Deliver one already-localized notice through the configured Toast port. */
@@ -244,6 +258,7 @@ export interface PanelReadRuntime {
   readonly branches: PanelBranchReads
   readonly scmLists: PanelScmListsReads
   readonly repositorySync: PanelRepositorySyncReads
+  readonly workspace: PanelWorkspaceReads
   readonly details: PanelDetailsReads
   readonly expansion: PanelExpansionReads
   readonly output: PanelOutputReads
@@ -280,6 +295,13 @@ interface SyncStateRead {
   readonly requestId: number
   readonly repoIds: readonly string[]
   readonly controller: AbortController
+}
+
+interface WorkspaceStatusEntry {
+  readonly key: string
+  queued: QueuedStatusRead | null
+  controller: AbortController | null
+  promise: Promise<void>
 }
 
 interface DetailsRead {
@@ -355,10 +377,8 @@ export function createPanelReadRuntime(host: PanelReadHost): PanelReadRuntime {
     { readonly pollId: number; readonly timer: ReturnType<typeof setInterval> }
   >()
   let lastTargetRepoId: string | null = null
-  let recovery: {
-    readonly root: string
-    readonly promise: Promise<DiscoverySelection | null>
-  } | null = null
+  const recoveries = new Map<string, Promise<DiscoverySelection | null>>()
+  const workspaceStatusActive = new Map<string, WorkspaceStatusEntry>()
 
   async function reloadDiscovery(
     options: ReloadRepositoriesOptions = {},
@@ -425,15 +445,25 @@ export function createPanelReadRuntime(host: PanelReadHost): PanelReadRuntime {
     return await send(operation, payload, options)
   }) as SessionCall
 
-  const repositoryCall = (async (
+  function recoverRoot(root: string): Promise<DiscoverySelection | null> {
+    const active = recoveries.get(root)
+    if (active !== undefined) return active
+    const promise = reloadDiscovery()
+    recoveries.set(root, promise)
+    void promise.finally(() => {
+      if (recoveries.get(root) === promise) recoveries.delete(root)
+    })
+    return promise
+  }
+
+  async function callRepositoryRoot(
+    root: string,
+    repoId: string,
     op: Parameters<RepositoryCall>[0],
-    ...args: [Record<string, unknown>?, CallOptions?]
-  ): Promise<unknown> => {
+    args: [Record<string, unknown>?, CallOptions?],
+  ): Promise<unknown> {
     const sessionCall = ports.sessionCall
-    const state = store.getState()
-    const root = state.repository.key
-    const repoId = state.repository.repoId
-    if (sessionCall === null || root === null || repoId === null) {
+    if (sessionCall === null) {
       throw makeFailure('no-repository', 'No Git repository is selected.')
     }
     const bound = bindRepository(sessionCall, repoId)
@@ -441,33 +471,75 @@ export function createPanelReadRuntime(host: PanelReadHost): PanelReadRuntime {
       return await bound(op, ...args)
     } catch (error) {
       if (!isRepositoryNotFound(error)) throw error
-      // A failure from a repository the panel already left must not
-      // rediscover or disturb the current selection.
-      if (store.getState().repository.key !== root) throw error
-      let rediscovery: Promise<DiscoverySelection | null>
-      if (recovery !== null && recovery.root === root) {
-        rediscovery = recovery.promise
+      // A failure from a repository the panel already left or deselected must
+      // not rediscover or disturb the current selection.
+      const before = store.getState()
+      const targetActive = before.repository.key === root
+      if (!targetActive) {
+        if (
+          !before.discovery.selectedKeys.includes(root) ||
+          !before.discovery.repositories.some((entry) => entry.root === root)
+        ) {
+          throw error
+        }
+      }
+      const discovered = await recoverRoot(root)
+      if (discovered === null) throw error
+      const after = store.getState()
+      let retryId: string | null
+      if (after.repository.key === root) {
+        retryId = after.repository.repoId
       } else {
-        const promise = reloadDiscovery()
-        recovery = { root, promise }
-        void promise.finally(() => {
-          if (recovery?.promise === promise) recovery = null
-        })
-        rediscovery = promise
+        if (targetActive || !after.discovery.selectedKeys.includes(root)) {
+          throw error
+        }
+        retryId = after.discovery.repositories.find((entry) => entry.root === root)?.repoId ?? null
       }
-      const discovered = await rediscovery
-      if (discovered === null || discovered.key !== root || discovered.repoId === null) {
-        throw error
-      }
-      if (store.getState().repository.key !== root) throw error
-      const retry = bindRepository(sessionCall, discovered.repoId)
+      if (retryId === null) throw error
+      const retry = bindRepository(sessionCall, retryId)
       try {
         return await retry(op, ...args)
       } catch {
         throw error
       }
     }
+  }
+
+  const repositoryCall = (async (
+    op: Parameters<RepositoryCall>[0],
+    ...args: [Record<string, unknown>?, CallOptions?]
+  ): Promise<unknown> => {
+    const state = store.getState()
+    const root = state.repository.key
+    const repoId = state.repository.repoId
+    if (ports.sessionCall === null || root === null || repoId === null) {
+      throw makeFailure('no-repository', 'No Git repository is selected.')
+    }
+    return await callRepositoryRoot(root, repoId, op, args)
   }) as RepositoryCall
+
+  function repositoryCallFor(repoKey: string | null): RepositoryCall {
+    return (async (
+      op: Parameters<RepositoryCall>[0],
+      ...args: [Record<string, unknown>?, CallOptions?]
+    ): Promise<unknown> => {
+      if (repoKey === null) {
+        throw makeFailure('no-repository', 'No Git repository is selected.')
+      }
+      const state = store.getState()
+      let repoId: string | null = null
+      if (state.repository.key === repoKey) {
+        repoId = state.repository.repoId
+      } else if (state.discovery.selectedKeys.includes(repoKey)) {
+        repoId =
+          state.discovery.repositories.find((entry) => entry.root === repoKey)?.repoId ?? null
+      }
+      if (ports.sessionCall === null || repoId === null) {
+        throw makeFailure('no-repository', 'No Git repository is selected.')
+      }
+      return await callRepositoryRoot(repoKey, repoId, op, args)
+    }) as RepositoryCall
+  }
 
   async function drainStatus(entry: StatusEntry, firstSilent: boolean): Promise<void> {
     let silent = firstSilent
@@ -595,6 +667,152 @@ export function createPanelReadRuntime(host: PanelReadHost): PanelReadRuntime {
     activeStatus = entry
     entry.promise = drainStatus(entry, silent)
     return entry.promise
+  }
+
+  async function drainWorkspaceStatus(
+    entry: WorkspaceStatusEntry,
+    firstSilent: boolean,
+  ): Promise<void> {
+    let silent = firstSilent
+    try {
+      for (;;) {
+        if (!host.isActive()) return
+        const current = store.getState()
+        if (current.repository.key === entry.key) return
+        const slice = current.workspace.entries[entry.key]
+        if (slice === undefined) return
+        const before = slice.requestId
+        store.dispatch({
+          type: 'workspace/status-load-started',
+          repoKey: entry.key,
+          silent,
+        })
+        const started = store.getState()
+        const startedSlice = started.workspace.entries[entry.key]
+        if (
+          startedSlice === undefined ||
+          startedSlice.requestId === before ||
+          started.repository.key === entry.key
+        ) {
+          return
+        }
+        const requestId = startedSlice.requestId
+        const controller = new AbortController()
+        entry.controller = controller
+        const untrack = host.trackLifetime(controller)
+        try {
+          let outcome:
+            | { readonly kind: 'loaded'; readonly value: StatusResult }
+            | { readonly kind: 'failed'; readonly failure: Failure }
+            | { readonly kind: 'cancelled' }
+            | { readonly kind: 'aborted' }
+          try {
+            const value = await repositoryCallFor(entry.key)('status', undefined, {
+              signal: controller.signal,
+            })
+            outcome =
+              controller.signal.aborted || !host.isActive()
+                ? { kind: 'aborted' }
+                : { kind: 'loaded', value: value as StatusResult }
+          } catch (error) {
+            if (controller.signal.aborted || !host.isActive()) {
+              outcome = { kind: 'aborted' }
+            } else if (isCancelledFailure(error)) {
+              outcome = { kind: 'cancelled' }
+            } else {
+              outcome = { kind: 'failed', failure: toFailure(error) }
+            }
+          }
+          if (outcome.kind === 'aborted') return
+          const now = store.getState()
+          const nowSlice = now.workspace.entries[entry.key]
+          if (
+            nowSlice === undefined ||
+            nowSlice.requestId !== requestId ||
+            now.repository.key === entry.key
+          ) {
+            return
+          }
+          if (outcome.kind === 'cancelled') {
+            store.dispatch({
+              type: 'workspace/status-finished',
+              repoKey: entry.key,
+              requestId,
+            })
+            return
+          }
+          let queued = entry.queued
+          entry.queued = null
+          const done = queued === null
+          if (outcome.kind === 'loaded') {
+            store.dispatch({
+              type: 'workspace/status-loaded',
+              repoKey: entry.key,
+              requestId,
+              status: outcome.value,
+              done,
+            })
+          } else {
+            store.dispatch({
+              type: 'workspace/status-load-failed',
+              repoKey: entry.key,
+              requestId,
+              failure: outcome.failure,
+              done,
+            })
+          }
+          if (queued === null) queued = entry.queued
+          if (queued !== null) entry.queued = null
+          if (queued === null) return
+          silent = queued.silent
+        } finally {
+          untrack()
+          if (entry.controller === controller) entry.controller = null
+        }
+      }
+    } finally {
+      if (workspaceStatusActive.get(entry.key) === entry) {
+        workspaceStatusActive.delete(entry.key)
+      }
+    }
+  }
+
+  function loadWorkspaceStatus(repoKey: string, options: LoadStatusOptions = {}): Promise<void> {
+    if (!host.isActive()) return Promise.resolve()
+    const state = store.getState()
+    if (repoKey === state.repository.key) return loadStatus(options)
+    const slice = state.workspace.entries[repoKey]
+    if (slice === undefined) return Promise.resolve()
+    const silent = options.silent === true
+    const active = workspaceStatusActive.get(repoKey)
+    if (active !== undefined) {
+      active.queued = { silent: (active.queued?.silent ?? true) && silent }
+      store.dispatch({
+        type: 'workspace/status-queued',
+        repoKey,
+        requestId: store.getState().workspace.entries[repoKey]?.requestId ?? slice.requestId,
+      })
+      return active.promise
+    }
+    const entry: WorkspaceStatusEntry = {
+      key: repoKey,
+      queued: null,
+      controller: null,
+      promise: Promise.resolve(),
+    }
+    workspaceStatusActive.set(repoKey, entry)
+    entry.promise = drainWorkspaceStatus(entry, silent)
+    return entry.promise
+  }
+
+  function cancelWorkspaceStatus(repoKeys: readonly string[]): void {
+    for (const repoKey of repoKeys) {
+      const active = workspaceStatusActive.get(repoKey)
+      if (active === undefined) continue
+      workspaceStatusActive.delete(repoKey)
+      active.queued = null
+      active.controller?.abort()
+    }
   }
 
   function abortHistoryControllers(): void {
@@ -1950,6 +2168,10 @@ export function createPanelReadRuntime(host: PanelReadHost): PanelReadRuntime {
       void loadRepositorySyncStates(effect)
     } else if (effect.type === 'cancel-repository-sync-states') {
       cancelRepositorySync(effect.requestId)
+    } else if (effect.type === 'read-workspace-status') {
+      void loadWorkspaceStatus(effect.repoKey)
+    } else if (effect.type === 'cancel-workspace-status') {
+      cancelWorkspaceStatus(effect.repoKeys)
     } else if (effect.type === 'read-commit-details') {
       void loadCommitDetails(effect)
     } else if (effect.type === 'cancel-commit-details') {
@@ -1998,11 +2220,17 @@ export function createPanelReadRuntime(host: PanelReadHost): PanelReadRuntime {
     outputClearActive.clear()
     for (const poll of outputPolls.values()) clearInterval(poll.timer)
     outputPolls.clear()
-    recovery = null
+    for (const active of workspaceStatusActive.values()) {
+      active.queued = null
+      active.controller?.abort()
+    }
+    workspaceStatusActive.clear()
+    recoveries.clear()
   }
 
   return {
     repositoryCall,
+    repositoryCallFor,
     sessionCall,
     notify(text, success, action) {
       ports.notify?.(text, success, action)
@@ -2019,6 +2247,13 @@ export function createPanelReadRuntime(host: PanelReadHost): PanelReadRuntime {
       reload: reloadDiscovery,
       select(repoId) {
         store.dispatch({ type: 'discovery/select-requested', repoId })
+      },
+      selectMany(repoKeys, activeKey) {
+        store.dispatch({
+          type: 'discovery/selection-requested',
+          repoKeys: [...repoKeys],
+          activeKey,
+        })
       },
     },
     status: {
@@ -2059,6 +2294,13 @@ export function createPanelReadRuntime(host: PanelReadHost): PanelReadRuntime {
     repositorySync: {
       load: loadRepositorySyncStates,
       cancel: cancelRepositorySync,
+    },
+    workspace: {
+      load: loadWorkspaceStatus,
+      cancel(repoKey) {
+        cancelWorkspaceStatus([repoKey])
+      },
+      cancelMany: cancelWorkspaceStatus,
     },
     details: {
       load: loadCommitDetails,

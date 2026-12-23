@@ -23,6 +23,7 @@ import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
 import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
 import { MoreActionsMenu } from '../menu-popover.tsx'
+import type { SelectionModifier } from '../repository-selection.ts'
 import { repositoryParentId } from '../repository-tree-state.ts'
 import { ROW_INDENT } from '../rows.tsx'
 import classes from './RepositoriesSection.module.css'
@@ -40,6 +41,8 @@ export interface RepositoryTreeRowProps {
   readonly rows: readonly RepositoryTreeRowModel[]
   /** Whether the row is the selected repository. */
   readonly selected: boolean
+  /** Whether the row is checked in the multi-repository selection. */
+  readonly checked: boolean
   /** Whether the row holds the list's roving tab stop. */
   readonly active: boolean
   /** Whether a write is running and selection/actions are unavailable. */
@@ -55,7 +58,7 @@ export interface RepositoryTreeRowProps {
   /** Menu rows rendered inside the open actions menu. */
   readonly menuContent: React.ReactNode
   /** Select this repository. */
-  readonly onSelect: (repoId: string) => void
+  readonly onSelect: (repoId: string, modifier: SelectionModifier) => void
   /** Run the adaptive sync or publish action for this repository. */
   readonly onSync: (repoId: string) => void
   /** Open or close this repository's actions menu. */
@@ -84,6 +87,17 @@ function syncActionTitle(t: LocaleBinder, state: RepositoryRowSyncState): string
   return parts.join(' \u00b7 ')
 }
 
+/** Selection modifier carried by one pointer or keyboard activation. */
+function selectionModifier(event: {
+  readonly ctrlKey?: boolean
+  readonly metaKey?: boolean
+  readonly shiftKey?: boolean
+}): SelectionModifier {
+  if (event.shiftKey === true) return 'range'
+  if (event.ctrlKey === true || event.metaKey === true) return 'toggle'
+  return 'replace'
+}
+
 /**
  * Render one repository row.
  * @param props - row entry, focus state and callbacks.
@@ -98,7 +112,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
       <ArchiveIcon size={16} />
     ) : entry.kind === 'worktree' ? (
       <WorktreeIcon size={16} />
-    ) : props.selected ? (
+    ) : props.checked ? (
       <RepoSelectedIcon size={16} />
     ) : (
       <RepoIcon size={16} />
@@ -136,7 +150,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       props.onActivate(entry.repoId)
-      props.onSelect(entry.repoId)
+      props.onSelect(entry.repoId, selectionModifier(event))
       return
     }
     if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
@@ -175,8 +189,8 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
       style={{
         paddingLeft: `${props.rowInset + ROW_INDENT * depth}px`,
       }}
-      onClick={() => {
-        if (!busy) props.onSelect(entry.repoId)
+      onClick={(event) => {
+        if (!busy) props.onSelect(entry.repoId, selectionModifier(event))
       }}
       onFocus={() => {
         props.onActivate(entry.repoId)
@@ -218,6 +232,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
         type='button'
         className={classes.repoSelect}
         aria-current={props.selected ? 'true' : undefined}
+        aria-pressed={props.checked}
         aria-expanded={hasChildren ? !collapsed : undefined}
         disabled={busy}
         tabIndex={busy ? -1 : props.active ? 0 : -1}
@@ -228,12 +243,12 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
           event.stopPropagation()
           if (busy) return
           props.onActivate(entry.repoId)
-          props.onSelect(entry.repoId)
+          props.onSelect(entry.repoId, selectionModifier(event))
         }}
         onKeyDown={onRowKeyDown}
       >
         <span
-          className={cx(controls.rowIcon, props.selected && classes.repoSelectedIcon)}
+          className={cx(controls.rowIcon, props.checked && classes.repoSelectedIcon)}
           aria-hidden='true'
         >
           {icon}

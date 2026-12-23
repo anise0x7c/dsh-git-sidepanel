@@ -8,6 +8,16 @@ import { changeRowLetter } from '../change-groups.ts'
 export interface PanelDiffActions {
   /** Open one working-tree or staged file's diff. */
   readonly openDiff: (entry: ChangeEntry, mode: 'staged' | 'changes') => void
+  /** Open one selected repository's working-tree or staged diff. */
+  readonly openDiffFor: (
+    entry: ChangeEntry,
+    mode: 'staged' | 'changes',
+    target: {
+      readonly repoId: string
+      readonly repositoryKey: string | null
+      readonly root: string | undefined
+    },
+  ) => void
   /** Open one file listed under an expanded commit. */
   readonly openFileAtCommit: (
     commit: Pick<CommitSummary, 'oid' | 'shortOid'>,
@@ -32,8 +42,14 @@ export function usePanelDiffTabs(
   repositoryKey: string | null,
   repoRoot: string | undefined,
 ): PanelDiffActions {
-  const openDiff = useCallback(
-    (entry: ChangeEntry, mode: 'staged' | 'changes'): void => {
+  const openDiffAt = useCallback(
+    (
+      entry: ChangeEntry,
+      mode: 'staged' | 'changes',
+      targetRepoId: string,
+      targetRepositoryKey: string | null,
+      targetRoot: string | undefined,
+    ): void => {
       // A collapsed untracked folder has no single file diff to open.
       if (entry.untrackedDirectory === true) return
       actions.openTab(DIFF_KIND, {
@@ -43,13 +59,19 @@ export function usePanelDiffTabs(
           untracked: entry.untracked === true,
           status: changeRowLetter(entry, mode),
           origPath: entry.origPath,
-          repoId,
-          ...(repositoryKey === null ? {} : { repositoryKey }),
-          cwd: repoRoot,
+          repoId: targetRepoId,
+          ...(targetRepositoryKey === null ? {} : { repositoryKey: targetRepositoryKey }),
+          cwd: targetRoot,
         },
       })
     },
-    [actions, repoId, repositoryKey, repoRoot],
+    [actions],
+  )
+  const openDiff = useCallback(
+    (entry: ChangeEntry, mode: 'staged' | 'changes'): void => {
+      openDiffAt(entry, mode, repoId, repositoryKey, repoRoot)
+    },
+    [openDiffAt, repoId, repositoryKey, repoRoot],
   )
   const openFileAtCommit = useCallback(
     (commit: Pick<CommitSummary, 'oid' | 'shortOid'>, entry: CommitFileRow): void => {
@@ -68,5 +90,19 @@ export function usePanelDiffTabs(
     },
     [actions, repoId, repositoryKey, repoRoot],
   )
-  return { openDiff, openFileAtCommit }
+  const openDiffFor = useCallback(
+    (
+      entry: ChangeEntry,
+      mode: 'staged' | 'changes',
+      target: {
+        readonly repoId: string
+        readonly repositoryKey: string | null
+        readonly root: string | undefined
+      },
+    ): void => {
+      openDiffAt(entry, mode, target.repoId, target.repositoryKey, target.root)
+    },
+    [openDiffAt],
+  )
+  return { openDiff, openDiffFor, openFileAtCommit }
 }

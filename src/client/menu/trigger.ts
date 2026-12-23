@@ -28,6 +28,8 @@ export interface MenuTargetValue {
   readonly path?: string
   /** Repository root used for absolute-path copies. */
   readonly cwd?: string
+  /** Canonical root of the selected repository the row belongs to. */
+  readonly repoKey?: string
   /** Panel instance that owns the command. */
   readonly panelId?: string
   /** A Git operation is running. */

@@ -33,6 +33,8 @@ export interface RepositoryDiscoveryState {
   readonly selectedRepoId: string | null
   /** Stable canonical root of the selected repository, or null. */
   readonly selectedRepositoryKey: string | null
+  /** Canonical roots of every repository selected in the Workspace view. */
+  readonly selectedKeys: readonly string[]
   /** Whether a discovery request is running. */
   readonly loading: boolean
   /** Failed discovery request; the previous list and selection stay. */
@@ -46,6 +48,8 @@ export interface RepositoryDiscoveryState {
   readonly reload: (options?: ReloadRepositoriesOptions) => Promise<DiscoverySelection | null>
   /** Switch the selected repository; ignored while a write is running. */
   readonly select: (repoId: string) => void
+  /** Replace the selected Workspace repositories and make one active. */
+  readonly selectMany: (repoKeys: readonly string[], activeKey: string) => void
 }
 
 /**
@@ -70,6 +74,12 @@ export function useRepositoryDiscovery(
     },
     [runtime],
   )
+  const selectMany = useCallback(
+    (repoKeys: readonly string[], activeKey: string): void => {
+      runtime.discovery.selectMany(repoKeys, activeKey)
+    },
+    [runtime],
+  )
 
   // The panel opening starts one discovery.
   useEffect(() => {
@@ -81,10 +91,12 @@ export function useRepositoryDiscovery(
     repositories: discovery.repositories,
     selectedRepoId: selected.repoId,
     selectedRepositoryKey: selected.key,
+    selectedKeys: discovery.selectedKeys,
     loading: discovery.loading,
     failure: discovery.failure,
     truncated: discovery.truncated,
     reload,
     select,
+    selectMany,
   }
 }

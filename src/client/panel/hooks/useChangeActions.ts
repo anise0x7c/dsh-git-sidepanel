@@ -34,9 +34,9 @@ export interface CommitSuggestionControls {
   /** Whether the model is writing the current commit message. */
   readonly suggesting: boolean
   /** Ask the session's model for a commit message and fill the box. */
-  readonly suggest: () => void
+  readonly suggest: (repoKey?: string) => void
   /** Stop a running generation without changing the draft. */
-  readonly stop: () => void
+  readonly stop: (repoKey?: string) => void
 }
 
 /** Action state and handlers. */
@@ -51,16 +51,28 @@ export interface ChangeActionsState {
   readonly message: string
   /** Update the commit message. */
   readonly setMessage: Dispatch<SetStateAction<string>>
+  /** Update one selected repository's commit message. */
+  readonly setMessageFor: (repoKey: string, next: SetStateAction<string>) => void
   /** Stage entries. */
-  readonly stage: (entries: readonly ChangeEntry[]) => Promise<OkResult | undefined>
+  readonly stage: (
+    entries: readonly ChangeEntry[],
+    repoKey?: string,
+  ) => Promise<OkResult | undefined>
   /** Unstage entries. */
-  readonly unstage: (entries: readonly ChangeEntry[]) => Promise<OkResult | undefined>
+  readonly unstage: (
+    entries: readonly ChangeEntry[],
+    repoKey?: string,
+  ) => Promise<OkResult | undefined>
   /** Add one working-change path to the repository-root ignore file. */
-  readonly ignore: (path: string, untracked?: boolean) => Promise<OkResult | undefined>
+  readonly ignore: (
+    path: string,
+    untracked?: boolean,
+    repoKey?: string,
+  ) => Promise<OkResult | undefined>
   /** Model-assisted commit-message suggestion controls. */
   readonly suggestion: CommitSuggestionControls
   /** Commit the typed message in the requested mode; ignored while busy or with an empty draft. */
-  readonly requestCommit: (mode?: CommitMode) => void
+  readonly requestCommit: (mode?: CommitMode, repoKey?: string) => void
   /** Run the open confirmation. */
   readonly confirmAction: () => void
 }
@@ -83,40 +95,73 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     [store],
   )
   const suggestion = useCommitSuggestion({ store, runtime })
-  const { message, setMessage, suggesting, suggest, invalidateSuggestion } = suggestion
+  const { message, setMessage, suggesting } = suggestion
+
+  const setMessageFor = useCallback(
+    (repoKey: string, next: SetStateAction<string>): void => {
+      const current = store.getState().changes.drafts[repoKey] ?? ''
+      const value = typeof next === 'function' ? next(current) : next
+      store.dispatch({ type: 'changes/message-set', text: value, repoKey })
+    },
+    [store],
+  )
 
   const stage = useCallback(
-    (entries: readonly ChangeEntry[]): Promise<OkResult | undefined> =>
-      runtime.writes.request({ type: 'changes/stage-requested', entries }) as Promise<
-        OkResult | undefined
-      >,
+    (entries: readonly ChangeEntry[], repoKey?: string): Promise<OkResult | undefined> =>
+      runtime.writes.request({
+        type: 'changes/stage-requested',
+        entries,
+        ...(repoKey === undefined ? {} : { repoKey }),
+      }) as Promise<OkResult | undefined>,
     [runtime],
   )
   const unstage = useCallback(
-    (entries: readonly ChangeEntry[]): Promise<OkResult | undefined> =>
-      runtime.writes.request({ type: 'changes/unstage-requested', entries }) as Promise<
-        OkResult | undefined
-      >,
+    (entries: readonly ChangeEntry[], repoKey?: string): Promise<OkResult | undefined> =>
+      runtime.writes.request({
+        type: 'changes/unstage-requested',
+        entries,
+        ...(repoKey === undefined ? {} : { repoKey }),
+      }) as Promise<OkResult | undefined>,
     [runtime],
   )
   const ignore = useCallback(
-    (path: string, untracked = false): Promise<OkResult | undefined> =>
+    (path: string, untracked = false, repoKey?: string): Promise<OkResult | undefined> =>
       runtime.writes.request({
         type: 'changes/ignore-requested',
         path,
         ...(untracked ? { untracked: true } : {}),
+        ...(repoKey === undefined ? {} : { repoKey }),
       }) as Promise<OkResult | undefined>,
     [runtime],
   )
   const requestCommit = useCallback(
-    (mode: CommitMode = 'commit'): void => {
+    (mode: CommitMode = 'commit', repoKey?: string): void => {
       void runtime.writes.request({
         type: 'changes/commit-requested',
         mode,
         nothingMessage: t('commit.nothing'),
+        ...(repoKey === undefined ? {} : { repoKey }),
       })
     },
     [runtime, t],
+  )
+  const suggestFor = useCallback(
+    (repoKey?: string): void => {
+      void runtime.writes.request({
+        type: 'changes/suggestion-requested',
+        ...(repoKey === undefined ? {} : { repoKey }),
+      })
+    },
+    [runtime],
+  )
+  const stopFor = useCallback(
+    (repoKey?: string): void => {
+      void runtime.writes.request({
+        type: 'changes/suggestion-invalidated',
+        ...(repoKey === undefined ? {} : { repoKey }),
+      })
+    },
+    [runtime],
   )
   const confirmAction = useCallback((): void => {
     void runtime.writes.request({ type: 'changes/confirm-accepted' })
@@ -128,10 +173,15 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     busy,
     message,
     setMessage,
+    setMessageFor,
     stage,
     unstage,
     ignore,
-    suggestion: { suggesting, suggest, stop: invalidateSuggestion },
+    suggestion: {
+      suggesting,
+      suggest: suggestFor,
+      stop: stopFor,
+    },
     requestCommit,
     confirmAction,
   }

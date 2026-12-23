@@ -113,6 +113,7 @@ export function createPanelRuntime(options: CreatePanelRuntimeOptions = {}): Pan
   const handleEffects = (effects: readonly PanelEffect[]): void => {
     for (const effect of effects) {
       if (effect.type === 'invalidate-stale') abortStale(effect.scope.epoch)
+      else if (effect.type === 'abort-suggestion') writes?.abortSuggestion(effect.requestId)
       else if (
         effect.type === 'notify' ||
         effect.type === 'warn-watch-fallback' ||
@@ -122,6 +123,8 @@ export function createPanelRuntime(options: CreatePanelRuntimeOptions = {}): Pan
         effect.type === 'cancel-scm-lists' ||
         effect.type === 'read-repository-sync-states' ||
         effect.type === 'cancel-repository-sync-states' ||
+        effect.type === 'read-workspace-status' ||
+        effect.type === 'cancel-workspace-status' ||
         effect.type === 'read-commit-details' ||
         effect.type === 'cancel-commit-details' ||
         effect.type === 'read-commit-expansion' ||
@@ -174,8 +177,16 @@ export function createPanelRuntime(options: CreatePanelRuntimeOptions = {}): Pan
   const dispatchScoped = (scope: EffectScope, event: PanelEvent): TransitionResult | null => {
     if (disposed) return null
     const state = store.getState()
-    if (state.repository.key !== scope.repoKey || state.repository.epoch !== scope.epoch) {
-      return null
+    if (state.repository.epoch !== scope.epoch) return null
+    if (scope.repoKey === null) {
+      if (state.repository.key !== null) return null
+    } else if (state.repository.key !== scope.repoKey) {
+      if (
+        !state.discovery.selectedKeys.includes(scope.repoKey) ||
+        !state.discovery.repositories.some((entry) => entry.root === scope.repoKey)
+      ) {
+        return null
+      }
     }
     return store.dispatch(event)
   }
@@ -211,9 +222,11 @@ export function createPanelRuntime(options: CreatePanelRuntimeOptions = {}): Pan
   writes = createPanelWriteRuntime({
     store,
     isActive: () => !disposed,
-    repositoryCall: readRuntime.repositoryCall,
+    repositoryCallFor: (repoKey) => readRuntime.repositoryCallFor(repoKey),
     sessionCall: readRuntime.sessionCall,
     loadStatus: (statusOptions) => readRuntime.status.loadStatus(statusOptions),
+    loadWorkspaceStatus: (repoKey, statusOptions) =>
+      readRuntime.workspace.load(repoKey, statusOptions),
     loadGraph: () => readRuntime.history.reloadHistory(),
     track,
     dispatchScoped,

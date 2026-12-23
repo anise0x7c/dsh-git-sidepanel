@@ -19,6 +19,7 @@ import type {
   PanelSurfaceBinding,
   RepositoryReadsBinding,
 } from '../panel-feature-context.tsx'
+import { selectCommitMenuMessage, selectWorkspaceLoading } from '../panel-model.ts'
 import { createPanelRuntime } from '../panel-runtime.ts'
 import type { PanelStore } from '../panel-store.ts'
 import type { ViewPreferenceSource } from '../view-preference.ts'
@@ -45,6 +46,7 @@ import { usePanelEffects } from './usePanelEffects.ts'
 import type { PanelLayoutState } from './usePanelLayout.ts'
 import { usePanelLayout } from './usePanelLayout.ts'
 import { usePanelRefresh } from './usePanelRefresh.ts'
+import { usePanelSelector as useStoreSelector } from './usePanelStore.ts'
 import type { PanelSurfaceControls } from './usePanelSurfaces.ts'
 import { usePanelSurfaces } from './usePanelSurfaces.ts'
 import type { RemoteActionsState } from './useRemoteActions.ts'
@@ -52,7 +54,7 @@ import { useRemoteActions } from './useRemoteActions.ts'
 import { useRepositoryReads } from './useRepositoryReads.ts'
 import type { RepositoryRowsState } from './useRepositoryRows.ts'
 import { useRepositoryRows } from './useRepositoryRows.ts'
-import { useRepositoryViewData } from './useRepositoryView.ts'
+import { useRepositoryViewData, useWorkspaceRepositoryViews } from './useRepositoryView.ts'
 import type { ScmActionsState } from './useScmActions.ts'
 import { useScmActions } from './useScmActions.ts'
 
@@ -172,6 +174,7 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHa
     t,
   })
   const repoView = useRepositoryViewData(changeView.sort, store)
+  const workspaceRepositories = useWorkspaceRepositoryViews(changeView.sort, store)
   const repo = repoView.repo
   const repositoryKey = repository.repositories.selectedRepositoryKey
   const repoId = repository.repositories.selectedRepoId
@@ -195,8 +198,9 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHa
     refs,
     closeMenu: surfaces.remote.closeMenu,
   })
+  const commitMenuMessage = useStoreSelector(store, selectCommitMenuMessage)
   const commitMenu = useCommitActionMenu({
-    enabled: actions.busy === null && actions.message.trim() !== '',
+    enabled: actions.busy === null && commitMenuMessage.trim() !== '',
     open: menu === 'commit',
     closeMenu: surfaces.commit.closeMenu,
   })
@@ -261,6 +265,7 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHa
     promptOpen: prompt !== null,
     loadFailed: repository.status.loadFailure !== null,
     selectRepository: repository.repositories.select,
+    selectRepositories: repository.repositories.selectMany,
     runSync: remote.branch.sync,
     runPublish: remote.branch.publish,
     dispatch,
@@ -272,12 +277,15 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHa
     loadStatus: repository.status.loadStatus,
     reloadHistory: repository.reloadHistory,
     loadMoreHistory: repository.history.loadMore,
+    reloadWorkspaceStatus: (repoKey, options) => runtime.reads.workspace.load(repoKey, options),
   }
+  const workspaceLoading = useStoreSelector(store, selectWorkspaceLoading)
 
   const refresh = usePanelRefresh({
     clearActionFailure: () => actions.setActionFailure(null),
     reloadRepositories: () => repository.repositories.reload(),
     reloadStatus: () => repository.status.loadStatus({ silent: true }),
+    reloadWorkspaceStatuses: repository.reloadWorkspaceStatuses,
     reloadHistory: repository.reloadHistory,
     retryDetails: details.retryCommit,
     refreshOutput: output.refresh,
@@ -315,7 +323,8 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHa
       repository.history.moreLoading ||
       actions.suggestion.suggesting ||
       actions.busy !== null ||
-      repository.repositories.loading,
+      repository.repositories.loading ||
+      workspaceLoading,
   })
 
   usePanelCommands({
@@ -342,7 +351,30 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHa
     deleteBranch: references.deleteBranch,
     showDetails: (commit) => dispatch({ type: 'show-details', commit }),
     setConfirm: surfaces.confirm.open,
-    openDiff: diff.openDiff,
+    openDiff: (entry, mode, repoKey) => {
+      if (repoKey === undefined) {
+        diff.openDiff(entry, mode)
+        return
+      }
+      const view = workspaceRepositories.find((candidate) => candidate.key === repoKey)
+      if (view === undefined || view.repoId === null) return
+      diff.openDiffFor(entry, mode, {
+        repoId: view.repoId,
+        repositoryKey: view.key,
+        root: view.root,
+      })
+    },
+    repositoryEntries: (repoKey) => {
+      const view = workspaceRepositories.find((candidate) => candidate.key === repoKey)
+      if (view === undefined) return null
+      return {
+        repo: view.repo,
+        files: view.files,
+        stagedFiles: view.groups.stagedRows,
+        changedFiles: view.groups.changedRows,
+        mergeFiles: view.groups.mergeRows,
+      }
+    },
   })
 
   return {

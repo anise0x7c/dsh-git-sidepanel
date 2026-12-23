@@ -5,7 +5,7 @@
 import { transitionSurfaces } from '../surfaces.ts'
 import type { NotifyEffect, PanelEffect, TransitionResult } from './effects.ts'
 import type { PanelEvent } from './events.ts'
-import type { CoreTransition } from './helpers.ts'
+import { type CoreTransition, targetRepository } from './helpers.ts'
 import { canStartWrite } from './selectors.ts'
 import type {
   ActiveOperation,
@@ -47,11 +47,33 @@ export function matchesActiveWrite(
     plan === null ||
     plan.operationId !== operationId ||
     plan.epoch !== epoch ||
-    plan.repoKey !== state.repository.key
+    !isRepositoryScopeCurrent(state, plan.repoKey, plan.epoch)
   ) {
     return null
   }
   return plan
+}
+
+/**
+ * Whether one repository scope still names an active or selected repository
+ * in the current repository generation.
+ * @param state - current panel state.
+ * @param repoKey - canonical root the work targets.
+ * @param epoch - repository generation the work started in.
+ * @returns true while the target may still receive the work.
+ */
+export function isRepositoryScopeCurrent(
+  state: PanelState,
+  repoKey: string | null,
+  epoch: number,
+): boolean {
+  if (state.repository.epoch !== epoch) return false
+  if (repoKey === null) return state.repository.key === null
+  if (state.repository.key === repoKey) return true
+  return (
+    state.discovery.selectedKeys.includes(repoKey) &&
+    state.discovery.repositories.some((entry) => entry.root === repoKey)
+  )
 }
 
 /** Build the notification effect for one localized notice descriptor. */
@@ -80,6 +102,8 @@ export function initResultRepoId(result: unknown): string | null {
 
 /** Values accepted by {@link beginWrite}. */
 export interface BeginWriteOptions {
+  /** Canonical root of the target repository; defaults to the active one. */
+  readonly repoKey?: string
   readonly notice?: NoticeSpec | null
   readonly graph?: boolean
   readonly refreshOnFailure?: boolean
@@ -104,13 +128,21 @@ export function beginWrite(
   options: BeginWriteOptions = {},
 ): TransitionResult {
   if (!canStartWrite(state)) return { state, effects: [] }
+  let repoKey = state.repository.key
+  let repoId = state.repository.repoId
+  if (options.repoKey !== undefined) {
+    const target = targetRepository(state, options.repoKey)
+    if (target === null) return { state, effects: [] }
+    repoKey = target.key
+    repoId = target.repoId
+  }
   const operationId = state.changes.lastOperationId + 1
   const epoch = state.repository.epoch
   const busy: ActiveOperation = { id: operationId, name, epoch }
   const plan: ActiveWrite = {
     operationId,
-    repoKey: state.repository.key,
-    repoId: state.repository.repoId,
+    repoKey,
+    repoId,
     epoch,
     command,
     notice: options.notice ?? null,
@@ -323,7 +355,7 @@ export function transitionWrite(
       if (plan.command.kind === 'commit') {
         const mode = plan.command.mode
         let next = state
-        const key = next.repository.key
+        const key = plan.repoKey
         if (key !== null && (next.changes.drafts[key] ?? '') !== '') {
           next = {
             ...next,
@@ -334,7 +366,7 @@ export function transitionWrite(
           }
         }
         const effects: PanelEffect[] = []
-        if (next.suggestion.active !== null) {
+        if (next.suggestion.active !== null && next.suggestion.active.repoKey === plan.repoKey) {
           const requestId = next.suggestion.active.requestId
           next = { ...next, suggestion: { ...next.suggestion, active: null } }
           effects.push({ type: 'abort-suggestion', requestId })
@@ -353,7 +385,9 @@ export function transitionWrite(
           })
         } else {
           effects.push({ type: 'refresh-status-after-write', scope })
-          if (plan.graph) effects.push({ type: 'refresh-history-after-write', scope })
+          if (plan.graph && plan.repoKey === next.repository.key) {
+            effects.push({ type: 'refresh-history-after-write', scope })
+          }
           effects.push({ type: 'finish-write', scope })
         }
         return { state: next, effects }
@@ -383,7 +417,9 @@ export function transitionWrite(
         })
       }
       effects.push({ type: 'refresh-status-after-write', scope })
-      if (plan.graph) effects.push({ type: 'refresh-history-after-write', scope })
+      if (plan.graph && plan.repoKey === next.repository.key) {
+        effects.push({ type: 'refresh-history-after-write', scope })
+      }
       effects.push({ type: 'finish-write', scope })
       return { state: next, effects }
     }
@@ -399,7 +435,9 @@ export function transitionWrite(
         }),
         { type: 'refresh-status-after-write', scope },
       ]
-      if (plan.graph) effects.push({ type: 'refresh-history-after-write', scope })
+      if (plan.graph && plan.repoKey === state.repository.key) {
+        effects.push({ type: 'refresh-history-after-write', scope })
+      }
       effects.push({ type: 'finish-write', scope })
       return { state, effects }
     }
@@ -410,7 +448,9 @@ export function transitionWrite(
       if (mode !== 'commit-push' && mode !== 'commit-sync') return { state, effects: [] }
       const scope = planScope(plan)
       const effects: PanelEffect[] = [{ type: 'refresh-status-after-write', scope }]
-      if (plan.graph) effects.push({ type: 'refresh-history-after-write', scope })
+      if (plan.graph && plan.repoKey === state.repository.key) {
+        effects.push({ type: 'refresh-history-after-write', scope })
+      }
       effects.push({ type: 'finish-write', scope })
       return {
         state: {

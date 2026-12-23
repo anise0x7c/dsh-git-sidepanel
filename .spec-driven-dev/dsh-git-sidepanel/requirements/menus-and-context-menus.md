@@ -16,6 +16,17 @@ the repository-root `.gitignore` without offering that command for past-commit
 files. Choosing any command SHALL produce the same effect, busy state,
 failure report and refresh as the equivalent inline control.
 
+When several repositories are selected in the Workspace, a changed-file or
+change-group context menu opened inside one repository's block SHALL resolve
+its files and target only that repository, and choosing a command from it SHALL
+stage, unstage, ignore, discard, confirm or open a diff for that repository
+only. The selected repository's commit action menu SHALL be opened from the
+matching commit box; only one commit action menu SHALL be open at a time, and a
+menu opened for another repository SHALL close the previous one while the same
+repository's menu toggles closed. Commands whose target repository has left the
+selection or whose target files no longer match SHALL be reported stale or
+ignored without acting on a different repository.
+
 Context menus SHALL copy a changed file's repository-relative and absolute
 paths, a commit's full identifier, and a commit's subject under **Copy commit
 message** without adding its body. Copies SHALL be confirmed; an unavailable
@@ -71,4 +82,21 @@ rules unchanged. The host owns native menu rendering when it provides one.
 
 - **GIVEN** a panel menu and a commit-details or output card are open
 - **WHEN** the user presses Escape
-- **THEN** only the menu closes, and the key is not consumed from the host
+  - **THEN** only the menu closes, and the key is not consumed from the host
+
+#### Scenario: Context menu in one of several repository blocks
+
+- **GIVEN** two repositories are selected and both have unstaged changes
+- **WHEN** the user opens the context menu on a row in the second repository's
+  block and runs Discard
+- **THEN** the confirmation names the second repository's file, confirming runs
+  the discard only in that repository, and the first repository's changes stay
+  as they were
+
+#### Scenario: One commit menu at a time
+
+- **GIVEN** two repositories are selected and both have non-empty drafts
+- **WHEN** the user opens the commit mode menu in the second block
+- **THEN** that menu is open for the second repository, the first block's menu
+  is closed, and Escape or choosing a mode closes the second repository's menu
+  and returns focus to its trigger

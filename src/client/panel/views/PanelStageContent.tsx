@@ -8,12 +8,17 @@
 import * as React from 'react'
 import { useMemo } from 'react'
 import foundation from '../../styles/foundation.module.css'
+import type { ChangeEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { useBranchLabel } from '../hooks/useBranchLabel.ts'
+import { changeGroupSectionId } from '../change-groups.ts'
 import { useInitialPanelPhase } from '../hooks/useInitialPanelPhase.ts'
 import { useMenuTargets } from '../hooks/useMenuTargets.ts'
 import { panelFoldState } from '../hooks/usePanelLayout.ts'
-import { usePanelHistoryView, useRepositoryViewData } from '../hooks/useRepositoryView.ts'
+import {
+  usePanelHistoryView,
+  useRepositoryViewData,
+  useWorkspaceRepositoryViews,
+} from '../hooks/useRepositoryView.ts'
 import { useScmMenuProps } from '../hooks/useScmMenuProps.ts'
 import {
   usePanelChangeActionsBinding,
@@ -33,15 +38,13 @@ import {
   usePanelSurfaceBinding,
   useRepositoryReadsBinding,
 } from '../panel-feature-context.tsx'
+import { selectDiscovery, selectRepoId, selectSurfaces, selectWorkspace } from '../panel-model.ts'
 import {
-  selectCurrentStatus,
-  selectDiscovery,
-  selectRepoId,
-  selectSurfaces,
-} from '../panel-model.ts'
-import { usePanelSelector, usePanelStoreContext } from '../panel-store-context.tsx'
+  usePanelDispatch,
+  usePanelSelector,
+  usePanelStoreContext,
+} from '../panel-store-context.tsx'
 import { pageGraphOnScroll } from '../scroll.ts'
-import { CommitBox } from './CommitBox.tsx'
 import { InitialPanelState } from './InitialPanelState.tsx'
 import { PanelCards } from './PanelCards.tsx'
 import { PanelGraph } from './PanelGraph.tsx'
@@ -50,6 +53,7 @@ import { PanelWorkspace } from './PanelWorkspace.tsx'
 import { RepositoriesSection } from './RepositoriesSection.tsx'
 import { ScmMenuRows } from './ScmToolbar.tsx'
 import { SplitView } from './SplitView.tsx'
+import type { WorkspaceRepositoryActions } from './WorkspaceRepository.tsx'
 
 /** Props of the panel content stage. */
 export interface PanelStageContentProps {
@@ -67,13 +71,14 @@ export interface PanelStageContentProps {
 export function PanelStageContent(props: PanelStageContentProps): React.ReactElement {
   const { t, sessionId } = props
   const store = usePanelStoreContext()
+  const panelDispatch = usePanelDispatch()
   const layout = usePanelLayoutBinding()
   const surfaces = usePanelSelector(selectSurfaces)
   const { menu, card, channel } = surfaces
   const { dispatch, openConfirm, closeRemoteMenu } = usePanelSurfaceBinding()
   const changeView = usePanelChangeViewBinding()
   const actions = usePanelChangeActionsBinding()
-  const { busy, message } = actions
+  const { busy } = actions
   const remote = usePanelRemoteBinding()
   const references = usePanelReferencesBinding()
   const commitMenu = usePanelCommitMenuBinding()
@@ -87,22 +92,60 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
   const { panelId, menuTrigger } = usePanelMenuBinding()
   const discovery = usePanelSelector(selectDiscovery)
   const selectedRepoId = usePanelSelector(selectRepoId)
-  const status = usePanelSelector(selectCurrentStatus)
+  const workspaceSlice = usePanelSelector(selectWorkspace)
   const repoData = useRepositoryViewData(changeView.sort, store)
-  const { repo, sessionDirectory, groups, clean } = repoData
+  const workspaceRepositories = useWorkspaceRepositoryViews(changeView.sort, store)
+  const { repo, sessionDirectory } = repoData
   const history = usePanelHistoryView()
   const scmMenuProps = useScmMenuProps(t)
   const refreshAll = usePanelRefreshCommand()
-  const branchLabel = useBranchLabel(t)
   const initialPhase = useInitialPanelPhase()
   const targets = useMenuTargets(sessionId, panelId)
+  const changeGroupIds = useMemo(
+    () =>
+      workspaceRepositories.flatMap((view) =>
+        view.changeGroups.map((mode) => changeGroupSectionId(view.key, mode)),
+      ),
+    [workspaceRepositories],
+  )
   const fold = useMemo(
-    () => panelFoldState(layout.openSections, repoData.changeGroups),
-    [layout.openSections, repoData.changeGroups],
+    () => panelFoldState(layout.openSections, changeGroupIds),
+    [layout.openSections, changeGroupIds],
   )
   const isOutput = card?.kind === 'output'
-  const ahead = repo?.ahead ?? 0
+  const activeView = workspaceRepositories.find((view) => view.isActive)
+  const ahead = activeView?.repo?.ahead ?? 0
+  const activeClean = activeView?.clean ?? false
   const scmCommands = scm.commands
+  const workspaceActions: WorkspaceRepositoryActions = {
+    setMessage: (repoKey, text) => actions.setMessageFor(repoKey, text),
+    requestCommit: (repoKey, mode) => actions.requestCommit(mode, repoKey),
+    suggest: (repoKey) => actions.suggestion.suggest(repoKey),
+    stopSuggest: (repoKey) => actions.suggestion.stop(repoKey),
+    toggleCommitMenu: (repoKey) =>
+      panelDispatch({ type: 'workspace/commit-menu-toggled', repoKey }),
+    stage: (repoKey, entries) => {
+      void actions.stage(entries, repoKey)
+    },
+    unstage: (repoKey, entries) => {
+      void actions.unstage(entries, repoKey)
+    },
+    discard: (repoKey, entry: ChangeEntry) => openConfirm({ kind: 'discard', entry, repoKey }),
+    discardAll: (repoKey, entries: readonly ChangeEntry[]) =>
+      openConfirm({ kind: 'discardAll', entries, repoKey }),
+    openDiff: (repoKey, entry, mode) => {
+      const target = workspaceRepositories.find((view) => view.key === repoKey)
+      if (target === undefined || target.repoId === null) return
+      diff.openDiffFor(entry, mode, {
+        repoId: target.repoId,
+        repositoryKey: target.key,
+        root: target.root,
+      })
+    },
+    reload: (repoKey) => {
+      void reads.reloadWorkspaceStatus(repoKey)
+    },
+  }
   return (
     <PanelStage
       card={
@@ -132,6 +175,7 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
         onToggle={() => layout.toggleSection('repositories')}
         repositories={discovery.repositories}
         selectedRepoId={selectedRepoId}
+        selectedKeys={discovery.selectedKeys}
         loading={discovery.loading}
         failure={discovery.failure}
         truncated={discovery.truncated}
@@ -141,38 +185,13 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
         menuContent={
           menu === 'repository' ? <ScmMenuRows {...scmMenuProps} includeViewSort={false} /> : null
         }
-        onSelect={rows.selectRepository}
+        onSelection={rows.selectRepositories}
         onSync={rows.syncRepository}
         onToggleMenu={rows.toggleRepositoryMenu}
         onRetry={() => {
           void reads.reloadRepositories()
         }}
       />
-      {repo === null || layout.views.workspace !== true ? null : (
-        <CommitBox
-          t={t}
-          message={message}
-          hint={t(groups.stagedRows.length > 0 ? 'commit.hint' : 'commit.hintNone')}
-          placeholder={t('commit.placeholder', { branch: branchLabel ?? '' })}
-          busy={busy}
-          menuOpen={menu === 'commit'}
-          menuWrapRef={commitMenu.wrap}
-          menuTriggerRef={commitMenu.trigger}
-          onToggleMenu={() => {
-            if (busy === null && message.trim() !== '')
-              dispatch({ type: 'toggle-menu', menu: 'commit' })
-          }}
-          onChoose={actions.requestCommit}
-          syncCount={clean && ahead > 0 && remote.branch.hasUpstream ? ahead : 0}
-          onSync={remote.branch.sync}
-          canPush={remote.branch.hasUpstream}
-          canSuggest={repoData.files.length > 0}
-          suggesting={actions.suggestion.suggesting}
-          onChange={actions.setMessage}
-          onSuggest={actions.suggestion.suggest}
-          onStopSuggest={actions.suggestion.stop}
-        />
-      )}
       {initialPhase !== null ? (
         <div className={foundation.scroll}>
           <InitialPanelState
@@ -213,10 +232,18 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
               openSections={layout.openSections}
               onToggleSection={layout.toggleSection}
               onToggle={() => layout.toggleSection('workspace')}
-              clean={clean}
-              untrackedCollapsed={status?.untrackedCollapsed === true}
-              groups={groups}
+              repositories={workspaceRepositories}
               changeView={changeView}
+              actions={workspaceActions}
+              menu={menu}
+              commitMenuKey={workspaceSlice.commitMenuKey}
+              commitMenuWrapRef={commitMenu.wrap}
+              commitMenuTriggerRef={commitMenu.trigger}
+              activeSync={{
+                syncCount: activeClean && ahead > 0 && remote.branch.hasUpstream ? ahead : 0,
+                onSync: remote.branch.sync,
+                canPush: remote.branch.hasUpstream,
+              }}
               scmMenu={scmMenuProps}
               scmOpen={menu === 'workspace'}
               onScmOpenChange={(open) => {
@@ -226,13 +253,6 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
                   dispatch({ type: 'close-menu', menu: 'workspace' })
                 }
               }}
-              busy={busy !== null}
-              canAct={repo !== null && busy === null}
-              onStage={actions.stage}
-              onUnstage={actions.unstage}
-              onOpenDiff={diff.openDiff}
-              onDiscard={(entry) => openConfirm({ kind: 'discard', entry })}
-              onDiscardAll={() => openConfirm({ kind: 'discardAll', entries: groups.changedRows })}
               menuTrigger={menuTrigger}
               targets={targets}
             />

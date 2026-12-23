@@ -39,6 +39,18 @@ retried with the current identity, SHALL NOT appear as a Git failure or a
 repository switch: live polling and subscription refreshes SHALL use the
 current identity, and closing the panel SHALL release the current subscription
 target.
+
+The Host watch subscription and live polling SHALL cover the active repository
+only. Non-active repositories selected in the Workspace SHALL read their own
+status independently and, while the tab is visible and no write or confirmation
+is running or queued, SHALL be polled at the same fallback interval without
+starting another status read while one is already in flight for that
+repository. Hiding the tab or unmounting SHALL stop these workspace polls and
+their in-flight reads; deselecting a repository SHALL cancel its outstanding
+Workspace status read without cancelling other selected repositories or the
+active repository's watch. A non-active repository's identity recovery SHALL
+retry its own status read with the current identity and keep the active watch
+subscription unchanged.
 A watcher failure SHALL reach only the Sessions currently
 subscribed to that repository and SHALL not be exposed when no Session is
 subscribed.
@@ -48,11 +60,16 @@ changes refresh the summary and change list without resetting loaded graph
 paging, scroll or selection; HEAD or reference changes also recolor and
 rebadge loaded rows, and reload the newest graph page only when the
 checked-out commit is not already loaded. Manual refresh SHALL rediscover
-repositories and reload the selected repository's data. Overlapping refresh
-requests SHALL coalesce without concurrent status reads, a refresh requested
-during an in-flight read SHALL still complete afterward, an operation SHALL
-wait for its fresh status before becoming idle, and unmounting SHALL prevent
-queued reads from starting.
+repositories and reload the active repository's data and every non-active
+selected repository's own status. Overlapping refresh requests SHALL coalesce
+without concurrent status reads per repository, a refresh requested during an
+in-flight read SHALL still complete afterward, an operation SHALL wait for its
+target repository's fresh status before becoming idle, and unmounting SHALL
+prevent queued reads from starting. Completing a write for a non-active
+repository SHALL refresh only that repository's Workspace status and SHALL NOT
+reload the active repository's graph, references or status; completing a write
+for the active repository SHALL keep refreshing the active status and, when the
+write changes history, the graph.
 
 **Show Output** SHALL open one card with **Git**, **AI Commit** and **Plugin**
 tabs, opening on the last viewed tab and defaulting to Git. The Git tab SHALL
@@ -130,5 +147,22 @@ requirement.
 
 - **WHEN** a watch poll is still waiting for its answer and another poll tick
   arrives
-- **THEN** the tick is skipped instead of starting another watch request, and
-  polling resumes once the stalled answer lands or the panel leaves the view
+  - **THEN** the tick is skipped instead of starting another watch request, and
+    polling resumes once the stalled answer lands or the panel leaves the view
+
+#### Scenario: Poll and refresh selected non-active repositories
+
+- **GIVEN** two repositories are selected in the Workspace and the second is
+  not active while the tab is visible
+- **WHEN** the fallback interval elapses or the user refreshes the panel
+- **THEN** the second repository's status is read using its own repository
+  identity, at most one read is in flight for it, the active repository's watch
+  subscription and graph stay unchanged, and hiding the tab or deselecting the
+  second repository stops or cancels its read
+
+#### Scenario: Non-active write refresh stays scoped
+
+- **GIVEN** two repositories are selected and the second is not active
+- **WHEN** a stage or commit of the second repository succeeds
+- **THEN** only the second repository's Workspace status refreshes, while the
+  active repository's status, references and graph are not reloaded

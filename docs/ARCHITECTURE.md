@@ -60,8 +60,9 @@ src/
     panel/panel-store-context.tsx   PanelStoreProvider plus narrow selector and dispatch hooks
     panel/panel-runtime.ts          store/runtime wiring, abort tracking, scope-checked dispatch
     panel/panel-read-runtime.ts     discovery/status/history/live/branch/SCM-list/row-sync-state/
-                                    commit-details/commit-expansion/output-channel services owning
-                                    requests, AbortControllers, queues and output poll timers
+                                    commit-details/commit-expansion/output-channel and non-active
+                                    Workspace status services owning requests, AbortControllers,
+                                    queues and output poll timers
     panel/panel-write-runtime.ts    write effect execution, busy-lock bookkeeping, suggestion
                                     timeout/abort and post-write branch refresh coordination
     panel/hooks/                    narrow feature binding hooks (repository reads, changes,
@@ -74,6 +75,7 @@ src/
                                     host command-bus dispatch
     panel/*.ts                      pure rules: surfaces, split, scroll, autosize, change grouping,
                                     picker filter, repository tree, dialogs, preferences
+                                    and `repository-selection.ts` multi-selection rules
     panel/{controls,rows,Section,FloatingPanel,menu-popover}.tsx    shared presentational primitives
     diff/                           diff panel, pure line rendering, stylesheet
 scripts/
@@ -93,6 +95,8 @@ test/
                                     read-runtime dedup/abort/dispose lifecycle
   panel-repository-sync.test.ts     repository-row sync-state slice, triggers, selected
                                     override memory and read-runtime abort/stale-answer lifecycle
+  panel-multi-repository.test.ts    multi-selection rules, per-repository Workspace status/draft/
+                                    write scope and active-switch/identity-recovery lifecycles
   panel-card-reads.test.ts          commit-details selection/retry/folder/scope transitions,
                                     commit-expansion file-list reads/abort/stale-answer lifecycle,
                                     output-channel caching/polling/clear/abort lifecycle and card
@@ -137,9 +141,15 @@ test/
   the root so views cannot mount a second copy.
 - **State and request ownership:** every panel state slice — `repository`, `surfaces`,
   `changes`, `suggestion`, `write`, `expansion`, `branches`, `scmLists`, `remote`,
-  `repositorySync`, `details`, `output`, `changeView`, `discovery`, `status`, `history` and
-  `live` — lives only in `panel/model/*` behind the `panel-model.ts` entry and changes only through
-  its pure transitions and effects. Repository discovery/selection, status, history, live watch,
+  `repositorySync`, `details`, `output`, `changeView`, `discovery`, `status`, `history`, `live`
+  and `workspace` — lives only in `panel/model/*` behind the `panel-model.ts` entry and changes
+  only through its pure transitions and effects. `discovery.selectedKeys` holds the selected
+  repositories and `workspace.entries` holds per-repository status/request state for selected
+  repositories other than the active one, with `workspace.commitMenuKey` naming the repository
+  that owns an open commit menu. `panel/repository-selection.ts` holds the pure replace/toggle/
+  range/normalize rules; `model/workspace.ts` reconciles entries with the selection and emits
+  scoped status reads, cancellations and suggestion aborts. Repository discovery/selection,
+  multi-repository Workspace status, status, history, live watch,
   surfaces, change actions,
   branch list reads, picker checkout, commit-row reference writes, remote add/remove/publish and
   remote-branch actions, SCM menu lazy lists/writes/confirmations/forms, commit-message
@@ -149,11 +159,15 @@ test/
   `commit-details` for both the details card and expanded inline commit rows (`read-commit-expansion`
   / `cancel-commit-expansion` / `cancel-all-commit-expansions`, with files sorted by path and the
   `truncated` flag and failure preserving the details semantics), `branches`, `tags`, `stashes`,
-  `remotes`, `repository-sync-states`, `status`, `history`, `reference` and `output` /
-  `clear-output`; the output-channel poll timer lives there too, while the watch/status
+  `remotes`, `repository-sync-states`, `status`, `history`, `reference`, per-repository
+  `read-workspace-status`/`cancel-workspace-status` and `output` / `clear-output`; the
+  output-channel poll timer lives there too, while the watch/status
   visibility-aware intervals in `useWatchPoll` and `useRepoStatus` remain browser lifecycle
-  scheduling that calls the runtime services. The write runtime owns command execution, the
-  shared busy lock, the suggestion timeout/abort and post-write refresh coordination.
+  scheduling that calls the runtime services (and `useRepositoryReads` polls selected non-active
+  repositories by calling the workspace read service). The write runtime owns command execution
+  for the target `repoKey`, the shared busy lock, the suggestion timeout/abort and post-write
+  refresh coordination; when a selected non-active target leaves the selection mid-write, it
+  cannot apply the result but releases its own busy lock in the same generation.
 - Panel hooks contain no direct RPC (`call`, `repositoryCall`, `sessionCall`, `fetch`), no
   AbortController, no request counter or read-result state mirror. They select existing slices
   and dispatch model intents; remaining hook-owned state is browser/UI transient only: layout
@@ -235,10 +249,19 @@ bookkeeping or read-result state copy; all of that stays in the model/runtime lo
    `repoId` per root. On `repository-not-found`, the panel and the diff tab each inline the same
    minimal path: rediscover once, match the selected repository (or the diff tab's bound repository)
    by canonical root, and retry that request once with the new `repoId`; a failed retry rethrows the
-   original failure. A late failure from a repository the user already left neither rediscovers nor
-   changes the current selection. Selection falls back to the containing repository or first sorted
-   entry — reporting the repository unavailable at most once per selection — only when the root is
-   actually absent from discovery.
+   original failure. The same per-root caller recovers a selected non-active Workspace repository by
+   canonical root without changing the active repository. A late failure from a repository the user
+   already left neither rediscovers nor changes the current selection. Selection falls back to the
+   containing repository or first sorted entry — reporting the repository unavailable at most once
+   per selection — only when the root is actually absent from discovery. `discovery.selectedKeys`
+   keeps the selected roots in discovery order; the active root is always included, the first
+   activation replaces the set, Ctrl/Cmd toggles one root (never removing the last) and Shift
+   selects an inclusive visible range. `model/workspace.ts` reconciles `workspace.entries` after
+   every transition: only non-active selected roots own entries, newly selected entries start one
+   read, removed entries cancel theirs, the active root keeps using the ordinary `status` slice,
+   and a previous active root that remains selected is seeded from its last status. Each selected
+   repository is derived into one `WorkspaceRepositoryView` (draft, groups, busy lock, suggestion,
+   active flag) and rendered as an independent `WorkspaceRepository` block with scoped actions.
 3. Each mounted panel draws a random `git-panel-<token>` identity, so tabs and remounts never collide.
    The runtime read service subscribes the selected `repoId` to the Host watch registry, polls
    working-tree/index and reference counters about every 700 ms while visible (at most one poll and its
@@ -257,6 +280,12 @@ bookkeeping or read-result state copy; all of that stays in the model/runtime lo
    the next page. The client keeps history in the panel store's `history` slice scoped by repository
    epoch and generation, owns its requests in the runtime service, aborts superseded reads and drops
    late or old-generation answers on switches.
+   Non-active selected repositories keep their own `workspace.entries` status, request id, loading,
+   failure and queued state. The read runtime's workspace service serializes one request queue per
+   entry, cancels it when the repository leaves the selection or becomes active (the active
+   repository then reads through the ordinary status slice), and drops answers by request id.
+   Visibility polling skips entries with an in-flight read; manual refresh reloads every selected
+   repository, and post-write refresh routes to the target entry rather than the active slice.
 5. The commit graph is a Code OSS `scmHistory.ts` port in `git/graph.ts`, covered by focused pure-rule
    tests in `test/git-rules.test.ts`. The full list draws one path layer per color and stroke width; rows
    carry nodes and expanded change-row padding. Commit metadata and files load lazily for the details
@@ -270,13 +299,20 @@ bookkeeping or read-result state copy; all of that stays in the model/runtime lo
    index and removes only Git-verified untracked paths; index discard restores from `HEAD` without
    touching working files. Multi-entry discard validates everything first, continues past per-entry
    failures and reports partial completion.
-   Write intents and results are pure model events: the accepting transition takes the busy lock
-   atomically, closes or opens the prompt in the same transition, and emits scoped write effects
-   (`repoKey`, `epoch`, `operationId`). The write runtime executes those effects, validates results
-   against the current scope, awaits post-write status/history refreshes before releasing the lock, and
-   maps only the current prompt to its write. Commit-message drafts and suggestion request state live
-   in the panel store; the runtime owns the suggestion request timeout, abort controller and stale
-   answer rejection by repository generation and request id. Branch checkouts and commit-row
+   Write intents and results are pure model events: change, stage, unstage, ignore, commit,
+   suggestion, discard and commit-all-confirmation intents may carry a target `repoKey`; the
+   accepting transition resolves that selected repository's own status and draft, takes the busy
+   lock atomically, closes or opens the prompt in the same transition, and emits scoped write
+   effects (`repoKey`, `repoId`, `epoch`, `operationId`). The write runtime executes those effects
+   with `repositoryCallFor(repoKey)`, validates results against the current scope, awaits
+   post-write status/history refreshes before releasing the lock, and maps only the current prompt
+   to its write. Status/history refresh stays scoped: a non-active target refreshes only its own
+   workspace entry and never emits graph refreshes, and a scope that leaves the selection
+   mid-write finishes its lock without applying results. Commit-message drafts and suggestion
+   request state live in the panel store; the runtime owns the suggestion request timeout, abort
+   controller and stale answer rejection by repository generation, target root and request id;
+   removing a suggestion's target repository clears its active state and aborts its controller.
+   Branch checkouts and commit-row
    reference forms use the same write events and effects: the model chooses the command, notice,
    branch cache reset or reload, and target reference prompt id; the write runtime validates the
    scope and calls the read runtime's branch service to reset or reload the cached list, then
@@ -294,7 +330,13 @@ bookkeeping or read-result state copy; all of that stays in the model/runtime lo
    independent `tags`, `stashes` and `remotes` reads, aborts superseded rounds and drops stale
    answers by `repoKey`, `repoId`, `epoch` and request id.
 7. Menus capture target values; actions travel through the menu bus guarded by Session id, panel id, busy
-   state and repository generation. Panel dropdowns share `panel/menu-popover.tsx` (opening focus on
+   state and repository generation. A menu invoked inside a Workspace repository block carries that
+   repository's `repoKey` through the target value, bus command and pure menu dispatcher, which
+   resolves that repository's files and routes stage/unstage/ignore/discard confirmations and diff
+   opening to it; unknown targets do nothing and never fall back to the active repository. The
+   commit action menu is owned by the repository whose box opened it (`workspace.commitMenuKey`)
+   and a single panel surface holds at most one open commit menu. Panel dropdowns share
+   `panel/menu-popover.tsx` (opening focus on
    the first available row, arrow/Home/End/type-ahead navigation, in-place group expansion, Escape
    focus return and outside-press dismissal). Prompts, menus and the covering details/output card are
    mutually exclusive through pure `panel/surfaces.ts` transitions. An active prompt is modal: its
@@ -478,6 +520,10 @@ pnpm test         # build, then the node:test suite
   read-runtime abort/stale-answer lifecycle; `test/panel-card-reads.test.ts` covers commit-details,
   commit-expansion file-list reads (sorting, truncation, collapse/retry/switch/dispose abort,
   stale-effect drops and hook boundaries) and output-channel read/poll/clear lifecycles;
+  `test/panel-multi-repository.test.ts` covers multi-selection rules and normalization, multi-select
+  discovery/workspace entry reconciliation, per-repository Workspace status lifecycle, scoped
+  drafts/writes/commit-all confirmations, scoped post-write refresh, non-active identity recovery,
+  mid-write deselection lock release and suggestion abort on deselection;
   `test/panel-architecture.test.ts` guards the pure model's imports and side-effect
   freedom, the three-method store surface and slice identity contract, the removed
   request/presentation factories, aggregate feature hooks and write adapters, GitPanel's import

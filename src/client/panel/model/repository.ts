@@ -35,6 +35,20 @@ export function transitionRepository(
       const key = event.key
       const repoId = key === null ? null : event.repoId
       if (key === current.key) {
+        const selected = state.discovery.selectedKeys
+        if (key !== null && !selected.includes(key)) {
+          return {
+            state: {
+              ...state,
+              repository: { ...current, repoId },
+              discovery: {
+                ...state.discovery,
+                selectedKeys: [...selected, key],
+              },
+            },
+            effects: [],
+          }
+        }
         if (repoId === current.repoId) return { state, effects: [] }
         return {
           state: { ...state, repository: { ...current, repoId } },
@@ -99,10 +113,14 @@ export function transitionRepository(
         scmLists: state.scmLists,
         remote,
         repositorySync: state.repositorySync,
+        workspace: state.workspace,
         details: state.details,
         output: state.output,
         changeView,
-        discovery: state.discovery,
+        discovery: {
+          ...state.discovery,
+          selectedKeys: key === null ? [] : [key],
+        },
         status,
         history,
         live,

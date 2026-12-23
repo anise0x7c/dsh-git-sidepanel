@@ -60,6 +60,11 @@ export interface RepositoryReadsBinding {
   readonly reloadHistory: () => Promise<void>
   /** Append the next page of earlier commits. */
   readonly loadMoreHistory: () => Promise<void>
+  /** Load or reload one selected repository's Workspace status. */
+  readonly reloadWorkspaceStatus: (
+    repoKey: string,
+    options?: { readonly silent?: boolean },
+  ) => Promise<void>
 }
 
 /** Host menu wiring views use for targets and context-menu triggers. */

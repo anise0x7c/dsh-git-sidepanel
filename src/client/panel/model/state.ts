@@ -365,6 +365,34 @@ export interface RepositorySyncSlice {
   readonly loading: boolean
 }
 
+/** Status state of one selected repository that is not the active repository. */
+export interface WorkspaceRepositoryStatus {
+  /** Canonical repository root used as this entry's identity. */
+  readonly repoKey: string
+  /** Latest Host-assigned identity known for the root. */
+  readonly repoId: string | null
+  /** Latest status answer, or null before the first answer. */
+  readonly status: StatusResult | null
+  /** Whether the visible status load is running. */
+  readonly loading: boolean
+  /** Failed status read, or null. */
+  readonly failure: Failure | null
+  /** Id of the newest status request. */
+  readonly requestId: number
+  /** Whether any status read, including a silent one, is running. */
+  readonly inFlight: boolean
+  /** Whether a follow-up read is queued behind the active one. */
+  readonly queued: boolean
+}
+
+/** Per-repository workspace state of the non-active selected repositories. */
+export interface WorkspaceSlice {
+  /** Status entries keyed by canonical repository root. */
+  readonly entries: Readonly<Record<string, WorkspaceRepositoryStatus>>
+  /** Repository whose commit action menu is open, or null for the active one. */
+  readonly commitMenuKey: string | null
+}
+
 /** The commit metadata and files the Host answered for the selected commit. */
 export interface LoadedCommitDetails {
   /** Commit metadata, or null when a malformed answer omitted it. */
@@ -465,6 +493,8 @@ export interface DiscoverySlice {
   readonly pendingSelection: DiscoverySelection | null
   /** Whether the current selection already reported its repository missing. */
   readonly missingReported: boolean
+  /** Canonical roots of every repository included in the Workspace view. */
+  readonly selectedKeys: readonly string[]
 }
 
 /** Status state of the selected repository. */
@@ -549,6 +579,7 @@ export interface PanelState {
   readonly scmLists: ScmListsSlice
   readonly remote: RemoteSlice
   readonly repositorySync: RepositorySyncSlice
+  readonly workspace: WorkspaceSlice
   readonly details: CommitDetailsSlice
   readonly output: OutputSlice
   readonly changeView: ChangeViewSlice
@@ -594,6 +625,11 @@ const INITIAL_REPOSITORY_SYNC: RepositorySyncSlice = {
   requestId: 0,
   requestedIds: [],
   loading: false,
+}
+
+const INITIAL_WORKSPACE: WorkspaceSlice = {
+  entries: {},
+  commitMenuKey: null,
 }
 
 /** No folder is collapsed when a details tree opens. */
@@ -643,6 +679,7 @@ const INITIAL_DISCOVERY: DiscoverySlice = {
   requestId: 0,
   pendingSelection: null,
   missingReported: false,
+  selectedKeys: [],
 }
 
 const INITIAL_STATUS: StatusSlice = {
@@ -691,6 +728,7 @@ export const INITIAL_PANEL_STATE: PanelState = {
   scmLists: INITIAL_SCM_LISTS,
   remote: INITIAL_REMOTE,
   repositorySync: INITIAL_REPOSITORY_SYNC,
+  workspace: INITIAL_WORKSPACE,
   details: INITIAL_DETAILS,
   output: INITIAL_OUTPUT,
   changeView: { collapsedFolders: NO_COLLAPSED_FOLDERS },

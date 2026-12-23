@@ -7,7 +7,8 @@
  */
 
 import type { RefObject } from 'react'
-import { useCallback, useLayoutEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { POLL_INTERVAL_MS } from '../../constants.ts'
 import type { MenuTriggerFactory } from '../../menu/trigger.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type { LocaleBinder, UseContextMenu } from '../../types/dsh.ts'
@@ -56,6 +57,8 @@ export interface RepositoryReadsState {
   readonly history: HistoryState
   /** Reload the newest history page and return the graph pane to the top. */
   readonly reloadHistory: () => Promise<void>
+  /** Refresh the status of every non-active selected repository. */
+  readonly reloadWorkspaceStatuses: () => void
 }
 
 /**
@@ -104,6 +107,33 @@ export function useRepositoryReads(options: UseRepositoryReadsOptions): Reposito
     visible,
   })
 
+  const reloadWorkspaceStatuses = useCallback((): void => {
+    const state = store.getState()
+    for (const key of state.discovery.selectedKeys) {
+      if (key === state.repository.key) continue
+      if (state.workspace.entries[key] === undefined) continue
+      void runtime.workspace.load(key, { silent: true })
+    }
+  }, [runtime, store])
+
+  // Non-active selected repositories are not watched by the single Host watch
+  // subscription, so keep their Workspace statuses fresh while the tab is visible.
+  useEffect(() => {
+    if (!visible) return undefined
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const state = store.getState()
+      if (state.changes.busy !== null || state.surfaces.prompt?.kind === 'confirm') return
+      for (const key of state.discovery.selectedKeys) {
+        if (key === state.repository.key) continue
+        const entry = state.workspace.entries[key]
+        if (entry === undefined || entry.inFlight) continue
+        void runtime.workspace.load(key, { silent: true })
+      }
+    }, POLL_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [visible, runtime, store])
+
   return {
     panelId,
     menuTrigger,
@@ -111,5 +141,6 @@ export function useRepositoryReads(options: UseRepositoryReadsOptions): Reposito
     status,
     history,
     reloadHistory,
+    reloadWorkspaceStatuses,
   }
 }

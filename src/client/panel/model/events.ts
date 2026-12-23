@@ -45,6 +45,8 @@ export interface SurfacesEvent {
 export interface MessageSetEvent {
   readonly type: 'changes/message-set'
   readonly text: string
+  /** Target repository root; defaults to the active repository. */
+  readonly repoKey?: string
 }
 
 /** Direct failure set/clear for synchronous UI and adapters. */
@@ -166,12 +168,16 @@ export interface OperationFinishedEvent {
 export interface StageRequestedEvent {
   readonly type: 'changes/stage-requested'
   readonly entries: readonly ChangeEntry[]
+  /** Target repository root; defaults to the active repository. */
+  readonly repoKey?: string
 }
 
 /** Ask to unstage changed-file rows through the busy-locked write path. */
 export interface UnstageRequestedEvent {
   readonly type: 'changes/unstage-requested'
   readonly entries: readonly ChangeEntry[]
+  /** Target repository root; defaults to the active repository. */
+  readonly repoKey?: string
 }
 
 /** Ask to add one path to `.gitignore` through the busy-locked write path. */
@@ -179,6 +185,8 @@ export interface IgnoreRequestedEvent {
   readonly type: 'changes/ignore-requested'
   readonly path: string
   readonly untracked?: boolean
+  /** Target repository root; defaults to the active repository. */
+  readonly repoKey?: string
 }
 
 /** Ask to commit the current draft in one commit mode. */
@@ -187,6 +195,8 @@ export interface CommitRequestedEvent {
   readonly mode: CommitMode
   /** Localized message for the nothing-to-commit refusal. */
   readonly nothingMessage?: string
+  /** Target repository root; defaults to the active repository. */
+  readonly repoKey?: string
 }
 
 /** Accept the open confirmation and start the write it names. */
@@ -220,11 +230,15 @@ export interface WriteFollowUpFailedEvent {
 /** Ask the model for a commit-message suggestion. */
 export interface SuggestionRequestedEvent {
   readonly type: 'changes/suggestion-requested'
+  /** Target repository root; defaults to the active repository. */
+  readonly repoKey?: string
 }
 
 /** Invalidate the current suggestion request, as a commit does. */
 export interface SuggestionInvalidatedEvent {
   readonly type: 'changes/suggestion-invalidated'
+  /** Only invalidate the request targeting this repository root, when given. */
+  readonly repoKey?: string
 }
 
 /** Accept a suggestion answer for its repository generation and request id. */
@@ -455,6 +469,60 @@ export interface DiscoveryLoadCancelledEvent {
 export interface DiscoverySelectRequestedEvent {
   readonly type: 'discovery/select-requested'
   readonly repoId: string
+}
+
+/** Replace or extend the multi-repository Workspace selection. */
+export interface DiscoverySelectionRequestedEvent {
+  readonly type: 'discovery/selection-requested'
+  /** Canonical roots to include in the Workspace view. */
+  readonly repoKeys: readonly string[]
+  /** Canonical root of the active repository shown in the graph. */
+  readonly activeKey: string
+}
+
+/** Start one status read for a non-active selected repository. */
+export interface WorkspaceStatusLoadStartedEvent {
+  readonly type: 'workspace/status-load-started'
+  readonly repoKey: string
+  readonly silent: boolean
+}
+
+/** Queue a follow-up behind the workspace status read of one repository. */
+export interface WorkspaceStatusQueuedEvent {
+  readonly type: 'workspace/status-queued'
+  readonly repoKey: string
+  readonly requestId: number
+}
+
+/** Accept one workspace status read's answer. */
+export interface WorkspaceStatusLoadedEvent {
+  readonly type: 'workspace/status-loaded'
+  readonly repoKey: string
+  readonly requestId: number
+  readonly status: StatusResult
+  readonly done: boolean
+}
+
+/** Record one workspace status read's failure. */
+export interface WorkspaceStatusLoadFailedEvent {
+  readonly type: 'workspace/status-load-failed'
+  readonly repoKey: string
+  readonly requestId: number
+  readonly failure: Failure
+  readonly done: boolean
+}
+
+/** Finish a cancelled workspace status read queue. */
+export interface WorkspaceStatusFinishedEvent {
+  readonly type: 'workspace/status-finished'
+  readonly repoKey: string
+  readonly requestId: number
+}
+
+/** Open, switch or close the commit action menu of one selected repository. */
+export interface WorkspaceCommitMenuToggledEvent {
+  readonly type: 'workspace/commit-menu-toggled'
+  readonly repoKey: string
 }
 
 /** Start one status read round. */
@@ -981,6 +1049,13 @@ export type PanelEvent =
   | DiscoveryLoadFailedEvent
   | DiscoveryLoadCancelledEvent
   | DiscoverySelectRequestedEvent
+  | DiscoverySelectionRequestedEvent
+  | WorkspaceStatusLoadStartedEvent
+  | WorkspaceStatusQueuedEvent
+  | WorkspaceStatusLoadedEvent
+  | WorkspaceStatusLoadFailedEvent
+  | WorkspaceStatusFinishedEvent
+  | WorkspaceCommitMenuToggledEvent
   | StatusLoadStartedEvent
   | StatusQueuedEvent
   | StatusLoadedEvent

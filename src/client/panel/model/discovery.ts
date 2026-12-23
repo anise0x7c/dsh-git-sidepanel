@@ -3,6 +3,7 @@
  */
 
 import type { RepositoryEntry } from '../../types/domain.ts'
+import { orderedSelection } from '../repository-selection.ts'
 import type { TransitionResult } from './effects.ts'
 import type { PanelEvent } from './events.ts'
 import type { CoreTransition } from './helpers.ts'
@@ -92,6 +93,32 @@ export function transitionDiscovery(
         repoId: nextId,
       })
       const actual = repoResult.state.repository
+      const order = list.map((entry) => entry.root)
+      let selectedKeys: readonly string[]
+      if (actual.key !== nextKey) {
+        selectedKeys = orderedSelection(order, state.discovery.selectedKeys)
+        if (
+          actual.key !== null &&
+          order.includes(actual.key) &&
+          !selectedKeys.includes(actual.key)
+        ) {
+          selectedKeys = orderedSelection(order, [...selectedKeys, actual.key])
+        }
+        if (selectedKeys.length === 0 && actual.key !== null) selectedKeys = [actual.key]
+      } else if (preferred !== undefined) {
+        selectedKeys = [preferred.root]
+      } else if (previousKey !== null && nextKey === previousKey) {
+        selectedKeys = orderedSelection(order, [...state.discovery.selectedKeys, nextKey])
+      } else if (previousKey !== null) {
+        const kept = orderedSelection(order, state.discovery.selectedKeys)
+        if (actual.key !== null && !kept.includes(actual.key)) {
+          selectedKeys = orderedSelection(order, [...kept, actual.key])
+        } else {
+          selectedKeys = kept
+        }
+      } else {
+        selectedKeys = nextKey === null ? [] : [nextKey]
+      }
       let missingReported = state.discovery.missingReported
       const effects = [...repoResult.effects]
       if (actual.key !== previousKey) missingReported = false
@@ -113,6 +140,7 @@ export function transitionDiscovery(
           loading: false,
           pendingSelection,
           missingReported,
+          selectedKeys,
         },
       }
       return { state: nextState, effects }
@@ -137,16 +165,89 @@ export function transitionDiscovery(
     }
     case 'discovery/select-requested': {
       if (!canStartWrite(state)) return { state, effects: [] }
-      if (state.repository.repoId === event.repoId) return { state, effects: [] }
       const entry = state.discovery.repositories.find(
         (candidate) => candidate.repoId === event.repoId,
       )
       if (entry === undefined) return { state, effects: [] }
-      return core(state, {
+      const wasSelected = state.discovery.selectedKeys.includes(entry.root)
+      if (
+        state.repository.key === entry.root &&
+        state.repository.repoId === entry.repoId &&
+        wasSelected
+      ) {
+        return { state, effects: [] }
+      }
+      const result = core(state, {
         type: 'repository/changed',
         key: entry.root,
         repoId: entry.repoId,
       })
+      const order = state.discovery.repositories.map((candidate) => candidate.root)
+      const selectedKeys = wasSelected
+        ? orderedSelection(order, [...state.discovery.selectedKeys, entry.root])
+        : [entry.root]
+      const current = result.state.discovery.selectedKeys
+      if (
+        current.length === selectedKeys.length &&
+        current.every((key, index) => key === selectedKeys[index])
+      ) {
+        return result
+      }
+      return {
+        state: {
+          ...result.state,
+          discovery: { ...result.state.discovery, selectedKeys },
+        },
+        effects: result.effects,
+      }
+    }
+    case 'discovery/selection-requested': {
+      if (!canStartWrite(state)) return { state, effects: [] }
+      const order = state.discovery.repositories.map((entry) => entry.root)
+      const activeEntry = state.discovery.repositories.find(
+        (entry) => entry.root === event.activeKey,
+      )
+      if (activeEntry === undefined || order.length === 0) return { state, effects: [] }
+      const selectedKeys = orderedSelection(order, [...event.repoKeys, event.activeKey])
+      if (!selectedKeys.includes(event.activeKey)) return { state, effects: [] }
+      let next: PanelState = state
+      if (state.repository.key !== event.activeKey) {
+        const result = core(state, {
+          type: 'repository/changed',
+          key: activeEntry.root,
+          repoId: activeEntry.repoId,
+        })
+        next = result.state
+        if (next.repository.key !== event.activeKey) return result
+        const current = next.discovery.selectedKeys
+        if (
+          current.length === selectedKeys.length &&
+          current.every((key, index) => key === selectedKeys[index])
+        ) {
+          return result
+        }
+        return {
+          state: {
+            ...next,
+            discovery: { ...next.discovery, selectedKeys },
+          },
+          effects: result.effects,
+        }
+      }
+      const current = next.discovery.selectedKeys
+      if (
+        current.length === selectedKeys.length &&
+        current.every((key, index) => key === selectedKeys[index])
+      ) {
+        return { state, effects: [] }
+      }
+      return {
+        state: {
+          ...state,
+          discovery: { ...state.discovery, selectedKeys },
+        },
+        effects: [],
+      }
     }
   }
 }

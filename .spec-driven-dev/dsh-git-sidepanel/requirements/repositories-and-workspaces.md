@@ -36,7 +36,21 @@ directory and repositories below it as a tree indented under their nearest
 enclosing repository. The list SHALL use list semantics with a native selection
 control for each row; rows SHALL show the repository name and kind, mark the
 selected repository as the current item, and switch on pointer, Enter or
-Space. The list SHALL have one roving tab stop: the arrow keys move between
+Space. A plain row activation SHALL replace the Workspace selection with that
+repository and make it active; Ctrl/Cmd activation SHALL toggle one repository
+in or out of the selection without clearing the others, and Shift activation
+SHALL select the inclusive range from the current anchor to the activated row
+in visible list order, making the activated repository active. Toggling an
+unselected repository SHALL add it and make it active; toggling the last
+selected repository SHALL keep it selected, and removing the active repository
+SHALL make an adjacent remaining selected repository active. Every selected
+row SHALL keep its repository glyph with the selected icon treatment instead
+of replacing it with a checkbox and SHALL expose its checked state to assistive
+technology, and the selected set SHALL never be empty while discovered
+repositories exist.
+Deselecting a repository SHALL remove its Workspace block and cancel its
+outstanding status read without affecting other selected repositories. The
+list SHALL have one roving tab stop: the arrow keys move between
 rows, Left and Right collapse and expand or move to the parent or first child,
 Home and End move to the first and last row, and the context-menu key opens
 that row's Source Control actions. Repositories that enclose others SHALL offer
@@ -79,6 +93,13 @@ selected repository's data, hide the previous repository's commit graph and
 references immediately, cancel superseded in-flight reads without reporting the
 cancellation as a failure, keep commit-message drafts per repository and
 prevent a late answer from the previous repository from changing the new one.
+Switching the active repository within a multi-repository Workspace selection
+SHALL keep the other selected repositories and their drafts and Workspace
+blocks, seed the previous active repository's Workspace block from its last
+status while cancelling its active read, and reset the toolbar and commit graph
+to the new active repository. Choosing a repository already in the selection
+from the toolbar picker SHALL make it active without clearing the selection;
+choosing any other repository SHALL replace the selection with it.
 A running write SHALL prevent switching. Hiding or showing the Repositories
 partition SHALL keep the selected repository, loaded list and collapse state
 without rediscovering or blocking on a running write. An open diff tab SHALL
@@ -93,10 +114,15 @@ draft, open surfaces and repository disclosure state, reporting no unavailable
 repository. If the retried request also fails, the panel SHALL report the
 original failure. A late failure from a repository the user has already
 switched away from SHALL NOT trigger rediscovery or change the current
-selection or reported state. When the selected repository is removed, leaves
-the allowed repository scope or is no longer in the Host's discovery list, the
-panel SHALL report that it is unavailable at most once per selection and fall
-back to the default repository or the no-repository state.
+selection or reported state. The same one-time rediscovery and retry SHALL
+keep a selected non-active repository in the Workspace selection, update its
+Workspace block with the current identity and leave the active repository and
+other selected repositories unchanged. When the selected repository is removed,
+leaves the allowed repository scope or is no longer in the Host's discovery
+list, the panel SHALL report that it is unavailable at most once per selection
+and fall back to the default repository or the no-repository state; a selected
+non-active repository that disappears from discovery SHALL be pruned from the
+selection and its Workspace block removed.
 
 **New Repository...** SHALL ask only for the initial branch and object hash
 algorithm (SHA-1 by default, SHA-256 offered), write only Git metadata without
@@ -113,9 +139,11 @@ and an ordinary existing target before running Git, report the destination and
 new repository, refresh the list without switching the panel, and keep the
 form on failure. Cancelling either form SHALL run no Git.
 
-Why: one Session may contain several work trees, and the selected repository
-must remain the single source of truth for every read and write without
-mixing their state or dropping the user's work.
+Why: one Session may contain several work trees, users compare and act on
+several of them at once, and the active repository must remain the single
+source of truth for the toolbar and commit graph while every selected
+repository keeps its own reads, drafts and writes without mixing state or
+dropping the user's work.
 
 Boundary: repository identity is assigned by the Host within the named
 Session's directory namespace. Identities are opaque, bound to their Session
@@ -147,6 +175,40 @@ Host-assigned identity and the Host still rechecks it.
   - **THEN** transient surfaces close, the second repository's summary, changes
     and graph load, and returning restores the first repository's draft while
     late answers from either repository are ignored
+
+#### Scenario: Select several repositories together
+
+- **GIVEN** three repositories are listed in the Repositories partition and the
+  first is active
+- **WHEN** the user toggles the second repository with Ctrl/Cmd and selects the
+  inclusive range through the third with Shift
+- **THEN** every selected row keeps its repository glyph with the selected icon
+  treatment, the Workspace shows one block per selected repository in list
+  order, the last activated repository is active and owns the toolbar and
+  commit graph, and plain activation of one row again replaces the selection
+  with only that repository
+
+#### Scenario: Keep at least one selected repository
+
+- **GIVEN** one repository is selected and active
+- **WHEN** the user toggles it with Ctrl/Cmd
+- **THEN** it stays selected and active
+
+#### Scenario: Deselect a non-active repository
+
+- **GIVEN** two repositories are selected in the Workspace
+- **WHEN** the user toggles the non-active repository out of the selection
+- **THEN** its Workspace block disappears, its in-flight Workspace status read
+  is cancelled and the active repository, its draft and its graph stay unchanged
+
+#### Scenario: Renewed identity of a selected non-active repository
+
+- **GIVEN** a repository is selected in the Workspace but is not active
+- **WHEN** a read for it fails because the plugin instance reloaded and its
+  identity changed
+- **THEN** the panel rediscovers once, retries once with the current identity,
+  updates that repository's Workspace block and keeps the active repository
+  unchanged
 
 #### Scenario: Repository identity changes after a plugin reload
 

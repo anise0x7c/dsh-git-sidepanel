@@ -24,6 +24,7 @@ export function useMenuTargets(sessionId: string, panelId: string): MenuTargetFa
         panelId,
         busy,
         ...(repoRoot === undefined ? {} : { cwd: repoRoot }),
+        cwdFor: (repoKey) => repoKey,
       }),
     [sessionId, panelId, busy, repoRoot],
   )

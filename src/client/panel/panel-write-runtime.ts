@@ -30,12 +30,14 @@ export interface PanelWriteHost {
   readonly store: PanelStore
   /** Whether the runtime is active; false after dispose and before activate. */
   isActive(): boolean
-  /** Stable repository-scoped Host caller with identity recovery. */
-  readonly repositoryCall: RepositoryCall
+  /** Repository-scoped Host caller for one canonical root with identity recovery. */
+  readonly repositoryCallFor: (repoKey: string | null) => RepositoryCall
   /** Session-addressed Host caller for clone and creation writes. */
   readonly sessionCall: SessionCall
   /** Serialized silent status refresh owned by the read runtime. */
   loadStatus(options?: { readonly silent?: boolean }): Promise<void>
+  /** Silent status refresh for one non-active selected repository. */
+  loadWorkspaceStatus(repoKey: string, options?: { readonly silent?: boolean }): Promise<void>
   /** History refresh that also returns the graph pane to the top. */
   loadGraph(): Promise<void>
   /** Track one controller until the next repository generation or disposal. */
@@ -65,6 +67,8 @@ export interface PanelWriteRuntime {
     readonly scope: WriteScope
     readonly command: WriteCommand
   }): Promise<unknown | undefined>
+  /** Abort one in-flight commit-message suggestion request. */
+  abortSuggestion(requestId: number): void
   /** Settle pending promises and abort suggestion controllers on disposal. */
   dispose(): void
 }
@@ -96,117 +100,121 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
 
   const isScopeCurrent = (scope: EffectScope): boolean => {
     const state = host.store.getState()
-    return state.repository.key === scope.repoKey && state.repository.epoch === scope.epoch
+    if (state.repository.epoch !== scope.epoch) return false
+    if (scope.repoKey === null) return state.repository.key === null
+    if (state.repository.key === scope.repoKey) return true
+    return (
+      state.discovery.selectedKeys.includes(scope.repoKey) &&
+      state.discovery.repositories.some((entry) => entry.root === scope.repoKey)
+    )
   }
 
-  const invokeCommand = (command: WriteCommand): Promise<unknown> => {
+  const invokeCommand = (command: WriteCommand, call: RepositoryCall): Promise<unknown> => {
     switch (command.kind) {
       case 'stage':
-        return host.repositoryCall('stage', { entries: [...command.entries] })
+        return call('stage', { entries: [...command.entries] })
       case 'unstage':
-        return host.repositoryCall('unstage', { entries: [...command.entries] })
+        return call('unstage', { entries: [...command.entries] })
       case 'ignore':
-        return host.repositoryCall('ignore', { path: command.path })
+        return call('ignore', { path: command.path })
       case 'discard':
-        return host.repositoryCall('discard', {
+        return call('discard', {
           side: command.side,
           entries: [...command.entries],
         })
       case 'commit':
-        return host.repositoryCall('commit', {
+        return call('commit', {
           message: command.message,
           ...(command.stageAll ? { stageAll: true } : {}),
           ...(command.amend ? { amend: true } : {}),
           ...(command.signoff ? { signoff: true } : {}),
         })
       case 'undo-commit':
-        return host.repositoryCall('undo-commit')
+        return call('undo-commit')
       case 'stash-drop':
-        return host.repositoryCall('stash-drop', { ref: command.ref })
+        return call('stash-drop', { ref: command.ref })
       case 'stash-drop-all':
-        return host.repositoryCall('stash-drop-all')
+        return call('stash-drop-all')
       case 'stash': {
         if (command.includeUntracked) {
-          return host.repositoryCall('stash', { includeUntracked: true })
+          return call('stash', { includeUntracked: true })
         }
         if (command.staged) {
-          return host.repositoryCall('stash', { staged: true })
+          return call('stash', { staged: true })
         }
-        return host.repositoryCall('stash')
+        return call('stash')
       }
       case 'stash-apply':
         return command.ref === null
-          ? host.repositoryCall('stash-apply')
-          : host.repositoryCall('stash-apply', { ref: command.ref })
+          ? call('stash-apply')
+          : call('stash-apply', { ref: command.ref })
       case 'stash-pop':
-        return command.ref === null
-          ? host.repositoryCall('stash-pop')
-          : host.repositoryCall('stash-pop', { ref: command.ref })
+        return command.ref === null ? call('stash-pop') : call('stash-pop', { ref: command.ref })
       case 'merge':
-        return host.repositoryCall('merge', { ref: command.ref })
+        return call('merge', { ref: command.ref })
       case 'rebase':
-        return host.repositoryCall('rebase', { ref: command.ref })
+        return call('rebase', { ref: command.ref })
       case 'rebase-abort':
-        return host.repositoryCall('rebase-abort')
+        return call('rebase-abort')
       case 'fetch-prune':
-        return host.repositoryCall('fetch-prune')
+        return call('fetch-prune')
       case 'fetch-all':
-        return host.repositoryCall('fetch-all')
+        return call('fetch-all')
       case 'pull-from':
-        return host.repositoryCall('pull-from', {
+        return call('pull-from', {
           remote: command.remote,
           branch: command.branch,
         })
       case 'push-to':
-        return host.repositoryCall('push-to', { remote: command.remote })
+        return call('push-to', { remote: command.remote })
       case 'push-tags':
-        return host.repositoryCall('push-tags')
+        return call('push-tags')
       case 'delete-tag':
-        return host.repositoryCall('delete-tag', { tag: command.tag })
+        return call('delete-tag', { tag: command.tag })
       case 'delete-remote-branch':
-        return host.repositoryCall('delete-remote-branch', {
+        return call('delete-remote-branch', {
           remote: command.remote,
           branch: command.branch,
         })
       case 'checkout':
-        return host.repositoryCall('checkout', { branch: command.branch })
+        return call('checkout', { branch: command.branch })
       case 'checkout-remote':
-        return host.repositoryCall('checkout-remote', {
+        return call('checkout-remote', {
           remote: command.remote,
           branch: command.branch,
         })
       case 'checkout-detached':
-        return host.repositoryCall('checkout-detached', { oid: command.oid })
+        return call('checkout-detached', { oid: command.oid })
       case 'create-branch':
-        return host.repositoryCall('create-branch', {
+        return call('create-branch', {
           oid: command.oid,
           name: command.name,
         })
       case 'delete-branch':
-        return host.repositoryCall('delete-branch', { branch: command.branch })
+        return call('delete-branch', { branch: command.branch })
       case 'create-tag':
-        return host.repositoryCall('create-tag', {
+        return call('create-tag', {
           oid: command.oid,
           name: command.name,
           message: command.message,
         })
       case 'fetch-all-prune':
-        return host.repositoryCall('fetch-all-prune')
+        return call('fetch-all-prune')
       case 'pull':
-        return host.repositoryCall('pull', { rebase: command.rebase })
+        return call('pull', { rebase: command.rebase })
       case 'push':
-        return host.repositoryCall('push')
+        return call('push')
       case 'sync':
-        return host.repositoryCall('sync')
+        return call('sync')
       case 'publish':
-        return host.repositoryCall('publish', { remote: command.remote })
+        return call('publish', { remote: command.remote })
       case 'add-remote':
-        return host.repositoryCall('add-remote', {
+        return call('add-remote', {
           name: command.name,
           url: command.url,
         })
       case 'remove-remote':
-        return host.repositoryCall('remove-remote', { name: command.name })
+        return call('remove-remote', { name: command.name })
       case 'clone':
         return host.sessionCall('clone', { url: command.url, path: command.path })
       case 'init':
@@ -215,16 +223,16 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
           objectFormat: command.objectFormat,
         })
       case 'checkout-ref':
-        return host.repositoryCall('checkout-ref', { ref: command.ref })
+        return call('checkout-ref', { ref: command.ref })
       case 'create-branch-from':
-        return host.repositoryCall('create-branch-from', {
+        return call('create-branch-from', {
           source: command.source,
           name: command.name,
         })
       case 'rename-branch':
-        return host.repositoryCall('rename-branch', { name: command.name })
+        return call('rename-branch', { name: command.name })
       case 'delete-remote-tag':
-        return host.repositoryCall('delete-remote-tag', {
+        return call('delete-remote-tag', {
           remote: command.remote,
           tag: command.tag,
         })
@@ -234,11 +242,30 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
   const finishWrite = (scope: WriteScope): void => {
     const entry = pending.get(scope.operationId)
     const value = entry !== undefined && !entry.failed ? entry.result : undefined
-    host.dispatchScoped(scope, {
+    const transition = host.dispatchScoped(scope, {
       type: 'changes/operation-finished',
       operationId: scope.operationId,
       epoch: scope.epoch,
     })
+    if (transition === null) {
+      const state = host.store.getState()
+      const busy = state.changes.busy
+      // A discovery refresh may prune a non-active target while its write is
+      // running. The result cannot apply to a departed target, but the busy
+      // lock it still owns must be released in the same generation.
+      if (
+        state.repository.epoch === scope.epoch &&
+        busy !== null &&
+        busy.id === scope.operationId &&
+        busy.epoch === scope.epoch
+      ) {
+        host.store.dispatch({
+          type: 'changes/operation-finished',
+          operationId: scope.operationId,
+          epoch: scope.epoch,
+        })
+      }
+    }
     settle(scope.operationId, value)
   }
 
@@ -246,12 +273,21 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
     readonly scope: WriteScope
     readonly command: 'push' | 'sync'
   }): Promise<void> => {
-    if (!host.isActive() || !isScopeCurrent(effect.scope)) return
+    if (!host.isActive()) return
+    if (!isScopeCurrent(effect.scope)) {
+      finishWrite(effect.scope)
+      return
+    }
     try {
-      if (effect.command === 'push') await host.repositoryCall('push')
-      else await host.repositoryCall('sync')
+      const call = host.repositoryCallFor(effect.scope.repoKey)
+      if (effect.command === 'push') await call('push')
+      else await call('sync')
     } catch (error) {
-      if (!host.isActive() || !isScopeCurrent(effect.scope)) return
+      if (!host.isActive()) return
+      if (!isScopeCurrent(effect.scope)) {
+        finishWrite(effect.scope)
+        return
+      }
       const transition = host.dispatchScoped(effect.scope, {
         type: 'changes/write-followup-failed',
         operationId: effect.scope.operationId,
@@ -259,15 +295,21 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
         failure: toFailure(error),
       })
       if (transition !== null) await processEffects(transition.effects)
+      else finishWrite(effect.scope)
       return
     }
-    if (!host.isActive() || !isScopeCurrent(effect.scope)) return
+    if (!host.isActive()) return
+    if (!isScopeCurrent(effect.scope)) {
+      finishWrite(effect.scope)
+      return
+    }
     const transition = host.dispatchScoped(effect.scope, {
       type: 'changes/write-followup-succeeded',
       operationId: effect.scope.operationId,
       epoch: effect.scope.epoch,
     })
     if (transition !== null) await processEffects(transition.effects)
+    else finishWrite(effect.scope)
   }
 
   const startSuggestion = (effect: {
@@ -283,7 +325,8 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
     const untrack = host.track(controller)
     void (async () => {
       try {
-        const value = await host.repositoryCall('generate-commit-message', undefined, {
+        const call = host.repositoryCallFor(repoKey)
+        const value = await call('generate-commit-message', undefined, {
           timeout: SUGGEST_TIMEOUT_MS,
           signal: controller.signal,
         })
@@ -333,23 +376,33 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
           break
         case 'refresh-status-after-write':
           if (host.isActive() && isScopeCurrent(effect.scope)) {
-            await host.loadStatus({ silent: true })
+            if (host.store.getState().repository.key === effect.scope.repoKey) {
+              await host.loadStatus({ silent: true })
+            } else if (effect.scope.repoKey !== null) {
+              await host.loadWorkspaceStatus(effect.scope.repoKey, { silent: true })
+            }
           }
           break
         case 'refresh-history-after-write':
           if (host.isActive() && isScopeCurrent(effect.scope)) {
-            await host.loadGraph()
+            if (host.store.getState().repository.key === effect.scope.repoKey) {
+              await host.loadGraph()
+            }
           }
           break
         case 'refresh-branches-after-write':
           if (host.isActive() && isScopeCurrent(effect.scope)) {
-            if (effect.mode === 'reset') host.resetBranches()
-            else await host.reloadBranches()
+            if (host.store.getState().repository.key === effect.scope.repoKey) {
+              if (effect.mode === 'reset') host.resetBranches()
+              else await host.reloadBranches()
+            }
           }
           break
         case 'refresh-remotes-after-write':
           if (host.isActive() && isScopeCurrent(effect.scope)) {
-            await host.loadRemotes()
+            if (host.store.getState().repository.key === effect.scope.repoKey) {
+              await host.loadRemotes()
+            }
           }
           break
         case 'reload-repositories-after-write':
@@ -387,7 +440,7 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
     }
     let result: unknown
     try {
-      result = await invokeCommand(effect.command)
+      result = await invokeCommand(effect.command, host.repositoryCallFor(effect.scope.repoKey))
     } catch (error) {
       if (entry !== undefined) entry.failed = true
       if (!host.isActive()) {
@@ -401,7 +454,7 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
         failure: toFailure(error),
       })
       if (transition === null) {
-        settle(operationId, undefined)
+        finishWrite(effect.scope)
         return
       }
       await processEffects(transition.effects)
@@ -421,7 +474,7 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
       result,
     })
     if (transition === null) {
-      settle(operationId, result)
+      finishWrite(effect.scope)
       return
     }
     await processEffects(transition.effects)
@@ -467,6 +520,9 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
     start(effect) {
       if (!host.isActive()) return Promise.resolve(undefined)
       return runPrimary(effect)
+    },
+    abortSuggestion(requestId) {
+      abortSuggestion(requestId)
     },
     dispose() {
       for (const controller of suggestions.values()) controller.abort()

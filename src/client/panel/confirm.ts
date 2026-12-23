@@ -7,8 +7,8 @@ import type { ChangeEntry } from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
 import type { StageAllCommitMode } from './commit-mode.ts'
 
-/** The confirmation dialog the panel currently shows. */
-export type ConfirmState =
+/** One confirmation dialog, optionally bound to a selected repository. */
+type ConfirmDialog =
   | { readonly kind: 'commitAll'; readonly mode: StageAllCommitMode }
   | { readonly kind: 'discard'; readonly entry: ChangeEntry }
   | { readonly kind: 'discardAll'; readonly entries: readonly ChangeEntry[] }
@@ -17,6 +17,12 @@ export type ConfirmState =
   | { readonly kind: 'dropAllStashes'; readonly count: number }
   | { readonly kind: 'deleteTag'; readonly tag: string }
   | { readonly kind: 'deleteRemoteBranch'; readonly remote: string; readonly branch: string }
+
+/** The confirmation dialog the panel currently shows. */
+export type ConfirmState = ConfirmDialog & {
+  /** Canonical root of the repository the confirmation addresses, when scoped. */
+  readonly repoKey?: string
+}
 
 /**
  * Resolve the dialog title.

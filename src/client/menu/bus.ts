@@ -28,6 +28,8 @@ export interface PanelCommand {
   readonly sessionId?: string
   /** Panel instance that captured the target; undefined when it had none. */
   readonly panelId?: string | undefined
+  /** Canonical root of the selected repository the row belongs to. */
+  readonly repoKey?: string
   /** Change group the operation applies to. */
   readonly section?: string
   /** One repository-relative path. */

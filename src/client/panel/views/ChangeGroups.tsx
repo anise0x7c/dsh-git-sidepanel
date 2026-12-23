@@ -67,6 +67,8 @@ export interface ChangeGroupsProps {
   readonly sectionTarget: (section: string) => MenuTarget
   /** Build a file-row menu target. */
   readonly rowTarget: (kind: MenuTargetKind, detail: MenuTargetDetail) => MenuTarget
+  /** Stable prefix separating one repository's section ids from another's. */
+  readonly sectionIdPrefix?: string
 }
 
 /**
@@ -76,6 +78,12 @@ export interface ChangeGroupsProps {
  */
 export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
   const t = props.t
+  const sectionId = (mode: ChangeGroupMode): string =>
+    props.sectionIdPrefix === undefined ? mode : `${props.sectionIdPrefix}:${mode}`
+  const sectionOpen = (mode: ChangeGroupMode): boolean =>
+    props.sectionIdPrefix === undefined
+      ? props.openSections[mode] === true
+      : props.openSections[sectionId(mode)] !== false
   const sectionActions: Record<'merge' | 'staged' | 'changes', React.ReactNode> = {
     merge: null,
     staged:
@@ -168,13 +176,13 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
     <>
       {shows('merge') ? (
         <Section
-          id='merge'
+          id={sectionId('merge')}
           title={t('sections.merge')}
           depth={1}
           count={props.mergeRows.length}
-          open={props.openSections.merge === true}
+          open={sectionOpen('merge')}
           retainBody={props.foldBodies}
-          onToggle={() => props.onToggleSection('merge')}
+          onToggle={() => props.onToggleSection(sectionId('merge'))}
           actions={sectionActions.merge}
           menuTrigger={props.menuTrigger}
           menuHint={t('menu.hint')}
@@ -185,13 +193,13 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
       ) : null}
       {shows('staged') ? (
         <Section
-          id='staged'
+          id={sectionId('staged')}
           title={t('sections.staged')}
           depth={1}
           count={props.stagedRows.length}
-          open={props.openSections.staged === true}
+          open={sectionOpen('staged')}
           retainBody={props.foldBodies}
-          onToggle={() => props.onToggleSection('staged')}
+          onToggle={() => props.onToggleSection(sectionId('staged'))}
           actions={sectionActions.staged}
           menuTrigger={props.menuTrigger}
           menuHint={t('menu.hint')}
@@ -202,13 +210,13 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
       ) : null}
       {shows('changes') ? (
         <Section
-          id='changes'
+          id={sectionId('changes')}
           title={t('sections.changes')}
           depth={1}
           count={props.changedRows.length}
-          open={props.openSections.changes === true}
+          open={sectionOpen('changes')}
           retainBody={props.foldBodies}
-          onToggle={() => props.onToggleSection('changes')}
+          onToggle={() => props.onToggleSection(sectionId('changes'))}
           actions={sectionActions.changes}
           menuTrigger={props.menuTrigger}
           menuHint={t('menu.hint')}

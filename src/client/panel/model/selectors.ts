@@ -18,11 +18,13 @@ import type {
   OutputSlice,
   PanelState,
   PanelSurfaceState,
+  PendingSuggestion,
   RemoteSlice,
   RepositoryIdentitySlice,
   RepositorySyncSlice,
   ScmListsSlice,
   StatusSlice,
+  WorkspaceSlice,
 } from './state.ts'
 
 /**
@@ -61,6 +63,44 @@ export function selectMessage(state: PanelState): string {
   const key = state.repository.key
   return key === null ? '' : (state.changes.drafts[key] ?? '')
 }
+
+/** Current commit-message draft of one selected repository. */
+export function selectMessageFor(state: PanelState, repoKey: string | null): string {
+  return repoKey === null ? '' : (state.changes.drafts[repoKey] ?? '')
+}
+
+/** Select the workspace slice. */
+export const selectWorkspace = (state: PanelState): WorkspaceSlice => state.workspace
+
+/** Select the workspace status entries. */
+export const selectWorkspaceEntries = (state: PanelState): WorkspaceSlice['entries'] =>
+  state.workspace.entries
+
+/** Select whether any non-active Workspace status read is running. */
+export const selectWorkspaceLoading = (state: PanelState): boolean => {
+  for (const entry of Object.values(state.workspace.entries)) {
+    if (entry.loading || entry.inFlight) return true
+  }
+  return false
+}
+
+/** Select the active commit-message suggestion request, or null. */
+export const selectSuggestionActive = (state: PanelState): PendingSuggestion | null =>
+  state.suggestion.active
+
+/** Select the repository whose commit action menu is open. */
+export const selectCommitMenuKey = (state: PanelState): string | null =>
+  state.workspace.commitMenuKey ?? state.repository.key
+
+/** Select the draft the open commit action menu belongs to. */
+export const selectCommitMenuMessage = (state: PanelState): string => {
+  const key = state.workspace.commitMenuKey ?? state.repository.key
+  return key === null ? '' : (state.changes.drafts[key] ?? '')
+}
+
+/** Select the canonical roots included in the Workspace view. */
+export const selectSelectedRepositoryKeys = (state: PanelState): readonly string[] =>
+  state.discovery.selectedKeys
 
 /** Select the repository identity slice. */
 export const selectRepository = (state: PanelState): RepositoryIdentitySlice => state.repository

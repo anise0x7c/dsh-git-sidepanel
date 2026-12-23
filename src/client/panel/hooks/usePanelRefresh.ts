@@ -15,6 +15,8 @@ export interface PanelRefreshSources {
   readonly reloadRepositories: () => unknown
   /** Reload status without showing the loading state. */
   readonly reloadStatus: () => unknown
+  /** Refresh the status of every non-active selected repository. */
+  readonly reloadWorkspaceStatuses?: () => unknown
   /** Reload the newest history page and reset the graph scroll. */
   readonly reloadHistory: () => unknown
   /** Retry the open commit-details read. */
@@ -35,6 +37,7 @@ export function usePanelRefresh(sources: PanelRefreshSources): () => void {
     clearActionFailure,
     reloadRepositories,
     reloadStatus,
+    reloadWorkspaceStatuses,
     reloadHistory,
     retryDetails,
     refreshOutput,
@@ -44,6 +47,7 @@ export function usePanelRefresh(sources: PanelRefreshSources): () => void {
     clearActionFailure()
     void reloadRepositories()
     void reloadStatus()
+    if (reloadWorkspaceStatuses !== undefined) void reloadWorkspaceStatuses()
     void reloadHistory()
     if (card?.kind === 'details') retryDetails()
     if (card?.kind === 'output') refreshOutput()

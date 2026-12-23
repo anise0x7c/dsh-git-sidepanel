@@ -104,7 +104,7 @@ export function usePanelRefs(): PanelRefs {
 /** Builders for the captured menu targets of one panel render. */
 export interface MenuTargetFactories {
   /** Build a group-header target. */
-  readonly sectionTarget: (section: string) => MenuTarget
+  readonly sectionTarget: (section: string, repoKey?: string) => MenuTarget
   /** Build a commit-row target. */
   readonly commitTarget: (commit: Pick<CommitSummary, 'oid' | 'subject' | 'refs'>) => MenuTarget
   /** Build a row target for one row family. */
@@ -123,11 +123,17 @@ export function createMenuTargets(options: {
   readonly panelId: string
   readonly busy: string | null
   readonly cwd?: string
+  readonly cwdFor?: (repoKey: string) => string | undefined
 }): MenuTargetFactories {
-  const { sessionId, panelId, busy, cwd } = options
+  const { sessionId, panelId, busy, cwd, cwdFor } = options
   return {
-    sectionTarget: (section) =>
-      menuTarget(sessionId, 'section', { section, busy: busy !== null, panelId }),
+    sectionTarget: (section, repoKey) =>
+      menuTarget(sessionId, 'section', {
+        section,
+        ...(repoKey === undefined ? {} : { repoKey }),
+        busy: busy !== null,
+        panelId,
+      }),
     commitTarget: (commit) =>
       menuTarget(sessionId, 'commit', {
         oid: commit.oid,
@@ -144,9 +150,11 @@ export function createMenuTargets(options: {
       // the panel's repository root is the copy-path base for every row.
       const fields = { ...detail }
       delete fields.cwd
+      const targetCwd =
+        typeof fields.repoKey === 'string' && cwdFor !== undefined ? cwdFor(fields.repoKey) : cwd
       return menuTarget(sessionId, kind, {
         ...fields,
-        ...(cwd === undefined ? {} : { cwd }),
+        ...(targetCwd === undefined ? {} : { cwd: targetCwd }),
         busy: busy !== null,
         panelId,
       })

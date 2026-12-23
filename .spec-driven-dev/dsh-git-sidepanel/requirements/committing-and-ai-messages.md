@@ -11,6 +11,18 @@ action SHALL become a Sync action naming the ahead count; it SHALL run Sync
 without a message, offer no commit modes, and return to Commit as soon as a
 change appears.
 
+Each selected repository in the Workspace SHALL have its own commit box with
+its own draft, suggestion state and locked/busy presentation. Commit, amend,
+push, sync and Undo Last Commit from one box SHALL use that repository's draft
+and status only: success SHALL clear that repository's draft and leave other
+drafts alone, failure SHALL keep that repository's draft and staged files, and
+only an active repository's commit SHALL refresh the commit graph. Opening a
+commit mode menu in one repository SHALL be exclusive with the other
+repositories' commit menus and outside presses, Escape and choosing a mode
+SHALL close the owning menu. A repository whose commit box is locked by another
+repository's write SHALL keep its draft visible while its controls are
+unavailable.
+
 The primary commit control SHALL offer a menu with Commit, Commit (Amend),
 Commit and Push and Commit and Sync; both halves share one disabled state,
 combined actions need an upstream and explain why they are unavailable, and
@@ -49,6 +61,15 @@ generation deadline SHALL hold even when the model provider ignores
 cancellation, and a streamed answer that exceeds the Host's bounded output
 size SHALL be stopped and reported as an over-limit failure without changing
 existing text.
+
+AI generation is owned by the target repository's commit box: only one
+generation runs at a time, other repositories' generation controls SHALL be
+unavailable while one runs, its answer SHALL fill only that repository's draft
+when the draft is still the text present when generation started, and its undo
+Toast SHALL restore that repository's draft. Deselecting the generating
+repository SHALL abort the generation and clear its generating state; committing
+the same repository SHALL abort its generation and leave other drafts
+untouched.
 
 The plugin's settings page on the Plugins page SHALL configure language, model
 route, described scope and extra instructions. It SHALL preview the prompt for
@@ -102,5 +123,24 @@ receives the selected change excerpt.
 
 - **WHEN** a generation is running and the user activates its control twice,
   with the second activation while termination is armed
-- **THEN** generation stops, the draft stays as it was, and no failure is
-  reported
+  - **THEN** generation stops, the draft stays as it was, and no failure is
+    reported
+
+#### Scenario: Independent commit boxes and drafts
+
+- **GIVEN** two repositories are selected with different drafts and staged
+  changes
+- **WHEN** the user commits the non-active repository's draft
+- **THEN** only that repository receives the commit, its draft clears while the
+  active repository's draft and graph stay, and the non-active block's status
+  refreshes without changing the active repository's status or history
+
+#### Scenario: AI generation targets one repository
+
+- **GIVEN** two repositories are selected and a generation is running for the
+  non-active repository
+- **WHEN** the answer arrives after the user edits that repository's draft, or
+  after the user deselects that repository
+- **THEN** the edited draft stays in the first case; in the second case the
+  generation is aborted, its generating state clears and the other selected
+  repository's draft is unchanged

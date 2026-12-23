@@ -92,3 +92,22 @@ export function visibleChangeGroups(groups: ChangeGroups): ChangeGroupMode[] {
   if (groups.changedRows.length > 0) visible.push('changes')
   return visible
 }
+
+/**
+ * Stable section id prefix of one repository's change groups.
+ * @param repoKey - canonical repository root.
+ * @returns the prefix shared by the repository's change-group sections.
+ */
+export function changeGroupSectionPrefix(repoKey: string): string {
+  return `workspace:${repoKey}`
+}
+
+/**
+ * Stable section id of one repository's change group.
+ * @param repoKey - canonical repository root.
+ * @param mode - change group kind.
+ * @returns the section id shared by the view and the fold calculation.
+ */
+export function changeGroupSectionId(repoKey: string, mode: ChangeGroupMode): string {
+  return `${changeGroupSectionPrefix(repoKey)}:${mode}`
+}

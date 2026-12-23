@@ -4,8 +4,8 @@
 
 import type { TransitionResult } from './effects.ts'
 import type { PanelEvent } from './events.ts'
-import { setDraftText } from './helpers.ts'
-import { canStartWrite, selectMessage } from './selectors.ts'
+import { draftText, isSelectedRepository, setDraftText, targetRepository } from './helpers.ts'
+import { canStartWrite } from './selectors.ts'
 import type { PanelState, PendingSuggestion } from './state.ts'
 
 type SuggestionEvent = Extract<
@@ -27,16 +27,17 @@ export function transitionSuggestion(state: PanelState, event: SuggestionEvent):
   switch (event.type) {
     case 'changes/suggestion-requested': {
       if (!canStartWrite(state)) return { state, effects: [] }
-      const key = state.repository.key
-      if (key === null || state.suggestion.active !== null) return { state, effects: [] }
-      const files = state.status.status?.files ?? []
+      const target = targetRepository(state, event.repoKey)
+      if (target === null || state.suggestion.active !== null) return { state, effects: [] }
+      const key = target.key
+      const files = target.status?.files ?? []
       if (files.length === 0) return { state, effects: [] }
       const requestId = state.suggestion.lastRequestId + 1
       const active: PendingSuggestion = {
         requestId,
         repoKey: key,
         epoch: state.repository.epoch,
-        originDraft: selectMessage(state),
+        originDraft: draftText(state, key),
       }
       const changes =
         state.changes.actionFailure === null
@@ -53,7 +54,7 @@ export function transitionSuggestion(state: PanelState, event: SuggestionEvent):
             type: 'request-commit-suggestion',
             scope: {
               repoKey: key,
-              repoId: state.repository.repoId,
+              repoId: target.repoId,
               epoch: state.repository.epoch,
               operationId: null,
             },
@@ -65,6 +66,8 @@ export function transitionSuggestion(state: PanelState, event: SuggestionEvent):
     case 'changes/suggestion-invalidated': {
       const active = state.suggestion.active
       if (active === null) return { state, effects: [] }
+      const target = event.repoKey ?? state.repository.key
+      if (target !== active.repoKey) return { state, effects: [] }
       return {
         state: { ...state, suggestion: { ...state.suggestion, active: null } },
         effects: [{ type: 'abort-suggestion', requestId: active.requestId }],
@@ -77,8 +80,8 @@ export function transitionSuggestion(state: PanelState, event: SuggestionEvent):
         active.requestId !== event.requestId ||
         active.repoKey !== event.repoKey ||
         active.epoch !== event.epoch ||
-        state.repository.key !== event.repoKey ||
-        state.repository.epoch !== event.epoch
+        state.repository.epoch !== event.epoch ||
+        !isSelectedRepository(state, event.repoKey)
       ) {
         return { state, effects: [] }
       }
@@ -86,10 +89,10 @@ export function transitionSuggestion(state: PanelState, event: SuggestionEvent):
         ...state,
         suggestion: { ...state.suggestion, active: null },
       }
-      if (event.message === '' || selectMessage(state) !== active.originDraft) {
+      if (event.message === '' || draftText(state, event.repoKey) !== active.originDraft) {
         return { state: cleared, effects: [] }
       }
-      const filled = setDraftText(cleared, event.message)
+      const filled = setDraftText(cleared, event.message, event.repoKey)
       return {
         state: filled,
         effects: [
@@ -117,8 +120,8 @@ export function transitionSuggestion(state: PanelState, event: SuggestionEvent):
         active.requestId !== event.requestId ||
         active.repoKey !== event.repoKey ||
         active.epoch !== event.epoch ||
-        state.repository.key !== event.repoKey ||
-        state.repository.epoch !== event.epoch
+        state.repository.epoch !== event.epoch ||
+        !isSelectedRepository(state, event.repoKey)
       ) {
         return { state, effects: [] }
       }
@@ -141,12 +144,12 @@ export function transitionSuggestion(state: PanelState, event: SuggestionEvent):
     }
     case 'changes/message-undo-requested': {
       if (
-        state.repository.key !== event.repoKey ||
-        selectMessage(state) !== event.expectedMessage
+        !isSelectedRepository(state, event.repoKey) ||
+        draftText(state, event.repoKey) !== event.expectedMessage
       ) {
         return { state, effects: [] }
       }
-      const next = setDraftText(state, event.restoreMessage)
+      const next = setDraftText(state, event.restoreMessage, event.repoKey)
       return next === state ? { state, effects: [] } : { state: next, effects: [] }
     }
   }

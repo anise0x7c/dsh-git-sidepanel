@@ -26,12 +26,14 @@ export interface CommitBoxProps {
   readonly placeholder: string
   /** Current busy operation name or null. */
   readonly busy: string | null
+  /** Another repository's write is running, so this box is temporarily locked. */
+  readonly locked?: boolean
   /** Whether the action menu is open. */
   readonly menuOpen: boolean
   /** Wrapper the action menu renders inside for outside-press dismissal. */
-  readonly menuWrapRef: React.RefObject<HTMLDivElement | null>
+  readonly menuWrapRef?: React.RefObject<HTMLDivElement | null>
   /** Expand control that receives focus again when Escape closes the menu. */
-  readonly menuTriggerRef: React.RefObject<HTMLButtonElement | null>
+  readonly menuTriggerRef?: React.RefObject<HTMLButtonElement | null>
   /** Toggle the action menu. */
   readonly onToggleMenu: () => void
   /** Run the chosen commit variant. */
@@ -62,6 +64,10 @@ export interface CommitBoxProps {
 export function CommitBox(props: CommitBoxProps): React.ReactElement {
   const t = props.t
   const messageArea = useRef<HTMLTextAreaElement | null>(null)
+  const fallbackMenuWrap = useRef<HTMLDivElement | null>(null)
+  const fallbackMenuTrigger = useRef<HTMLButtonElement | null>(null)
+  const menuWrapRef = props.menuWrapRef ?? fallbackMenuWrap
+  const menuTriggerRef = props.menuTriggerRef ?? fallbackMenuTrigger
   const [stopArmed, setStopArmed] = useState(false)
   // Size the box before it paints, so a message that is already wrapped when the
   // panel shows it never flashes at one line.
@@ -71,7 +77,9 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
     if (area === null) return
     return autoGrowTextArea(area)
   }, [props.message])
-  const disabled = props.busy !== null || (props.syncCount === 0 && props.message.trim() === '')
+  const locked = props.locked === true
+  const disabled =
+    props.busy !== null || locked || (props.syncCount === 0 && props.message.trim() === '')
   const committing =
     props.busy === 'commit' ||
     props.busy === 'amend' ||
@@ -88,12 +96,12 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
     : committing
       ? t('commit.committing')
       : t('commit.action')
-  const title = syncing ? t('commit.syncHint') : props.hint
+  const title = locked ? t('menu.busy') : syncing ? t('commit.syncHint') : props.hint
   const suggesting = props.suggesting
   const armed = suggesting && stopArmed
   const suggestTitle = suggesting
     ? t(armed ? 'commit.suggestStopConfirm' : 'commit.suggestStop')
-    : props.busy !== null
+    : props.busy !== null || locked
       ? t('menu.busy')
       : props.canSuggest
         ? t('commit.suggestHint')
@@ -117,7 +125,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
   // stop button; the first press arms termination and paints it red, so a
   // stray click never ends a running generation. The toolbar's indeterminate
   // progress bar carries the loading state.
-  const suggestDisabled = !suggesting && (props.busy !== null || !props.canSuggest)
+  const suggestDisabled = !suggesting && (props.busy !== null || locked || !props.canSuggest)
   const suggest = (
     <button
       type='button'
@@ -173,7 +181,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
           spellCheck={false}
           placeholder={props.placeholder}
           aria-label={t('commit.action')}
-          disabled={props.busy !== null}
+          disabled={props.busy !== null || locked}
           onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
             props.onChange(event.target.value)
           }
@@ -190,7 +198,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
       </div>
       <div
         className={classes.commitActions}
-        ref={props.menuWrapRef}
+        ref={menuWrapRef}
         data-disabled={disabled ? 'true' : undefined}
         data-sync={syncing ? 'true' : undefined}
       >
@@ -208,7 +216,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
                 aria-haspopup='menu'
                 aria-expanded={props.menuOpen}
                 disabled={disabled}
-                ref={props.menuTriggerRef}
+                ref={menuTriggerRef}
                 onClick={props.onToggleMenu}
               >
                 <ChevronDownIcon size={12} />
@@ -220,7 +228,7 @@ export function CommitBox(props: CommitBoxProps): React.ReactElement {
             blocked={disabled}
             canPush={props.canPush}
             onChoose={props.onChoose}
-            returnFocusRef={props.menuTriggerRef}
+            returnFocusRef={menuTriggerRef}
           />
         ) : null}
       </div>

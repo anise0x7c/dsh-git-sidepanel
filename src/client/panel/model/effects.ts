@@ -163,6 +163,18 @@ export interface CancelRepositorySyncStatesEffect {
   readonly requestId: number
 }
 
+/** Read the working-tree status of one non-active selected repository. */
+export interface ReadWorkspaceStatusEffect {
+  readonly type: 'read-workspace-status'
+  readonly repoKey: string
+}
+
+/** Abort in-flight workspace status reads for repositories no longer shown. */
+export interface CancelWorkspaceStatusEffect {
+  readonly type: 'cancel-workspace-status'
+  readonly repoKeys: readonly string[]
+}
+
 /** Read one commit's details for its selection and request generation. */
 export interface ReadCommitDetailsEffect {
   readonly type: 'read-commit-details'
@@ -256,6 +268,8 @@ export type PanelEffect =
   | RefreshRemotesAfterWriteEffect
   | ReadRepositorySyncStatesEffect
   | CancelRepositorySyncStatesEffect
+  | ReadWorkspaceStatusEffect
+  | CancelWorkspaceStatusEffect
   | ReadCommitDetailsEffect
   | CancelCommitDetailsEffect
   | ReadCommitExpansionEffect

@@ -98,8 +98,9 @@ export interface SplitSizingOptions {
 export function allSectionsCollapsed(
   sections: readonly string[],
   open: Readonly<Record<string, boolean>>,
+  defaultOpen = false,
 ): boolean {
-  return sections.length > 0 && sections.every((id) => open[id] !== true)
+  return sections.length > 0 && sections.every((id) => (open[id] ?? defaultOpen) !== true)
 }
 
 /**

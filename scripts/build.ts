@@ -74,6 +74,7 @@ const CLIENT_CHUNKS: readonly BrowserChunk[] = [
       'src/client/panel/views/PickerPanel.module.css',
       'src/client/panel/views/SyncStatus.module.css',
       'src/client/panel/views/RepositoriesSection.module.css',
+      'src/client/panel/views/WorkspaceSection.module.css',
       'src/client/panel/views/OutputPanel.module.css',
       'src/client/panel/views/graph/graph.module.css',
     ],

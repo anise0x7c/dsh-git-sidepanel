@@ -37,11 +37,11 @@ export interface MenuCommandOptions {
   /** Refresh status and history. */
   readonly refreshAll: () => void
   /** Stage entries. */
-  readonly stage: (entries: readonly ChangeEntry[]) => Promise<unknown>
+  readonly stage: (entries: readonly ChangeEntry[], repoKey?: string) => Promise<unknown>
   /** Unstage entries. */
-  readonly unstage: (entries: readonly ChangeEntry[]) => Promise<unknown>
+  readonly unstage: (entries: readonly ChangeEntry[], repoKey?: string) => Promise<unknown>
   /** Add a repository-relative path to .gitignore. */
-  readonly ignore: (path: string, untracked?: boolean) => Promise<unknown>
+  readonly ignore: (path: string, untracked?: boolean, repoKey?: string) => Promise<unknown>
   /** Check out one local branch head. */
   readonly checkout: (branch: string) => void
   /** Check out a commit without attaching a branch. */
@@ -59,7 +59,15 @@ export interface MenuCommandOptions {
   /** Report a stale or busy command through the host's shared feedback. */
   readonly notify: Notify
   /** Open one file's diff. */
-  readonly openDiff: (entry: ChangeEntry, mode: 'staged' | 'changes') => void
+  readonly openDiff: (entry: ChangeEntry, mode: 'staged' | 'changes', repoKey?: string) => void
+  /** Resolve another selected repository's change pools by canonical root. */
+  readonly repositoryEntries?: (repoKey: string) => {
+    readonly repo: RepositoryStatus | null
+    readonly files: readonly ChangeEntry[]
+    readonly stagedFiles: readonly ChangeEntry[]
+    readonly changedFiles: readonly ChangeEntry[]
+    readonly mergeFiles: readonly ChangeEntry[]
+  } | null
 }
 
 /**
@@ -70,8 +78,7 @@ export interface MenuCommandOptions {
  * @param command - command emitted by the overlay.
  */
 export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelCommand): void {
-  const { sessionId, panelId, repo, t, isBusy, files, stagedFiles, changedFiles, mergeFiles } =
-    options
+  const { sessionId, panelId, t, isBusy } = options
   const {
     refreshAll,
     stage,
@@ -90,7 +97,22 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
   if (command === null || typeof command !== 'object') return
   if (typeof command.sessionId === 'string' && command.sessionId !== sessionId) return
   if (typeof command.panelId === 'string' && command.panelId !== panelId) return
-  if (repo === null) return
+  const repoKey =
+    typeof command.repoKey === 'string' && command.repoKey !== '' ? command.repoKey : undefined
+  const resolved =
+    repoKey === undefined
+      ? undefined
+      : options.repositoryEntries === undefined
+        ? undefined
+        : options.repositoryEntries(repoKey)
+  if (repoKey !== undefined && resolved === undefined) return
+  const repo = resolved === undefined ? options.repo : (resolved?.repo ?? null)
+  const files = resolved === undefined ? options.files : (resolved?.files ?? [])
+  const stagedFiles = resolved === undefined ? options.stagedFiles : (resolved?.stagedFiles ?? [])
+  const changedFiles =
+    resolved === undefined ? options.changedFiles : (resolved?.changedFiles ?? [])
+  const mergeFiles = resolved === undefined ? options.mergeFiles : (resolved?.mergeFiles ?? [])
+  if (repo === null || resolved === null) return
   const paths = Array.isArray(command.paths)
     ? command.paths.filter((path): path is string => typeof path === 'string')
     : []
@@ -137,7 +159,7 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
       reportStale()
       return
     }
-    openDiff(entry, section)
+    openDiff(entry, section, repoKey)
     return
   }
   if (command.type === 'ignore') {
@@ -146,7 +168,7 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
       reportStale()
       return
     }
-    void ignore(entry.path, entry.untracked === true)
+    void ignore(entry.path, entry.untracked === true, repoKey)
     return
   }
   if (command.type === 'checkout' && typeof command.branch === 'string' && command.branch !== '') {
@@ -191,7 +213,7 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
       reportStale()
       return
     }
-    void stage(entries)
+    void stage(entries, repoKey)
     return
   }
   if (command.type === 'unstage' || command.type === 'unstageSection') {
@@ -203,7 +225,7 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
       reportStale()
       return
     }
-    void unstage(entries)
+    void unstage(entries, repoKey)
     return
   }
   if (command.type === 'discard') {
@@ -213,9 +235,9 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
       return
     }
     const single = command.single === true && entries.length === 1 ? entries[0] : undefined
-    setConfirm(
-      single === undefined ? { kind: 'discardAll', entries } : { kind: 'discard', entry: single },
-    )
+    const confirm: ConfirmState =
+      single === undefined ? { kind: 'discardAll', entries } : { kind: 'discard', entry: single }
+    setConfirm(repoKey === undefined ? confirm : { ...confirm, repoKey })
     return
   }
   if (command.type === 'discardSection') {
@@ -223,6 +245,7 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
       reportStale()
       return
     }
-    setConfirm({ kind: 'discardAll', entries: changedFiles })
+    const confirm: ConfirmState = { kind: 'discardAll', entries: changedFiles }
+    setConfirm(repoKey === undefined ? confirm : { ...confirm, repoKey })
   }
 }

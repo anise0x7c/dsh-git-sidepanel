@@ -8,9 +8,9 @@ import { commitAmends, commitSignsOff, commitStagesAll } from '../commit-mode.ts
 import { transitionSurfaces } from '../surfaces.ts'
 import type { TransitionResult } from './effects.ts'
 import type { PanelEvent } from './events.ts'
-import { setDraftText } from './helpers.ts'
+import { draftText, isSelectedRepository, setDraftText, targetRepository } from './helpers.ts'
 import { prepareScmCommand } from './scm.ts'
-import { canAcceptConfirm, canStartWrite, selectMessage } from './selectors.ts'
+import { canAcceptConfirm, canStartWrite } from './selectors.ts'
 import type { CommitMenuDialog, PanelState } from './state.ts'
 import { beginWrite } from './write.ts'
 
@@ -41,7 +41,10 @@ type ChangesEvent = Extract<
 export function transitionChanges(state: PanelState, event: ChangesEvent): TransitionResult {
   switch (event.type) {
     case 'changes/message-set': {
-      const next = setDraftText(state, event.text)
+      if (event.repoKey !== undefined && !isSelectedRepository(state, event.repoKey)) {
+        return { state, effects: [] }
+      }
+      const next = setDraftText(state, event.text, event.repoKey)
       return next === state ? { state, effects: [] } : { state: next, effects: [] }
     }
     case 'changes/failure-set': {
@@ -192,16 +195,26 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
       return { state: { ...state, surfaces, changes }, effects: [] }
     }
     case 'changes/stage-requested': {
-      return beginWrite(state, 'stage', {
-        kind: 'stage',
-        entries: fileActionEntries(event.entries),
-      })
+      return beginWrite(
+        state,
+        'stage',
+        {
+          kind: 'stage',
+          entries: fileActionEntries(event.entries),
+        },
+        event.repoKey === undefined ? {} : { repoKey: event.repoKey },
+      )
     }
     case 'changes/unstage-requested': {
-      return beginWrite(state, 'unstage', {
-        kind: 'unstage',
-        entries: fileActionEntries(event.entries),
-      })
+      return beginWrite(
+        state,
+        'unstage',
+        {
+          kind: 'unstage',
+          entries: fileActionEntries(event.entries),
+        },
+        event.repoKey === undefined ? {} : { repoKey: event.repoKey },
+      )
     }
     case 'changes/ignore-requested': {
       const untracked = event.untracked === true
@@ -214,13 +227,16 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
             key: untracked ? 'menu.ignored' : 'menu.ignoredTracked',
             params: { path: event.path },
           },
+          ...(event.repoKey === undefined ? {} : { repoKey: event.repoKey }),
         },
       )
     }
     case 'changes/commit-requested': {
       if (!canStartWrite(state)) return { state, effects: [] }
+      const target = targetRepository(state, event.repoKey)
+      if (target === null) return { state, effects: [] }
       const mode = event.mode
-      const message = selectMessage(state)
+      const message = draftText(state, target.key)
       if (message.trim() === '') return { state, effects: [] }
       const prepared = prepareScmCommand(state)
       const ready: PanelState =
@@ -228,7 +244,8 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
           ? prepared
           : { ...prepared, changes: { ...prepared.changes, actionFailure: null } }
       const smart = mode === 'commit' || mode === 'commit-push' || mode === 'commit-sync'
-      const files = ready.status.status?.files ?? []
+      const files = target.status?.files ?? []
+      const targetOption = target.key === state.repository.key ? {} : { repoKey: target.key }
       if (smart && files.filter(isStaged).length === 0) {
         if (files.length === 0) {
           return {
@@ -247,7 +264,10 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
         }
         const surfaces = transitionSurfaces(ready.surfaces, {
           type: 'open-prompt',
-          prompt: { kind: 'confirm', value: { kind: 'commitAll', mode } },
+          prompt: {
+            kind: 'confirm',
+            value: { kind: 'commitAll', mode, ...targetOption },
+          },
         })
         const changes =
           ready.changes.actionFailure === null
@@ -266,7 +286,7 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
           amend: commitAmends(mode),
           signoff: commitSignsOff(mode),
         },
-        { graph: true },
+        { graph: true, ...targetOption },
       )
     }
     case 'changes/confirm-accepted': {
@@ -280,9 +300,12 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
       })
       const closed: PanelState = { ...state, surfaces }
       if (current.kind === 'commitAll') {
-        const message = selectMessage(closed)
+        const targetKey = current.repoKey ?? state.repository.key
+        const message = draftText(closed, targetKey)
         if (message.trim() === '') return { state: closed, effects: [] }
         const mode = current.mode
+        const targetOption =
+          targetKey === null || targetKey === state.repository.key ? {} : { repoKey: targetKey }
         return beginWrite(
           closed,
           mode,
@@ -294,10 +317,14 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
             amend: commitAmends(mode),
             signoff: commitSignsOff(mode),
           },
-          { graph: true },
+          { graph: true, ...targetOption },
         )
       }
       if (current.kind === 'discard') {
+        const targetOption =
+          current.repoKey === undefined || current.repoKey === state.repository.key
+            ? {}
+            : { repoKey: current.repoKey }
         return beginWrite(
           closed,
           'discard',
@@ -306,10 +333,14 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
             side: 'worktree',
             entries: discardEntries([current.entry]),
           },
-          { refreshOnFailure: true },
+          { refreshOnFailure: true, ...targetOption },
         )
       }
       if (current.kind === 'discardAll') {
+        const targetOption =
+          current.repoKey === undefined || current.repoKey === state.repository.key
+            ? {}
+            : { repoKey: current.repoKey }
         return beginWrite(
           closed,
           'discard',
@@ -318,7 +349,7 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
             side: 'worktree',
             entries: discardEntries(current.entries),
           },
-          { refreshOnFailure: true },
+          { refreshOnFailure: true, ...targetOption },
         )
       }
       if (current.kind === 'undoCommit') {
