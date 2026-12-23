@@ -3,12 +3,13 @@
  * Both columns keep their heading fixed and scroll their own bounded list; the
  * shared row primitive supplies each row's layout, hover surface and focus
  * ring, while this module adds the filter, section frames, icon and check
- * slots, truncating labels and notes around them. A narrow panel stacks the
- * two columns so names keep their width.
+ * slots around them. The columns always stay side by side; overflowing text in
+ * headings, groups, rows and notes truncates with an ellipsis instead of
+ * wrapping.
  */
 
 .pickerBody {
-  container-type: inline-size;
+  min-width: 0;
 }
 
 .pickerFilter {
@@ -58,13 +59,22 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   padding: 0 6px 4px;
   color: var(--dsw-alias-label-secondary);
   font: var(--dsw-font-xxs-12);
-  overflow-wrap: anywhere;
+}
+
+.pickerHeadingLabel {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .pickerCount {
+  flex: none;
   color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -82,10 +92,13 @@
 }
 
 .pickerGroup {
+  min-width: 0;
   padding: 4px 6px 2px;
+  overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxs-12);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .pickerRow {
@@ -158,34 +171,19 @@
 }
 
 .pickerNote {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   padding: 4px 6px;
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxs-12);
-  overflow-wrap: anywhere;
 }
 
-@container (max-width: 360px) {
-  .pickerColumns {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .pickerSection {
-    flex: 0 0 auto;
-  }
-
-  .pickerSection + .pickerSection {
-    padding-top: 10px;
-    padding-left: 0;
-    border-top: 0.5px solid var(--dsw-alias-border-l3);
-    border-left: 0;
-  }
-
-  .pickerList {
-    max-height: 176px;
-  }
-
-  .pickerSection:first-child .pickerList {
-    max-height: 88px;
-  }
+.pickerNoteText {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

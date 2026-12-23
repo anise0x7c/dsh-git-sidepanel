@@ -87,14 +87,13 @@ export function PickerNote(props: PickerNoteProps): React.ReactElement {
   const retry = props.retry ?? null
   return (
     <div className={picker.pickerNote}>
-      {props.text}
+      <span className={picker.pickerNoteText} title={props.text}>
+        {props.text}
+      </span>
       {retry === null ? null : (
-        <>
-          {' '}
-          <button type='button' className={controls.linkBtn} onClick={retry.run}>
-            {retry.label}
-          </button>
-        </>
+        <button type='button' className={controls.linkBtn} onClick={retry.run}>
+          {retry.label}
+        </button>
       )}
     </div>
   )
@@ -168,7 +167,9 @@ export function PickerColumn(props: PickerColumnProps): React.ReactElement {
       aria-busy={props.disabled ? 'true' : undefined}
     >
       <div className={picker.pickerHeading}>
-        <span>{props.heading}</span>
+        <span className={picker.pickerHeadingLabel} title={props.heading}>
+          {props.heading}
+        </span>
         {props.count === null ? null : <span className={picker.pickerCount}>{props.count}</span>}
       </div>
       <div className={picker.pickerList} ref={props.listRef}>
@@ -176,7 +177,7 @@ export function PickerColumn(props: PickerColumnProps): React.ReactElement {
         {props.items.map((item, index) => {
           if (item.kind === 'heading') {
             return (
-              <div key={item.key} className={picker.pickerGroup}>
+              <div key={item.key} className={picker.pickerGroup} title={item.label}>
                 {item.label}
               </div>
             )

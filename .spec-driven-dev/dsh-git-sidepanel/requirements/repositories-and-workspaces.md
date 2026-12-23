@@ -7,9 +7,10 @@ picker, showing nonzero ahead and behind counts as up-arrow and down-arrow
 indicators paired with the counts. Opening that picker SHALL present the
 discovered repository choices and the applied repository's branches in one
 bottom-anchored floating panel like the operation prompts, laid out in two
-independently scrolling columns when the panel is wide enough and stacked when
-it is narrow. A filter field SHALL narrow both columns at once, each column
-SHALL show its row count, and the applied repository and checked-out branch
+independently scrolling side-by-side columns at every panel width, with
+overflowing text in headings, groups, rows and notes truncated by an ellipsis
+instead of wrapping. A filter field SHALL narrow both columns at once, each
+column SHALL show its row count, and the applied repository and checked-out branch
 SHALL be marked; a repository row SHALL show its kind glyph and, for a nested
 repository, its parent path. Choosing a repository or branch there SHALL apply
 at once: a repository row switches the panel to that repository and a branch

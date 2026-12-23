@@ -3,6 +3,10 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+- Keep the repository and branch picker in two side-by-side columns at every
+  panel width and truncate its overflowing text with an ellipsis.
+
 ## 1.7.2
 - Pin changed-file status letters to the row's trailing edge, including
   root-level files in expanded commits.

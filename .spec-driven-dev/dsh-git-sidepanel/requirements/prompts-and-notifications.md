@@ -4,8 +4,9 @@ Discard, stage-all-and-commit, naming, deletion and the toolbar
 repository/branch picker prompts SHALL appear in one bottom-anchored floating
 surface within the Git panel, overlaying the content without resizing or
 scrolling the panes. The toolbar picker SHALL use this same surface for its
-repository and branch lists in two independently scrolling columns (stacked
-when the panel is narrow), with a filter field and Close but no confirm action:
+repository and branch lists in two independently scrolling side-by-side columns
+at every panel width, truncating overflowing picker text with an ellipsis, with
+a filter field and Close but no confirm action:
 switching a repository or checking out a branch SHALL apply at once while the
 surface stays open, and Close or Escape SHALL only close it. The surface SHALL
 follow host theme, motion and reduced-motion preferences, keep a readable solid
