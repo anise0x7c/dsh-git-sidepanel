@@ -535,3 +535,36 @@ export async function readGitDirectories(root: string): Promise<GitDirectories |
   if (gitDir === '' || commonDir === '') return null
   return { gitDir: resolve(root, gitDir), commonDir: resolve(root, commonDir) }
 }
+
+/**
+ * Read the work-tree directories whose untracked contents Git reports as
+ * ignored and that Git can prune without consulting their inside: a directory
+ * containing a tracked file is not reported as a whole and stays watched, so
+ * edits to tracked files under an ignored path still refresh the panel.
+ *
+ * Only directory entries from the standard ignore rules (nested `.gitignore`,
+ * `.git/info/exclude`, the configured global excludes file) are returned; the
+ * paths are repository-relative and use forward slashes without a trailing
+ * slash. Ignored single files are not returned because they do not change
+ * which directories the watcher opens.
+ * @param root - repository root.
+ * @param within - optional repository-relative directory pathspec to limit
+ *   the listing to one newly created directory and its descendants.
+ * @returns ignored directory paths, or null when Git cannot report them.
+ */
+export async function readIgnoredDirectories(
+  root: string,
+  within?: string,
+): Promise<ReadonlySet<string> | null> {
+  const args = ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']
+  if (within !== undefined) args.push('--', within)
+  const result = await runGit(root, args)
+  if (!result.ok) return null
+  const ignored = new Set<string>()
+  for (const entry of result.stdout.split('\0')) {
+    if (!entry.endsWith('/')) continue
+    const directory = entry.slice(0, -1)
+    if (directory !== '') ignored.add(directory)
+  }
+  return ignored
+}

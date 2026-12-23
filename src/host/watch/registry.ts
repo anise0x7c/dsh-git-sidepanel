@@ -7,6 +7,13 @@
  * tree/index and references — that the browser reads through the guarded RPC.
  * A burst of events is coalesced with a short debounce so one checkout produces
  * one update instead of one per rewritten file.
+ * Work-tree directories are chosen with Git's own ignore rules: a directory
+ * whose untracked contents Git ignores and that holds no tracked files is not
+ * entered, while non-ignored directories and directories with tracked files
+ * are watched directory by directory under the directory bound.
+ * A small set of common generated and dependency directory names is also
+ * skipped as a budget safety net even when a repository's ignore rules do not
+ * cover them.
  *
  * Watchers are lazy: nothing is watched until a panel subscribes, the watchers
  * are shared, and a subscription that stops polling expires so a crashed tab
@@ -20,15 +27,19 @@
  * after that request finished, so it is recorded in the plugin channel of each
  * Session currently subscribed to that repository. A failure that cannot be
  * tied to a subscribed Session is dropped rather than exposed anonymously.
+ * Once watching is unavailable for a repository, its current subscriptions
+ * stay on that fallback and later polls report `watching: false` without
+ * repeating discovery, watcher setup or the same warning; releasing the last
+ * subscription lets a later one try again.
  * Subscriptions are keyed by Session label and panel identity: that key keeps
  * one panel's release or watcher error from touching another label's
  * subscription, but it is not caller authentication behind the route fence.
  */
 import { type Dirent, watch as fsWatch, lstatSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { sanitizeFailureText } from '../../shared/failure-text.ts'
 import type { WatchState } from '../../shared/git.ts'
-import { type GitDirectories, readGitDirectories } from '../git/exec.ts'
+import { type GitDirectories, readGitDirectories, readIgnoredDirectories } from '../git/exec.ts'
 import { logInfo, logPluginWarning, logWarning, runWithOutputSession } from '../output.ts'
 import { classifyGitDirectoryEntry, classifyWorktreeEntry, type WatchChange } from './classify.ts'
 
@@ -38,7 +49,12 @@ export const WATCH_DEBOUNCE_MS = 600
 /** Time after the last poll at which a panel's subscription lapses. */
 export const WATCH_IDLE_MS = 15_000
 
-/** Directory names the working-tree watcher never descends into. */
+/**
+ * Directory names the working-tree watcher never enters. `.git` is handled by
+ * the metadata watchers; the remaining generated, dependency and cache names
+ * keep a budget safety net for repositories whose ignore rules are absent or
+ * incomplete.
+ */
 export const WATCH_EXCLUDED_DIRECTORIES: ReadonlySet<string> = new Set([
   '.git',
   'node_modules',
@@ -52,6 +68,7 @@ export const WATCH_EXCLUDED_DIRECTORIES: ReadonlySet<string> = new Set([
   '.svelte-kit',
   '.turbo',
   '.cache',
+  '.temp',
   '.parcel-cache',
   '.venv',
   'venv',
@@ -108,8 +125,9 @@ function failureDetail(error: unknown, sensitivePaths: readonly string[] = []): 
 
 /**
  * Read one directory's immediate subdirectories the worktree watcher may
- * descend into. Symbolic links and excluded build/cache trees are skipped; an
- * unreadable directory simply contributes no children.
+ * descend into. Symbolic links and the hardcoded excluded directory names are
+ * skipped; the caller also filters directories Git ignores, and an unreadable
+ * directory simply contributes no children.
  * @param directory - absolute directory to inspect.
  * @returns child directory names in a stable order.
  */
@@ -135,6 +153,11 @@ function childDirectoryNames(directory: string): string[] {
 export interface WatchRegistryDeps {
   /** Resolve a repository's work-tree and common Git metadata directories. */
   readonly readGitDirectories?: (root: string) => Promise<GitDirectories | null>
+  /** Read the work-tree directories Git reports as ignored under a root. */
+  readonly readIgnoredDirectories?: (
+    root: string,
+    within?: string,
+  ) => Promise<ReadonlySet<string> | null>
   /** Start one filesystem watcher. */
   readonly watch?: (
     path: string,
@@ -235,6 +258,7 @@ export function createRepositoryWatchRegistry(
   const maxDirectories = timings.maxDirectories ?? WATCH_MAX_DIRECTORIES
   const maxDepth = timings.maxDepth ?? WATCH_MAX_DEPTH
   const readGitDirs = deps.readGitDirectories ?? readGitDirectories
+  const readIgnoredDirs = deps.readIgnoredDirectories ?? readIgnoredDirectories
   const startWatch: NonNullable<WatchRegistryDeps['watch']> =
     deps.watch ??
     ((path, options, listener) => {
@@ -290,13 +314,7 @@ export function createRepositoryWatchRegistry(
   function degrade(repo: WatchedRepository, label: string): void {
     if (repo.closed || !repo.active) return
     repo.active = false
-    if (repo.flushTimer !== null) clearTimeout(repo.flushTimer)
-    repo.flushTimer = null
-    repo.pendingWorktree = false
-    repo.pendingReferences = false
-    const watchers = repo.watchers
-    repo.watchers = []
-    closeWatchers(watchers)
+    stopWatchers(repo)
     const message = `Repository watcher stopped (${label}); live updates fall back to the periodic check`
     for (const sessionId of subscribedSessions(repo)) {
       logPluginWarning('watch', message, sessionId)
@@ -305,27 +323,41 @@ export function createRepositoryWatchRegistry(
 
   /**
    * Open the watchers of one repository. The working tree is watched directory
-   * by directory, with excluded build/cache trees never entered and a bounded
-   * directory budget; a linked worktree also watches its own Git directory,
-   * the common Git directory's metadata and both refs trees. When the working
-   * tree exceeds the budget, setup rejects instead of exhausting inotify
-   * watches and the panel falls back to polling.
+   * by directory, skipping the Git directory and directories Git reports as
+   * ignored without tracked contents, with a bounded directory budget; a
+   * linked worktree also watches its own Git directory, the common Git
+   * directory's metadata and both refs trees. When the working tree exceeds
+   * the budget, setup rejects instead of exhausting inotify watches and the
+   * panel falls back to polling.
    * @param repo - repository record.
    * @param directories - absolute work-tree and common Git directories.
+   * @param ignoredDirectories - repository-relative ignored directory paths.
    * @returns true when the working-tree and metadata watchers started.
    */
-  function open(repo: WatchedRepository, directories: GitDirectories): boolean {
+  function open(
+    repo: WatchedRepository,
+    directories: GitDirectories,
+    ignoredDirectories: ReadonlySet<string>,
+  ): boolean {
     const { gitDir, commonDir } = directories
     const commonRefs = join(commonDir, 'refs')
     const ownRefs = join(gitDir, 'refs')
     const sensitivePaths = [...new Set([repo.root, gitDir, commonDir, commonRefs, ownRefs])]
-    const started: WatcherHandle[] = []
     const watchedWorktreeDirs = new Set<string>()
+    const skippedDirectories = new Set(ignoredDirectories)
+    const checkingDirectories = new Set<string>()
     let worktreeDirectoryCount = 0
     let budgetExceeded = false
-    repo.watchers = started
+    repo.watchers = []
+    const relativeDirectory = (absolute: string): string =>
+      relative(repo.root, absolute).split(sep).join('/')
+    // An emitted error stops the watchers but keeps the repository record and
+    // its subscriptions, so polls report the fallback without retrying setup
+    // on every tick. The error itself is recorded per subscribed Session.
     const fail = (): void => {
-      closeRepository(repo)
+      if (repo.closed || !repo.active) return
+      repo.active = false
+      stopWatchers(repo)
     }
     const reportError = (label: string, error: unknown): void => {
       const message = `Repository watcher failed (${label}): ${failureDetail(error, sensitivePaths)}`
@@ -340,6 +372,7 @@ export function createRepositoryWatchRegistry(
       onEvent: (filename: string | null) => void,
       required: boolean,
     ): boolean => {
+      if (repo.closed || !repo.active) return false
       const watcher = openWatcher(
         path,
         label,
@@ -350,7 +383,11 @@ export function createRepositoryWatchRegistry(
         sensitivePaths,
       )
       if (watcher === null) return !required
-      started.push(watcher)
+      if (repo.closed || !repo.active) {
+        closeWatchers([watcher])
+        return false
+      }
+      repo.watchers.push(watcher)
       return true
     }
     const metadataEvent = (filename: string | null): void => {
@@ -359,12 +396,13 @@ export function createRepositoryWatchRegistry(
     const referencesEvent = (): void => {
       onEntry(repo, 'references')
     }
-    const isExcludedEvent = (filename: string | null): boolean => {
+    const isGitEvent = (filename: string | null): boolean => {
       if (typeof filename !== 'string' || filename === '') return false
       const first = filename.split(/[\\/]/).find((segment) => segment !== '')
-      return first !== undefined && WATCH_EXCLUDED_DIRECTORIES.has(first)
+      return first === '.git'
     }
     const watchWorktreeDirectory = (directory: string, depth: number): boolean => {
+      if (repo.closed || !repo.active) return false
       if (watchedWorktreeDirs.has(directory)) return true
       if (budgetExceeded) return false
       if (depth > maxDepth || worktreeDirectoryCount >= maxDirectories) {
@@ -373,25 +411,49 @@ export function createRepositoryWatchRegistry(
       }
       const onEvent = (filename: string | null): void => {
         if (repo.closed || !repo.active) return
-        if (isExcludedEvent(filename)) return
+        if (isGitEvent(filename)) return
         if (typeof filename === 'string' && filename !== '') {
           const first = filename.split(/[\\/]/).find((segment) => segment !== '')
           if (first !== undefined) {
             const child = join(directory, first)
+            const relativeChild = relativeDirectory(child)
             let isDirectory = false
             try {
               isDirectory = lstatSync(child).isDirectory()
             } catch {
               isDirectory = false
             }
-            if (isDirectory && !watchedWorktreeDirs.has(child)) {
-              // Watch a newly created directory (and its existing descendants)
-              // immediately, so changes under it are not missed.
-              const attached = watchWorktreeDirectory(child, depth + 1)
-              if (!attached) {
-                degrade(repo, budgetExceeded ? 'working tree directory limit' : 'working tree')
-                return
-              }
+            if (
+              isDirectory &&
+              !WATCH_EXCLUDED_DIRECTORIES.has(first) &&
+              !watchedWorktreeDirs.has(child) &&
+              !skippedDirectories.has(relativeChild) &&
+              !checkingDirectories.has(relativeChild)
+            ) {
+              // A non-excluded directory created after setup follows the
+              // current Git ignore rules: a fully ignored directory stays
+              // unwatched, and any other directory is attached with its
+              // existing descendants once Git answers.
+              checkingDirectories.add(relativeChild)
+              void (async () => {
+                let ignored: ReadonlySet<string> | null = null
+                try {
+                  ignored = await readIgnoredDirs(repo.root, `${relativeChild}/`)
+                } catch {
+                  ignored = null
+                }
+                checkingDirectories.delete(relativeChild)
+                if (repo.closed || !repo.active) return
+                if (ignored?.has(relativeChild) === true) {
+                  skippedDirectories.add(relativeChild)
+                  return
+                }
+                if (watchedWorktreeDirs.has(child)) return
+                const attached = watchWorktreeDirectory(child, depth + 1)
+                if (!attached && repo.active && !repo.closed) {
+                  degrade(repo, budgetExceeded ? 'working tree directory limit' : 'working tree')
+                }
+              })()
             }
           }
         }
@@ -407,11 +469,17 @@ export function createRepositoryWatchRegistry(
         sensitivePaths,
       )
       if (watcher === null) return false
+      if (repo.closed || !repo.active) {
+        closeWatchers([watcher])
+        return false
+      }
       watchedWorktreeDirs.add(directory)
       worktreeDirectoryCount += 1
-      started.push(watcher)
+      repo.watchers.push(watcher)
       for (const name of childDirectoryNames(directory)) {
-        if (!watchWorktreeDirectory(join(directory, name), depth + 1)) return false
+        const child = join(directory, name)
+        if (skippedDirectories.has(relativeDirectory(child))) continue
+        if (!watchWorktreeDirectory(child, depth + 1)) return false
       }
       return true
     }
@@ -491,6 +559,21 @@ export function createRepositoryWatchRegistry(
         // Closing an already-closed watcher is not a failure.
       }
     }
+  }
+
+  /**
+   * Close a repository's watchers and clear its pending change timers while
+   * keeping the record and its subscriptions on the fallback state.
+   * @param repo - repository record.
+   */
+  function stopWatchers(repo: WatchedRepository): void {
+    if (repo.flushTimer !== null) clearTimeout(repo.flushTimer)
+    repo.flushTimer = null
+    repo.pendingWorktree = false
+    repo.pendingReferences = false
+    const watchers = repo.watchers
+    repo.watchers = []
+    closeWatchers(watchers)
   }
 
   /**
@@ -616,12 +699,16 @@ export function createRepositoryWatchRegistry(
    * Find or open the watched repository for one root.
    * @param root - repository root.
    * @param directories - absolute work-tree and common Git directories.
-   * @returns repository record, or null when watching is unavailable.
+   * @param ignoredDirectories - repository-relative ignored directory paths.
+   * @returns repository record, inactive when watching is unavailable.
    */
-  function obtain(root: string, directories: GitDirectories | null): WatchedRepository | null {
+  function obtain(
+    root: string,
+    directories: GitDirectories | null,
+    ignoredDirectories: ReadonlySet<string>,
+  ): WatchedRepository {
     const existing = repositories.get(root)
     if (existing !== undefined && !existing.closed) return existing
-    if (directories === null) return null
     const repo: WatchedRepository = {
       root,
       watchers: [],
@@ -633,13 +720,18 @@ export function createRepositoryWatchRegistry(
       flushTimer: null,
       expiryTimer: null,
       closed: false,
-      active: true,
+      active: directories !== null,
     }
-    if (!open(repo, directories)) {
-      repo.closed = true
-      closeWatchers(repo.watchers)
-      return null
+    if (directories !== null && open(repo, directories, ignoredDirectories)) {
+      repositories.set(root, repo)
+      return repo
     }
+    // Remember a repository that cannot be watched (missing metadata, a
+    // watcher that cannot start, or an exceeded directory budget) so its
+    // subscription keeps reporting the fallback without repeating discovery
+    // and setup on every poll. Releasing the last subscription forgets it.
+    repo.active = false
+    stopWatchers(repo)
     repositories.set(root, repo)
     return repo
   }
@@ -705,6 +797,19 @@ export function createRepositoryWatchRegistry(
           return stateOf(repo)
         }
       }
+      let ignoredDirectories: ReadonlySet<string> = new Set()
+      if (directories !== null) {
+        const ignored = await readIgnoredDirs(root)
+        if (disposed || !isCurrent()) return idleState()
+        if (ignored === null) {
+          logWarning(
+            'watch',
+            'Git ignore rules could not be read; watching the working tree without ignored-directory skips',
+          )
+        } else {
+          ignoredDirectories = ignored
+        }
+      }
       // Only a current request may replace the old subscription; an obsolete
       // one returning idle must never detach the newer subscription.
       if (directories === null) {
@@ -714,12 +819,11 @@ export function createRepositoryWatchRegistry(
         )
       }
       detach(key)
-      const repo = obtain(root, directories)
+      const repo = obtain(root, directories, ignoredDirectories)
       logInfo(
         'model',
-        `Initial repository scan completed - repositories (${repo === null ? 0 : 1}), closed repositories (0)`,
+        `Initial repository scan completed - repositories (${repo.active ? 1 : 0}), closed repositories (0)`,
       )
-      if (repo === null) return idleState()
       subscriptions.set(key, { root, sessionId, target, seenAt: now() })
       repo.panels.add(key)
       scheduleExpiry(repo)
