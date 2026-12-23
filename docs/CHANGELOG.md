@@ -6,6 +6,9 @@ is the `engines.dsh` range in `package.json`.
 ## Unreleased
 - Keep the repository and branch picker in two side-by-side columns at every
   panel width and truncate its overflowing text with an ellipsis.
+- Show the complete commit subject and full hash in commit details, place the
+  hash after the author/time, list all branch and tag badges
+  below the message, and align the details content to the card's left edge.
 
 ## 1.7.2
 - Pin changed-file status letters to the row's trailing edge, including

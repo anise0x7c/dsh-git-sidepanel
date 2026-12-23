@@ -15,7 +15,7 @@ import { usePanelSelector } from './usePanelStore.ts'
 /** The fields a graph row carries into the details header before the Host answers. */
 export type CommitSummaryPreview = Pick<
   CommitSummary,
-  'oid' | 'shortOid' | 'subject' | 'author' | 'authoredAt'
+  'oid' | 'shortOid' | 'subject' | 'author' | 'authoredAt' | 'refs'
 >
 
 /** One open commit selection. */

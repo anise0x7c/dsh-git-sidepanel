@@ -11,7 +11,12 @@ import type {
   MenuTargetKind,
   MenuTriggerFactory,
 } from '../../menu/trigger.ts'
-import type { CommitFileRow, CommitSummary, OutputChannel } from '../../types/domain.ts'
+import type {
+  CommitFileRow,
+  CommitSummary,
+  GraphReferences,
+  OutputChannel,
+} from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitDetailsState } from '../hooks/useCommitDetails.ts'
 import type { OutputLogState } from '../hooks/useOutputLog.ts'
@@ -29,6 +34,8 @@ export interface PanelCardsProps {
   readonly output: OutputLogState
   /** Selected commit's details state. */
   readonly details: CommitDetailsState
+  /** Checked-out, upstream and base references, when known. */
+  readonly references: GraphReferences | null
   /** Output channel the card shows. */
   readonly channel: OutputChannel
   /** Select one output channel tab. */
@@ -81,6 +88,7 @@ export function PanelCards(props: PanelCardsProps): React.ReactElement {
       t={t}
       summary={selected.commit}
       details={details.details}
+      references={props.references}
       loading={details.loading}
       failure={details.failure}
       files={commitRows}

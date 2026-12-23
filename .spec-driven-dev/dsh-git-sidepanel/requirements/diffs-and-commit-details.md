@@ -23,10 +23,15 @@ repositories once and retry its request once with the current identity for that
 canonical root, keeping the diff visible instead of failing; a failed retry
 SHALL show the original retryable failure.
 
-Choosing **View Details** for a commit SHALL show its short identifier,
-subject, author, relative time, message body when present, and changed files
-as a folder tree with file icons, status letters pinned to each row's trailing
-edge, rename origins and folder toggles, with a way back to the change list.
+Choosing **View Details** for a commit SHALL show its complete subject, wrapped
+instead of truncated when the card is narrow, followed by its full commit
+author and relative time, identifier, message body when present, and badges for
+every branch and tag that points at the commit, with changed files as a folder
+tree with file icons, status letters pinned to each row's trailing edge, rename
+origins and folder toggles, with a way back to the change list. The back
+control SHALL share the subject's row, and the author/time, identifier, message
+body, badges and file list below it SHALL align to the card's left edge without
+an extra indent.
 Unbranched folder chains join
 with `/`, subfolders precede files, and every folder starts expanded whenever
 details open. Activating a file row's selection control or its row surface
@@ -103,3 +108,13 @@ repository.
 - **WHEN** the user opens commit details and then returns
 - **THEN** the change list, graph and commit box are still in place with the
   same split, scroll positions and expanded commits, and no Git command ran
+
+#### Scenario: Complete commit details
+
+- **GIVEN** a commit whose subject or full identifier exceeds the card width
+  and that carries branches and tags
+- **WHEN** the user opens its details
+- **THEN** the subject and full identifier wrap instead of truncating, the
+  author/time sits between the subject and identifier, every branch and tag
+  badge appears below the message, and the content below the back control
+  aligns with the card's left edge

@@ -6,7 +6,8 @@
  */
 
 import * as React from 'react'
-import { formatAgo } from '../../git/format.ts'
+import { formatAgo, parseRefs } from '../../git/format.ts'
+import { badgeIcon, type GraphColor, referenceColors } from '../../git/graph.ts'
 import { buildFileTree } from '../../git/tree.ts'
 import { ArrowLeftIcon } from '../../icons.tsx'
 import type {
@@ -17,14 +18,16 @@ import type {
 } from '../../menu/trigger.ts'
 import chrome from '../../styles/chrome.module.css'
 import controls from '../../styles/controls.module.css'
+import { cx } from '../../styles/cx.ts'
 import foundation from '../../styles/foundation.module.css'
 import overlays from '../../styles/overlays.module.css'
-import type { CommitFileRow, Failure } from '../../types/domain.ts'
+import type { CommitFileRow, Failure, GraphReferences } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
 import type { CommitSummaryPreview, LoadedCommitDetails } from '../hooks/useCommitDetails.ts'
 import { renderFileTree } from '../rows.tsx'
 import classes from './CommitDetails.module.css'
+import { ReferenceBadge } from './graph/ReferenceBadge.tsx'
 
 /** Props of the commit-details view. */
 export interface CommitDetailsProps {
@@ -34,6 +37,8 @@ export interface CommitDetailsProps {
   readonly summary: CommitSummaryPreview
   /** Fetched commit record and file list. */
   readonly details: LoadedCommitDetails | null
+  /** Checked-out, upstream and base references, when known. */
+  readonly references: GraphReferences | null
   /** Whether the file list is loading. */
   readonly loading: boolean
   /** Failed file-list read. */
@@ -71,6 +76,19 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
       : t('graph.noSubject')
   const author = typeof commit.author === 'string' ? commit.author : ''
   const body = props.details?.commit?.body ?? ''
+  const oid = typeof commit.oid === 'string' ? commit.oid : ''
+  const hash = oid !== '' ? oid : typeof commit.shortOid === 'string' ? commit.shortOid : ''
+  const colors = referenceColors(props.references)
+  const badges = parseRefs(commit.refs).map((ref) => {
+    const color: GraphColor = colors.get(ref.id) ?? 'lane1'
+    return {
+      color,
+      icon: badgeIcon(ref.kind),
+      name: ref.name,
+      count: 1,
+      refs: [{ ...ref, color }],
+    }
+  })
   const hasDetails = props.details !== null
   const files = props.files
 
@@ -115,7 +133,7 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
 
   return (
     <div className={classes.commitView} data-commit={commit.oid ?? ''}>
-      <div className={overlays.commitToolbar}>
+      <div className={cx(overlays.commitToolbar, classes.commitHeader)}>
         <IconButton
           label={t('commitDetails.back')}
           title={t('commitDetails.back')}
@@ -123,13 +141,7 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
         >
           <ArrowLeftIcon size={14} />
         </IconButton>
-        <span
-          className={classes.commitHash}
-          title={typeof commit.oid === 'string' ? commit.oid : ''}
-        >
-          {typeof commit.shortOid === 'string' ? commit.shortOid : ''}
-        </span>
-        <span className={overlays.commitSubject} title={subject}>
+        <span className={classes.commitTitle} title={subject}>
           {subject}
         </span>
       </div>
@@ -142,7 +154,25 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
         )}
         <span key='time'>{formatAgo(t, Number(commit.authoredAt) || 0)}</span>
       </div>
+      {hash === '' ? null : (
+        <div className={classes.commitHashRow}>
+          <span className={classes.commitHash} title={hash}>
+            {hash}
+          </span>
+        </div>
+      )}
       {body === '' ? null : <pre className={classes.commitBody}>{body}</pre>}
+      {badges.length === 0 ? null : (
+        <div className={classes.commitBadges}>
+          {badges.map((badge, index) => (
+            <ReferenceBadge
+              // biome-ignore lint/suspicious/noArrayIndexKey: the badge order is part of the key's identity.
+              key={`${badge.color}:${badge.icon}:${index}`}
+              badge={badge}
+            />
+          ))}
+        </div>
+      )}
       <div className={classes.commitFilesHeader}>
         <span className={chrome.sectionTitle}>{t('commitDetails.files')}</span>
         {files.length === 0 ? null : (

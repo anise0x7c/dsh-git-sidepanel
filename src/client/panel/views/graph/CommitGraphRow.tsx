@@ -6,21 +6,16 @@
 
 import * as React from 'react'
 import { formatAgo } from '../../../git/format.ts'
-import type {
-  BadgeIcon,
-  GraphRowGeometry,
-  GraphRow as GraphRowLayout,
-  RefBadge,
-} from '../../../git/graph.ts'
+import type { GraphRowGeometry, GraphRow as GraphRowLayout } from '../../../git/graph.ts'
 import { refBadges } from '../../../git/graph.ts'
-import { CloudIcon, GitBranchIcon, TagIcon, TargetIcon } from '../../../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../../../menu/trigger.ts'
 import controls from '../../../styles/controls.module.css'
 import { cx } from '../../../styles/cx.ts'
 import type { CommitSummary } from '../../../types/domain.ts'
 import type { LocaleBinder } from '../../../types/dsh.ts'
-import { GraphCell, graphColorValue } from './GraphArtwork.tsx'
+import { GraphCell } from './GraphArtwork.tsx'
 import graph from './graph.module.css'
+import { ReferenceBadge } from './ReferenceBadge.tsx'
 
 /** Props of one commit row. */
 export interface GraphRowProps {
@@ -46,43 +41,6 @@ export interface GraphRowProps {
   readonly onInvoke?: (element: HTMLElement) => void
   /** Report the row under the pointer, or null when it leaves the rows. */
   readonly onHover: (row: number | null) => void
-}
-
-/**
- * Icon of one badge.
- * @param icon - badge icon.
- * @returns icon element.
- */
-function badgeIconElement(icon: BadgeIcon): React.ReactElement {
-  if (icon === 'target') return <TargetIcon size={16} />
-  if (icon === 'cloud') return <CloudIcon size={16} />
-  if (icon === 'tag') return <TagIcon size={16} />
-  return <GitBranchIcon size={12} />
-}
-
-/**
- * One reference badge (Code OSS `div.label`): optional count, icon, optional
- * name, on the reference's color.
- * @param props - badge.
- * @returns badge element.
- */
-function Badge(props: { badge: RefBadge }): React.ReactElement {
-  const badge = props.badge
-  return (
-    <span
-      className={graph.graphBadge}
-      data-icon={badge.icon}
-      data-color={badge.color}
-      style={{ backgroundColor: graphColorValue(badge.color) }}
-      title={badge.refs.map((ref) => ref.name).join(', ')}
-    >
-      {badge.count > 1 ? (
-        <span className={graph.graphBadgeCount}>{String(badge.count)}</span>
-      ) : null}
-      <span className={graph.graphBadgeIcon}>{badgeIconElement(badge.icon)}</span>
-      {badge.name === null ? null : <span className={graph.graphBadgeName}>{badge.name}</span>}
-    </span>
-  )
 }
 
 /**
@@ -145,7 +103,7 @@ export function GraphRow(props: GraphRowProps): React.ReactElement {
       {badges.length === 0 ? null : (
         <span className={graph.graphBadges}>
           {badges.map((badge, index) => (
-            <Badge
+            <ReferenceBadge
               // biome-ignore lint/suspicious/noArrayIndexKey: the badge order is part of the key's identity.
               key={`${badge.color}:${badge.icon}:${index}`}
               badge={badge}

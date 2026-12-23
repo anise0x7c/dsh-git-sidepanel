@@ -112,6 +112,7 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
             card={card}
             output={output}
             details={details}
+            references={history.references}
             channel={channel}
             onSelectChannel={(next) => dispatch({ type: 'select-output-channel', channel: next })}
             onBackOutput={() => dispatch({ type: 'close-card', kind: 'output' })}
