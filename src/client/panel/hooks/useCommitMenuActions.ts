@@ -1,70 +1,31 @@
 /**
  * Commit-row mutations and their name/deletion dialogs. Menu commands only
- * choose an operation; every Git write uses the same busy and refresh wrapper as
- * the change actions, and dialog text and focus survive a failed operation.
- * The panel surfaces own the open prompt; this hook owns what the prompt means,
- * which row opened it and when it has completed.
+ * choose an operation; the pure model decides every guard, form validation,
+ * completion target and refresh policy, and the write runtime executes the
+ * Host writes under the shared busy lock. The panel surfaces own the open
+ * prompt; this hook binds the row invoker, observes prompt changes for focus
+ * restoration and dispatches the model's intents.
  */
 
-import { useRef } from 'react'
-import type { RepositoryCall } from '../../types/domain.ts'
-import type { LocaleBinder } from '../../types/dsh.ts'
+import { useLayoutEffect, useRef } from 'react'
 import { resolveFocusOrigin, restoreFocus as restoreFocusOrigin } from '../focus-origin.ts'
 import type { PanelRefs } from '../menu.ts'
-import { useRequestGuard } from './guards.ts'
-import type { Perform } from './useChangeActions.ts'
+import type { CommitMenuDialog, CommitMenuInvoker, ReferencePrompt } from '../panel-model.ts'
+import type { PanelRuntime } from '../panel-runtime.ts'
+import type { PanelStore } from '../panel-store.ts'
 
-/** Open dialog for a graph operation, with editable fields where applicable. */
-export type CommitMenuDialog =
-  | { readonly kind: 'createBranch'; readonly oid: string; readonly name: string }
-  | {
-      readonly kind: 'createTag'
-      readonly oid: string
-      readonly name: string
-      readonly message: string
-    }
-  | { readonly kind: 'deleteBranch'; readonly branch: string }
-
-/** A commit row that can regain focus after its dialog closes. */
-export interface CommitMenuInvoker {
-  /** Bring the originating row back into the keyboard order. */
-  focus(): void
-  /** Detached rows cannot be focused after a graph refresh. */
-  readonly isConnected?: boolean
-}
-
-/** One reference form together with the row that opened it and its identity. */
-export interface ReferencePrompt {
-  /** Editable fields of the running operation. */
-  readonly dialog: CommitMenuDialog
-  /** Row that opened the form, or null when no row can take focus back. */
-  readonly invoker: CommitMenuInvoker | null
-  /** Stable identity; editing a field keeps it, a new form replaces it. */
-  readonly id: symbol
-}
+export type { CommitMenuDialog, CommitMenuInvoker, ReferencePrompt }
 
 /** Inputs of {@link useCommitMenuActions}. */
 export interface UseCommitMenuActionsOptions {
-  /** Panel RPC caller. */
-  readonly call: RepositoryCall
-  /** Locale binder. */
-  readonly t: LocaleBinder
-  /** Shared panel refs. */
+  /** Shared panel refs; `mounted` guards focus restoration. */
   readonly refs: PanelRefs
-  /** Busy-locked action wrapper. */
-  readonly perform: Perform
-  /** Invalidate the lazy branch list after a successful reference change. */
-  readonly onReferencesChanged: () => void
+  /** Panel store owning the open reference form and failure state. */
+  readonly store: PanelStore
+  /** Panel runtime owning write execution and the busy lock. */
+  readonly runtime: PanelRuntime
   /** Reference form currently shown by the panel surfaces, or null. */
   readonly prompt: ReferencePrompt | null
-  /** Show a reference form, replacing whichever prompt was open. */
-  readonly openPrompt: (prompt: ReferencePrompt) => void
-  /** Take the reference form away without restoring its row's focus. */
-  readonly closePrompt: () => void
-  /** Replace the fields of the current form while keeping its identity. */
-  readonly updateDialog: (update: (dialog: CommitMenuDialog) => CommitMenuDialog) => void
-  /** Whether this form is still the one the panel shows. */
-  readonly isCurrentPrompt: (prompt: ReferencePrompt) => boolean
 }
 
 /** Commit actions and the current dialog's state. */
@@ -87,34 +48,34 @@ export interface CommitMenuActionsState {
   readonly setMessage: (message: string) => void
   /** Cancel without Git and return focus to the row that opened the form. */
   readonly closeDialog: () => void
-  /** Submit the validated dialog through the busy-locked action wrapper. */
+  /** Submit the validated dialog through the busy-locked write path. */
   readonly submitDialog: () => void
 }
 
 /**
- * Own graph mutations and their dialog state. Branch creation checks out the
- * new branch; an empty tag message makes a lightweight tag, otherwise an
- * annotated one. Deletes use Git's safe, non-forced branch deletion.
- * @param options - RPC, shared wrappers and lazy-list invalidation.
+ * Bind graph mutations and their dialog state to the panel model. Branch
+ * creation checks out the new branch; an empty tag message makes a lightweight
+ * tag, otherwise an annotated one. Deletes use Git's safe, non-forced branch
+ * deletion.
+ * @param options - shared refs, store, runtime and the current reference form.
  * @returns command entry points and dialog state.
  */
 export function useCommitMenuActions(options: UseCommitMenuActionsOptions): CommitMenuActionsState {
-  const {
-    call,
-    t,
-    refs,
-    perform,
-    onReferencesChanged,
-    prompt,
-    openPrompt,
-    closePrompt,
-    updateDialog,
-    isCurrentPrompt,
-  } = options
+  const { refs, store, runtime, prompt } = options
   // A native context menu can close without choosing a command, so a recorded
   // row stays pending until a form actually opens on it.
   const pendingInvoker = useRef<CommitMenuInvoker | null>(null)
-  const guard = useRequestGuard(refs)
+  const previousPrompt = useRef<ReferencePrompt | null>(prompt)
+
+  // Closing the form returns focus to the row that opened it once the closing
+  // render commits. A newer prompt that replaced it keeps its own focus.
+  useLayoutEffect(() => {
+    const previous = previousPrompt.current
+    previousPrompt.current = prompt
+    if (previous === null || prompt !== null) return
+    if (store.getState().surfaces.prompt !== null) return
+    restoreFocusOrigin(previous.invoker, () => refs.mounted.current)
+  }, [prompt, refs, store])
 
   const rememberTrigger = (element: CommitMenuInvoker): void => {
     pendingInvoker.current = element
@@ -128,41 +89,30 @@ export function useCommitMenuActions(options: UseCommitMenuActionsOptions): Comm
     return resolveFocusOrigin()
   }
 
-  const restoreFocus = (element: CommitMenuInvoker | null): void => {
-    restoreFocusOrigin(element, () => guard.mounted())
-  }
-
   const openDialog = (next: CommitMenuDialog): void => {
+    const recorded = pendingInvoker.current
     // The form carries the row and its own id, so editing a field keeps the
     // same prompt and a replacing form never returns focus to this one's row.
-    openPrompt({ dialog: next, invoker: takeInvoker(), id: Symbol('reference prompt') })
+    const nextPrompt: ReferencePrompt = {
+      dialog: next,
+      invoker: takeInvoker(),
+      id: Symbol('reference prompt'),
+    }
+    store.dispatch({ type: 'changes/reference-requested', prompt: nextPrompt })
+    const current = store.getState().surfaces.prompt
+    if (current?.kind !== 'reference' || current.value.id !== nextPrompt.id) {
+      // The model refused the request (a write holds the lock); keep the
+      // recorded row pending for the next form that actually opens.
+      pendingInvoker.current = recorded
+    }
   }
 
   const closeDialog = (): void => {
-    // A write in flight owns the form: cancel is inert until it settles, so a
-    // stale click cannot clear the prompt the completion still has to close.
-    if (refs.busy.current !== null) return
-    if (prompt === null || !isCurrentPrompt(prompt)) return
-    closePrompt()
-    restoreFocus(prompt.invoker)
-  }
-
-  const finishDialog = (target: ReferencePrompt): void => {
-    // A completion for a form the panel already replaced still refreshes the
-    // branch list, but must not close the newer form or steal its focus.
-    if (isCurrentPrompt(target)) {
-      closePrompt()
-      restoreFocus(target.invoker)
-    }
-    onReferencesChanged()
+    store.dispatch({ type: 'changes/reference-close-requested' })
   }
 
   const checkoutDetached = (oid: string): void => {
-    void perform('checkout', () => call('checkout-detached', { oid }), {
-      graph: true,
-      notice: t('menu.detached'),
-      after: onReferencesChanged,
-    })
+    void runtime.writes.request({ type: 'changes/checkout-detached-requested', oid })
   }
 
   const createBranch = (oid: string): void => {
@@ -178,44 +128,15 @@ export function useCommitMenuActions(options: UseCommitMenuActionsOptions): Comm
   }
 
   const setName = (name: string): void => {
-    updateDialog((current) => (current.kind === 'deleteBranch' ? current : { ...current, name }))
+    store.dispatch({ type: 'changes/reference-field-set', field: 'name', value: name })
   }
 
   const setMessage = (message: string): void => {
-    updateDialog((current) => (current.kind === 'createTag' ? { ...current, message } : current))
+    store.dispatch({ type: 'changes/reference-field-set', field: 'message', value: message })
   }
 
   const submitDialog = (): void => {
-    if (prompt === null || refs.busy.current !== null) return
-    const target = prompt
-    const dialog = prompt.dialog
-    if (dialog.kind === 'deleteBranch') {
-      const branch = dialog.branch
-      void perform('deleteBranch', () => call('delete-branch', { branch }), {
-        graph: true,
-        notice: t('menu.branchDeleted', { name: branch }),
-        after: () => finishDialog(target),
-      })
-      return
-    }
-    const name = dialog.name.trim()
-    if (name === '') return
-    if (dialog.kind === 'createBranch') {
-      const oid = dialog.oid
-      void perform('createBranch', () => call('create-branch', { oid, name }), {
-        graph: true,
-        notice: t('menu.branchCreated', { name }),
-        after: () => finishDialog(target),
-      })
-      return
-    }
-    const oid = dialog.oid
-    const message = dialog.message.trim()
-    void perform('createTag', () => call('create-tag', { oid, name, message }), {
-      graph: true,
-      notice: t('menu.tagCreated', { name }),
-      after: () => finishDialog(target),
-    })
+    void runtime.writes.request({ type: 'changes/reference-submit-requested' })
   }
 
   return {

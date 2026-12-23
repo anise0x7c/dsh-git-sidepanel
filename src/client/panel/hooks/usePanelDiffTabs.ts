@@ -4,6 +4,17 @@ import type { ChangeEntry, CommitFileRow, CommitSummary } from '../../types/doma
 import type { SidebarRightTabActions } from '../../types/dsh.ts'
 import { changeRowLetter } from '../change-groups.ts'
 
+/** Diff-tab openers derived for the current repository. */
+export interface PanelDiffActions {
+  /** Open one working-tree or staged file's diff. */
+  readonly openDiff: (entry: ChangeEntry, mode: 'staged' | 'changes') => void
+  /** Open one file listed under an expanded commit. */
+  readonly openFileAtCommit: (
+    commit: Pick<CommitSummary, 'oid' | 'shortOid'>,
+    entry: CommitFileRow,
+  ) => void
+}
+
 /**
  * Build the Host tab commands for worktree and historical diffs. Every tab
  * carries the Host identity it was opened from and the stable canonical root
@@ -20,7 +31,7 @@ export function usePanelDiffTabs(
   repoId: string,
   repositoryKey: string | null,
   repoRoot: string | undefined,
-) {
+): PanelDiffActions {
   const openDiff = useCallback(
     (entry: ChangeEntry, mode: 'staged' | 'changes'): void => {
       // A collapsed untracked folder has no single file diff to open.

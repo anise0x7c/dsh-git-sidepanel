@@ -8,8 +8,8 @@ import type { MenuTriggerFactory } from '../../menu/trigger.ts'
 import type { CommitFileRow, CommitSummary } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitExpansionState } from '../hooks/useCommitExpansion.ts'
-import type { HistoryState } from '../hooks/useHistory.ts'
 import type { RemoteActionsState } from '../hooks/useRemoteActions.ts'
+import type { PanelHistoryView } from '../hooks/useRepositoryView.ts'
 import type { MenuTargetFactories } from '../menu.ts'
 import { GraphSection } from './GraphSection.tsx'
 import { PanelRemoteControls } from './PanelRemoteControls.tsx'
@@ -18,8 +18,8 @@ import { PanelRemoteControls } from './PanelRemoteControls.tsx'
 export interface PanelGraphProps {
   /** Locale binder. */
   readonly t: LocaleBinder
-  /** Commit-history state and loaders. */
-  readonly history: HistoryState
+  /** Commit-history state and paging callback. */
+  readonly history: PanelHistoryView
   /** Reload the newest history page and reset the graph scroll. */
   readonly reloadHistory: () => Promise<void>
   /** Document-unique prefix for the graph line mask id. */

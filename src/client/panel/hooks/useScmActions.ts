@@ -3,34 +3,18 @@
  *
  * The toolbar is presentational, so GitPanel calls this hook once and hands the
  * returned slices to `ScmToolbar` and to the SCM prompt. The hook itself only
- * composes: `useScmLists` reads the five lazy lists, `useScmCommands` builds the
- * menu's single command entry point from the shared command tables, and
- * `useScmDialog` owns the forms.
+ * composes: `useScmLists` binds the five lazy lists and their reload intent,
+ * `useScmCommands` maps the menu's single entry point onto model events, and
+ * `useScmDialog` owns the forms' focus origin and model-backed submissions.
  */
 
-import { useRef } from 'react'
-import type {
-  ChangeSort,
-  ChangeView,
-  RepositoryCall,
-  RepositoryStatus,
-  SessionCall,
-  StashEntry,
-} from '../../types/domain.ts'
-import type { LocaleBinder } from '../../types/dsh.ts'
+import type { ChangeSort, ChangeView, StashEntry } from '../../types/domain.ts'
 import type { CommitMode } from '../commit-mode.ts'
-import type { ConfirmState } from '../confirm.ts'
-import { type FocusTarget, resolveFocusOrigin, restoreFocus } from '../focus-origin.ts'
 import type { PanelRefs } from '../menu.ts'
-import type { ScmDialogState } from '../scm-dialog.ts'
+import type { PanelRuntime } from '../panel-runtime.ts'
+import type { PanelStore } from '../panel-store.ts'
 import type { ScmMenuData } from '../scm-lists.ts'
-import type { Perform } from './useChangeActions.ts'
-import {
-  type ScmCommandsState,
-  type ScmReferenceActions,
-  type ScmRemoteActions,
-  useScmCommands,
-} from './useScmCommands.ts'
+import { type ScmCommandsState, type ScmRemoteActions, useScmCommands } from './useScmCommands.ts'
 import { type ScmFormState, useScmDialog } from './useScmDialog.ts'
 import { type ScmListsState, useScmLists } from './useScmLists.ts'
 
@@ -42,42 +26,18 @@ export type ScmPromptModel = ScmFormState
 
 /** Inputs of {@link useScmActions}. */
 export interface UseScmActionsOptions {
-  /** Locale binder. */
-  readonly t: LocaleBinder
-  /** Panel RPC caller. */
-  readonly call: RepositoryCall
-  /** Session-addressed RPC caller for clone and creation. */
-  readonly sessionCall: SessionCall
-  /** Refresh the repository list after a successful clone. */
-  readonly onRepositoryCloned?: () => void
-  /** Refresh the list and select the repository created by `init`. */
-  readonly onRepositoryCreated?: (repoId: string) => void
-  /** Shared panel refs; `busy` guards every write and `mounted` guards reads. */
+  /** Panel store owning the open form and its values. */
+  readonly store: PanelStore
+  /** Panel runtime owning write execution and the shared busy lock. */
+  readonly runtime: PanelRuntime
+  /** Shared panel refs; `mounted` guards reads and focus restoration. */
   readonly refs: PanelRefs
-  /** Repository summary, or null outside a repository. */
-  readonly repo: RepositoryStatus | null
-  /** Stable selected repository key. */
-  readonly repositoryKey: string | null
-  /** Whether the toolbar menu is open. Opening is the lazy-read trigger. */
-  readonly open: boolean
   /** Ask the panel to open or close the toolbar menu. */
   readonly onOpenChange: (open: boolean) => void
-  /** Busy-locked action wrapper. */
-  readonly perform: Perform
-  /** Run one commit variant through the panel's confirm/refresh wrapper. */
+  /** Run one commit variant through the model's commit intent. */
   readonly requestCommit: (mode: CommitMode) => void
-  /** Ask the panel to show a confirmation. */
-  readonly setConfirm: (confirm: ConfirmState) => void
-  /** Discard cached reference lists after a menu write (the toolbar picker). */
-  readonly onReferencesChanged?: () => void
-  /** Stage every unstaged change, through the panel's existing action. */
-  readonly stageAll: () => void
-  /** Unstage every staged change, through the panel's existing action. */
-  readonly unstageAll: () => void
-  /** Ask before discarding every unstaged change. */
-  readonly discardAll: () => void
-  /** Open the output card. */
-  readonly onShowOutput: () => void
+  /** Remember the control that will open the next confirmation. */
+  readonly captureConfirm: () => void
   /** Open the details card for one stash commit. */
   readonly onShowStash: (entry: StashEntry) => void
   /** Switch every change group to one file view. */
@@ -86,16 +46,6 @@ export interface UseScmActionsOptions {
   readonly onSort: (sort: ChangeSort) => void
   /** Remote commands owned by `useRemoteActions`. */
   readonly remote: ScmRemoteActions
-  /** Reference commands owned by `useCommitMenuActions`. */
-  readonly reference: ScmReferenceActions
-  /** Open SCM form, or null. */
-  readonly dialog: ScmDialogState | null
-  /** Ask the panel to open an SCM form. */
-  readonly openDialog: (dialog: ScmDialogState) => void
-  /** Ask the panel to close the SCM form without running Git. */
-  readonly closeDialog: () => void
-  /** Ask the panel to replace the open SCM form. */
-  readonly updateDialog: (update: (dialog: ScmDialogState) => ScmDialogState) => void
 }
 
 /** State and commands the toolbar renders. */
@@ -112,100 +62,38 @@ export interface ScmActionsState {
 
 /**
  * Own the Source Control menu's lists, commands and forms.
- *
- * Every command closes the menu before it starts (a form prompt closes it and
- * then opens), guards the shared busy lock again, and reports success through
- * the same `perform` wrapper as the inline controls. Reference writes also
- * clear the toolbar picker's lazy branch cache, so every menu write goes through one
- * wrapper here.
- * @param options - panel wiring, repository summary and the borrowed commands.
+ * @param options - panel wiring and borrowed callbacks.
  * @returns the menu's lists, form bindings and command entry point.
  */
 export function useScmActions(options: UseScmActionsOptions): ScmActionsState {
-  const { t, call, sessionCall, refs, repo, open, onOpenChange, perform, onReferencesChanged } =
-    options
+  const { refs } = options
   const lists: ScmListsState = useScmLists({
-    call,
-    refs,
-    repo,
-    repositoryKey: options.repositoryKey,
-    open,
+    store: options.store,
   })
-  const formTrigger = useRef<FocusTarget | null>(null)
-
-  // Every SCM form opens through one entry point, so it can remember the
-  // control that held focus before the menu retired or the prompt took over.
-  const openForm = (dialog: ScmDialogState): void => {
-    formTrigger.current = resolveFocusOrigin()
-    options.openDialog(dialog)
-  }
-
-  const closeForm = (): void => {
-    const target = formTrigger.current
-    formTrigger.current = null
-    options.closeDialog()
-    restoreFocus(target, () => refs.mounted.current)
-  }
-
-  // Reference writes clear the toolbar picker's lazy branch cache as well; every menu
-  // write uses this wrapper, so a fetch that changes nothing only costs one
-  // later read.
-  const run: Perform = (name, operation, actionOptions) =>
-    perform(name, operation, {
-      ...actionOptions,
-      after: async (result) => {
-        await actionOptions?.after?.(result)
-        onReferencesChanged?.()
-      },
-    })
-
-  const commands = useScmCommands({
-    call,
-    sessionCall,
-    t,
+  const form = useScmDialog({
+    store: options.store,
+    runtime: options.runtime,
     refs,
-    repo,
-    perform: run,
+  })
+  const commands = useScmCommands({
+    runtime: options.runtime,
     close: () => {
-      onOpenChange(false)
+      options.onOpenChange(false)
     },
-    setConfirm: options.setConfirm,
-    openDialog: openForm,
     requestCommit: options.requestCommit,
-    stageAll: options.stageAll,
-    unstageAll: options.unstageAll,
-    discardAll: options.discardAll,
-    onShowOutput: options.onShowOutput,
     onShowStash: options.onShowStash,
     onView: options.onView,
     onSort: options.onSort,
     remote: options.remote,
-    reference: options.reference,
     stashCount: lists.lists.stashes.items.length,
-  })
-
-  const form = useScmDialog({
-    call,
-    sessionCall,
-    t,
-    refs,
-    repo,
-    perform: run,
-    dialog: options.dialog,
-    closeDialog: closeForm,
-    updateDialog: options.updateDialog,
-    ...(options.onRepositoryCloned === undefined
-      ? {}
-      : { onRepositoryCloned: options.onRepositoryCloned }),
-    ...(options.onRepositoryCreated === undefined
-      ? {}
-      : { onRepositoryCreated: options.onRepositoryCreated }),
+    captureFormOrigin: form.captureOrigin,
+    captureConfirmOrigin: options.captureConfirm,
   })
 
   return {
     lists: lists.lists,
     reload: lists.reload,
-    form: { ...form, closeDialog: closeForm },
+    form,
     commands,
   }
 }

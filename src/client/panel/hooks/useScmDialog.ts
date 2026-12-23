@@ -1,55 +1,43 @@
 /**
  * The Source Control menu's forms.
  *
- * The panel surfaces own which form is open; this hook edits its fields and
- * turns a submit into the matching Host write. The clone folder follows the
- * typed URL until the user edits the folder itself, and leaving the clone form
- * re-arms that suggestion for next time.
+ * The form state lives only in `surfaces.prompt`; the pure model decides field
+ * updates, busy guards, validation, Host commands and completion policy. This
+ * hook binds field edits, submit and cancel to model events and the write
+ * runtime, remembers where focus came from, and keeps the clone folder's
+ * URL-follow lifecycle. Closing follows the prompt's identity so a replacing
+ * form keeps its own focus.
  */
 
-import { useEffect, useRef } from 'react'
-import type { RepositoryCall, RepositoryStatus, SessionCall } from '../../types/domain.ts'
-import type { LocaleBinder } from '../../types/dsh.ts'
-import type { CommandContext, CommandSurface } from '../commands/context.ts'
-import { runCommand } from '../commands/run.ts'
-import { SCM_SUBMISSIONS } from '../commands/scm.ts'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { type FocusTarget, resolveFocusOrigin, restoreFocus } from '../focus-origin.ts'
 import type { PanelRefs } from '../menu.ts'
-import { cloneFolderName, type InitDialogValues, type ScmDialogState } from '../scm-dialog.ts'
-import type { Perform } from './useChangeActions.ts'
+import type { PanelPrompt } from '../panel-model.ts'
+import { selectSurfaces } from '../panel-model.ts'
+import type { PanelRuntime } from '../panel-runtime.ts'
+import type { PanelStore } from '../panel-store.ts'
+import type { InitDialogValues, ScmDialogState } from '../scm-dialog.ts'
+import { usePanelSelector } from './usePanelStore.ts'
 
 /** Inputs of {@link useScmDialog}. */
 export interface UseScmDialogOptions {
-  /** Panel RPC caller. */
-  readonly call: RepositoryCall
-  /** Session-addressed RPC caller for clone and creation. */
-  readonly sessionCall: SessionCall
-  /** Refresh the repository list after a successful clone. */
-  readonly onRepositoryCloned?: () => void
-  /** Refresh the list and select the repository created by `init`. */
-  readonly onRepositoryCreated?: (repoId: string) => void
-  /** Locale binder. */
-  readonly t: LocaleBinder
-  /** Shared panel refs. */
-  readonly refs: PanelRefs
-  /** Repository summary, or null outside a repository. */
-  readonly repo: RepositoryStatus | null
-  /** Busy-locked action wrapper. */
-  readonly perform: Perform
-  /** Open SCM form, or null. */
-  readonly dialog: ScmDialogState | null
-  /** Ask the panel to close the SCM form without running Git. */
-  readonly closeDialog: () => void
-  /** Ask the panel to replace the open SCM form. */
-  readonly updateDialog: (update: (dialog: ScmDialogState) => ScmDialogState) => void
+  /** Panel store owning the open form prompt and its values. */
+  readonly store: PanelStore
+  /** Panel runtime owning write execution and the shared busy lock. */
+  readonly runtime: PanelRuntime
+  /** Shared panel refs; only the mounted guard is read for focus restoration. */
+  readonly refs: Pick<PanelRefs, 'mounted'>
 }
 
 /** The prompt-layer subset of the Source Control menu. */
 export interface ScmFormState {
   /** Open form, or null. */
   readonly dialog: ScmDialogState | null
+  /** Remember the focused control that will open the next Source Control form. */
+  readonly captureOrigin: () => void
   /** Close the open form without running Git. */
   readonly closeDialog: () => void
-  /** Submit the open form through the shared busy lock. */
+  /** Submit the open form through the model's busy-locked write transition. */
   readonly submitDialog: () => void
   /** Edit the clone URL; an untouched folder follows its suggested name. */
   readonly setCloneUrl: (url: string) => void
@@ -67,13 +55,44 @@ export interface ScmFormState {
 
 /**
  * Own the Source Control menu's form bindings.
- * @param options - hook inputs.
+ * @param options - store, runtime, focus guard and the surface's form opener.
  * @returns the open form and its bindings.
  */
 export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
-  const { call, sessionCall, t, refs, repo, perform, dialog, closeDialog, updateDialog } = options
+  const { store, runtime, refs } = options
+  const surfaces = usePanelSelector(store, selectSurfaces)
+  const anyPrompt = surfaces.prompt
+  const scmPrompt = anyPrompt?.kind === 'scm' ? anyPrompt : null
+  const dialog = scmPrompt?.value ?? null
   // The clone folder follows the URL until the user edits the folder itself.
   const pathEdited = useRef(false)
+
+  // Focus origin is DOM-only state: capture the control that started a form
+  // request and associate it with the prompt that actually opens, so a newer
+  // form never inherits a closed one's return focus target.
+  const pendingOrigin = useRef<FocusTarget | null>(null)
+  const promptOrigin = useRef<{ readonly id: symbol; readonly origin: FocusTarget | null } | null>(
+    null,
+  )
+  const previousPrompt = useRef<PanelPrompt | null>(anyPrompt)
+  useLayoutEffect(() => {
+    const previous = previousPrompt.current
+    previousPrompt.current = anyPrompt
+    if (scmPrompt !== null && (previous?.kind !== 'scm' || previous.id !== scmPrompt.id)) {
+      promptOrigin.current = { id: scmPrompt.id, origin: pendingOrigin.current }
+      pendingOrigin.current = null
+    }
+    if (previous?.kind !== 'scm') return
+    const owned = promptOrigin.current
+    if (owned === null || owned.id !== previous.id) return
+    if (anyPrompt === null) {
+      promptOrigin.current = null
+      restoreFocus(owned.origin, () => refs.mounted.current)
+    } else if (anyPrompt.kind !== 'scm' || anyPrompt.id !== previous.id) {
+      // A newer prompt owns focus; never restore this one over it.
+      promptOrigin.current = null
+    }
+  }, [anyPrompt, scmPrompt, refs])
 
   // Leaving the clone form re-arms the URL-to-folder suggestion for next time.
   const dialogKind = dialog === null ? null : dialog.kind
@@ -81,125 +100,50 @@ export function useScmDialog(options: UseScmDialogOptions): ScmFormState {
     if (dialogKind !== 'clone') pathEdited.current = false
   }, [dialogKind])
 
-  const context: CommandContext = { call, sessionCall, t, repo, refs }
-  // A submit runs from the open form, which the menu already retired.
-  const surface: CommandSurface = { prepare: () => {}, perform }
+  const captureOrigin = (): void => {
+    pendingOrigin.current = resolveFocusOrigin()
+  }
+
+  const closeDialog = (): void => {
+    store.dispatch({ type: 'scm/close-requested' })
+  }
 
   const submitDialog = (): void => {
-    const current = dialog
-    if (current === null) return
-    const after = (result: unknown): void => {
-      closeDialog()
-      if (current.kind === 'clone') options.onRepositoryCloned?.()
-      if (current.kind === 'init') {
-        const repoId =
-          result !== null &&
-          typeof result === 'object' &&
-          'repoId' in result &&
-          typeof result.repoId === 'string'
-            ? result.repoId
-            : null
-        if (repoId === null) options.onRepositoryCloned?.()
-        else options.onRepositoryCreated?.(repoId)
-      }
-    }
-    if (current.kind === 'clone') {
-      runCommand(
-        SCM_SUBMISSIONS.clone,
-        context,
-        surface,
-        { url: current.url.trim(), path: current.path.trim() },
-        { after },
-      )
-      return
-    }
-    if (current.kind === 'init') {
-      runCommand(
-        SCM_SUBMISSIONS.init,
-        context,
-        surface,
-        {
-          branch: current.branch.trim(),
-          objectFormat: current.objectFormat,
-        },
-        { after },
-      )
-      return
-    }
-    if (current.kind === 'checkoutRef') {
-      runCommand(
-        SCM_SUBMISSIONS.checkoutRef,
-        context,
-        surface,
-        { ref: current.ref.trim() },
-        { after },
-      )
-      return
-    }
-    if (current.kind === 'createBranchFrom') {
-      runCommand(
-        SCM_SUBMISSIONS.createBranchFrom,
-        context,
-        surface,
-        { source: current.source, name: current.name.trim() },
-        { after },
-      )
-      return
-    }
-    if (current.kind === 'renameBranch') {
-      runCommand(
-        SCM_SUBMISSIONS.renameBranch,
-        context,
-        surface,
-        { name: current.name.trim() },
-        { after },
-      )
-      return
-    }
-    runCommand(
-      SCM_SUBMISSIONS.deleteRemoteTag,
-      context,
-      surface,
-      { remote: current.remote, tag: current.tag.trim() },
-      { after },
-    )
+    void runtime.writes.request({ type: 'scm/submit-requested' })
   }
 
   const setCloneUrl = (url: string): void => {
-    updateDialog((current) => {
-      if (current.kind !== 'clone') return current
-      return pathEdited.current
-        ? { ...current, url }
-        : { ...current, url, path: cloneFolderName(url) }
+    store.dispatch({
+      type: 'scm/clone-url-set',
+      url,
+      followPath: !pathEdited.current,
     })
   }
 
   const setClonePath = (path: string): void => {
     pathEdited.current = true
-    updateDialog((current) => (current.kind === 'clone' ? { ...current, path } : current))
+    store.dispatch({ type: 'scm/clone-path-set', path })
   }
 
   const setInit = (patch: Partial<InitDialogValues>): void => {
-    updateDialog((current) => (current.kind === 'init' ? { ...current, ...patch } : current))
+    store.dispatch({ type: 'scm/init-set', patch })
   }
 
   const setName = (name: string): void => {
-    updateDialog((current) => {
-      if (current.kind !== 'createBranchFrom' && current.kind !== 'renameBranch') return current
-      return { ...current, name }
-    })
+    store.dispatch({ type: 'scm/name-set', name })
   }
 
   const setTag = (tag: string): void => {
-    updateDialog((current) => (current.kind === 'deleteRemoteTag' ? { ...current, tag } : current))
+    store.dispatch({ type: 'scm/tag-set', tag })
   }
 
   const setRef = (ref: string): void => {
-    updateDialog((current) => (current.kind === 'checkoutRef' ? { ...current, ref } : current))
+    store.dispatch({ type: 'scm/ref-set', ref })
   }
 
   return {
     dialog,
+    captureOrigin,
     closeDialog,
     submitDialog,
     setCloneUrl,

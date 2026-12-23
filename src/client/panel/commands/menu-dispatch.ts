@@ -4,7 +4,6 @@
  * action callbacks the panel render supplied.
  */
 
-import type { MutableRefObject } from 'react'
 import { isStaged, isUnstaged } from '../../git/format.ts'
 import type { PanelCommand } from '../../menu/bus.ts'
 import type { Notify } from '../../toast/notify.ts'
@@ -23,8 +22,8 @@ export interface MenuCommandOptions {
   readonly panelId: string
   /** Repository summary, or null outside a repository. */
   readonly repo: RepositoryStatus | null
-  /** Current busy operation name. */
-  readonly busyRef: MutableRefObject<string | null>
+  /** Whether a write currently owns the panel's busy lock. */
+  readonly isBusy: () => boolean
   /** Locale binder. */
   readonly t: LocaleBinder
   /** All changed files. */
@@ -71,7 +70,7 @@ export interface MenuCommandOptions {
  * @param command - command emitted by the overlay.
  */
 export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelCommand): void {
-  const { sessionId, panelId, repo, t, busyRef, files, stagedFiles, changedFiles, mergeFiles } =
+  const { sessionId, panelId, repo, t, isBusy, files, stagedFiles, changedFiles, mergeFiles } =
     options
   const {
     refreshAll,
@@ -109,7 +108,7 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
     }
     return
   }
-  if (busyRef.current !== null) {
+  if (isBusy()) {
     notify(t('menu.busy'), false)
     return
   }

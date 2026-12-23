@@ -1,40 +1,25 @@
 /**
  * Panel surface state: the locally drawn menu, operation prompt and covering
  * card, plus the controls the panel hooks use to open, update and retire them.
+ * The state lives in the panel store; focus origin stays with the mounted hook.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { CommitSummary, OutputChannel } from '../../types/domain.ts'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { ConfirmState } from '../confirm.ts'
 import { type FocusTarget, resolveFocusOrigin, restoreFocus } from '../focus-origin.ts'
 import type { PanelRefs } from '../menu.ts'
+import type { PanelPrompt, PanelSurfaceEvent, PanelSurfaceState } from '../panel-model.ts'
+import { canStartWrite, selectSurfaces } from '../panel-model.ts'
+import type { PanelStore } from '../panel-store.ts'
 import type { ScmDialogState } from '../scm-dialog.ts'
-import type { PanelSurfaces, SurfaceEvent } from '../surfaces.ts'
-import { transitionSurfaces } from '../surfaces.ts'
 import type { ViewPreference } from '../view-preference.ts'
-import type { ReferencePrompt } from './useCommitMenuActions.ts'
+import { usePanelSelector } from './usePanelStore.ts'
 import type { RemoteDialogState } from './useRemoteActions.ts'
 
-/** A single active operation prompt owns its editable values. */
-type Prompt =
-  | { readonly kind: 'confirm'; readonly value: ConfirmState }
-  | { readonly kind: 'reference'; readonly value: ReferencePrompt }
-  | { readonly kind: 'remote'; readonly value: RemoteDialogState }
-  | { readonly kind: 'scm'; readonly value: ScmDialogState }
-  | { readonly kind: 'picker' }
-
-/** One panel surface state. */
-export type PanelSurfaceState = PanelSurfaces<Prompt, CommitSummary, OutputChannel>
-
-/** One event the panel surfaces transition on. */
-export type PanelSurfaceEvent = SurfaceEvent<Prompt, CommitSummary, OutputChannel>
-
-/** The active operation prompt, or null. */
-export type PanelPromptState = Prompt
+export type { PanelSurfaceEvent, PanelSurfaceState }
+export type PanelPromptState = PanelPrompt
 
 type State = PanelSurfaceState
 type Event = PanelSurfaceEvent
-
-const INITIAL: State = { menu: null, prompt: null, card: null, channel: 'git', remoteIntent: null }
 
 /** Open, update and close controls grouped by the surface they own. */
 export interface PanelSurfaceControls {
@@ -46,32 +31,13 @@ export interface PanelSurfaceControls {
   readonly confirm: {
     /** Open a confirmation, or close the open one with null. */
     readonly open: (value: ConfirmState | null) => void
-  }
-  /** Reference form prompt controls. */
-  readonly reference: {
-    /** Open a reference form, replacing the current prompt. */
-    readonly open: (value: ReferencePrompt) => void
-    /** Close the open reference form. */
-    readonly close: () => void
-    /** Replace the open reference form's fields. */
-    readonly update: (
-      update: (dialog: ReferencePrompt['dialog']) => ReferencePrompt['dialog'],
-    ) => void
-    /** Whether this form is still the one the panel shows. */
-    readonly isCurrent: (prompt: ReferencePrompt) => boolean
+    /** Remember the focused control that will open the next confirmation. */
+    readonly capture: () => void
   }
   /** Remote menu and form prompt controls. */
   readonly remote: {
     /** Close the remote overflow menu. */
     readonly closeMenu: () => void
-    /** Clear the idle prompts and pending intent before a new remote action. */
-    readonly prepare: () => void
-    /** Retire the current menu/form/error and return the new intent identity. */
-    readonly startIntent: () => symbol
-    /** Whether an intent is still the newest one. */
-    readonly isCurrentIntent: (intent: symbol) => boolean
-    /** Consume an intent once its form or write has been started. */
-    readonly finishIntent: (intent: symbol) => void
     /** Open a remote form prompt. */
     readonly open: (value: RemoteDialogState) => void
     /** Close the open remote form without running Git. */
@@ -98,18 +64,19 @@ export interface PanelSurfaceControls {
 /**
  * Bind pure transitions to one panel; async guards see events before React
  * renders. Hiding a partition closes the transient surfaces it owns.
+ * @param store - panel store holding the surface state.
  * @param refs - shared panel refs.
  * @param visible - whether the panel tab is visible.
  * @param views - visibility of the three fixed-order partitions.
  * @returns the surface state and grouped open/close controls.
  */
 export function usePanelSurfaces(
+  store: PanelStore,
   refs: PanelRefs,
   visible: boolean,
   views: ViewPreference,
 ): PanelSurfaceControls {
-  const [state, setState] = useState(INITIAL)
-  const latest = useRef(INITIAL)
+  const state = usePanelSelector(store, selectSurfaces)
   const confirmOrigin = useRef<FocusTarget | null>(null)
   /**
    * Return focus to the control that opened a confirmation once that prompt
@@ -120,20 +87,30 @@ export function usePanelSurfaces(
     confirmOrigin.current = null
     restoreFocus(origin, () => refs.mounted.current)
   }, [refs])
+  const previousPrompt = useRef<PanelPrompt | null>(state.prompt)
+  useLayoutEffect(() => {
+    const previous = previousPrompt.current
+    previousPrompt.current = state.prompt
+    if (previous?.kind === 'confirm' && state.prompt?.kind !== 'confirm') {
+      if (state.prompt === null) restoreConfirmFocus()
+      else confirmOrigin.current = null
+    }
+    // The picker's trigger regains focus when the picker closes without a
+    // menu, prompt or card taking focus instead.
+    if (
+      previous?.kind === 'picker' &&
+      state.prompt === null &&
+      state.menu === null &&
+      state.card === null
+    ) {
+      queueMicrotask(() => refs.pickerTrigger.current?.focus())
+    }
+  }, [state.prompt, state.menu, state.card, restoreConfirmFocus, refs])
   const dispatch = useCallback(
     (event: Event): void => {
-      const previous = latest.current
-      const next = transitionSurfaces(previous, event)
-      if (previous === next) return
-      latest.current = next
-      refs.confirm.current = next.prompt?.kind === 'confirm' ? next.prompt.value : null
-      if (previous.prompt?.kind === 'confirm' && next.prompt?.kind !== 'confirm') {
-        if (next.prompt === null) restoreConfirmFocus()
-        else confirmOrigin.current = null
-      }
-      setState(next)
+      store.dispatch({ type: 'surfaces/event', event })
     },
-    [refs, restoreConfirmFocus],
+    [store],
   )
   useLayoutEffect(() => {
     if (!visible) dispatch({ type: 'retire-remote' })
@@ -167,70 +144,61 @@ export function usePanelSurfaces(
   )
   const openConfirm = (value: ConfirmState | null): void => {
     if (value === null) {
-      dispatch({ type: 'close-prompt', kind: 'confirm' })
+      store.dispatch({ type: 'changes/confirm-requested', confirm: null })
       return
     }
-    if (latest.current.prompt?.kind !== 'confirm') {
+    if (!canStartWrite(store.getState())) return
+    if (store.getState().surfaces.prompt?.kind !== 'confirm') {
       confirmOrigin.current = resolveFocusOrigin()
     }
-    dispatch({ type: 'open-prompt', prompt: { kind: 'confirm', value } })
+    store.dispatch({ type: 'changes/confirm-requested', confirm: value })
   }
-  const prepareRemote = (): void => dispatch({ type: 'prepare-remote' })
-  const startRemoteIntent = (): symbol => {
-    const intent = Symbol('remote prompt')
-    dispatch({ type: 'start-remote', intent })
-    return intent
+  const captureConfirm = (): void => {
+    confirmOrigin.current = resolveFocusOrigin()
   }
   return {
     state,
     dispatch,
-    confirm: { open: openConfirm },
-    reference: {
-      open: (value: ReferencePrompt) =>
-        dispatch({ type: 'open-prompt', prompt: { kind: 'reference', value } }),
-      close: () => dispatch({ type: 'close-prompt', kind: 'reference' }),
-      update: (update: (dialog: ReferencePrompt['dialog']) => ReferencePrompt['dialog']) => {
-        const current = latest.current.prompt
-        if (current?.kind !== 'reference') return
-        dispatch({
-          type: 'update-prompt',
-          prompt: {
-            kind: 'reference',
-            value: { ...current.value, dialog: update(current.value.dialog) },
-          },
-        })
-      },
-      isCurrent: (prompt: ReferencePrompt) => {
-        const current = latest.current.prompt
-        return current?.kind === 'reference' && current.value.id === prompt.id
-      },
-    },
+    confirm: { open: openConfirm, capture: captureConfirm },
     remote: {
       closeMenu: closeRemoteMenu,
-      prepare: prepareRemote,
-      startIntent: startRemoteIntent,
-      isCurrentIntent: (intent: symbol) => latest.current.remoteIntent === intent,
-      finishIntent: (intent: symbol) => dispatch({ type: 'finish-remote', intent }),
       open: (value: RemoteDialogState) =>
-        dispatch({ type: 'open-prompt', prompt: { kind: 'remote', value } }),
+        dispatch({
+          type: 'open-prompt',
+          prompt: { kind: 'remote', value, id: Symbol('remote prompt') },
+        }),
       close: () => dispatch({ type: 'close-prompt', kind: 'remote' }),
       update: (update: (dialog: RemoteDialogState) => RemoteDialogState) => {
-        const current = latest.current.prompt
+        const current = store.getState().surfaces.prompt
         if (current?.kind !== 'remote') return
         dispatch({
           type: 'update-prompt',
-          prompt: { kind: 'remote', value: update(current.value) },
+          prompt: {
+            kind: 'remote',
+            value: update(current.value),
+            id: current.id,
+          },
         })
       },
     },
     scm: {
       open: (value: ScmDialogState) =>
-        dispatch({ type: 'open-prompt', prompt: { kind: 'scm', value } }),
+        dispatch({
+          type: 'open-prompt',
+          prompt: { kind: 'scm', value, id: Symbol('scm prompt') },
+        }),
       close: () => dispatch({ type: 'close-prompt', kind: 'scm' }),
       update: (update: (dialog: ScmDialogState) => ScmDialogState) => {
-        const current = latest.current.prompt
+        const current = store.getState().surfaces.prompt
         if (current?.kind !== 'scm') return
-        dispatch({ type: 'update-prompt', prompt: { kind: 'scm', value: update(current.value) } })
+        dispatch({
+          type: 'update-prompt',
+          prompt: {
+            kind: 'scm',
+            value: update(current.value),
+            id: current.id,
+          },
+        })
       },
     },
     commit: { closeMenu: closeCommitMenu },

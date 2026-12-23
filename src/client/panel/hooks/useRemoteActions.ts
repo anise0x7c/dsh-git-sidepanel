@@ -1,72 +1,38 @@
 /**
- * Remote management and synchronization: the commit graph header's overflow
- * menu, the remote list cache, the add/remove/publish forms, and the
- * fetch/pull/push/sync commands. The panel owns the menu and form state; the
- * list cache, the read-then-act intents and the shared command table own the
- * rest.
+ * Remote management and synchronization controls: the graph header's remote
+ * commands and overflow-menu state, the remote list cache selectors and the
+ * add/remove/publish forms.
+ *
+ * Remote list state, read lifecycles, busy guards, form validation, completion
+ * and refresh order live in the pure model and effect runtimes. This hook
+ * selects state, dispatches model intents and keeps the browser-only focus
+ * origin contract for the remote form.
  */
 
-import type { Dispatch, SetStateAction } from 'react'
-import { useRef } from 'react'
-import type {
-  Failure,
-  RemoteInfo,
-  RepositoryCall,
-  RepositoryStatus,
-  SessionCall,
-} from '../../types/domain.ts'
-import type { LocaleBinder } from '../../types/dsh.ts'
-import type { CommandContext, CommandSurface } from '../commands/context.ts'
-import { REMOTE_COMMANDS } from '../commands/remote.ts'
-import { runCommand } from '../commands/run.ts'
+import { useLayoutEffect, useRef } from 'react'
+import type { Failure, RemoteInfo } from '../../types/domain.ts'
 import { type FocusTarget, resolveFocusOrigin, restoreFocus } from '../focus-origin.ts'
 import type { PanelRefs } from '../menu.ts'
+import type { PanelPrompt } from '../panel-model.ts'
+import { selectCurrentRepo, selectRemote, selectSurfaces } from '../panel-model.ts'
+import type { PanelRuntime } from '../panel-runtime.ts'
+import type { PanelStore } from '../panel-store.ts'
 import type { RemoteDialogState } from '../remote-dialog.ts'
-import type { Perform } from './useChangeActions.ts'
-import { useRemoteForm } from './useRemoteForm.ts'
-import { useRemoteIntents } from './useRemoteIntents.ts'
-import { useRemoteList } from './useRemoteList.ts'
+import { usePanelSelector } from './usePanelStore.ts'
+import { type RemoteFormState, useRemoteForm } from './useRemoteForm.ts'
 
 export type { RemoteDialogKind, RemoteDialogState } from '../remote-dialog.ts'
 
 /** Inputs of {@link useRemoteActions}. */
 export interface UseRemoteActionsOptions {
-  /** Panel RPC caller. */
-  readonly call: RepositoryCall
-  /** Session-addressed RPC caller for command contexts. */
-  readonly sessionCall: SessionCall
-  /** Locale binder. */
-  readonly t: LocaleBinder
-  /** Shared panel refs. */
+  /** Panel store holding remote state and the open prompt. */
+  readonly store: PanelStore
+  /** Panel runtime owning write execution and the busy lock. */
+  readonly runtime: PanelRuntime
+  /** Shared panel refs; only the mounted guard is read for focus restoration. */
   readonly refs: PanelRefs
-  /** Repository summary, or null outside a repository. */
-  readonly repo: RepositoryStatus | null
-  /** Stable selected repository key. */
-  readonly repositoryKey: string | null
-  /** Busy-locked action wrapper. */
-  readonly perform: Perform
-  /** Record a failure the panel reports through the native Toast. */
-  readonly setActionFailure: Dispatch<SetStateAction<Failure | null>>
-  /** Whether the panel shows the overflow menu open. */
-  readonly menuOpen: boolean
   /** Ask the panel to close the overflow menu. */
   readonly closeMenu: () => void
-  /** Open remote form, or null when none is showing. */
-  readonly dialog: RemoteDialogState | null
-  /** Ask the panel to open a typed remote form. */
-  readonly openDialog: (dialog: RemoteDialogState) => void
-  /** Ask the panel to close the open remote form. */
-  readonly closeDialog: () => void
-  /** Ask the panel to replace the open remote form. */
-  readonly updateDialog: (update: (dialog: RemoteDialogState) => RemoteDialogState) => void
-  /** Clear the idle prompts and the previous action failure for a new action. */
-  readonly clearForAction: () => void
-  /** Retire the current menu/form/error and return the new intent identity. */
-  readonly startIntent: () => symbol
-  /** Whether an intent is still the newest one. */
-  readonly isCurrentIntent: (intent: symbol) => boolean
-  /** Consume an intent once its form or write has been started. */
-  readonly finishIntent: (intent: symbol) => void
 }
 
 /** Remote overflow-menu state and its dismissal. */
@@ -74,7 +40,7 @@ export interface RemoteMenuState {
   /** Whether the overflow menu is open. */
   readonly menuOpen: boolean
   /** Configured remotes, or null before the current repository has loaded them. */
-  readonly remotes: RemoteInfo[] | null
+  readonly remotes: readonly RemoteInfo[] | null
   /** Whether the remote list is loading for the current repository. */
   readonly remotesLoading: boolean
   /** Failed remote-list read for the current repository. */
@@ -104,23 +70,13 @@ export interface RemoteBranchActions {
 }
 
 /** Remote add/remove/publish form state and its handlers. */
-export interface RemoteFormActions {
+export interface RemoteFormActions extends RemoteFormState {
   /** Open add/remove/publish form, or null. */
   readonly dialog: RemoteDialogState | null
-  /** Close the open remote form without running Git. */
-  readonly closeDialog: () => void
   /** Open the Add Remote form. */
   readonly openAddRemote: () => void
   /** Read the remotes, then open the Remove Remote form. */
   readonly openRemoveRemote: () => void
-  /** Change the remote name of the open form. */
-  readonly setName: (name: string) => void
-  /** Change the URL of the open Add Remote form. */
-  readonly setUrl: (url: string) => void
-  /** Submit the open form. */
-  readonly submitDialog: () => void
-  /** Read the configured remotes, reusing one in-flight read. */
-  readonly loadRemotes: () => Promise<RemoteInfo[] | null>
 }
 
 /** Remote menu, branch command and form state and handlers. */
@@ -134,144 +90,93 @@ export interface RemoteActionsState {
 }
 
 /**
- * Own the remote controls. The panel closes the menu as soon as an action
- * starts, every action runs through the shared busy lock with a graph refresh
- * and a status refresh on failure, and add/remove/publish forms stay open until
- * they succeed.
- * @param options - hook inputs.
+ * Bind the remote controls to the panel model. The model supersedes pending
+ * intents, validates the form, holds the busy lock and requests refreshes; this
+ * hook only remembers which control opened the form so focus can return there.
+ * @param options - store, runtime, refs and menu dismissal.
  * @returns remote state and handlers.
  */
 export function useRemoteActions(options: UseRemoteActionsOptions): RemoteActionsState {
-  const {
-    call,
-    sessionCall,
-    t,
-    refs,
-    repo,
-    perform,
-    setActionFailure,
-    menuOpen,
-    closeMenu,
-    dialog,
-    openDialog,
-    closeDialog,
-    updateDialog,
-    clearForAction,
-    startIntent,
-    isCurrentIntent,
-    finishIntent,
-  } = options
-  const list = useRemoteList({
-    call,
-    refs,
-    t,
-    repo,
-    repositoryKey: options.repositoryKey,
-    menuOpen,
-  })
+  const { store, runtime, refs, closeMenu } = options
+  const surfaces = usePanelSelector(store, selectSurfaces)
+  const remote = usePanelSelector(store, selectRemote)
+  const repo = usePanelSelector(store, selectCurrentRepo)
+  const prompt = surfaces.prompt
+  const dialog = prompt?.kind === 'remote' ? prompt.value : null
+
+  // Focus origin is DOM-only state: capture the control that started a request
+  // and associate it with the prompt that actually opens from that click.
   const formOrigin = useRef<FocusTarget | null>(null)
-  const captureFormOrigin = (): void => {
+  const promptOrigin = useRef<{ readonly id: symbol; readonly origin: FocusTarget | null } | null>(
+    null,
+  )
+  const previousPrompt = useRef<PanelPrompt | null>(prompt)
+  useLayoutEffect(() => {
+    const previous = previousPrompt.current
+    previousPrompt.current = prompt
+    if (prompt?.kind === 'remote' && (previous?.kind !== 'remote' || previous.id !== prompt.id)) {
+      promptOrigin.current = { id: prompt.id, origin: formOrigin.current }
+      formOrigin.current = null
+    }
+    if (previous?.kind !== 'remote') return
+    const owned = promptOrigin.current
+    if (owned === null || owned.id !== previous.id) return
+    if (prompt === null) {
+      promptOrigin.current = null
+      restoreFocus(owned.origin, () => refs.mounted.current)
+    } else if (prompt.kind !== 'remote' || prompt.id !== previous.id) {
+      // A newer prompt owns focus; never restore this one over it.
+      promptOrigin.current = null
+    }
+  }, [prompt, refs])
+
+  const captureOrigin = (): void => {
     formOrigin.current = resolveFocusOrigin()
   }
-  const closeForm = (): void => {
-    const origin = formOrigin.current
-    formOrigin.current = null
-    closeDialog()
-    restoreFocus(origin, () => refs.mounted.current)
+  const requestCommand = (command: 'fetch' | 'pull' | 'pull-rebase' | 'push' | 'sync'): void => {
+    void runtime.writes.request({ type: 'remote/command-requested', command })
   }
-  const intents = useRemoteIntents({
-    call,
-    t,
-    refs,
-    repo,
-    perform,
-    remotes: list.remotes,
-    readRemotes: list.readRemotes,
-    generation: list.generation,
-    startIntent,
-    isCurrentIntent,
-    finishIntent,
-    setActionFailure,
-    openDialog,
-    closeDialog: closeForm,
-  })
-  const form = useRemoteForm({
-    call,
-    t,
-    refs,
-    perform,
-    dialog,
-    closeDialog: closeForm,
-    updateDialog,
-    loadRemotes: list.loadRemotes,
-    runPublish: intents.runPublish,
-  })
+  const form = useRemoteForm(store, runtime)
 
   const canUseBranch = repo !== null && repo.detached !== true && repo.unborn !== true
   const hasUpstream = repo?.upstream !== null && repo?.upstream !== undefined
 
-  const context: CommandContext = { call, sessionCall, t, repo, refs }
-  const surface: CommandSurface = {
-    prepare: () => {
-      closeMenu()
-      clearForAction()
-    },
-    perform,
-  }
-
   const openAddRemote = (): void => {
-    if (refs.busy.current !== null) return
-    captureFormOrigin()
-    closeMenu()
-    clearForAction()
-    openDialog({ kind: 'add', name: '', url: '' })
+    captureOrigin()
+    void runtime.writes.request({ type: 'remote/add-requested' })
   }
   const publish = (): void => {
-    captureFormOrigin()
-    intents.publish()
+    captureOrigin()
+    void runtime.writes.request({ type: 'remote/publish-requested' })
   }
   const openRemoveRemote = (): void => {
-    captureFormOrigin()
-    intents.openRemoveRemote()
+    captureOrigin()
+    void runtime.writes.request({ type: 'remote/remove-requested' })
   }
 
   return {
     menu: {
-      menuOpen,
-      remotes: list.remotes,
-      remotesLoading: list.remotesLoading,
-      remotesFailure: list.remotesFailure,
+      menuOpen: surfaces.menu === 'remote',
+      remotes: remote.remotes,
+      remotesLoading: remote.loading,
+      remotesFailure: remote.failure,
       closeMenu,
     },
     branch: {
       canUseBranch,
       hasUpstream,
-      fetch: () => {
-        runCommand(REMOTE_COMMANDS.fetchAllPrune, context, surface, undefined)
-      },
-      pull: () => {
-        runCommand(REMOTE_COMMANDS.pull, context, surface, undefined)
-      },
-      pullRebase: () => {
-        runCommand(REMOTE_COMMANDS.pullRebase, context, surface, undefined)
-      },
-      push: () => {
-        runCommand(REMOTE_COMMANDS.push, context, surface, undefined)
-      },
-      sync: () => {
-        runCommand(REMOTE_COMMANDS.sync, context, surface, undefined)
-      },
+      fetch: () => requestCommand('fetch'),
+      pull: () => requestCommand('pull'),
+      pullRebase: () => requestCommand('pull-rebase'),
+      push: () => requestCommand('push'),
+      sync: () => requestCommand('sync'),
       publish,
     },
     form: {
+      ...form,
       dialog,
-      closeDialog: closeForm,
       openAddRemote,
       openRemoveRemote,
-      setName: form.setName,
-      setUrl: form.setUrl,
-      submitDialog: form.submitDialog,
-      loadRemotes: list.loadRemotes,
     },
   }
 }

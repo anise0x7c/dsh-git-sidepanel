@@ -1,29 +1,60 @@
 /**
- * The panel runtime controller: binds repository, layout, surface, change-view
- * and covering-card hooks in the order the panel needs and exposes the
- * resulting state to the thin GitPanel assembly and its render views.
+ * The panel runtime controller: binds the panel's feature hooks once in the
+ * order their lifecycles need, owns the infrastructure shared by every view
+ * (store, root ref, layout, surfaces, command bus, effects and progress) and
+ * returns each feature's own narrow binding for the feature providers in
+ * GitPanel. No view receives this handle or a composed runtime object.
  */
 
 import type { RefObject } from 'react'
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { CommandBus } from '../../menu/bus.ts'
 import type { Notify } from '../../toast/notify.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../../types/dsh.ts'
 import type { ChangePreferenceSource } from '../change-preference.ts'
 import { type PanelRefs, usePanelRefs } from '../menu.ts'
+import type {
+  PanelMenuBinding,
+  PanelPickerBinding,
+  PanelSurfaceBinding,
+  RepositoryReadsBinding,
+} from '../panel-feature-context.tsx'
+import { createPanelRuntime } from '../panel-runtime.ts'
+import type { PanelStore } from '../panel-store.ts'
 import type { ViewPreferenceSource } from '../view-preference.ts'
+import type { BranchesState } from './useBranches.ts'
+import { useBranches } from './useBranches.ts'
+import type { ChangeActionsState } from './useChangeActions.ts'
+import { useChangeActions } from './useChangeActions.ts'
 import type { ChangeViewState } from './useChangeView.ts'
 import { useChangeView } from './useChangeView.ts'
-import type { PanelCardsState } from './usePanelCards.ts'
-import { usePanelCards } from './usePanelCards.ts'
+import type { CommitActionMenuState } from './useCommitActionMenu.ts'
+import { useCommitActionMenu } from './useCommitActionMenu.ts'
+import type { CommitDetailsState } from './useCommitDetails.ts'
+import { useCommitDetails } from './useCommitDetails.ts'
+import type { CommitExpansionState } from './useCommitExpansion.ts'
+import { useCommitExpansion } from './useCommitExpansion.ts'
+import type { CommitMenuActionsState } from './useCommitMenuActions.ts'
+import { useCommitMenuActions } from './useCommitMenuActions.ts'
+import { useOutputChannels } from './useOutputChannels.ts'
+import type { OutputLogState } from './useOutputLog.ts'
+import { usePanelCommands } from './usePanelCommands.ts'
+import type { PanelDiffActions } from './usePanelDiffTabs.ts'
+import { usePanelDiffTabs } from './usePanelDiffTabs.ts'
 import { usePanelEffects } from './usePanelEffects.ts'
 import type { PanelLayoutState } from './usePanelLayout.ts'
 import { usePanelLayout } from './usePanelLayout.ts'
-import type { PanelOperationsState } from './usePanelOperations.ts'
-import { usePanelOperations } from './usePanelOperations.ts'
-import type { PanelRepositoryState } from './usePanelRepository.ts'
-import { usePanelRepository } from './usePanelRepository.ts'
+import { usePanelRefresh } from './usePanelRefresh.ts'
 import type { PanelSurfaceControls } from './usePanelSurfaces.ts'
 import { usePanelSurfaces } from './usePanelSurfaces.ts'
+import type { RemoteActionsState } from './useRemoteActions.ts'
+import { useRemoteActions } from './useRemoteActions.ts'
+import { useRepositoryReads } from './useRepositoryReads.ts'
+import type { RepositoryRowsState } from './useRepositoryRows.ts'
+import { useRepositoryRows } from './useRepositoryRows.ts'
+import { useRepositoryViewData } from './useRepositoryView.ts'
+import type { ScmActionsState } from './useScmActions.ts'
+import { useScmActions } from './useScmActions.ts'
 
 /** Inputs of {@link usePanelRuntime}. */
 export interface UsePanelRuntimeOptions {
@@ -37,126 +68,222 @@ export interface UsePanelRuntimeOptions {
   readonly useContextMenu?: UseContextMenu
   /** Host Toast delivery. */
   readonly notify: Notify
+  /** Plugin-owned menu command bus the panel subscribes to. */
+  readonly commands: CommandBus
   /** Profile record of change view and order. */
   readonly changePreference: ChangePreferenceSource
   /** Profile record of the three partition visibility flags. */
   readonly viewPreference: ViewPreferenceSource
 }
 
-/** State and controllers composed for one mounted panel. */
-export interface PanelRuntimeState {
+/** Store, root ref, infrastructure results and per-feature bindings. */
+export interface PanelRuntimeHandle {
+  /** Panel store the Provider gives to the views. */
+  readonly store: PanelStore
   /** Panel root element ref. */
   readonly root: RefObject<HTMLDivElement | null>
-  /** Shared panel refs. */
-  readonly refs: PanelRefs
-  /** Layout state: open sections, split ratio, views and graph pane. */
-  readonly layout: PanelLayoutState
-  /** Surface state and grouped controls. */
-  readonly surfaces: PanelSurfaceControls
-  /** Change view, sort and collapsed folders. */
-  readonly changeView: ChangeViewState
-  /** Repository discovery, status, history and derived rows. */
-  readonly repository: PanelRepositoryState
-  /** Change, branch, reference, remote and commit-menu controllers. */
-  readonly operations: PanelOperationsState
-  /** Output, details, expansion and diff controllers. */
-  readonly cards: PanelCardsState
-  /** Close the picker prompt and restore its trigger focus. */
-  readonly closePicker: () => void
   /** Whether the progress indicator should be visible now. */
   readonly progress: boolean
+  /** Layout local state: open sections, split ratio, views and graph pane. */
+  readonly layout: PanelLayoutState
+  /** Change view, sort and collapsed folders. */
+  readonly changeView: ChangeViewState
+  /** Narrow surface dispatch and confirmation binding. */
+  readonly surface: PanelSurfaceBinding
+  /** The panel's refresh command. */
+  readonly refresh: () => void
+  /** Toolbar picker trigger and close binding. */
+  readonly picker: PanelPickerBinding
+  /** Repository read callbacks views invoke. */
+  readonly repositoryReads: RepositoryReadsBinding
+  /** Host menu wiring views use. */
+  readonly menu: PanelMenuBinding
+  /** Change actions, draft and suggestion controls. */
+  readonly actions: ChangeActionsState
+  /** Commit action menu dismissal refs. */
+  readonly commitMenu: CommitActionMenuState
+  /** Branch picker state and handlers. */
+  readonly branches: BranchesState
+  /** Commit reference forms and mutations. */
+  readonly references: CommitMenuActionsState
+  /** Remote menu, branch commands and forms. */
+  readonly remote: RemoteActionsState
+  /** Active output channel's cache and controls. */
+  readonly output: OutputLogState
+  /** Selected commit's details state and controls. */
+  readonly details: CommitDetailsState
+  /** Expanded commit state and controls. */
+  readonly expansion: CommitExpansionState
+  /** Diff-tab openers. */
+  readonly diff: PanelDiffActions
+  /** Source Control menu lists, form and command entry point. */
+  readonly scm: ScmActionsState
+  /** Repository-row menu controls and adaptive sync actions. */
+  readonly rows: RepositoryRowsState
 }
 
 /**
- * Compose the panel runtime hooks for one render.
- * @param options - Session identity, locale, slot hooks and profile sources.
- * @returns the composed runtime state.
+ * Compose the panel's feature bindings once for one mounted panel.
+ * @param options - Session identity, locale, slot hooks, commands and profile sources.
+ * @returns the store, shared infrastructure results and narrow feature bindings.
  */
-export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeState {
-  const { sessionId, t, useTabInfo, useContextMenu, notify, changePreference, viewPreference } =
-    options
+export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHandle {
+  const {
+    sessionId,
+    t,
+    useTabInfo,
+    useContextMenu,
+    notify,
+    commands,
+    changePreference,
+    viewPreference,
+  } = options
   const tab = useTabInfo().tab
   const visible = tab.visible !== false
   const root = useRef<HTMLDivElement | null>(null)
-  const refs = usePanelRefs()
+  const refs: PanelRefs = usePanelRefs()
+  const [runtime] = useState(() => createPanelRuntime())
+  const store = runtime.store
+  useEffect(() => {
+    runtime.activate()
+    return () => runtime.dispose()
+  }, [runtime])
+  useEffect(() => {
+    store.dispatch({ type: 'output/visibility-set', visible })
+  }, [store, visible])
   const layout = usePanelLayout({ source: viewPreference, notify, t })
   const { graphPane, views } = layout
-  const surfaces = usePanelSurfaces(refs, visible, views)
+  const surfaces: PanelSurfaceControls = usePanelSurfaces(store, refs, visible, views)
   const { state, dispatch } = surfaces
   const { menu, prompt, card, channel } = state
-  const pickerOpen = prompt?.kind === 'picker'
   const closePicker = (): void => {
     dispatch({ type: 'close-prompt', kind: 'picker' })
     queueMicrotask(() => refs.pickerTrigger.current?.focus())
   }
-  const changeView = useChangeView(changePreference)
-  const repository = usePanelRepository({
+  const changeView = useChangeView(changePreference, store)
+  const repository = useRepositoryReads({
     sessionId,
+    store,
+    runtime: runtime.reads,
     useContextMenu,
     visible,
-    refs,
     graphPane,
-    sort: changeView.sort,
     notify,
     t,
-    onRepositoryChanged: () => {
-      dispatch({ type: 'reset' })
-      operations.actions.setActionFailure(null)
-      cards.expansion.reset()
-      operations.branch.resetBranches()
-      changeView.resetFolders()
+  })
+  const repoView = useRepositoryViewData(changeView.sort, store)
+  const repo = repoView.repo
+  const repositoryKey = repository.repositories.selectedRepositoryKey
+  const repoId = repository.repositories.selectedRepoId
+
+  const actions = useChangeActions({ store, runtime, t })
+  const branches = useBranches({
+    repoId,
+    store,
+    runtime,
+    selectRepository: repository.repositories.select,
+  })
+  const references = useCommitMenuActions({
+    refs,
+    store,
+    runtime,
+    prompt: prompt?.kind === 'reference' ? prompt.value : null,
+  })
+  const remote = useRemoteActions({
+    store,
+    runtime,
+    refs,
+    closeMenu: surfaces.remote.closeMenu,
+  })
+  const commitMenu = useCommitActionMenu({
+    enabled: actions.busy === null && actions.message.trim() !== '',
+    open: menu === 'commit',
+    closeMenu: surfaces.commit.closeMenu,
+  })
+
+  const isOutput = card?.kind === 'output'
+  const output = useOutputChannels({
+    store,
+    visible,
+    active: isOutput,
+    channel,
+  }).current
+  const selected = card?.kind === 'details' ? card : null
+  const details = useCommitDetails({
+    store,
+    runtime,
+    selection: selected,
+  })
+  const expansion = useCommitExpansion({ store })
+  const diff = usePanelDiffTabs(tab.actions, repoId ?? '', repositoryKey, repoView.repoRoot)
+
+  const scmMenuKind = menu === 'workspace' || menu === 'repository' ? menu : null
+  const scm = useScmActions({
+    store,
+    runtime,
+    refs,
+    onOpenChange: (open) => {
+      if (!open) {
+        if (scmMenuKind !== null) dispatch({ type: 'close-menu', menu: scmMenuKind })
+        return
+      }
+      if (scmMenuKind !== 'workspace') dispatch({ type: 'toggle-menu', menu: 'workspace' })
+    },
+    requestCommit: actions.requestCommit,
+    captureConfirm: surfaces.confirm.capture,
+    onShowStash: (entry) =>
+      dispatch({
+        type: 'show-details',
+        commit: {
+          oid: entry.oid,
+          shortOid: entry.oid.slice(0, 7),
+          author: entry.author,
+          authoredAt: entry.authoredAt,
+          refs: '',
+          parents: [],
+          subject: entry.message,
+        },
+      }),
+    onView: changeView.setView,
+    onSort: changeView.setSort,
+    remote: {
+      publish: remote.branch.publish,
+      openAddRemote: remote.form.openAddRemote,
+      openRemoveRemote: remote.form.openRemoveRemote,
     },
   })
-  const {
-    statusState,
-    history,
-    reloadHistory,
+  const rows = useRepositoryRows({
     repo,
-    repoRoot,
-    files,
-    groups,
-    repositories,
-    sessionCall,
-  } = repository
-  const { call, status, loading, loadFailure, setLoadFailure, loadStatus } = statusState
-  const { stagedRows } = groups
-  const operations = usePanelOperations({
-    call,
-    sessionCall,
-    repositoryKey: repositories.selectedRepositoryKey,
-    repoId: repositories.selectedRepoId,
-    t,
-    refs,
-    repo,
-    files,
-    stagedFiles: stagedRows,
-    loadStatus,
-    loadGraph: reloadHistory,
-    notify,
+    repoId,
+    repositoriesVisible: views.repositories,
     menu,
-    pickerOpen,
-    closePicker,
-    selectRepository: repositories.select,
-    surfaces,
+    busy: actions.busy !== null,
+    promptOpen: prompt !== null,
+    loadFailed: repository.status.loadFailure !== null,
+    selectRepository: repository.repositories.select,
+    runSync: remote.branch.sync,
+    runPublish: remote.branch.publish,
+    dispatch,
+    store,
   })
-  const { actions } = operations
-  const { busy } = actions
-  const isOutput = card?.kind === 'output'
-  const selected = card?.kind === 'details' ? card : null
-  const cards = usePanelCards({
-    call,
-    sessionCall,
-    refs,
-    repositoryKey: repositories.selectedRepositoryKey,
-    repoId: repositories.selectedRepoId,
-    repoRoot,
-    visible,
-    outputActive: isOutput,
-    channel,
-    selection: selected,
-    tabActions: tab.actions,
+
+  const repositoryReads: RepositoryReadsBinding = {
+    reloadRepositories: repository.repositories.reload,
+    loadStatus: repository.status.loadStatus,
+    reloadHistory: repository.reloadHistory,
+    loadMoreHistory: repository.history.loadMore,
+  }
+
+  const refresh = usePanelRefresh({
+    clearActionFailure: () => actions.setActionFailure(null),
+    reloadRepositories: () => repository.repositories.reload(),
+    reloadStatus: () => repository.status.loadStatus({ silent: true }),
+    reloadHistory: repository.reloadHistory,
+    retryDetails: details.retryCommit,
+    refreshOutput: output.refresh,
+    card,
   })
-  const { details } = cards
+
   const progress = usePanelEffects({
     visible,
     root,
@@ -168,37 +295,80 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeSt
     feedback: {
       t,
       notify,
-      hasStatus: status !== null,
-      statusFailure: loadFailure,
+      hasStatus: repository.status.status !== null,
+      statusFailure: repository.status.loadFailure,
       actionFailure: actions.actionFailure,
-      historyFailure: history.graphFailure,
+      historyFailure: repository.history.graphFailure,
       detailsFailure: details.failure,
       retryStatus: () => {
-        setLoadFailure(null)
-        void loadStatus()
+        repository.status.setLoadFailure(null)
+        void repository.status.loadStatus()
       },
       retryHistory: () => {
-        void reloadHistory()
+        void repository.reloadHistory()
       },
       retryDetails: details.retryCommit,
     },
     progressActive:
-      loading ||
-      history.graphLoading ||
-      history.moreLoading ||
-      busy !== null ||
-      repositories.loading,
+      repository.status.loading ||
+      repository.history.graphLoading ||
+      repository.history.moreLoading ||
+      actions.busy !== null ||
+      repository.repositories.loading,
   })
+
+  usePanelCommands({
+    sessionId,
+    t,
+    notify,
+    commands,
+    store,
+    panelId: repository.panelId,
+    repo,
+    historyGraph: repository.history.graph,
+    files: repoView.files,
+    stagedFiles: repoView.groups.stagedRows,
+    changedFiles: repoView.groups.changedRows,
+    mergeFiles: repoView.groups.mergeRows,
+    refreshAll: refresh,
+    stage: actions.stage,
+    unstage: actions.unstage,
+    ignore: actions.ignore,
+    checkout: branches.checkout,
+    checkoutDetached: references.checkoutDetached,
+    createBranch: references.createBranch,
+    createTag: references.createTag,
+    deleteBranch: references.deleteBranch,
+    showDetails: (commit) => dispatch({ type: 'show-details', commit }),
+    setConfirm: surfaces.confirm.open,
+    openDiff: diff.openDiff,
+  })
+
   return {
+    store,
     root,
-    refs,
-    layout,
-    surfaces,
-    changeView,
-    repository,
-    operations,
-    cards,
-    closePicker,
     progress,
+    layout,
+    changeView,
+    surface: {
+      dispatch,
+      openConfirm: surfaces.confirm.open,
+      closeRemoteMenu: surfaces.remote.closeMenu,
+    },
+    refresh,
+    picker: { triggerRef: refs.pickerTrigger, closePicker },
+    repositoryReads,
+    menu: { panelId: repository.panelId, menuTrigger: repository.menuTrigger },
+    actions,
+    commitMenu,
+    branches,
+    references,
+    remote,
+    output,
+    details,
+    expansion,
+    diff,
+    scm,
+    rows,
   }
 }

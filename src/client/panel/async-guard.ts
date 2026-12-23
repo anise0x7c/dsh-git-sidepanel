@@ -1,11 +1,12 @@
 /**
- * Pure request and repository guards shared by the panel hooks.
+ * Pure request and repository guards.
  *
  * A read that answers later than the state it belongs to must be dropped, and
  * the reason is always the same: the panel unmounted, a newer request of the
- * same scope started, or the repository changed. These scopes own the
- * bookkeeping; `hooks/guards.ts` binds them to one panel render, and the pure
- * module stays directly testable without React, a DOM or a build.
+ * same scope started, or the repository changed. Panel reads and writes keep
+ * their bookkeeping in the read/write runtimes; the settings page still uses
+ * these pure scopes, which stay directly testable without React, a DOM or a
+ * build.
  */
 
 import type { RepositoryCall } from '../types/domain.ts'

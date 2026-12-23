@@ -4,11 +4,28 @@ import type { CommandBus } from '../menu/bus.ts'
 import type { Notify } from '../toast/notify.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
 import type { ChangePreferenceSource } from './change-preference.ts'
-import { usePanelCommands } from './hooks/usePanelCommands.ts'
 import { usePanelRuntime } from './hooks/usePanelRuntime.ts'
-import { usePanelScm } from './hooks/usePanelScm.ts'
-import { createPanelPresentation } from './panel-presentation.ts'
-import { createPanelRequests } from './panel-requests.ts'
+import {
+  PanelBranchesProvider,
+  PanelChangeActionsProvider,
+  PanelChangeViewProvider,
+  PanelCommitMenuProvider,
+  PanelDetailsProvider,
+  PanelDiffProvider,
+  PanelExpansionProvider,
+  PanelLayoutProvider,
+  PanelMenuProvider,
+  PanelOutputProvider,
+  PanelPickerProvider,
+  PanelReferencesProvider,
+  PanelRefreshProvider,
+  PanelRemoteProvider,
+  PanelRepositoryReadsProvider,
+  PanelRepositoryRowsProvider,
+  PanelScmProvider,
+  PanelSurfaceBindingProvider,
+} from './panel-feature-context.tsx'
+import { PanelStoreProvider } from './panel-store-context.tsx'
 import type { ViewPreferenceSource } from './view-preference.ts'
 import { PanelHeader } from './views/PanelHeader.tsx'
 import { PanelPrompts } from './views/PanelPrompts.tsx'
@@ -31,68 +48,39 @@ export interface GitPanelProps {
 
 /** Render and wire the Session's toolbar, split, and transient surfaces. */
 export function GitPanel(props: GitPanelProps) {
-  const { sessionId, t, notify, commands } = props
-  const runtime = usePanelRuntime(props)
-  const { refs, layout, surfaces, changeView, repository, operations, cards, closePicker } = runtime
-  const requests = createPanelRequests({
-    refs,
-    surfaces,
-    dispatch: surfaces.dispatch,
-    actions: operations.actions,
-    repositories: repository.repositories,
-    loadStatus: repository.statusState.loadStatus,
-    reloadHistory: repository.reloadHistory,
-    card: surfaces.state.card,
-    details: cards.details,
-    output: cards.output,
-  })
-  usePanelCommands({
-    sessionId,
-    t,
-    notify,
-    commands,
-    refs,
-    repository,
-    operations,
-    cards,
-    surfaces,
-    requests,
-  })
-  const scm = usePanelScm({
-    t,
-    refs,
-    repository,
-    operations,
-    changeView,
-    views: layout.views,
-    surfaces,
-    requests,
-  })
-  const presentation = createPanelPresentation({
-    sessionId,
-    t,
-    layout,
-    repository,
-    operations,
-    closePicker,
-  })
-  return (
-    <div className='dshgg-root' data-dsh-git-sidepanel='' ref={runtime.root}>
-      <PanelHeader t={t} runtime={runtime} presentation={presentation} requests={requests} />
-      <PanelStageContent
-        t={t}
-        runtime={runtime}
-        scm={scm}
-        presentation={presentation}
-        requests={requests}
-      />
-      <PanelPrompts
-        t={t}
-        runtime={runtime}
-        scm={scm}
-        presentation={presentation}
-        requests={requests}
-      />
+  const { sessionId, t } = props
+  const bindings = usePanelRuntime(props)
+  const { store, root, progress } = bindings
+  let panel = (
+    <div className='dshgg-root' data-dsh-git-sidepanel='' ref={root}>
+      <PanelHeader t={t} progress={progress} />
+      <PanelStageContent t={t} sessionId={sessionId} />
+      <PanelPrompts t={t} />
     </div>
   )
+  panel = <PanelRepositoryRowsProvider value={bindings.rows}>{panel}</PanelRepositoryRowsProvider>
+  panel = <PanelScmProvider value={bindings.scm}>{panel}</PanelScmProvider>
+  panel = <PanelDiffProvider value={bindings.diff}>{panel}</PanelDiffProvider>
+  panel = <PanelExpansionProvider value={bindings.expansion}>{panel}</PanelExpansionProvider>
+  panel = <PanelDetailsProvider value={bindings.details}>{panel}</PanelDetailsProvider>
+  panel = <PanelOutputProvider value={bindings.output}>{panel}</PanelOutputProvider>
+  panel = <PanelRemoteProvider value={bindings.remote}>{panel}</PanelRemoteProvider>
+  panel = <PanelReferencesProvider value={bindings.references}>{panel}</PanelReferencesProvider>
+  panel = <PanelBranchesProvider value={bindings.branches}>{panel}</PanelBranchesProvider>
+  panel = <PanelCommitMenuProvider value={bindings.commitMenu}>{panel}</PanelCommitMenuProvider>
+  panel = <PanelChangeActionsProvider value={bindings.actions}>{panel}</PanelChangeActionsProvider>
+  panel = <PanelMenuProvider value={bindings.menu}>{panel}</PanelMenuProvider>
+  panel = (
+    <PanelRepositoryReadsProvider value={bindings.repositoryReads}>
+      {panel}
+    </PanelRepositoryReadsProvider>
+  )
+  panel = <PanelPickerProvider value={bindings.picker}>{panel}</PanelPickerProvider>
+  panel = <PanelRefreshProvider value={bindings.refresh}>{panel}</PanelRefreshProvider>
+  panel = (
+    <PanelSurfaceBindingProvider value={bindings.surface}>{panel}</PanelSurfaceBindingProvider>
+  )
+  panel = <PanelChangeViewProvider value={bindings.changeView}>{panel}</PanelChangeViewProvider>
+  panel = <PanelLayoutProvider value={bindings.layout}>{panel}</PanelLayoutProvider>
+  return <PanelStoreProvider store={store}>{panel}</PanelStoreProvider>
 }

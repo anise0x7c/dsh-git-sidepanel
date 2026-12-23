@@ -7,8 +7,8 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import type { RepositoryStatus } from '../../types/domain.ts'
 import type { PanelMenuKind } from '../surfaces.ts'
-import { type ScmActionsState, type UseScmActionsOptions, useScmActions } from './useScmActions.ts'
 
 /** Menu events this hook owns; the panel dispatch accepts the wider union. */
 type RepositoryMenuEvent =
@@ -16,7 +16,9 @@ type RepositoryMenuEvent =
   | { readonly type: 'close-menu'; readonly menu: 'repository' }
 
 /** Inputs of {@link useRepositoryMenu}. */
-export interface UseRepositoryMenuOptions extends UseScmActionsOptions {
+export interface UseRepositoryMenuOptions {
+  /** Repository summary, or null outside a repository. */
+  readonly repo: RepositoryStatus | null
   /** Current Host-assigned identity of the selected repository. */
   readonly repoId: string | null
   /** Whether the Repositories partition is shown. */
@@ -39,10 +41,8 @@ export interface UseRepositoryMenuOptions extends UseScmActionsOptions {
   readonly dispatch: (event: RepositoryMenuEvent) => void
 }
 
-/** Source Control actions plus the repository-row menu controls. */
+/** Repository-row menu controls. */
 export interface RepositoryMenuState {
-  /** Shared Source Control menu state and commands. */
-  readonly scm: ScmActionsState
   /** Toggle one row's menu, selecting that row first when needed. */
   readonly toggleRepositoryMenu: (repoId: string, open: boolean) => void
   /** Run the adaptive sync or publish action for one repository row. */
@@ -60,9 +60,9 @@ interface PendingRepositoryAction {
 }
 
 /**
- * Compose the Source Control actions with the repository-row menu lifecycle.
- * @param options - shared SCM wiring plus repository selection and readiness.
- * @returns SCM actions and the two row-menu controls.
+ * Bind repository row menu selection and adaptive actions.
+ * @param options - repository selection and menu readiness.
+ * @returns the repository-row menu controls.
  */
 export function useRepositoryMenu(options: UseRepositoryMenuOptions): RepositoryMenuState {
   const {
@@ -71,7 +71,6 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
     loadFailed,
     menu,
     promptOpen,
-    refs,
     repo,
     repoId,
     repositoriesVisible,
@@ -79,7 +78,6 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
     runSync,
     runPublish,
   } = options
-  const scm = useScmActions(options)
   const pending = useRef<PendingRepositoryAction | null>(null)
   const remoteActions = useRef({ runSync, runPublish })
   useLayoutEffect(() => {
@@ -126,7 +124,7 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
         if (menu === 'repository') dispatch({ type: 'close-menu', menu: 'repository' })
         return
       }
-      if (refs.busy.current !== null) return
+      if (busy) return
       if (next === repoId) {
         pending.current = null
         if (menu !== 'repository') dispatch({ type: 'toggle-menu', menu: 'repository' })
@@ -135,12 +133,12 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
       pending.current = { repoId: next, kind: 'menu' }
       selectRepository(next)
     },
-    [dispatch, menu, refs, repoId, selectRepository],
+    [busy, dispatch, menu, repoId, selectRepository],
   )
 
   const syncRepository = useCallback(
     (next: string): void => {
-      if (refs.busy.current !== null || promptOpen || loadFailed) return
+      if (busy || promptOpen || loadFailed) return
       const run = (): void => {
         if (repo === null || repo.detached === true || repo.unborn === true) return
         if (repo.upstream !== null) remoteActions.current.runSync()
@@ -155,8 +153,8 @@ export function useRepositoryMenu(options: UseRepositoryMenuOptions): Repository
       pending.current = { repoId: next, kind: 'sync' }
       if (next !== repoId) selectRepository(next)
     },
-    [dispatch, loadFailed, menu, promptOpen, refs, repo, repoId, selectRepository],
+    [busy, dispatch, loadFailed, menu, promptOpen, repo, repoId, selectRepository],
   )
 
-  return { scm, selectRepository: chooseRepository, toggleRepositoryMenu, syncRepository }
+  return { selectRepository: chooseRepository, toggleRepositoryMenu, syncRepository }
 }

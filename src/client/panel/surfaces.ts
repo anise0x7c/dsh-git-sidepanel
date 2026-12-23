@@ -20,8 +20,7 @@ export type SurfaceEvent<Prompt extends { readonly kind: string }, Commit, Chann
   | { readonly type: 'open-prompt'; readonly prompt: Prompt }
   | { readonly type: 'update-prompt'; readonly prompt: Prompt }
   | { readonly type: 'close-prompt'; readonly kind: Prompt['kind'] }
-  | { readonly type: 'prepare-commit' }
-  | { readonly type: 'prepare-remote' }
+  | { readonly type: 'prepare-command' }
   | { readonly type: 'start-remote'; readonly intent: symbol }
   | { readonly type: 'finish-remote'; readonly intent: symbol }
   | { readonly type: 'retire-remote' }
@@ -54,23 +53,13 @@ export function transitionSurfaces<Prompt extends { readonly kind: string }, Com
         : current
     case 'close-prompt':
       return current.prompt?.kind === event.kind ? { ...current, prompt: null } : current
-    case 'prepare-commit':
-      return {
-        ...current,
-        menu: current.menu === 'commit' ? null : current.menu,
-        prompt: null,
-        remoteIntent: null,
-      }
-    case 'prepare-remote':
-      return {
-        ...current,
-        menu: current.menu === 'remote' ? null : current.menu,
-        prompt: null,
-        remoteIntent: null,
-      }
+    case 'prepare-command':
+      return current.menu === null && current.prompt === null && current.remoteIntent === null
+        ? current
+        : { ...current, menu: null, prompt: null, remoteIntent: null }
     case 'start-remote':
       return {
-        ...transitionSurfaces(current, { type: 'prepare-remote' }),
+        ...transitionSurfaces(current, { type: 'prepare-command' }),
         remoteIntent: event.intent,
       }
     case 'finish-remote':

@@ -1,68 +1,49 @@
 /**
  * Repository status state for the selected repository: the initial load, the
  * silent refresh actions use, and the 5 s visibility-aware poll that remains as
- * the fallback while the Host cannot watch the repository.
+ * the fallback while the Host cannot watch the repository. The status slice
+ * lives in the panel store; the runtime service owns the read queue and its
+ * completion promises, while this hook only binds the repository lifecycle and
+ * the fallback timer.
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect } from 'react'
 import { POLL_INTERVAL_MS } from '../../constants.ts'
-import { isCancelledFailure, toFailure } from '../../data/caller.ts'
 import type { MenuTriggerFactory } from '../../menu/trigger.ts'
-import type { Failure, RepositoryCall, StatusResult } from '../../types/domain.ts'
-import type { PanelRefs } from '../menu.ts'
+import type { Failure, StatusResult } from '../../types/domain.ts'
+import { selectRepository, selectStatus } from '../panel-model.ts'
+import type { LoadStatusOptions, PanelReadRuntime } from '../panel-read-runtime.ts'
+import type { PanelStore } from '../panel-store.ts'
+import { usePanelSelector } from './usePanelStore.ts'
+
+export type { LoadStatusOptions } from '../panel-read-runtime.ts'
 
 /** Inputs of {@link useRepoStatus}. */
 export interface UseRepoStatusOptions {
-  /** Repository-scoped caller bound to the selected identity. */
-  readonly call: RepositoryCall
-  /** Stable selected repository key, or null when none is selected. */
-  readonly repositoryKey: string | null
+  /** Panel store holding the status slice and repository identity. */
+  readonly store: PanelStore
+  /** Panel read runtime owning status requests. */
+  readonly runtime: PanelReadRuntime
   /** Host context-menu trigger binding, or null. */
   readonly menuTrigger: MenuTriggerFactory | null
   /** Per-panel id. */
   readonly panelId: string
   /** Whether the tab is visible. */
   readonly visible: boolean
-  /** Shared panel refs. */
-  readonly refs: PanelRefs
-}
-
-/** Options of one status load. */
-export interface LoadStatusOptions {
-  /** Skip the visible loading state. */
-  readonly silent?: boolean
-}
-
-/** One request queued behind the status read that is already in flight. */
-interface QueuedStatusRead {
-  /** Identity the follow-up read belongs to. */
-  readonly identity: string
-  /** Whether the follow-up read also skips the visible loading state. */
-  readonly silent: boolean
-}
-
-/** The status read currently in flight. */
-interface ActiveStatusRead {
-  /** Identity the read belongs to. */
-  readonly identity: string
-  /** Promise callers join. */
-  readonly promise: Promise<void>
 }
 
 /** Status state, its loader and the panel wiring. */
 export interface RepoStatusState {
-  /** RPC caller bound to the selected repository. */
-  readonly call: RepositoryCall
   /** Host context-menu trigger binding, or null. */
   readonly menuTrigger: MenuTriggerFactory | null
   /** Per-panel id. */
   readonly panelId: string
-  /** Latest status for the selected identity, or null before the first answer. */
+  /** Latest status for the selected repository, or null before the first answer. */
   readonly status: StatusResult | null
   /** Whether the first/visible load is running. */
   readonly loading: boolean
-  /** Failed status load for the selected identity. */
+  /** Failed status load for the selected repository. */
   readonly loadFailure: Failure | null
   /** Clear the failed status load so an explicit retry can report again. */
   readonly setLoadFailure: Dispatch<SetStateAction<Failure | null>>
@@ -80,142 +61,57 @@ export interface RepoStatusState {
  * @returns status state, its loader and the panel wiring.
  */
 export function useRepoStatus(options: UseRepoStatusOptions): RepoStatusState {
-  const { call, repositoryKey, menuTrigger, panelId, visible, refs } = options
-  const identity = repositoryKey ?? ''
-  const identityRef = useRef(identity)
-  useLayoutEffect(() => {
-    identityRef.current = identity
-  }, [identity])
-  const [answer, setAnswer] = useState<{ identity: string; status: StatusResult } | null>(null)
-  const [failureAnswer, setFailureAnswer] = useState<{
-    identity: string
-    failure: Failure
-  } | null>(null)
-  const [loadingAnswer, setLoadingAnswer] = useState<{ identity: string; loading: boolean } | null>(
-    null,
-  )
-  const activeRead = useRef<ActiveStatusRead | null>(null)
-  const queuedRead = useRef<QueuedStatusRead | null>(null)
-  const readAbort = useRef<AbortController | null>(null)
-
-  const drain = useCallback(
-    async (firstSilent: boolean, requestIdentity: string): Promise<void> => {
-      refs.inFlight.current = true
-      let silent = firstSilent
-      try {
-        for (;;) {
-          if (identityRef.current !== requestIdentity) return
-          if (!silent) setLoadingAnswer({ identity: requestIdentity, loading: true })
-          const controller = new AbortController()
-          readAbort.current?.abort()
-          readAbort.current = controller
-          try {
-            const value = await call('status', undefined, { signal: controller.signal })
-            if (!refs.mounted.current || identityRef.current !== requestIdentity) return
-            setAnswer({ identity: requestIdentity, status: value })
-            setFailureAnswer((previous) =>
-              previous !== null && previous.identity === requestIdentity ? null : previous,
-            )
-          } catch (error) {
-            if (controller.signal.aborted || isCancelledFailure(error)) return
-            if (!refs.mounted.current || identityRef.current !== requestIdentity) return
-            setFailureAnswer({ identity: requestIdentity, failure: toFailure(error) })
-          }
-          const queued = queuedRead.current
-          if (queued === null || queued.identity !== requestIdentity) return
-          queuedRead.current = null
-          silent = queued.silent
-        }
-      } finally {
-        // Only the read that still owns this identity may release its flag;
-        // an abandoned read must not clear a newer identity's state.
-        if (activeRead.current?.identity === requestIdentity) {
-          activeRead.current = null
-          queuedRead.current = null
-          readAbort.current = null
-          refs.inFlight.current = false
-          if (refs.mounted.current && identityRef.current === requestIdentity) {
-            setLoadingAnswer({ identity: requestIdentity, loading: false })
-          }
-        }
-      }
-    },
-    [call, refs],
-  )
+  const { store, runtime, menuTrigger, panelId, visible } = options
+  const repository = usePanelSelector(store, selectRepository)
+  const slice = usePanelSelector(store, selectStatus)
 
   const loadStatus = useCallback(
-    (loadOptions: LoadStatusOptions = {}): Promise<void> => {
-      if (repositoryKey === null) return Promise.resolve()
-      const requestIdentity = identity
-      const silent = loadOptions.silent === true
-      const active = activeRead.current
-      if (active !== null && active.identity === requestIdentity) {
-        const queued = queuedRead.current
-        queuedRead.current = {
-          identity: requestIdentity,
-          silent: (queued?.silent ?? true) && silent,
-        }
-        return active.promise
-      }
-      const promise = drain(silent, requestIdentity)
-      activeRead.current = { identity: requestIdentity, promise }
-      return promise
+    (loadOptions: LoadStatusOptions = {}): Promise<void> => runtime.status.loadStatus(loadOptions),
+    [runtime],
+  )
+  const setLoadFailure = useCallback<Dispatch<SetStateAction<Failure | null>>>(
+    (next) => {
+      const current = store.getState().status.failure
+      const value = typeof next === 'function' ? next(current) : next
+      runtime.status.setFailure(value)
     },
-    [drain, identity, repositoryKey],
+    [runtime, store],
   )
 
-  // Switching repository hides the previous answer immediately, drops its
-  // queued work and reads the new identity once.
+  // Switching repository hides the previous answer immediately through the
+  // model transition; this lifecycle binding reads the new identity once.
   useEffect(() => {
-    setAnswer(null)
-    setFailureAnswer(null)
-    setLoadingAnswer({ identity, loading: repositoryKey !== null })
-    if (repositoryKey === null) {
-      activeRead.current = null
-      queuedRead.current = null
-      refs.inFlight.current = false
-      return
-    }
-    activeRead.current = null
-    queuedRead.current = null
-    refs.inFlight.current = false
-    void loadStatus()
-    return () => {
-      readAbort.current?.abort()
-      readAbort.current = null
-    }
-  }, [identity, repositoryKey, loadStatus, refs])
+    if (repository.key === null) return
+    void runtime.status.loadStatus()
+  }, [repository.key, runtime])
 
+  // The periodic check stays only as a fallback while the Host cannot watch.
   useEffect(() => {
     if (!visible) return undefined
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      if (refs.watching.current) return
-      if (refs.inFlight.current || refs.busy.current !== null || refs.confirm.current !== null)
+      const state = store.getState()
+      if (state.live.watching) return
+      if (
+        state.status.inFlight ||
+        state.changes.busy !== null ||
+        state.surfaces.prompt?.kind === 'confirm'
+      ) {
         return
-      void loadStatus({ silent: true })
+      }
+      void runtime.status.loadStatus({ silent: true })
     }, POLL_INTERVAL_MS)
     return () => clearInterval(timer)
-  }, [visible, loadStatus, refs])
+  }, [visible, runtime, store])
 
-  const status =
-    answer !== null && answer.identity === identity && repositoryKey !== null ? answer.status : null
-  const loadFailure =
-    failureAnswer !== null && failureAnswer.identity === identity && repositoryKey !== null
-      ? failureAnswer.failure
-      : null
-  const loading =
-    repositoryKey !== null &&
-    (loadingAnswer === null || loadingAnswer.identity !== identity ? true : loadingAnswer.loading)
-  const setLoadFailure = useCallback<Dispatch<SetStateAction<Failure | null>>>((next) => {
-    const currentIdentity = identityRef.current
-    setFailureAnswer((previous) => {
-      const currentFailure =
-        previous !== null && previous.identity === currentIdentity ? previous.failure : null
-      const value = typeof next === 'function' ? next(currentFailure) : next
-      return value === null ? null : { identity: currentIdentity, failure: value }
-    })
-  }, [])
-
-  return { call, menuTrigger, panelId, status, loading, loadFailure, setLoadFailure, loadStatus }
+  const hasRepository = repository.key !== null
+  return {
+    menuTrigger,
+    panelId,
+    status: hasRepository ? slice.status : null,
+    loading: hasRepository && slice.loading,
+    loadFailure: hasRepository ? slice.failure : null,
+    setLoadFailure,
+    loadStatus,
+  }
 }

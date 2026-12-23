@@ -6,7 +6,7 @@
  */
 
 import type { MutableRefObject } from 'react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { nextPanelId } from '../constants.ts'
 import { createCaller } from '../data/caller.ts'
 import { parseRefs } from '../git/format.ts'
@@ -19,7 +19,6 @@ import type {
 import { bindMenuTrigger, menuTarget } from '../menu/trigger.ts'
 import type { CommitSummary, SessionCall } from '../types/domain.ts'
 import type { UseContextMenu } from '../types/dsh.ts'
-import type { ConfirmState } from './confirm.ts'
 
 /** Wiring one panel derives from its Session and slot hook. */
 export interface PanelMenu {
@@ -75,20 +74,8 @@ export function usePanelMenu(options: {
 
 /** Refs shared by the panel hooks. */
 export interface PanelRefs {
-  /** Status load in progress. */
-  readonly inFlight: MutableRefObject<boolean>
-  /** Active action name, or null. */
-  readonly busy: MutableRefObject<string | null>
-  /** Open confirmation, or null. */
-  readonly confirm: MutableRefObject<ConfirmState | null>
   /** Whether the panel is still mounted. */
   readonly mounted: MutableRefObject<boolean>
-  /** Whether the Host is watching the repository for live updates. */
-  readonly watching: MutableRefObject<boolean>
-  /** Publish the current busy operation name to subscribed hooks. */
-  readonly setBusy: (name: string | null) => void
-  /** Observe busy operation changes without re-rendering the panel entry. */
-  readonly subscribeBusy: (listener: (name: string | null) => void) => () => void
   /** Toolbar picker trigger, restored when its floating panel closes. */
   readonly pickerTrigger: MutableRefObject<HTMLButtonElement | null>
 }
@@ -99,29 +86,8 @@ export interface PanelRefs {
  * @returns refs handed to the hooks.
  */
 export function usePanelRefs(): PanelRefs {
-  const inFlight = useRef(false)
-  const busy = useRef<string | null>(null)
-  const confirm = useRef<ConfirmState | null>(null)
   const mounted = useRef(true)
-  const watching = useRef(false)
   const pickerTrigger = useRef<HTMLButtonElement | null>(null)
-  const busyListeners = useRef(new Set<(name: string | null) => void>()).current
-  const setBusy = useCallback(
-    (name: string | null): void => {
-      busy.current = name
-      for (const listener of [...busyListeners]) listener(name)
-    },
-    [busyListeners],
-  )
-  const subscribeBusy = useCallback(
-    (listener: (name: string | null) => void): (() => void) => {
-      busyListeners.add(listener)
-      return () => {
-        busyListeners.delete(listener)
-      }
-    },
-    [busyListeners],
-  )
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -129,9 +95,9 @@ export function usePanelRefs(): PanelRefs {
     }
   }, [])
   return useMemo(
-    () => ({ inFlight, busy, confirm, mounted, watching, setBusy, subscribeBusy, pickerTrigger }),
-    // Every field is a ref or a stable callback, so the identity stays stable.
-    [setBusy, subscribeBusy],
+    () => ({ mounted, pickerTrigger }),
+    // Every field is a stable ref, so the identity stays stable.
+    [],
   )
 }
 

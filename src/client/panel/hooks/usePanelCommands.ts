@@ -1,18 +1,21 @@
 /**
  * Wires the shared menu command bus to one rendered panel: change, branch and
  * reference operations, confirmations and diff openers owned by the runtime.
+ * The root composition supplies the narrow feature callbacks and this hook
+ * subscribes the panel to the bus once.
  */
 
 import type { CommandBus } from '../../menu/bus.ts'
 import type { Notify } from '../../toast/notify.ts'
+import type { ChangeEntry, CommitSummary, RepositoryStatus } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import type { PanelRefs } from '../menu.ts'
-import type { PanelRequests } from '../panel-requests.ts'
+import type { ConfirmState } from '../confirm.ts'
+import type { PanelStore } from '../panel-store.ts'
+import type { BranchesState } from './useBranches.ts'
+import type { ChangeActionsState } from './useChangeActions.ts'
+import type { CommitMenuActionsState } from './useCommitMenuActions.ts'
 import { useMenuCommands } from './useMenuCommands.ts'
-import type { PanelCardsState } from './usePanelCards.ts'
-import type { PanelOperationsState } from './usePanelOperations.ts'
-import type { PanelRepositoryState } from './usePanelRepository.ts'
-import type { PanelSurfaceControls } from './usePanelSurfaces.ts'
+import type { PanelDiffActions } from './usePanelDiffTabs.ts'
 
 /** Inputs of {@link usePanelCommands}. */
 export interface UsePanelCommandsOptions {
@@ -24,58 +27,106 @@ export interface UsePanelCommandsOptions {
   readonly notify: Notify
   /** Plugin-owned bus the panel subscribes to. */
   readonly commands: CommandBus
-  /** Shared panel refs. */
-  readonly refs: PanelRefs
-  /** Repository state and derived rows. */
-  readonly repository: PanelRepositoryState
-  /** Operation controllers. */
-  readonly operations: PanelOperationsState
-  /** Card and diff controllers. */
-  readonly cards: PanelCardsState
-  /** Shared surface state and controls. */
-  readonly surfaces: PanelSurfaceControls
-  /** Guarded request callbacks. */
-  readonly requests: PanelRequests
+  /** Panel store holding the live busy lock the bus guard reads. */
+  readonly store: PanelStore
+  /** Per-panel id used to keep commands scoped to this panel. */
+  readonly panelId: string
+  /** Repository summary, or null outside a repository. */
+  readonly repo: RepositoryStatus | null
+  /** Loaded graph commits, for resolving viewed commits. */
+  readonly historyGraph: readonly CommitSummary[] | null
+  /** All changed files. */
+  readonly files: readonly ChangeEntry[]
+  /** Staged files. */
+  readonly stagedFiles: readonly ChangeEntry[]
+  /** Unstaged files. */
+  readonly changedFiles: readonly ChangeEntry[]
+  /** Conflicted files. */
+  readonly mergeFiles: readonly ChangeEntry[]
+  /** Refresh status and history. */
+  readonly refreshAll: () => void
+  /** Stage entries. */
+  readonly stage: ChangeActionsState['stage']
+  /** Unstage entries. */
+  readonly unstage: ChangeActionsState['unstage']
+  /** Add a repository-relative path to .gitignore. */
+  readonly ignore: ChangeActionsState['ignore']
+  /** Check out one local branch head. */
+  readonly checkout: BranchesState['checkout']
+  /** Check out a commit without attaching a branch. */
+  readonly checkoutDetached: CommitMenuActionsState['checkoutDetached']
+  /** Ask for a new branch name at a commit. */
+  readonly createBranch: CommitMenuActionsState['createBranch']
+  /** Ask for a new tag name at a commit. */
+  readonly createTag: CommitMenuActionsState['createTag']
+  /** Open the branch-deletion confirmation. */
+  readonly deleteBranch: CommitMenuActionsState['deleteBranch']
+  /** Show one listed commit's details card. */
+  readonly showDetails: (commit: CommitSummary) => void
+  /** Open the confirmation dialog. */
+  readonly setConfirm: (confirm: ConfirmState | null) => void
+  /** Open one file's diff. */
+  readonly openDiff: PanelDiffActions['openDiff']
 }
 
 /**
  * Subscribe the panel to the shared menu command bus.
- * @param options - runtime controllers and request callbacks.
+ * @param options - panel wiring and narrow feature callbacks.
  */
 export function usePanelCommands(options: UsePanelCommandsOptions): void {
-  const { t, refs, repository, operations, cards, surfaces, requests } = options
-  const { statusState, history, files, groups } = repository
-  const { actions, branch, reference } = operations
-  const { mergeRows, stagedRows, changedRows } = groups
-  const { dispatch } = surfaces
-  const { panelId } = statusState
-  useMenuCommands(options.commands, {
-    sessionId: options.sessionId,
+  const {
+    sessionId,
+    t,
+    notify,
+    commands,
+    store,
     panelId,
-    repo: repository.repo,
-    busyRef: refs.busy,
+    repo,
+    historyGraph,
+    files,
+    stagedFiles,
+    changedFiles,
+    mergeFiles,
+    refreshAll,
+    stage,
+    unstage,
+    ignore,
+    checkout,
+    checkoutDetached,
+    createBranch,
+    createTag,
+    deleteBranch,
+    showDetails,
+    setConfirm,
+    openDiff,
+  } = options
+  useMenuCommands(commands, {
+    sessionId,
+    panelId,
+    repo,
+    isBusy: () => store.getState().changes.busy !== null,
     t,
     files,
-    stagedFiles: stagedRows,
-    changedFiles: changedRows,
-    mergeFiles: mergeRows,
-    refreshAll: requests.refreshAll,
-    stage: actions.stage,
-    unstage: actions.unstage,
-    ignore: actions.ignore,
-    checkout: branch.checkout,
-    checkoutDetached: reference.checkoutDetached,
-    createBranch: (oid) => requests.requestReference(() => reference.createBranch(oid)),
-    createTag: (oid) => requests.requestReference(() => reference.createTag(oid)),
-    deleteBranch: (name) => requests.requestReference(() => reference.deleteBranch(name)),
+    stagedFiles,
+    changedFiles,
+    mergeFiles,
+    refreshAll,
+    stage,
+    unstage,
+    ignore,
+    checkout,
+    checkoutDetached,
+    createBranch,
+    createTag,
+    deleteBranch,
     viewCommit: (oid) => {
-      const commit = history.graph?.find((candidate) => candidate.oid === oid)
+      const commit = historyGraph?.find((candidate) => candidate.oid === oid)
       if (commit === undefined) return false
-      dispatch({ type: 'show-details', commit })
+      showDetails(commit)
       return true
     },
-    setConfirm: requests.requestConfirmation,
-    notify: options.notify,
-    openDiff: cards.diff.openDiff,
+    setConfirm,
+    notify,
+    openDiff,
   })
 }

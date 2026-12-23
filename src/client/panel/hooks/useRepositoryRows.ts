@@ -3,7 +3,7 @@
  * and the adaptive sync/publish actions shown beside each row's menu.
  */
 
-import type { RemoteInfo, RepositoryEntry, RepositoryStatus } from '../../types/domain.ts'
+import type { PanelStore } from '../panel-store.ts'
 import {
   type RepositoryMenuState,
   type UseRepositoryMenuOptions,
@@ -13,12 +13,8 @@ import { type RepositoryRowSyncState, useRepositorySyncStates } from './useRepos
 
 /** Inputs of {@link useRepositoryRows}. */
 export interface UseRepositoryRowsOptions extends UseRepositoryMenuOptions {
-  /** Discovered repositories in display order. */
-  readonly repositories: readonly RepositoryEntry[]
-  /** Live summary of the selected repository, or null while loading. */
-  readonly selectedRepo: RepositoryStatus | null
-  /** Configured remotes already read for the selected repository, or null. */
-  readonly selectedRemotes: readonly RemoteInfo[] | null
+  /** Panel store holding the row sync-state slice. */
+  readonly store: PanelStore
 }
 
 /** Repository-row menu and adaptive action state. */
@@ -35,16 +31,10 @@ export interface RepositoryRowsState extends RepositoryMenuState {
 export function useRepositoryRows(options: UseRepositoryRowsOptions): RepositoryRowsState {
   const menu = useRepositoryMenu(options)
   const sync = useRepositorySyncStates({
-    sessionCall: options.sessionCall,
-    repositories: options.repositories,
+    store: options.store,
     visible: options.repositoriesVisible,
-    selectedRepoId: options.repoId,
-    selectedRepo: options.selectedRepo,
-    selectedRemotes: options.selectedRemotes,
-    refs: options.refs,
   })
   return {
-    scm: menu.scm,
     selectRepository: menu.selectRepository,
     toggleRepositoryMenu: menu.toggleRepositoryMenu,
     syncRepository: menu.syncRepository,

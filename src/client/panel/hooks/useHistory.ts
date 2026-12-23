@@ -1,122 +1,92 @@
 /**
- * Commit-history state: the graph commits, their loading and failure flags, the
- * refresh used after commit/checkout and by the inline retry controls, and the
- * paging that appends earlier commits below the loaded rows.
+ * Commit-history state of the selected repository: the graph commits, their
+ * loading/failure flags, the references, and the loaders for reloading,
+ * refreshing references and paging earlier commits. The state and request
+ * generations live in the panel store and the runtime services; this hook only
+ * binds the initial load per repository and subscribes to the slice.
  */
 
-import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { RepositoryCall } from '../../types/domain.ts'
-import type { PanelRefs } from '../menu.ts'
-import { useRequestGuard } from './guards.ts'
-import {
-  abortHistoryRequests,
-  type HistoryRequests,
-  type HistoryState,
-  initialHistoryState,
-  type ScopedHistory,
-} from './history-state.ts'
-import { useHistoryAux } from './useHistoryAux.ts'
-import { useHistoryGraph } from './useHistoryGraph.ts'
+import { useCallback, useEffect } from 'react'
+import type { CommitSummary, Failure, GraphReferences } from '../../types/domain.ts'
+import { selectHistory, selectRepository } from '../panel-model.ts'
+import type { PanelReadRuntime } from '../panel-read-runtime.ts'
+import type { PanelStore } from '../panel-store.ts'
+import { usePanelSelector } from './usePanelStore.ts'
 
-export type { HistoryState } from './history-state.ts'
+/** Commit-history state and its loaders. */
+export interface HistoryState {
+  /** Graph commits loaded so far, or null before the first answer. */
+  readonly graph: readonly CommitSummary[] | null
+  /** Checked-out, upstream and base references of the last answer. */
+  readonly references: GraphReferences | null
+  /** Whether the first-page load is running. */
+  readonly graphLoading: boolean
+  /** Failed first-page load. */
+  readonly graphFailure: Failure | null
+  /** Whether commits older than the loaded ones remain. */
+  readonly hasMore: boolean
+  /** Whether older commits exist beyond the Host's total history bound. */
+  readonly truncated: boolean
+  /** Total commits this history allows across all pages. */
+  readonly limit: number
+  /** Whether an earlier page is loading. */
+  readonly moreLoading: boolean
+  /** Failed earlier page; the loaded rows stay visible. */
+  readonly moreFailure: Failure | null
+  /** Reload the history from the newest page. */
+  readonly loadGraph: () => Promise<void>
+  /** Reload only the checked-out, upstream and base references. */
+  readonly refreshReferences: () => Promise<GraphReferences | null>
+  /** Append the next page of earlier commits. */
+  readonly loadMore: () => Promise<void>
+}
 
 /** Inputs of {@link useHistory}. */
 export interface UseHistoryOptions {
-  /** Repository-scoped RPC caller. */
-  readonly call: RepositoryCall
-  /** Shared panel refs. */
-  readonly refs: PanelRefs
-  /** Stable selected repository key, or null when none is selected. */
-  readonly repositoryKey: string | null
+  /** Panel store holding the history slice and repository identity. */
+  readonly store: PanelStore
+  /** Panel read runtime owning history requests. */
+  readonly runtime: PanelReadRuntime
 }
 
 /**
- * Load the newest page of commits once on mount, then append earlier pages on
- * demand. A repository that is not a repository shows an empty graph rather
- * than an error, matching the Host status that the panel already renders.
- *
- * State is tagged with the repository identity, so a switch hides the previous
- * graph and references from its first render instead of waiting for the new
- * answer or clearing them in an effect. In-flight reads are aborted on a
- * switch, unmount or newer request, and late answers are dropped as well.
+ * Load the newest page of commits for each selected repository, then append
+ * earlier pages on demand. A repository that is not a repository shows an
+ * empty graph rather than an error, matching the Host status that the panel
+ * already renders. A repository switch clears the graph and references in the
+ * model transition, so the previous repository's answer never survives.
  * @param options - hook inputs.
  * @returns history state and its loaders.
  */
 export function useHistory(options: UseHistoryOptions): HistoryState {
-  const { call, refs, repositoryKey } = options
-  const [state, setStoredState] = useState<ScopedHistory | null>(null)
-  const setStateRef = useRef(setStoredState)
-  const setState = useCallback<Dispatch<SetStateAction<ScopedHistory | null>>>((next) => {
-    setStateRef.current(next)
-  }, [])
-  // Number of commits the Host has returned for the current generation. A
-  // refresh starts a new generation, so a page that was already in flight when
-  // it began cannot append its rows to the replacement list.
-  const offset = useRef(0)
-  const moreInFlight = useRef(false)
-  const guard = useRequestGuard(refs)
-  const identity = repositoryKey ?? ''
-  const identityRef = useRef(identity)
-  const previousIdentity = useRef(identity)
-  const requests = useRef<HistoryRequests>({ graph: null, references: null, more: null })
-  useLayoutEffect(() => {
-    identityRef.current = identity
-  }, [identity])
-  useLayoutEffect(() => {
-    if (previousIdentity.current !== identity) {
-      previousIdentity.current = identity
-      offset.current = 0
-      moreInFlight.current = false
-      setState(null)
-    }
-    return () => {
-      abortHistoryRequests(requests.current)
-    }
-  }, [identity, setState])
+  const { store, runtime } = options
+  const slice = usePanelSelector(store, selectHistory)
+  const repository = usePanelSelector(store, selectRepository)
 
-  const visible =
-    state !== null && state.identity === identity
-      ? state
-      : initialHistoryState(identity, repositoryKey !== null)
-  const loadGraph = useHistoryGraph({
-    call,
-    guard,
-    identity,
-    identityRef,
-    repositoryKey,
-    requests,
-    offset,
-    moreInFlight,
-    setState,
-  })
-  const { refreshReferences, loadMore } = useHistoryAux({
-    call,
-    guard,
-    identity,
-    identityRef,
-    repositoryKey,
-    requests,
-    offset,
-    moreInFlight,
-    setState,
-    current: visible,
-  })
+  const loadGraph = useCallback((): Promise<void> => runtime.history.loadGraph(), [runtime])
+  const refreshReferences = useCallback(
+    (): Promise<GraphReferences | null> => runtime.history.refreshReferences(),
+    [runtime],
+  )
+  const loadMore = useCallback((): Promise<void> => runtime.history.loadMore(), [runtime])
 
+  // One newest-page read per selected repository (and on mount when one is
+  // already selected). Same-key identity refreshes keep the loaded graph.
   useEffect(() => {
-    void loadGraph()
-  }, [loadGraph])
+    if (repository.key === null) return
+    void runtime.history.loadGraph()
+  }, [repository.key, runtime])
 
   return {
-    graph: visible.graph,
-    references: visible.references,
-    graphLoading: visible.graphLoading,
-    graphFailure: visible.graphFailure,
-    hasMore: visible.hasMore,
-    truncated: visible.truncated,
-    limit: visible.limit,
-    moreLoading: visible.moreLoading,
-    moreFailure: visible.moreFailure,
+    graph: slice.graph,
+    references: slice.references,
+    graphLoading: slice.graphLoading,
+    graphFailure: slice.graphFailure,
+    hasMore: slice.hasMore,
+    truncated: slice.truncated,
+    limit: slice.limit,
+    moreLoading: slice.moreLoading,
+    moreFailure: slice.moreFailure,
     loadGraph,
     refreshReferences,
     loadMore,

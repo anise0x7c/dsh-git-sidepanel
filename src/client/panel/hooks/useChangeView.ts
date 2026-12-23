@@ -13,7 +13,9 @@ import type { ChangeSort, ChangeView } from '../../types/domain.ts'
 import type { ChangeGroupMode } from '../change-groups.ts'
 import type { ChangePreference, ChangePreferenceSource } from '../change-preference.ts'
 import type { CollapsedFolders } from '../change-view.ts'
-import { NO_COLLAPSED_FOLDERS, toggleCollapsedFolder } from '../change-view.ts'
+import { selectCollapsedFolders } from '../panel-model.ts'
+import type { PanelStore } from '../panel-store.ts'
+import { usePanelSelector } from './usePanelStore.ts'
 
 /** Fields one choice can carry. */
 const FIELDS = ['view', 'sort'] as const
@@ -40,12 +42,16 @@ export interface ChangeViewState {
  * Own the change groups' file view, display order and their folder expansion
  * state.
  * @param preference - profile record the plugin's panels share.
+ * @param store - panel store holding the collapsed folders.
  * @returns the view and order in effect, the per-group collapsed folders and
  * their setters.
  */
-export function useChangeView(preference: ChangePreferenceSource): ChangeViewState {
+export function useChangeView(
+  preference: ChangePreferenceSource,
+  store: PanelStore,
+): ChangeViewState {
   const [choice, setChoice] = useState<ChangePreference>(() => preference.getSnapshot().preference)
-  const [collapsedFolders, setCollapsedFolders] = useState<CollapsedFolders>(NO_COLLAPSED_FOLDERS)
+  const collapsedFolders = usePanelSelector(store, selectCollapsedFolders)
   // A choice the profile has not taken yet stays with the mounted panel, so a
   // refused write is not undone by the record the panel keeps reading.
   const unsaved = useRef<Partial<ChangePreference>>({})
@@ -101,12 +107,15 @@ export function useChangeView(preference: ChangePreferenceSource): ChangeViewSta
     },
     [remember],
   )
-  const toggleFolder = useCallback((mode: ChangeGroupMode, path: string): void => {
-    setCollapsedFolders((current) => toggleCollapsedFolder(current, mode, path))
-  }, [])
+  const toggleFolder = useCallback(
+    (mode: ChangeGroupMode, path: string): void => {
+      store.dispatch({ type: 'changeView/folder-toggled', mode, path })
+    },
+    [store],
+  )
   const resetFolders = useCallback((): void => {
-    setCollapsedFolders(NO_COLLAPSED_FOLDERS)
-  }, [])
+    store.dispatch({ type: 'changeView/folders-reset' })
+  }, [store])
   return {
     view: choice.view,
     sort: choice.sort,
