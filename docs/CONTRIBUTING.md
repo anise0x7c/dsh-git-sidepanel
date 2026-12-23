@@ -28,14 +28,14 @@ the digest stamped into `client.js`, so reloading the entry is how a stale page 
 ## Where a change belongs
 Host/Git code is in `src/host/`, browser code in `src/client/`, and type-only wire contracts plus pure
 shared runtime modules (such as bounded failure-text redaction) in `src/shared/`. Read
-[Architecture](docs/ARCHITECTURE.md) ([directory map](docs/ARCHITECTURE.md#directory-map),
-[dependency direction](docs/ARCHITECTURE.md#dependency-direction)) before moving logic across a boundary.
-User-visible behavior belongs in the [project spec](.spec-driven-dev/dsh-git-sidepanel/spec.md) and README.
+[Architecture](ARCHITECTURE.md) ([directory map](ARCHITECTURE.md#directory-map),
+[dependency direction](ARCHITECTURE.md#dependency-direction)) before moving logic across a boundary.
+User-visible behavior belongs in the [project spec](../.spec-driven-dev/dsh-git-sidepanel/spec.md) and README.
 
 ## Code conventions
 - Two-space indent, single quotes, no semicolons, English comments, concise JSDoc. Every visible string
   uses `ctx.locale.bind('gitSidepanel')`; keep keys and placeholders in sync in `en.ts` and `zh.ts`.
-- Use standard CSS Modules compiled by Lightning CSS ([style guide](docs/STYLE.md)): keep
+- Use standard CSS Modules compiled by Lightning CSS ([style guide](STYLE.md)): keep
   `<Component>.module.css` beside its component, shared primitives under `src/client/styles/`, resolve
   classes with `cx`, use host `--dsw-*` tokens and `.row` geometry, keep menu triggers keyboard-reachable.
 - Keep `@deepseek-ai/schemastery` as the only runtime dependency, imported only by `src/host/config.ts`;
@@ -87,7 +87,7 @@ on Linux, Windows and macOS.
 ## Security and privacy
 Treat every path, diff, filename and model answer as untrusted input.
 
-- **Keep the trust fence closed.** Both routes use [http/trust.ts](src/host/http/trust.ts) (bundle header,
+- **Keep the trust fence closed.** Both routes use [http/trust.ts](../src/host/http/trust.ts) (bundle header,
   unproxied loopback socket, loopback Host header, same-origin markers). Never widen it with a route,
   proxy path or CORS exception.
 - **Session ids are addressing, not authorization.** The Host's owner-Peer admission and local trust fence
@@ -125,9 +125,9 @@ index source or catalog entry.
 - **Stable releases use `X.Y.Z`.** Bump `version` and update [CHANGELOG.md](CHANGELOG.md) together,
   regenerate ignored artifacts, publish by hand with `pnpm publish` (`prepublishOnly` runs
   `pnpm build && pnpm check`), then push `vX.Y.Z`. The
-  [Release workflow](.github/workflows/release.yml) reruns the build and `pnpm check`, then creates the
+  [Release workflow](../.github/workflows/release.yml) reruns the build and `pnpm check`, then creates the
   GitHub Release from the changelog; failure stops it. Do not create the release by hand. Keep
-  [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) current.
+  [LICENSE](../LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) current.
 - **Previews use `X.Y.Z-dev.N`**, published with `pnpm publish --tag dev` and tagged `vX.Y.Z-dev.N`; the
   workflow marks it pre-release. `latest` stays on the newest stable — check with
   `npm dist-tag ls dsh-git-sidepanel` after publishing; never retag or republish, bump `N` instead. The

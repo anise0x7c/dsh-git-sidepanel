@@ -52,8 +52,8 @@ The plugin requires DSH `>=0.3.0-rc.4 <0.4.0-0` and runs in DSH's Web GUI on Win
 
 ## Development
 
-Use Node ≥ 24.21 and the pnpm version pinned in `packageManager`. Setup, commands and checks are in [Contributing](<CONTRIBUTING.md>) / [中文](<CONTRIBUTING.zh.md>); module layout is in [Architecture](<docs/ARCHITECTURE.md>) and styles in [Styles](<docs/STYLE.md>).
+Use Node ≥ 24.21 and the pnpm version pinned in `packageManager`. Setup, commands and checks are in [Contributing](<docs/CONTRIBUTING.md>) / [中文](<docs/CONTRIBUTING.zh.md>); module layout is in [Architecture](<docs/ARCHITECTURE.md>) and styles in [Styles](<docs/STYLE.md>).
 
 ## License
 
-MIT — see [LICENSE](<LICENSE>). Third-party components and their licenses are listed in [THIRD-PARTY-NOTICES.md](<THIRD-PARTY-NOTICES.md>).
+MIT — see [LICENSE](<LICENSE>). Third-party components and their licenses are listed in [THIRD-PARTY-NOTICES.md](<docs/THIRD-PARTY-NOTICES.md>).

@@ -15,9 +15,10 @@
 `pnpm build` generates both entries, the three browser chunks and their source maps; Git ignores them.
 The npm package ships the JavaScript entries and chunks without maps or a map link, plus
 `cordis.patch.yml`, `icon.svg`, `locale/*.json`, both READMEs and their `assets/` images, the localized
-plugin detail documents and preview images under `docs/`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. It
+plugin detail documents, preview images and third-party notices under `docs/`, and `LICENSE`. It
 excludes source, tests, internal contributor guides (`docs/ARCHITECTURE.md`, `docs/STYLE.md`,
-`.spec-driven-dev/`), scripts and source maps.
+`docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`, `docs/AI-DECLARATION.md`, `.spec-driven-dev/`), scripts
+and source maps.
 
 ## Directory map
 
@@ -489,7 +490,7 @@ pnpm test         # build, then the node:test suite
   in an installed DSH when the interface or its interactions change, and before a release; they are
   not part of the fixed PR gate; the checklist includes first-open chunk requests, retry after a failed
   chunk load and chunk-change reload verification. Follow the
-  [manual checklist in CONTRIBUTING](../CONTRIBUTING.md#tests).
+  [manual checklist in CONTRIBUTING](CONTRIBUTING.md#tests).
 - **CI**: `.github/workflows/check.yml` runs a frozen install, `pnpm build` and `pnpm check` in a
   single Ubuntu job on Node 24. Failures block the run.
 - **Release**: `prepublishOnly` runs `pnpm build && pnpm check`. Publishing is a manual `pnpm publish`
@@ -563,4 +564,4 @@ Other conventions:
   changes by hand in an installed DSH, including the chunk's first open and failure/retry states.
 - Extend shared DTOs and validate Host inputs before adding an RPC operation; run
   `pnpm build && pnpm check`, plus the manual checklist in
-  [CONTRIBUTING](../CONTRIBUTING.md#tests) when registration, menus or other interactions change.
+  [CONTRIBUTING](CONTRIBUTING.md#tests) when registration, menus or other interactions change.

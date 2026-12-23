@@ -1,7 +1,7 @@
 # Third-party notices
 
 `dsh-git-sidepanel` is released under the MIT license in
-[LICENSE](<LICENSE>). This file records the third-party material the plugin
+[LICENSE](<../LICENSE>). This file records the third-party material the plugin
 contains, or is derived from, together with each component's license and
 copyright holder. It ships with the plugin so an installed copy always carries
 the notices.

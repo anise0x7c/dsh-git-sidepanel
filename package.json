@@ -28,7 +28,7 @@
     "client.*.js",
     "cordis.patch.yml",
     "LICENSE",
-    "THIRD-PARTY-NOTICES.md",
+    "docs/THIRD-PARTY-NOTICES.md",
     "locale/*.json",
     "README.md",
     "README.zh.md",

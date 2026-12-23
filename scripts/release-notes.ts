@@ -2,7 +2,7 @@
 /**
  * Compose the GitHub Release notes for a version tag.
  *
- * The body is the tag's `## X.Y.Z` section from `CHANGELOG.md` plus the install
+ * The body is the tag's `## X.Y.Z` section from `docs/CHANGELOG.md` plus the install
  * copy every release repeats, so the release page, the changelog and the
  * published package cannot disagree. The tag must name the version in
  * `package.json`; a mismatch stops the release before the page is created.
@@ -66,7 +66,7 @@ export function changelogSection(changelog: string, version: string): string {
     const headings = lines
       .filter((line) => line.startsWith('## '))
       .map((line) => line.slice(3).trim())
-    throw new Error(`CHANGELOG.md has no ${heading} section; it covers ${headings.join(', ')}`)
+    throw new Error(`docs/CHANGELOG.md has no ${heading} section; it covers ${headings.join(', ')}`)
   }
   let end = start + 1
   while (end < lines.length && !(lines[end] ?? '').startsWith('## ')) end += 1
@@ -74,7 +74,7 @@ export function changelogSection(changelog: string, version: string): string {
     .slice(start + 1, end)
     .join('\n')
     .trim()
-  if (body === '') throw new Error(`CHANGELOG.md's ${heading} section is empty`)
+  if (body === '') throw new Error(`docs/CHANGELOG.md's ${heading} section is empty`)
   return body
 }
 
@@ -120,7 +120,7 @@ export function composeReleaseNotes(input: ReleaseNotesInput): string {
     '',
     `**npm package:** [\`${packageName}@${target.version}\`](${npmUrl})`,
     '',
-    `**Full changelog:** [CHANGELOG.md](${repository}/blob/${target.tag}/CHANGELOG.md)`,
+    `**Full changelog:** [CHANGELOG.md](${repository}/blob/${target.tag}/docs/CHANGELOG.md)`,
     '',
   )
   return lines.join('\n')
@@ -138,7 +138,7 @@ async function main(argv: readonly string[]): Promise<void> {
   if (manifest.version !== target.version) {
     throw new Error(`tag ${tag} does not match package.json version ${manifest.version}`)
   }
-  const changelog = await readFile(path.join(ROOT, 'CHANGELOG.md'), 'utf8')
+  const changelog = await readFile(path.join(ROOT, 'docs/CHANGELOG.md'), 'utf8')
   const notes = composeReleaseNotes({
     target,
     packageName: manifest.name,

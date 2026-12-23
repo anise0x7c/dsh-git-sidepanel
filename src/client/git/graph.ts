@@ -5,7 +5,7 @@
  * `renderSCMHistoryGraphPlaceholder`) and `scmHistoryViewPane.ts`
  * (`HistoryItemRenderer._renderBadges`, `HistoryItemChangeRenderer`).
  * Copyright (c) Microsoft Corporation. Licensed under the MIT License; see
- * THIRD-PARTY-NOTICES.md for the full upstream license text.
+ * docs/THIRD-PARTY-NOTICES.md for the full upstream license text.
  *
  * Every row carries the ordered swimlanes entering it from above (`input`) and
  * leaving it below (`output`); each swimlane is a line heading for one commit.

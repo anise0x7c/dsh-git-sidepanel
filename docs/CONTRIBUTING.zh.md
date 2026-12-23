@@ -32,15 +32,15 @@ chunk 变化会改变写入 `client.js` 的摘要，因此陈旧页面需要重�
 ## 改动放在哪里
 
 宿主与 Git 操作在 `src/host/`，浏览器代码在 `src/client/`，仅类型的线上契约与纯运行时共享模块
-（如有界失败文案脱敏）在 `src/shared/`。移动跨模块逻辑前先读[架构说明](docs/ARCHITECTURE.md)，
-尤其是[目录地图](docs/ARCHITECTURE.md#directory-map)与
-[依赖方向](docs/ARCHITECTURE.md#dependency-direction)。用户可见行为写进[项目 spec](.spec-driven-dev/dsh-git-sidepanel/spec.md) 与 README。
+（如有界失败文案脱敏）在 `src/shared/`。移动跨模块逻辑前先读[架构说明](ARCHITECTURE.md)，
+尤其是[目录地图](ARCHITECTURE.md#directory-map)与
+[依赖方向](ARCHITECTURE.md#dependency-direction)。用户可见行为写进[项目 spec](../.spec-driven-dev/dsh-git-sidepanel/spec.md) 与 README。
 
 ## 代码约定
 
 - 两空格缩进、单引号、不写分号、不用制表符；注释用英文；导出写简短 JSDoc。所有可见字符串都经
   `ctx.locale.bind('gitSidepanel')`，`en.ts` 与 `zh.ts` 的 key 和占位符一致；面板上不出现英文原文、裸错误码或绝对路径。
-- 样式使用标准 CSS Modules，由 Lightning CSS 编译；见[样式指南](docs/STYLE.md)。`<Component>.module.css`
+- 样式使用标准 CSS Modules，由 Lightning CSS 编译；见[样式指南](STYLE.md)。`<Component>.module.css`
   与组件放在一起，共享原语在 `src/client/styles/`，通过类映射配合 `cx` 使用，使用宿主 `--dsw-*` token 与
   `.row` 几何；菜单触发器保持键盘可达。
 - 运行时依赖只保留 `@deepseek-ai/schemastery`，且只有 `src/host/config.ts` 导入它；不要改 `./client` 等入口名。
@@ -87,7 +87,7 @@ Linux、Windows 与 macOS 运行。
 
 把每个路径、差异、文件名和模型回答都当成不可信输入。
 
-- **保持信任栅栏紧闭。** 两条路由都由 [http/trust.ts](src/host/http/trust.ts) 守卫：bundle 请求头、未经代理的
+- **保持信任栅栏紧闭。** 两条路由都由 [http/trust.ts](../src/host/http/trust.ts) 守卫：bundle 请求头、未经代理的
   环回 socket、环回 Host 头与同源标记。绝不要用新路由、代理路径或 CORS 例外放宽它。
 - **会话 ID 是寻址，不是鉴权。** Host 的 owner Peer 准入与本地信任栅栏才是调用方边界。会话 ID 与 Host 分配的
   仓库标识是目录与日志命名空间；受信本地 Peer 可以访问它知道的任意会话，所以不要把它们描述成按会话的鉴权，也
@@ -118,9 +118,9 @@ Linux、Windows 与 macOS 运行。
   分支，改动落在短命分支上，合并后删除。
 - **正式版用 `X.Y.Z`。** 在同一个改动里更新 `version` 与 [CHANGELOG.md](CHANGELOG.md)，重新生成被忽略的产物，
   手动 `pnpm publish`（`prepublishOnly` 会运行 `pnpm build && pnpm check`），再推送 `vX.Y.Z`。
-  [Release workflow](.github/workflows/release.yml) 会重跑构建与 `pnpm check`，然后用该版本的
+  [Release workflow](../.github/workflows/release.yml) 会重跑构建与 `pnpm check`，然后用该版本的
   changelog 段落创建 GitHub Release；门禁失败会中止。不要手动创建 release。改变分发内容时同步更新
-  [LICENSE](LICENSE) 与 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+  [LICENSE](../LICENSE) 与 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 - **预览版用 `X.Y.Z-dev.N`**，手动 `pnpm publish --tag dev` 发布并打上 `vX.Y.Z-dev.N` tag；工作流会把它标为
   pre-release。`latest` 始终指向最新正式版——每次发布后用 `npm dist-tag ls dsh-git-sidepanel` 确认；不要给
   已发布的版本重打 tag 或重新发布，递增 `N` 即可。工作流不需要 npm 凭据；重试时从 Actions 页面针对已有 tag

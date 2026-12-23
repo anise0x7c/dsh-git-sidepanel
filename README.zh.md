@@ -52,8 +52,8 @@ pnpm build
 
 ## 开发
 
-开发使用 Node ≥ 24.21 以及 `packageManager` 锁定的 pnpm。安装、命令与检查步骤见[贡献指南](<CONTRIBUTING.zh.md>) / [English](<CONTRIBUTING.md>)；模块布局见[架构说明](<docs/ARCHITECTURE.md>)，样式见[样式指南](<docs/STYLE.md>)。
+开发使用 Node ≥ 24.21 以及 `packageManager` 锁定的 pnpm。安装、命令与检查步骤见[贡献指南](<docs/CONTRIBUTING.zh.md>) / [English](<docs/CONTRIBUTING.md>)；模块布局见[架构说明](<docs/ARCHITECTURE.md>)，样式见[样式指南](<docs/STYLE.md>)。
 
 ## 许可证
 
-MIT——见 [LICENSE](<LICENSE>)。第三方组件及其许可证列在 [THIRD-PARTY-NOTICES.md](<THIRD-PARTY-NOTICES.md>)。
+MIT——见 [LICENSE](<LICENSE>)。第三方组件及其许可证列在 [THIRD-PARTY-NOTICES.md](<docs/THIRD-PARTY-NOTICES.md>)。

@@ -4,26 +4,23 @@ All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
-- Pin every changed-file status letter to the row's trailing edge, including
+- Pin changed-file status letters to the row's trailing edge, including
   root-level files in expanded commits.
-- Show a compact localized vector cover preview on the plugin details page instead of the README.
-- Keep the plugin description to one concise sentence.
-- Restore the plugin market's cover and screenshot metadata.
-
+- Show a compact localized vector cover preview on the plugin details page
+  instead of the README, keep the plugin description to one sentence, and
+  restore the plugin market's cover and screenshot metadata.
+- Some UI structer refactors and bug fixes.
 ## 1.7.1
-- Declare no versioning rules or compatibility promise for version numbers.
 - Require DSH 0.3 and React 19.
 - Show renames in the diff tab and stage, unstage or discard them by original path.
-- Keep repository state and identities across reloads, and report existing `.git` without writing in New Repository....
+- Keep repository state across plugin reloads, and make New Repository... report an existing repository without writing.
 - Make operation prompts and the toolbar picker modal dialogs with focus trapping, Escape/IME handling and focus restoration.
 - Give dropdown menus and the toolbar picker full keyboard navigation, skipping unavailable rows and the disabled current branch.
-- Keep change-row inline actions keyboard-accessible, and tree disclosure controls usable during Git writes.
-- Make the Repositories list keyboard-accessible with current Sync/Publish actions.
-- Validate Session identities before directory access.
-- Run Git without inherited `GIT_*` variables or configured fsmonitor, and refuse cloning through symlinks or outside the Session.
+- Keep change-row inline actions and tree disclosure controls keyboard-accessible, and make the Repositories list keyboard-accessible with current Sync/Publish actions.
+- Validate Session identities before directory access, discard inherited `GIT_*` variables and configured fsmonitor, and refuse cloning through symlinks or outside the Session.
 - Report Git start, timeout, output-limit and ordinary failures distinctly, and redact secrets, paths and logs.
 - Collapse huge untracked lists into folders, discard only unstaged changes, handle `--`/`++` diff lines, and cap loaded history with an explanation.
-- Keep live updates isolated across tabs, Sessions and repository switches, clear stale graph data on switch, and cancel superseded work.
+- Keep live updates isolated across tabs, Sessions and repositories, clear stale graph data on switch, and cancel superseded work.
 - Remove **Show Output** from the Workspace menu and the repository icon from the toolbar picker trigger.
 
 ## 1.7.0
@@ -34,49 +31,36 @@ is the `engines.dsh` range in `package.json`.
 - Add **New Repository...** to initialize Git metadata without touching files, refusing existing repositories and invalid choices.
 
 ## 1.5.2
-- Reorganize AI commit settings into host-styled cards and a keyboard-browsable prompt preview with sticky save.
+- Reorganize AI commit settings into host-styled cards with a keyboard-browsable prompt preview and sticky save.
 
 ## 1.5.1
-- Render commit graphs and commit actions for SHA-256 repositories.
+- Support SHA-256 repositories in the commit graph and commit actions.
 
 ## 1.5.0
-- Support DSH 0.3.0-rc.1 and AI commit settings for language, model route, scope and extra instructions.
+- Add AI commit settings for language, model route, scope and extra instructions.
 - Remember the change-list view and sort order in the active profile.
-
-## 1.4.1
-- Admit DSH 0.3.x by widening `engines.dsh` to `>=0.2.2-rc.5 <0.4.0-0`.
 
 ## 1.4.0
 - Add the full Source Control menu to the Workspace header with commit, change, remote, branch, stash, tag and checkout commands.
 - Add Checkout to..., Clone..., change sorting and lazy Refresh history in the graph menu.
 
 ## 1.3.1
-- Unify transitions so superseded remote requests cannot return or start publishing.
-- Report real Git refusals as Git failures and add a Plugin output channel.
-
-## 1.3.0
-- Apply Host Connection admission on 0.2.2 before Git work, and keep only **Show Output** in the toolbar menu.
+- Prevent superseded remote requests from returning results or starting a publish.
+- Report Git refusals as failures and add a Plugin output channel.
 
 ## 1.2.0
 - Add Session-keyed Git and AI Commit output logs and one-click AI commit generation with undo.
-- Remember the change-list view in browser storage and isolate AI failures from Git.
+- Isolate AI commit failures from Git operations.
 
 ## 1.1.0
-- Rename header triggers to **More actions...**, move **Refresh history** to the graph menu and add the branch toolbar menu.
-- Support React 18 and 19 hosts.
-
-## 1.0.3
-- Accept DSH `>=0.2.2-rc.5 <0.3.0-0`; the local trust fence gates routes on 0.2.2.
+- Rename header triggers to **More actions...** and move **Refresh history** to the graph menu.
 
 ## 1.0.2
-- Namespace right-Sidebar tab kinds so another Git sidebar can load beside this plugin.
-
-## 1.0.1
-- Require DSH `>=0.2.3-0 <0.3.0-0` and declare route admission explicitly.
+- Avoid tab-kind collisions with other Git sidebar plugins.
 
 ## 1.0.0
 - Add the Workspace view menu with flat-list and folder-tree changes, pinned headers and a draggable divider.
-- Move remote controls to the graph header and add reference icons, native Toasts and a restyled graph palette.
+- Move remote controls to the graph header and refresh the graph palette and reference icons.
 
 ## 0.13.1
 - Make commit-detail folders collapsible.
@@ -85,7 +69,7 @@ is the `engines.dsh` range in `package.json`.
 - Expand commits inline to list changed files, add the commit-details card and honor reduced motion.
 
 ## 0.12.1
-- Harden file actions, untracked targets, refresh ordering and watch cancellation.
+- Fix edge cases in file actions, untracked targets, refresh ordering and watcher cancellation.
 
 ## 0.12.0
 - Use native Toasts for notices and one floating prompt surface with focus and Escape handling.
@@ -116,9 +100,6 @@ is the `engines.dsh` range in `package.json`.
 - Add backward history paging and independently scrolling Workspace and Commit graph panes with a draggable divider.
 - Port Code OSS's commit graph topology, lanes, nodes, colors and badges.
 
-## 0.6.0
-- Replace change and commit-detail folder trees with flat, path-sorted lists.
-
 ## 0.5.2
 - Keep shared-parent branch lines in their own lanes until the parent row.
 
@@ -129,13 +110,13 @@ is the `engines.dsh` range in `package.json`.
 - Adopt host theme styles and replace ASCII history with an SVG lane graph with reference chips.
 
 ## 0.4.0
-- Add commit details with metadata, changed-file trees and commit-scoped diffs, plus copy-only menus.
+- Add commit details with metadata, changed files and commit-scoped diffs.
 
 ## 0.3.1
 - Fix merge-conflict rows with paths, status letters and working actions.
 
 ## 0.3.0
-- Split Host and browser code into layered modules with no behavior change.
+- Internal restructuring; no user-visible change.
 
 ## 0.2.1
 - Fix right-click menus opening empty.

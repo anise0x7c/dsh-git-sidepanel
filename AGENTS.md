@@ -10,7 +10,7 @@ DeepSeek Harness (DSH) Web GUI.
 - **Module layout and runtime contracts:** [Architecture](docs/ARCHITECTURE.md).
 - **Styles:** [the style guide](docs/STYLE.md).
 - **Host trust and Git execution:** [Host trust and execution](.spec-driven-dev/dsh-git-sidepanel/requirements/host-trust-and-execution.md).
-- **Contributor policy:** [Contributing](CONTRIBUTING.md).
+- **Contributor policy:** [Contributing](docs/CONTRIBUTING.md).
 
 ## Commands
 
@@ -66,7 +66,7 @@ not run as unverified.
 - UI, live refresh, AI commit messages and browser appearance are verified by
   hand in an installed DSH when a change touches the interface or its
   interactions, and before a release, not as a fixed PR gate. The
-  [manual checklist](CONTRIBUTING.md#tests) covers the steps.
+  [manual checklist](docs/CONTRIBUTING.md#tests) covers the steps.
 - Prefer a failing regression test first, and do not weaken behavioral assertions.
   Do not commit, push or bump versions unless explicitly asked. The project has
   no SemVer or other versioning policy; the maintainer picks version numbers by
