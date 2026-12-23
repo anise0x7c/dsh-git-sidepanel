@@ -31,6 +31,7 @@ import { createPanelStore } from '../src/client/panel/panel-store.ts'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const PANEL_DIR = resolve(ROOT, 'src/client/panel')
 const MODEL_FILE = resolve(PANEL_DIR, 'panel-model.ts')
+const MODEL_DIR = resolve(PANEL_DIR, 'model')
 const GIT_PANEL_FILE = resolve(PANEL_DIR, 'GitPanel.tsx')
 const VIEWS_DIR = resolve(PANEL_DIR, 'views')
 const HOOKS_DIR = resolve(PANEL_DIR, 'hooks')
@@ -303,32 +304,52 @@ async function listTypeScriptFiles(directory: string): Promise<string[]> {
   return files
 }
 
+/**
+ * List the public model entry and every slice module it re-exports.
+ * @returns absolute file paths.
+ */
+async function listModelFiles(): Promise<string[]> {
+  return [MODEL_FILE, ...(await listTypeScriptFiles(MODEL_DIR))]
+}
+
 describe('panel architecture boundaries', () => {
   it('keeps the pure model free of React, request, store, hook and locale imports', async () => {
-    const source = await readFile(MODEL_FILE, 'utf8')
-    const specifiers = importSpecifiers(source)
-    assert.ok(specifiers.length > 0, 'expected model import specifiers to be parsed')
+    const files = await listModelFiles()
     const violations: string[] = []
-    for (const specifier of specifiers) {
-      const rule = matchRule(specifier, MODEL_IMPORT_RULES)
-      if (rule !== null) {
-        violations.push(`${relative(ROOT, MODEL_FILE)} imports '${specifier}' (${rule.label})`)
+    let parsed = 0
+    for (const file of files) {
+      const source = await readFile(file, 'utf8')
+      const specifiers = importSpecifiers(source)
+      parsed += specifiers.length
+      for (const specifier of specifiers) {
+        const rule = matchRule(specifier, MODEL_IMPORT_RULES)
+        if (rule !== null) {
+          violations.push(`${relative(ROOT, file)} imports '${specifier}' (${rule.label})`)
+        }
       }
     }
+    assert.ok(parsed > 0, 'expected model import specifiers to be parsed')
     assert.deepEqual(violations, [])
   })
 
   it('keeps the pure model free of request, timer and browser side effects', async () => {
-    const source = await readFile(MODEL_FILE, 'utf8')
-    const code = stripSource(source, false)
-    assert.ok(code.includes('transitionPanel'), 'expected executable model code after stripping')
     const violations: string[] = []
-    for (const rule of MODEL_SIDE_EFFECT_RULES) {
-      const match = rule.pattern.exec(code)
-      if (match !== null) {
-        violations.push(`${relative(ROOT, MODEL_FILE)} contains '${match[0]}' (${rule.label})`)
+    let executable = ''
+    for (const file of await listModelFiles()) {
+      const source = await readFile(file, 'utf8')
+      const code = stripSource(source, false)
+      executable += code
+      for (const rule of MODEL_SIDE_EFFECT_RULES) {
+        const match = rule.pattern.exec(code)
+        if (match !== null) {
+          violations.push(`${relative(ROOT, file)} contains '${match[0]}' (${rule.label})`)
+        }
       }
     }
+    assert.ok(
+      executable.includes('transitionPanel'),
+      'expected executable model code after stripping',
+    )
     assert.deepEqual(violations, [])
   })
 

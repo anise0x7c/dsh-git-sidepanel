@@ -52,8 +52,9 @@ src/
     panel/GitPanel.tsx              Slot body; mounts the store provider and the per-feature
                                     binding providers around the narrow views
     panel/panel-feature-context.tsx one narrow context/provider/hook per feature binding
-    panel/panel-model.ts            pure panel state tree, events, effects, selectors and the only
-                                    state transition; a single module
+    panel/panel-model.ts            stable public entry re-exporting the pure panel model
+    panel/model/*                   pure panel state tree, events, effects, selectors and
+                                    transitions split by state slice; the only state transition
     panel/panel-store.ts            three-method external store (getState, subscribe, dispatch)
     panel/panel-store-context.tsx   PanelStoreProvider plus narrow selector and dispatch hooks
     panel/panel-runtime.ts          store/runtime wiring, abort tracking, scope-checked dispatch
@@ -107,10 +108,11 @@ test/
   `panel/autosize`, `panel/change-*`, `panel/picker-filter`, `panel/repository-tree-state`,
   `panel/repository-sync`, command vocabulary, dialog vocabularies) import no React, no `ctx` and
   no request layer.
-- `panel/panel-model.ts` is the only panel state and transition module: it owns the state tree,
-  events, pure transitions, effects and narrow selectors, and imports no React, request layer,
-  store, hooks, locale or timer. `panel/panel-store.ts` exposes only `getState`, `subscribe` and
-  `dispatch`; `panel-store-context.tsx` binds it to React through `useSyncExternalStore` with
+- `panel/panel-model.ts` is the stable public entry for the pure panel model, and
+  `panel/model/*` owns the state tree, events, pure transitions, effects and narrow selectors split
+  by state slice. Neither imports React, request layer, store, hooks, locale or timer.
+  `panel/panel-store.ts` exposes only `getState`, `subscribe` and `dispatch`;
+  `panel-store-context.tsx` binds it to React through `useSyncExternalStore` with
   `PanelStoreProvider`, `usePanelSelector` and `usePanelDispatch`.
 - `panel/panel-read-runtime.ts` and `panel/panel-write-runtime.ts` are the only execution sites
   for panel async work: read RPCs, AbortControllers, promise queues, watch/status polling requests,
@@ -135,8 +137,9 @@ test/
 - **State and request ownership:** every panel state slice — `repository`, `surfaces`,
   `changes`, `suggestion`, `write`, `expansion`, `branches`, `scmLists`, `remote`,
   `repositorySync`, `details`, `output`, `changeView`, `discovery`, `status`, `history` and
-  `live` — lives only in `panel-model.ts` and changes only through its pure transitions and
-  effects. Repository discovery/selection, status, history, live watch, surfaces, change actions,
+  `live` — lives only in `panel/model/*` behind the `panel-model.ts` entry and changes only through
+  its pure transitions and effects. Repository discovery/selection, status, history, live watch,
+  surfaces, change actions,
   branch list reads, picker checkout, commit-row reference writes, remote add/remove/publish and
   remote-branch actions, SCM menu lazy lists/writes/confirmations/forms, commit-message
   drafts/suggestions, repository-row sync states, commit details, commit expansion file lists and
@@ -180,10 +183,10 @@ selectors:
    `request(event)` for a write intent). Hooks/adapters may also ask a read-runtime service to
    start a read, and that service dispatches its start and result events through the store. Events
    are plain data; the store is the only mutable owner of the state reference.
-2. **Pure transition:** `transitionPanel(state, event)` in `panel-model.ts` checks guards (busy
-   lock, repository key/epoch, request id, operation id) and either returns the same state or the
-   next state together with the effects it asks for. It performs no I/O and never reads React,
-   time or locale.
+2. **Pure transition:** `transitionPanel(state, event)` in `panel/model/transition.ts` (re-exported
+   by `panel-model.ts`) routes the event to its slice module, checks guards (busy lock, repository
+   key/epoch, request id, operation id) and either returns the same state or the next state
+   together with the effects it asks for. It performs no I/O and never reads React, time or locale.
 3. **Commit and effects:** `createPanelStore` swaps the state synchronously only when it changed,
    notifies subscribers, then hands effects to the runtime through `onEffects` while `dispatch`
    returns the same `TransitionResult`.
@@ -501,8 +504,8 @@ pnpm test         # build, then the node:test suite
 Move stateful panel behavior through the single store loop rather than adding local state to a view
 or request logic to a hook:
 
-1. **Add the event union:** extend `PanelEvent` in `panel-model.ts` with the intent or result event
-   and its typed fields.
+1. **Add the event union:** extend `PanelEvent` in `panel/model/events.ts` (re-exported by
+   `panel-model.ts`) with the intent or result event and its typed fields.
 2. **Add the pure transition:** handle the event in the owning slice's transition. Check guards
    first (busy lock, repository key/epoch, request id, operation id), return the unchanged state
    when rejected, update only that slice when accepted, and return the effects the runtime must run.
@@ -534,9 +537,9 @@ Boundaries:
   selector and transition plus a narrow controller. Feature providers hold one feature's value
   only; never pass a whole `PanelState`/runtime or a cross-feature bundle. The public store remains
   only `getState`, `subscribe` and `dispatch`.
-- **Keep the model pure.** `panel-model.ts` imports no React, caller, locale, timer, hook or store;
-  effects are data executed by the runtime. `data/caller.ts` remains the only `fetch` site, views
-  never import runtimes or call RPC, and visuals live in views.
+- **Keep the model pure.** `panel-model.ts` and `panel/model/*` import no React, caller, locale,
+  timer, hook or store; effects are data executed by the runtime. `data/caller.ts` remains the only
+  `fetch` site, views never import runtimes or call RPC, and visuals live in views.
 - **Do not reintroduce hook-side reads or state copies.** All panel read/write slices (including
   commit details, commit expansion and output channels) run through the model/runtime loop; do not
   copy a direct-caller pattern, AbortController, request counter or read-result mirror into hooks
