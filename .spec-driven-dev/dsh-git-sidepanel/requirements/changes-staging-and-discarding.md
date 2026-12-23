@@ -13,8 +13,9 @@ affect every group and file sibling, and leave tree folders name-ordered.
 
 Every file row SHALL show the application's file-type icon for its path, the
 file name with its dimmed directory in the flat list, and a status letter for
-added, modified, deleted, renamed, untracked or conflicted state at the row's
-end; when the application has no icon set, the plugin's document icon is used.
+added, modified, deleted, renamed, untracked or conflicted state pinned to the
+row's trailing edge; when the application has no icon set, the plugin's document
+icon is used.
 Each file row SHALL expose one selection control carrying the row's
 status-and-path accessible name and opening the diff, with inline stage,
 unstage and discard controls as separate sibling controls that keep their own

@@ -197,6 +197,7 @@
 
 .status {
   flex: none;
+  margin-left: auto;
   width: 14px;
   color: var(--dsw-alias-label-secondary);
   font: var(--dsw-font-xxs-strong-12);

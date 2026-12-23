@@ -30,12 +30,12 @@ SHALL add nothing and report no further page; refresh SHALL start over within
 the bound and duplicate rows from overlapping pages SHALL not appear.
 
 Activating a commit row SHALL expand or collapse its changed files inline
-below the row with file icons, names, directories, status letters, loading,
-empty, failure/retry and capped-list states; several commits may stay
-expanded, activating a file opens that commit's diff, and toggling changes
-neither the repository nor the change list nor the graph. Expanded rows SHALL
-continue lanes through the inserted rows without moving other nodes, curves or
-colors.
+below the row with file icons, names, directories, status letters pinned to
+each row's trailing edge, loading, empty, failure/retry and capped-list states;
+several commits may stay expanded, activating a file opens that commit's diff,
+and toggling changes neither the repository nor the change list nor the graph.
+Expanded rows SHALL continue lanes through the inserted rows without moving
+other nodes, curves or colors.
 
 A commit row's context menu SHALL offer, in order, View Details, checkout of a
 local branch head, detached checkout, branch creation, deletion of a

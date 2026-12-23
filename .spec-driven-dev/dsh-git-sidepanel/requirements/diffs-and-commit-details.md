@@ -25,8 +25,9 @@ SHALL show the original retryable failure.
 
 Choosing **View Details** for a commit SHALL show its short identifier,
 subject, author, relative time, message body when present, and changed files
-as a folder tree with file icons, status letters, rename origins and folder
-toggles, with a way back to the change list. Unbranched folder chains join
+as a folder tree with file icons, status letters pinned to each row's trailing
+edge, rename origins and folder toggles, with a way back to the change list.
+Unbranched folder chains join
 with `/`, subfolders precede files, and every folder starts expanded whenever
 details open. Activating a file row's selection control or its row surface
 SHALL open that commit's diff. A commit with no changed files SHALL say so, a
