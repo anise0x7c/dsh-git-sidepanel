@@ -3,13 +3,14 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.7.2
 - Pin changed-file status letters to the row's trailing edge, including
   root-level files in expanded commits.
 - Show a compact localized vector cover preview on the plugin details page
   instead of the README, keep the plugin description to one sentence, and
   restore the plugin market's cover and screenshot metadata.
-- Some UI structer refactors and bug fixes.
+- Some UI structure refactors and bug fixes.
+
 ## 1.7.1
 - Require DSH 0.3 and React 19.
 - Show renames in the diff tab and stage, unstage or discard them by original path.
