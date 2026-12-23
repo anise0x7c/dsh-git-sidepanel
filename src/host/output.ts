@@ -36,6 +36,10 @@ const MAX_OUTPUT_PAGE = 500
 /** Longest failure text one output line carries. */
 export const MAX_FAILURE_TEXT = 300
 
+/** First row each reading Session sees in the Plugin channel. */
+const PLUGIN_LIFECYCLE_MESSAGE =
+  'Plugin instance started; refused requests and unexpected failures are recorded here'
+
 /**
  * Bound one failure line for the output channels.
  * @param text - failure text, already free of repository content.
@@ -72,6 +76,8 @@ const sessionScope = new AsyncLocalStorage<OutputScope>()
 
 let entries: BufferedEntry[] = []
 let nextSequence = 1
+/** Sessions that already have the current plugin instance's lifecycle row. */
+const lifecycleSessions = new Set<string>()
 
 /**
  * Empty the channel and reset its sequence.
@@ -82,6 +88,7 @@ let nextSequence = 1
 export function resetOutput(): void {
   entries = []
   nextSequence = 1
+  lifecycleSessions.clear()
 }
 
 /**
@@ -246,6 +253,12 @@ function isVisible(entry: BufferedEntry, sessionId: string): boolean {
  * @returns entries, the next cursor and whether older entries were dropped.
  */
 export function readOutput(sessionId: string, channel: OutputChannel, since: number): OutputResult {
+  // Each Session's Plugin tab opens with one lifecycle row for this plugin
+  // instance. Clearing the channel removes the row until the plugin restarts.
+  if (channel === 'plugin' && sessionId !== '' && !lifecycleSessions.has(sessionId)) {
+    lifecycleSessions.add(sessionId)
+    logOutput('plugin', 'info', 'lifecycle', PLUGIN_LIFECYCLE_MESSAGE, sessionId)
+  }
   const channelEntries = entries.filter(
     (entry) => entry.channel === channel && isVisible(entry, sessionId),
   )
