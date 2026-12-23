@@ -15,14 +15,52 @@
   border-top: 0.5px solid var(--dsw-alias-border-l3);
 }
 
+.repositoryBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.repositoryBody[hidden] {
+  display: none;
+}
+
+.repositoryCommit {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .repositoryHeader {
   display: flex;
   align-items: center;
+  min-width: 0;
+  padding: 4px 2px 0;
+}
+
+.repositoryToggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 6px 10px 0;
+  height: 26px;
+  padding: 0 4px 0 6px;
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-xs-13);
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .repositoryToggle:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .repositoryIcon {

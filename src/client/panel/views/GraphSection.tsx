@@ -260,7 +260,7 @@ export function GraphSection(props: GraphSectionProps): React.ReactElement {
       onToggle={props.onToggle}
       actions={props.actions}
     >
-      {rows}
+      <div className={graph.graphContent}>{rows}</div>
     </Section>
   )
 }

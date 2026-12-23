@@ -31,7 +31,9 @@ with at most one nested group header pinned beneath the Workspace header,
 painted opaquely over rows while keeping their controls usable. Hovering a
 row or section header SHALL highlight the whole surface, and controls inside
 it SHALL add a nested highlight; disabled controls and non-interactive status
-rows stay flat.
+rows stay flat. A visible gap SHALL separate the Workspace header from the
+partition above it, and graph content SHALL start below a visible gap under
+the Commit graph header.
 
 The commit message input SHALL grow with its wrapped content up to a bounded
 height and then scroll, follow width changes, and offer no manual resize
@@ -45,10 +47,11 @@ The Workspace pane SHALL stack one repository block per selected repository in
 repository-list order, separated without hiding the single-repository block's
 branch summary or clean state. Each block's commit message input grows and
 scrolls independently, and each repository's change-group sections keep their
-own collapse state while the pane itself folds to its header and the pinned
-group-header rule applies to the scrolling Workspace content. A repository
-block whose write is locked by another repository's running write SHALL stay in
-place with its draft visible and its controls unavailable.
+own collapse state while a multi-repository header can fold its whole block and
+the pane itself folds to its header; the pinned group-header rule applies to
+the scrolling Workspace content. A repository block whose write is locked by
+another repository's running write SHALL stay in place with its draft visible
+and its controls unavailable.
 
 Why: the sidebar is narrow and users compare changes with history side by
 side; layouts must preserve context instead of rebuilding it on every action.
@@ -81,8 +84,8 @@ behavior commitments.
 #### Scenario: Stacked repository blocks keep independent boxes
 
 - **GIVEN** two repositories with different commit-message drafts are selected
-- **WHEN** the user grows one draft with several lines or collapses one
-  repository's staged section
+- **WHEN** the user grows one draft with several lines, collapses one
+  repository's staged section or folds one repository's header
 - **THEN** only that repository's commit box height or section state changes,
   while the other block and the Workspace pane's own fold state stay as they
   were

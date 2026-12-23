@@ -23,6 +23,8 @@ export interface SectionProps {
    * instead of at the pane's top edge.
    */
   readonly depth?: 0 | 1
+  /** Extra left inset in pixels for a nested section header. */
+  readonly indent?: number
   /** Whether the body is expanded. */
   readonly open: boolean
   /**
@@ -74,6 +76,10 @@ export function Section(props: SectionProps): React.ReactElement {
   }, [props.open, props.retainBody, bodyMounted])
   const bodyVisible = props.open === true || (bodyMounted && props.retainBody === true)
   const depth = props.depth === 1 ? 1 : 0
+  const toggleStyle =
+    props.indent === undefined
+      ? undefined
+      : ({ '--dshgg-section-indent': `${props.indent}px` } as React.CSSProperties)
   const menuProps =
     menuTrigger === null || props.menuTarget === undefined
       ? null
@@ -93,6 +99,7 @@ export function Section(props: SectionProps): React.ReactElement {
         <button
           type='button'
           className={chrome.sectionToggle}
+          style={toggleStyle}
           aria-expanded={props.open}
           onClick={props.onToggle}
         >

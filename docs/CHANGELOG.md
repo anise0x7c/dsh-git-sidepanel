@@ -8,6 +8,11 @@ is the `engines.dsh` range in `package.json`.
   or Shift and manage them side by side in the Workspace, each with its own
   draft, status, suggestion and change actions, while the toolbar and commit
   graph follow the active repository.
+- Collapse each repository block from its title in a multi-repository Workspace,
+  and indent repository headers, change groups and file rows as distinct
+  nesting levels with a smaller step for file rows.
+- Restore breathing gaps above the Workspace header and below the Commit graph
+  header.
 - Keep the repository and branch picker in two side-by-side columns at every
   panel width and truncate its overflowing text with an ellipsis.
 - Show the complete commit subject and full hash in commit details, place the

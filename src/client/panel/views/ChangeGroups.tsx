@@ -20,8 +20,10 @@ import type { ChangeGroupMode } from '../change-groups.ts'
 import { visibleChangeGroups } from '../change-groups.ts'
 import type { CollapsedFolders } from '../change-view.ts'
 import { IconButton } from '../controls.tsx'
-import { ROW_INDENT, renderFileRows, renderFileTree } from '../rows.tsx'
+import { renderFileRows, renderFileTree } from '../rows.tsx'
 import { Section } from '../Section.tsx'
+import type { WorkspaceGroupLevel } from '../workspace-indent.ts'
+import { workspaceFileIndent, workspaceIndent } from '../workspace-indent.ts'
 
 /** Props of the three change groups. */
 export interface ChangeGroupsProps {
@@ -69,6 +71,8 @@ export interface ChangeGroupsProps {
   readonly rowTarget: (kind: MenuTargetKind, detail: MenuTargetDetail) => MenuTarget
   /** Stable prefix separating one repository's section ids from another's. */
   readonly sectionIdPrefix?: string
+  /** Workspace nesting level of this repository's change groups. */
+  readonly level: WorkspaceGroupLevel
 }
 
 /**
@@ -78,6 +82,8 @@ export interface ChangeGroupsProps {
  */
 export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
   const t = props.t
+  const headerIndent = workspaceIndent(props.level)
+  const fileIndent = workspaceFileIndent(props.level)
   const sectionId = (mode: ChangeGroupMode): string =>
     props.sectionIdPrefix === undefined ? mode : `${props.sectionIdPrefix}:${mode}`
   const sectionOpen = (mode: ChangeGroupMode): boolean =>
@@ -154,9 +160,7 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
       menuTrigger: props.menuTrigger,
       menuTarget: (entry: ChangeRow) =>
         props.rowTarget('file', { section: mode, path: entry.path }),
-      // The groups are one level below the Workspace header, so their rows take
-      // the same nesting step as the group headers themselves.
-      indent: ROW_INDENT,
+      indent: fileIndent,
     }
     if (props.view === 'tree') {
       const tree = buildFileTree(rows, {
@@ -179,6 +183,7 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           id={sectionId('merge')}
           title={t('sections.merge')}
           depth={1}
+          indent={headerIndent}
           count={props.mergeRows.length}
           open={sectionOpen('merge')}
           retainBody={props.foldBodies}
@@ -196,6 +201,7 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           id={sectionId('staged')}
           title={t('sections.staged')}
           depth={1}
+          indent={headerIndent}
           count={props.stagedRows.length}
           open={sectionOpen('staged')}
           retainBody={props.foldBodies}
@@ -213,6 +219,7 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           id={sectionId('changes')}
           title={t('sections.changes')}
           depth={1}
+          indent={headerIndent}
           count={props.changedRows.length}
           open={sectionOpen('changes')}
           retainBody={props.foldBodies}

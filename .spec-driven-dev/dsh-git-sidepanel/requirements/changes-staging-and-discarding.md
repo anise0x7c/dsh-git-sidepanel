@@ -17,12 +17,19 @@ repository's own merge, staged and unstaged groups, untracked-collapsed note,
 loading failure with retry and clean-workspace note, with at most one active
 write running across the panel. When more than one repository is selected, each
 block SHALL show a header with the repository name and its branch, detached or
-unborn label; a single selected repository SHALL keep the unlabeled block.
-Change view, sort and folder expansion are shared presentation choices, while
-each repository's groups, section collapse state and actions stay independent:
+unborn label, and activating that header SHALL collapse or expand that block's
+commit box, change groups and notes without affecting other blocks; a single
+selected repository SHALL keep the unlabeled block. Change view, sort and
+folder expansion are shared presentation choices, while each repository's
+header, groups, section collapse state and actions stay independent:
 staging, unstaging, discarding, discarding all and opening a diff from a block
 SHALL target only that block's repository, and a write running for one
 repository SHALL disable change actions in the other blocks until it finishes.
+The Workspace SHALL indent each nesting level to the right. A single selected
+repository nests its change groups directly below the Workspace title, with
+file rows below their group; several selected repositories add each repository
+header as a level between the Workspace title and that repository's groups.
+File rows SHALL take a smaller indent step than the header levels above them.
 
 Every file row SHALL show the application's file-type icon for its path, the
 file name with its dimmed directory in the flat list, and a status letter for
@@ -167,3 +174,22 @@ path, never glob patterns or paths outside the repository.
 - **WHEN** the user views the second repository's block
 - **THEN** its groups and clean note stay rendered, while its commit and change
   actions are unavailable until the write finishes
+
+#### Scenario: Collapse one repository block
+
+- **GIVEN** two repositories are selected in the Workspace and both blocks are
+  expanded
+- **WHEN** the user activates the first repository's header
+- **THEN** only the first block's commit box, change groups and notes hide, its
+  header remains with the collapsed state exposed, and activating it again
+  restores the block without changing the second repository
+
+#### Scenario: Nested Workspace levels indent progressively
+
+- **GIVEN** a Workspace showing one repository, and then two selected
+  repositories
+- **WHEN** the Workspace renders its title, headers, change groups and file rows
+- **THEN** the single-repository tree nests Workspace title, change groups and
+  file rows, the multi-repository tree nests Workspace title, repository header,
+  change groups and file rows, and each deeper level starts further right with
+  file rows indented by a smaller step than header levels
