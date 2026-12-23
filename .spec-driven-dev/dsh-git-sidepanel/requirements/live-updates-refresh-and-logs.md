@@ -7,19 +7,26 @@ watching is unavailable without showing a watcher failure as a Git error.
 Watching SHALL cover the selected repository's working tree and Git metadata,
 including tracked and untracked files, the index, HEAD and references; for a
 linked worktree it SHALL also cover the metadata and references shared through
-its common Git directory. Working-tree watching SHALL skip `.git`, dependency
-directories such as `node_modules` and common build or cache directories, and
-SHALL bound how many directories it watches; when a repository exceeds that
-bound, live watching SHALL become unavailable and the periodic check SHALL
-continue without presenting the fallback as a Git failure. A directory created
-under a watched directory for the first time SHALL be watched when the budget
-allows, while excluded directories stay unwatched. Only repositories a panel
-uses are watched,
+its common Git directory. Working-tree watching SHALL choose skipped
+directories from the repository's Git ignore rules when it is set up and when
+a directory first appears: it SHALL skip `.git`, common generated or dependency
+directory names, and directories whose untracked contents Git ignores when they
+contain no tracked files, while other directories containing tracked files
+remain watched even when an ignore pattern matches them. It SHALL bound how
+many directories it watches; when a repository exceeds that bound, live
+watching SHALL become unavailable and the periodic check SHALL continue without
+presenting the fallback as a Git failure. A directory created under a watched
+directory for the first time SHALL be watched when the current skip rules and
+the budget allow, while skipped directories stay unwatched. Only repositories a panel uses are watched,
 list-only repositories are not, and watching stops when the last panel using a
 repository closes or unloads. Subscriptions SHALL be keyed by Session label and
 panel identity, so releasing one SHALL not affect another Session label's
 subscription or a newer subscription, and a stale, unknown or foreign release
 SHALL do nothing.
+Once live watching is unavailable for a repository, the periodic check SHALL
+continue without repeating watcher setup, repository discovery or the same
+fallback warning on every check, and only a later subscription may attempt
+live watching again.
 Switching repositories SHALL replace the subscription without a stale release
 removing the new one, and a cancelled, superseded or disposed watch setup SHALL
 never reopen watchers. Polling the watch counters SHALL keep at most one read
@@ -54,7 +61,8 @@ failure code, plus repository-discovery notes; it SHALL omit command stdout,
 diffs, prompts, generated messages and other Sessions' rows. The AI Commit tab
 SHALL show generation request, route, prompt shape, timing and failure-code
 rows without diff text, prompts or generated messages. The Plugin tab SHALL
-show plugin-plumbing failures and warnings. Every entry SHALL carry one Session
+show plugin-plumbing failures and warnings, starting with one Session-scoped
+lifecycle row per plugin instance. Every entry SHALL carry one Session
 label: an event with no Session SHALL be discarded rather than stored, and a
 read or clear naming one Session SHALL select only entries carrying that label.
 This label scoping is a namespace, not caller authentication: a trusted local

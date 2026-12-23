@@ -40,9 +40,9 @@ not run as unverified.
   cross-module context, `:global` only for `.dshgg-root` and the host theme
   attribute, and `--dsw-*` host tokens. See [the style guide](docs/STYLE.md).
 - Never write a ref's `current` in a component or hook render body; commit
-  latest-value refs and generations in layout effects. Use the shared async
-  guards in `src/client/panel/hooks/guards.ts`, and keep menu triggers
-  keyboard-accessible.
+  latest-value refs and generations in layout effects. Panel reads, writes,
+  aborts and stale-answer checks belong to the read/write runtimes rather than
+  hooks; keep menu triggers keyboard-accessible.
 - Verify changed interactions in the existing Web GUI instead of starting
   another server. When a refresh shows stale behavior, inspect the authenticated
   `pluginEvents/follow` stream; `/plugins/events` returns 404 on DSH 0.3.0-rc.4.

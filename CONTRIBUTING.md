@@ -41,7 +41,7 @@ User-visible behavior belongs in the [project spec](.spec-driven-dev/dsh-git-sid
 - Keep `@deepseek-ai/schemastery` as the only runtime dependency, imported only by `src/host/config.ts`;
   do not rename `./client` or other entry points. Check `engines.dsh` and module-table limits before a
   client external.
-- Never write a ref's `current` in a component or hook render body; take async guards from `src/client/panel/hooks/guards.ts`.
+- Never write a ref's `current` in a component or hook render body; panel reads, writes, aborts and stale-answer checks belong to the read/write runtimes, not hooks.
 
 ## Tests
 The suite is deliberately small and local: `node:test` files run by `pnpm test` and `pnpm check`,

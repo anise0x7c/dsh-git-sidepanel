@@ -49,9 +49,27 @@ src/
     data/caller.ts                  only fetch layer (addressed RPC, abort/timeout)
     git/, menu/                     pure formatting/lists/trees/graph port; menu bus/anchor/actions
     host-file-icon.tsx, icons.tsx, toast/, settings/            guarded host primitives, icons, notice store, AI settings page
-    panel/GitPanel.tsx              Slot body; thin assembly over hooks and views
-    panel/hooks/, guards.ts         state/requests/live updates/menus/layout; shared async guards
-    panel/views/, commands/         surfaces and feature CSS modules; pure command tables/runner
+    panel/GitPanel.tsx              Slot body; mounts the store provider and the per-feature
+                                    binding providers around the narrow views
+    panel/panel-feature-context.tsx one narrow context/provider/hook per feature binding
+    panel/panel-model.ts            pure panel state tree, events, effects, selectors and the only
+                                    state transition; a single module
+    panel/panel-store.ts            three-method external store (getState, subscribe, dispatch)
+    panel/panel-store-context.tsx   PanelStoreProvider plus narrow selector and dispatch hooks
+    panel/panel-runtime.ts          store/runtime wiring, abort tracking, scope-checked dispatch
+    panel/panel-read-runtime.ts     discovery/status/history/live/branch/SCM-list/row-sync-state/
+                                    commit-details/commit-expansion/output-channel services owning
+                                    requests, AbortControllers, queues and output poll timers
+    panel/panel-write-runtime.ts    write effect execution, busy-lock bookkeeping, suggestion
+                                    timeout/abort and post-write branch refresh coordination
+    panel/hooks/                    narrow feature binding hooks (repository reads, changes,
+                                    branches, references, remote, cards, scm, picker, refresh,
+                                    detail/output/expansion) that select slices and dispatch intents,
+                                    bind browser lifecycle and hold UI/DOM transient state only;
+                                    no direct RPC or request bookkeeping
+    panel/views/, commands/         presentational surfaces and feature CSS modules; views read
+                                    narrow selectors and dispatch; pure command vocabulary and
+                                    host command-bus dispatch
     panel/*.ts                      pure rules: surfaces, split, scroll, autosize, change grouping,
                                     picker filter, repository tree, dialogs, preferences
     panel/{controls,rows,Section,FloatingPanel,menu-popover}.tsx    shared presentational primitives
@@ -62,6 +80,21 @@ test/
   git-rules.test.ts                 pure Git parsing and commit-graph rules
   host.test.ts                      main Host flows over the loopback route with real temporary Git repos
   safety.test.ts                    trust fence, identity scoping, Git isolation, redaction
+  panel-state.test.ts               store, pure panel transitions, busy lock, switch reset
+  panel-read-state.test.ts          discovery/status/history/live model and read-runtime lifecycle
+  panel-write-state.test.ts         write intent/result model, branch/reference writes, confirmation, suggestion and write runtime
+  panel-view-state.test.ts          selector identity and view intent events
+  panel-architecture.test.ts        static model/store/view/hook boundaries, hook-side RPC and
+                                    removed guards/factories/aggregate hooks, and narrow feature
+                                    binding contexts
+  panel-scm-lists.test.ts           Source Control menu lazy-list model transitions and
+                                    read-runtime dedup/abort/dispose lifecycle
+  panel-repository-sync.test.ts     repository-row sync-state slice, triggers, selected
+                                    override memory and read-runtime abort/stale-answer lifecycle
+  panel-card-reads.test.ts          commit-details selection/retry/folder/scope transitions,
+                                    commit-expansion file-list reads/abort/stale-answer lifecycle,
+                                    output-channel caching/polling/clear/abort lifecycle and card
+                                    hook boundaries
   support/{git-repo,host}.ts        temporary Git repositories and minimal loopback Host helpers
 ```
 
@@ -71,15 +104,111 @@ test/
   `src/shared/failure-text.ts` is a pure, Node/DOM-free runtime module bundled independently into each
   half (the Host supplies options, the browser uses defaults). Pure client modules (`git/format`,
   `git/list`, `git/tree`, `git/repository-tree`, `git/graph`, `menu/anchor`, `panel/split`, `panel/scroll`,
-  `panel/autosize`, `panel/change-*`, `panel/picker-filter`, `panel/repository-tree-state`, command tables,
-  dialog vocabularies) import no React, no `ctx` and no request layer.
-- Views render and dispatch; hooks own requests and state; only `data/caller.ts` calls `fetch`. The Host
-  validates untrusted request fields at the boundary instead of relying on TypeScript types.
+  `panel/autosize`, `panel/change-*`, `panel/picker-filter`, `panel/repository-tree-state`,
+  `panel/repository-sync`, command vocabulary, dialog vocabularies) import no React, no `ctx` and
+  no request layer.
+- `panel/panel-model.ts` is the only panel state and transition module: it owns the state tree,
+  events, pure transitions, effects and narrow selectors, and imports no React, request layer,
+  store, hooks, locale or timer. `panel/panel-store.ts` exposes only `getState`, `subscribe` and
+  `dispatch`; `panel-store-context.tsx` binds it to React through `useSyncExternalStore` with
+  `PanelStoreProvider`, `usePanelSelector` and `usePanelDispatch`.
+- `panel/panel-read-runtime.ts` and `panel/panel-write-runtime.ts` are the only execution sites
+  for panel async work: read RPCs, AbortControllers, promise queues, watch/status polling requests,
+  Output-channel timers, status/history refreshes, write commands, the suggestion timeout and
+  result scope checks (`repoKey`, `repoId`, `epoch`, request id, `operationId`). `panel-runtime.ts`
+  wires the store to both, routes effects, tracks controllers and dispatches results only for the
+  current scope; hooks bind browser lifecycle and dispatch intents to these services.
+- Views render from narrow selector hooks/`usePanelSelector` values and dispatch events; they never
+  import the read/write runtimes, aggregate feature hooks or call RPC. Each top-level view reads
+  domain state directly from the store with selectors and invokes only the narrow feature binding
+  contexts it consumes (`usePanelLayoutBinding`, `usePanelChangeActionsBinding`,
+  `useRepositoryReadsBinding`, and so on from `panel-feature-context.tsx`). No view receives a
+  composed runtime or `scm` bundle.
+- **Feature bindings:** `usePanelRuntime` calls each feature hook once for the mounted panel and
+  returns separate narrow bindings; `GitPanel` wraps the view subtree in one provider per feature
+  value. A binding value belongs to one feature and exposes only the state/callbacks its consumers
+  need; it never carries the whole `PanelState` or a cross-feature runtime object. Pure
+  selector/dispatch-driven bindings may be called directly by views; bindings with side effects or
+  browser-owned state (subscriptions, RPC/read lifecycles, focus origins, lazy list caches, the menu
+  command bus, layout/preference state and covering-card caches) stay singleton instances created at
+  the root so views cannot mount a second copy.
+- **State and request ownership:** every panel state slice — `repository`, `surfaces`,
+  `changes`, `suggestion`, `write`, `expansion`, `branches`, `scmLists`, `remote`,
+  `repositorySync`, `details`, `output`, `changeView`, `discovery`, `status`, `history` and
+  `live` — lives only in `panel-model.ts` and changes only through its pure transitions and
+  effects. Repository discovery/selection, status, history, live watch, surfaces, change actions,
+  branch list reads, picker checkout, commit-row reference writes, remote add/remove/publish and
+  remote-branch actions, SCM menu lazy lists/writes/confirmations/forms, commit-message
+  drafts/suggestions, repository-row sync states, commit details, commit expansion file lists and
+  the three output channels are all on this model path. The read runtime owns every read RPC,
+  AbortController, promise queue, deduplication, scope check and stale-answer drop, including
+  `commit-details` for both the details card and expanded inline commit rows (`read-commit-expansion`
+  / `cancel-commit-expansion` / `cancel-all-commit-expansions`, with files sorted by path and the
+  `truncated` flag and failure preserving the details semantics), `branches`, `tags`, `stashes`,
+  `remotes`, `repository-sync-states`, `status`, `history`, `reference` and `output` /
+  `clear-output`; the output-channel poll timer lives there too, while the watch/status
+  visibility-aware intervals in `useWatchPoll` and `useRepoStatus` remain browser lifecycle
+  scheduling that calls the runtime services. The write runtime owns command execution, the
+  shared busy lock, the suggestion timeout/abort and post-write refresh coordination.
+- Panel hooks contain no direct RPC (`call`, `repositoryCall`, `sessionCall`, `fetch`), no
+  AbortController, no request counter or read-result state mirror. They select existing slices
+  and dispatch model intents; remaining hook-owned state is browser/UI transient only: layout
+  open sections/split ratio and DOM refs (`usePanelLayout`, `useMenuCommands`, `useCommitActionMenu`),
+  focus origins and menu dismissal (`usePanelSurfaces`, `useRemoteActions`, `useScmDialog`,
+  `useCommitMenuActions`), change-view/view preference overlays (`useChangeView`, `usePanelViews`),
+  covering-surface animation and progress visibility (`useSurfacePresence`, `useMinimumVisible`),
+  failure-toast dedupe/retry generations (`usePanelFeedback`, `useFailureToasts`), the clone-path
+  edited flag (`useScmDialog`) and the pending repository-row selection action (`useRepositoryMenu`).
+  `useCommitExpansion` now only selects `expansion.expanded` and dispatches open/close/retry/clear
+  intents; the obsolete `panel/hooks/guards.ts` hook module is removed (the pure `panel/async-guard.ts`
+  remains for the settings page).
+- Only `data/caller.ts` calls `fetch`. The Host validates untrusted request fields at the boundary
+  instead of relying on TypeScript types.
 - The trust fence, body reader, Session resolution, failure text and request-signal
   scope stay leaves with optional reporters rather than importing the output module. DSH interfaces are
   local structural subsets of the installed API, not runtime imports; type-only view/hook contracts are fine.
 
 ## Data flow
+
+### Panel state loop
+
+Each mounted panel owns one store/runtime pair; `PanelStoreProvider` scopes it to its view subtree.
+Interactions and async completions travel one loop, and views observe its result through narrow
+selectors:
+
+1. **Event:** a view or controller adapter calls `store.dispatch(event)` (or the write runtime's
+   `request(event)` for a write intent). Hooks/adapters may also ask a read-runtime service to
+   start a read, and that service dispatches its start and result events through the store. Events
+   are plain data; the store is the only mutable owner of the state reference.
+2. **Pure transition:** `transitionPanel(state, event)` in `panel-model.ts` checks guards (busy
+   lock, repository key/epoch, request id, operation id) and either returns the same state or the
+   next state together with the effects it asks for. It performs no I/O and never reads React,
+   time or locale.
+3. **Commit and effects:** `createPanelStore` swaps the state synchronously only when it changed,
+   notifies subscribers, then hands effects to the runtime through `onEffects` while `dispatch`
+   returns the same `TransitionResult`.
+4. **Runtime execution:** `panel-runtime.ts` routes synchronous effects (`invalidate-stale` aborts
+   controllers from other generations; notices and watch warnings go to the read runtime). The
+   write runtime's `request` reads write effects from the transition result and runs primary
+   writes, follow-ups, suggestion timers/aborts and refresh effects; `panel-read-runtime.ts`
+   services own discovery/status/history/live RPCs, promise queues, polling timers and
+   AbortControllers. Both validate scope (`repoKey`, `epoch`, `operationId`, request id) and send
+   result events back into the store only while the scope is still current.
+5. **Result event:** the pure transition again accepts or rejects and decides follow-up effects
+   (releasing the busy lock, closing a prompt, refreshing status or history). Answers from
+   superseded requests, old generations or a disposed panel are dropped before dispatch.
+6. **Selector to view:** `usePanelSelector` (backed by `useSyncExternalStore` in
+   `hooks/usePanelStore.ts`) watches a selected slice or primitive; a committed change re-renders
+   only views whose selected value changed, and the view dispatches the next event. Selectors
+   return an existing state slice or a primitive, never a fresh object per call. DOM, focus,
+   scroll and input-only transient values stay outside the store.
+
+Hooks still bind browser-owned lifecycles to this loop — mount/visibility effects and the
+visibility-aware watch/status intervals that call runtime services, plus focus, layout, menu and
+preference UI state (see [Dependency direction](#dependency-direction)). They hold no request
+bookkeeping or read-result state copy; all of that stays in the model/runtime loop above.
+
+### Repository, status and interaction flow
 
 1. The keyed `sidebar.right.pane.tab` Slot supplies Session identity, translation, tab-info and
    context-menu hooks. The panel gets a Session-addressed caller for `/api/dsh-git-sidepanel/rpc`.
@@ -107,27 +236,59 @@ test/
    entry — reporting the repository unavailable at most once per selection — only when the root is
    actually absent from discovery.
 3. Each mounted panel draws a random `git-panel-<token>` identity, so tabs and remounts never collide.
-   `useLiveUpdates` subscribes the selected `repoId` to the Host watch registry, polls working-tree/index
-   and reference counters about every 700 ms while visible (at most one poll and its refresh in flight),
-   and falls back to the 5-second status check while watching is unavailable. Hiding, switching or
-   unmounting aborts pending polls; a rediscovered identity refreshes the subscription target and
-   unmount releases the current one.
-4. Status reads are serialized and report merge, rebase, cherry-pick or revert state. A full untracked
+   The runtime read service subscribes the selected `repoId` to the Host watch registry, polls
+   working-tree/index and reference counters about every 700 ms while visible (at most one poll and its
+   refresh in flight), classifies counter moves into the smallest refresh, and falls back to the
+   5-second status check while watching is unavailable. Hiding, switching or unmounting aborts pending
+   polls; a rediscovered identity refreshes the subscription target and unmount releases the current
+   one. Watch state and the counter baseline live in the panel store's `live` slice.
+   The Host watch registry skips common generated/dependency directory names as a safety net and
+   work-tree directories Git reports as ignored without tracked contents, rechecks a newly created
+   directory against the current rules, and bounds how many directories it watches.
+4. Status reads are serialized through the panel store's `status` slice and report merge, rebase,
+   cherry-pick or revert state. A full untracked
    listing over the output bound retries in collapsed-directory form and marks the payload so the UI can
    explain it; staging or discarding a collapsed directory stays safe and keeps ignored files. History
    loads 60 commits per page under a 600-commit total bound; reaching the end of the graph pane asks for
-   the next page. The client tags history by canonical repository root and identity, aborts superseded
-   reads and drops late answers on switches.
+   the next page. The client keeps history in the panel store's `history` slice scoped by repository
+   epoch and generation, owns its requests in the runtime service, aborts superseded reads and drops
+   late or old-generation answers on switches.
 5. The commit graph is a Code OSS `scmHistory.ts` port in `git/graph.ts`, covered by focused pure-rule
    tests in `test/git-rules.test.ts`. The full list draws one path layer per color and stroke width; rows
    carry nodes and expanded change-row padding. Commit metadata and files load lazily for the details
-   card and expanded commits.
+   card and expanded commits. Inline expansion keeps one request id per expanded commit in the
+   `expansion` slice: opening or retrying emits a scoped file-list read, collapsing/clearing/repository
+   switches abort it, and the read runtime sorts files by path, carries the `truncated` flag, keeps
+   failure semantics and drops answers from old epochs, request ids or closed entries.
 6. Change actions share one busy lock, confirmation, failure handling and post-write status refresh.
    Staging, unstaging and discarding send literal repository-relative `{ path, origPath? }` entries;
    `discard` also names `side: 'worktree' | 'index'`. Worktree discard restores tracked files from the
    index and removes only Git-verified untracked paths; index discard restores from `HEAD` without
    touching working files. Multi-entry discard validates everything first, continues past per-entry
    failures and reports partial completion.
+   Write intents and results are pure model events: the accepting transition takes the busy lock
+   atomically, closes or opens the prompt in the same transition, and emits scoped write effects
+   (`repoKey`, `epoch`, `operationId`). The write runtime executes those effects, validates results
+   against the current scope, awaits post-write status/history refreshes before releasing the lock, and
+   maps only the current prompt to its write. Commit-message drafts and suggestion request state live
+   in the panel store; the runtime owns the suggestion request timeout, abort controller and stale
+   answer rejection by repository generation and request id. Branch checkouts and commit-row
+   reference forms use the same write events and effects: the model chooses the command, notice,
+   branch cache reset or reload, and target reference prompt id; the write runtime validates the
+   scope and calls the read runtime's branch service to reset or reload the cached list, then
+   awaits status and history refreshes before releasing the lock. Source Control menu writes,
+   confirmations and forms use
+   the same events: the model maps each row to a write command, confirmation or prompt, decides
+   branch, upstream and rebase guards, clears the invoking menu, and asks the runtime for branch
+   cache invalidation and status/history refreshes. The shared remote variants (`fetch` and its
+   prune/all siblings, pull/pull-rebase/push/sync, targeted pull/push, tag pushes and checkout)
+   share the same write commands and scope checks rather than a hook-side command runner.
+   The Source Control menu's five lazy lists live in the panel store's `scmLists` slice. The
+   model starts a round on the Workspace or repository menu open edge and on a repository
+   identity refresh while the menu stays open, cancels it when the menu closes, and emits
+   scoped read effects; the read runtime runs one `branches` RPC for both branch lists plus
+   independent `tags`, `stashes` and `remotes` reads, aborts superseded rounds and drops stale
+   answers by `repoKey`, `repoId`, `epoch` and request id.
 7. Menus capture target values; actions travel through the menu bus guarded by Session id, panel id, busy
    state and repository generation. Panel dropdowns share `panel/menu-popover.tsx` (opening focus on
    the first available row, arrow/Home/End/type-ahead navigation, in-place group expansion, Escape
@@ -152,7 +313,11 @@ offers a choice or reports that none exists. Pull merges, Pull (Rebase) rebases,
 if its pull fails, and a failed network action still refreshes status so conflicts and partial refs
 appear. Row sync actions and divergence come from `repository-sync-states`: at most 64 `repoId`s and four
 concurrent probes per request, a names-only branch/upstream read, a five-second per-root cache
-invalidated by branch/remote/ref writes and a filesystem fingerprint.
+invalidated by branch/remote/ref writes and a filesystem fingerprint. The panel keeps those rows in
+the store's `repositorySync` slice: while the Repositories partition is shown, the visible list
+starts one batch read through the read runtime (the model invalidates and cancels when visibility or
+the list changes), success replaces the rows, failure keeps the requested identities' previous
+states, and the selected repository's live status and remotes are remembered as its override.
 
 ## Runtime contracts
 
@@ -228,7 +393,9 @@ from the bound `gitSidepanel` dictionaries.
 retained entry carries a Session label; entries without one are dropped. Git entries log redacted command
 lines, duration, exit code and the first stderr line (never stdout); commit entries log route, counts,
 timing and failures; plugin entries log a stage and reason code/size, never headers or bodies. Watcher
-failures are recorded once per subscribed Session with known repository paths replaced.
+failures are recorded once per subscribed Session with known repository paths replaced. A repository
+whose watcher is unavailable stays on the fallback state for its current subscriptions, so later polls
+do not repeat discovery, setup or warnings until the last subscription ends.
 
 **AI commit settings.** The Host exports the loader row's schemastery `Config`; `aiCommit` resolves to a
 stable reference read once per request, so saved changes reach the next request without reapplying. The
@@ -285,17 +452,41 @@ pnpm check        # typecheck, Biome, test:run, build --check (does not rebuild)
 pnpm test         # build, then the node:test suite
 ```
 
-- **Tests**: a small local `node:test` suite:
-  `test/git-rules.test.ts` for pure Git parsing and commit-graph rules, `test/host.test.ts` for the
-  main Host flows over the loopback RPC route with real temporary Git repositories, and
-  `test/safety.test.ts` for the trust fence, Session/repository identity scoping, Git process
-  isolation, option-shaped input, redaction and bounded failure text. `test/support/git-repo.ts`
-  and `test/support/host.ts` are the only shared helpers; tests clean up in `after()`. Keep test
+- **Tests**: a small local `node:test` suite, with no DOM or browser environment:
+  `test/git-rules.test.ts` covers pure Git parsing and commit-graph rules; `test/host.test.ts`
+  drives the main Host flows over the loopback RPC route with real temporary Git repositories;
+  `test/safety.test.ts` locks the trust fence, Session/repository identity scoping, Git process
+  isolation, option-shaped input, redaction and bounded failure text. Panel behavior is covered by
+  pure-model and in-process runtime tests: `test/panel-state.test.ts` covers the store surface,
+  pure transitions, the single busy lock, repository-switch resets, confirmation flow and runtime
+  scope/abort/disposal; `test/panel-read-state.test.ts` covers discovery/status/history/live and
+  branch-list model transitions and read-runtime queue, retry and stale-answer lifecycles;
+  `test/panel-write-state.test.ts` covers write intent/result transitions, commit decisions,
+  confirmations, branch checkout and reference-form decisions, suggestions and write-runtime
+  scope; `test/panel-view-state.test.ts` asserts
+  narrow selectors return the same slice or primitive for the same state and covers view intent
+  events; `test/panel-remote-state.test.ts`, `test/panel-scm-forms.test.ts` and
+  `test/panel-scm-commands.test.ts` cover remote reads/writes, Source Control forms and the
+  Source Control menu's guards, confirmations, inherited remote/checkout mappings and runtime
+  scope; `test/panel-scm-lists.test.ts` covers the Source Control menu lazy-list slice, its
+  open-edge/identity/reload triggers, cancellation, retries and read-runtime scope;
+  `test/panel-repository-sync.test.ts` covers repository-row sync states and the
+  read-runtime abort/stale-answer lifecycle; `test/panel-card-reads.test.ts` covers commit-details,
+  commit-expansion file-list reads (sorting, truncation, collapse/retry/switch/dispose abort,
+  stale-effect drops and hook boundaries) and output-channel read/poll/clear lifecycles;
+  `test/panel-architecture.test.ts` guards the pure model's imports and side-effect
+  freedom, the three-method store surface and slice identity contract, the removed
+  request/presentation factories, aggregate feature hooks and write adapters, GitPanel's import
+  boundary, the top-level views' narrow selectors/feature contexts without runtime/scm props,
+  the views' no-runtime/no-RPC boundary, and the hooks' no-direct-RPC/removed-guards boundary.
+  `test/support/git-repo.ts` and
+  `test/support/host.ts` are the only shared helpers; tests clean up in `after()`. Keep test
   doubles out of the main paths.
 - **Manual checks**: UI, live refresh, AI commit messages and browser appearance are checked by hand
   in an installed DSH when the interface or its interactions change, and before a release; they are
   not part of the fixed PR gate; the checklist includes first-open chunk requests, retry after a failed
-  chunk load and chunk-change reload verification. See the [manual checklist](../CONTRIBUTING.md#tests).
+  chunk load and chunk-change reload verification. Follow the
+  [manual checklist in CONTRIBUTING](../CONTRIBUTING.md#tests).
 - **CI**: `.github/workflows/check.yml` runs a frozen install, `pnpm build` and `pnpm check` in a
   single Ubuntu job on Node 24. Failures block the run.
 - **Release**: `prepublishOnly` runs `pnpm build && pnpm check`. Publishing is a manual `pnpm publish`
@@ -305,15 +496,68 @@ pnpm test         # build, then the node:test suite
 
 ## Adding code
 
+### Adding an interaction
+
+Move stateful panel behavior through the single store loop rather than adding local state to a view
+or request logic to a hook:
+
+1. **Add the event union:** extend `PanelEvent` in `panel-model.ts` with the intent or result event
+   and its typed fields.
+2. **Add the pure transition:** handle the event in the owning slice's transition. Check guards
+   first (busy lock, repository key/epoch, request id, operation id), return the unchanged state
+   when rejected, update only that slice when accepted, and return the effects the runtime must run.
+3. **Execute the effect in the runtime:** run it in `panel-read-runtime.ts` or
+   `panel-write-runtime.ts` (with `panel-runtime.ts` bookkeeping for abort tracking/scope). Carry
+   the scope (`repoKey`, `epoch`, request id and `operationId` when a write holds the lock), own the
+   RPC call, AbortController, timer and promise queue there, and validate the scope before
+   dispatching a result event.
+4. **Return the result event:** use the same ids. The pure transition accepts only current results
+   (dropping stale generation, request or operation answers) and atomically performs the follow-up
+   state change and effects, such as releasing the busy lock or refreshing status and history.
+5. **Bind the view narrowly:** read only the needed slice with `usePanelSelector`/a selector hook
+   and dispatch with `usePanelDispatch`, a surface binding or the feature's narrow context hook. If
+   the interaction needs a feature binding with side effects or browser-owned state, add that
+   binding once in `usePanelRuntime`, wrap it in its own provider in `GitPanel` and consume it
+   through `panel-feature-context.tsx`; never add a combined runtime/scm prop. Keep derived display
+   data (rows, trees, filtered lists) in `useMemo` over selected slices, not inside selectors.
+
+Boundaries:
+
+- **DOM, focus, scroll and input-only state do not enter the store.** Hover, focus origin and
+  restoration, scroll positions and input values that never cross views stay in refs, components
+  and hooks. The store holds model state transitions need (surfaces/prompts, selected repository,
+  drafts, busy lock, failures, cached read slices).
+- **Selectors return an existing slice or a primitive.** Never build a new array, object, map or
+  set per selector call, or `useSyncExternalStore` re-renders every time. There are currently no
+  selector functions that return new derived arrays; derive lists in hooks.
+- **Do not add parameter-bag hooks, aggregate feature hooks or a god store.** Add a small slice,
+  selector and transition plus a narrow controller. Feature providers hold one feature's value
+  only; never pass a whole `PanelState`/runtime or a cross-feature bundle. The public store remains
+  only `getState`, `subscribe` and `dispatch`.
+- **Keep the model pure.** `panel-model.ts` imports no React, caller, locale, timer, hook or store;
+  effects are data executed by the runtime. `data/caller.ts` remains the only `fetch` site, views
+  never import runtimes or call RPC, and visuals live in views.
+- **Do not reintroduce hook-side reads or state copies.** All panel read/write slices (including
+  commit details, commit expansion and output channels) run through the model/runtime loop; do not
+  copy a direct-caller pattern, AbortController, request counter or read-result mirror into hooks
+  or views. Add new work with the recipe above, and never reintroduce a hook-side write wrapper or
+  a busy/confirm ref mirror.
+
+Other conventions:
+
 - New pure rules get a focused test; graph changes keep the Code OSS graph rules covered in
-  `test/git-rules.test.ts`.
-- New state/request logic belongs in a hook; new rendering belongs in a view. Menu commands are entries
-  in `panel/commands/*` plus view rows, reusing the shared runner, guards, busy lock and notice path.
-- Take async guards from `panel/hooks/guards.ts`; keep an eye on errors, abort paths and stale-repository
-  answers.
-- Add a component stylesheet beside it and shared primitives under `src/client/styles/`; route feature
-  CSS through the owning chunk entry under `src/client/chunks/*` rather than the base index, and give a
-  new heavy surface a chunk entry plus lazy wrapper. Verify visual and loading changes by hand in an
-  installed DSH, including the chunk's first open and failure/retry states.
-- Extend shared DTOs and validate Host inputs before adding an RPC operation; run `pnpm build && pnpm check`,
-  plus the manual checklist when registration, menus or other interactions change.
+  `test/git-rules.test.ts`. Add a focused panel test for a new slice, transition, runtime path or
+  architecture boundary (`test/panel-*.test.ts`).
+- Menu commands are model events plus view rows; `panel/commands/*` holds only pure vocabulary
+  and notice keys, while the model owns guards, busy lock, notices and refresh effects.
+- Keep async scope checks, request counters and aborts in the read/write runtimes; hooks only
+  dispatch intents or call runtime services for browser lifecycle. Keep an eye on errors, abort
+  paths and stale-repository answers. `panel/async-guard.ts` stays a pure helper for the settings
+  page, not a hook-side async guard layer.
+- Add a component stylesheet beside it and shared primitives under `src/client/styles/`; route
+  feature CSS through the owning chunk entry under `src/client/chunks/*` rather than the base
+  index, and give a new heavy surface a chunk entry plus lazy wrapper. Verify visual and loading
+  changes by hand in an installed DSH, including the chunk's first open and failure/retry states.
+- Extend shared DTOs and validate Host inputs before adding an RPC operation; run
+  `pnpm build && pnpm check`, plus the manual checklist in
+  [CONTRIBUTING](../CONTRIBUTING.md#tests) when registration, menus or other interactions change.
