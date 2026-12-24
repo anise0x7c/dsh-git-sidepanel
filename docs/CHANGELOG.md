@@ -3,70 +3,36 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
-- Align file rows' status letter and inline actions with their change group
-  header's action grid.
-- Align repository row action buttons with the pane-level section header
-  action column.
-- Remove the separator line between repository blocks in a multi-repository
-  Workspace.
-- Keep the pinned headers in a multi-repository Workspace stacked as Workspace,
-  repository name and change group, and prevent nested headers or their menus
-  from painting over the headers above them in single- and multi-repository
-  Workspaces.
-- Reserve the scrollbar gutter on the plugin's scrolling surfaces so a
-  scrollbar appearing or disappearing no longer squeezes their content
-  sideways.
+## 1.8.0
+- Select several repositories at once in the Repositories list with Ctrl/Cmd or
+  Shift and manage them side by side in the Workspace, each with its own draft,
+  status, suggestion and change actions while the toolbar and commit graph
+  follow the active repository.
+- Collapse repository blocks from their titles in a multi-repository Workspace,
+  and indent repository rows, status notes, change groups, file rows and
+  commit-details folders with one shared 10-pixel step. Reveal indentation
+  guides on hover, scoped to the current nesting level, and give repository
+  disclosures a leading chevron slot. Show the missing-workspace reminder as a
+  hover warning icon beside the Repositories title instead of an inline note.
+- Keep pinned headers stacked in Workspace, repository and change-group order,
+  prevent nested headers or their menus from covering headers above them, and
+  remove the separator line between repository blocks.
+- Use compact section headers and a slimmer pane divider that highlights on
+  hover, drag or keyboard focus, inset pane-level sections consistently, and
+  reserve the scrollbar gutter on scrolling surfaces so content no longer
+  shifts when scrollbars appear.
+- Align file-row status letters and inline actions with their group header's
+  action columns, and repository row actions with the pane-level section header
+  column.
 - Stop showing a clean-workspace reminder when the working tree has no changes.
-- Use compact 22-pixel section headers and toggles with bold 13-pixel titles,
-  drop the header's fixed left gutter, inset pane-level sections by 6 pixels
-  vertically and 4 pixels horizontally without adding padding to nested
-  sections, remove the split's top padding and the graph's top gap; the pane
-  divider now takes a single pixel with no padding or margin and shows a
-  3-pixel highlight line on hover, drag or keyboard focus.
 - Resolve discovered repository roots and kinds through Git like Code OSS, so
-  unusable `.git` metadata is no longer listed and linked worktrees and
-  submodules are classified from Git's own metadata while candidate scanning
-  keeps its existing bounds.
-- Stop listing leftover submodule working trees whose module storage is no
-  longer backed by an active superproject or listed in the current
-  `.gitmodules`.
-- Select several repositories at once in the Repositories list with Ctrl/Cmd
-  or Shift and manage them side by side in the Workspace, each with its own
-  draft, status, suggestion and change actions, while the toolbar and commit
-  graph follow the active repository.
-- Collapse each repository block from its title in a multi-repository Workspace,
-  and indent repository headers, change groups and file rows as distinct
-  nesting levels, all using the same 10-pixel step.
-- Indent repository rows and status notes in the Repositories section with the
-  same nesting hierarchy as the Workspace.
-- Start first-level repository rows at the Workspace change-group header level,
-  with the disclosure chevron occupying the row's leading flow slot instead of
-  overlapping its indentation gap; nested repository guides align with each
-  ancestor's chevron, and rows without children omit the slot so their icon and
-  name start at the leading inset without extra space.
-- Show the missing-workspace repository reminder as a hover warning icon beside
-  the Repositories title instead of an inline note row.
-- Extend the repository-level Workspace guide through each repository's commit
-  box and commit button in a multi-repository Workspace, connecting it into the
-  change groups below.
-- Use one 10-pixel indentation step everywhere, without separate smaller or
-  larger steps for file rows, folders or nested repositories.
-- Keep the highlighted indentation guide inside the hovered row's current
-  scope, instead of lighting up every sibling folder or change group at the
-  same column.
-- Show continuous vertical indentation guide lines while the mouse pointer is
-  inside a Repositories section, Workspace repository block or commit-details
-  view; every guide in the section is revealed, the current nesting level of
-  the row under the pointer stays highlighted, and rows directly below a title
-  remain unmarked. Connected guide segments meet without overlapping paint so
-  the line keeps a uniform weight instead of thickening at row boundaries.
-- Restore breathing space above the Workspace header.
+  unusable `.git` metadata and stale submodule trees with no active superproject
+  or current `.gitmodules` entry are no longer listed, while linked worktrees
+  and submodules are classified from Git's metadata.
 - Keep the repository and branch picker in two side-by-side columns at every
   panel width and truncate its overflowing text with an ellipsis.
-- Show the complete commit subject and full hash in commit details, place the
-  hash after the author/time, list all branch and tag badges
-  below the message, and align the details content to the card's left edge.
+- Show the complete commit subject and full hash in commit details, with all
+  branch and tag badges below the message.
 - Simplify the sidebar DOM and stylesheet structure without changing its
   appearance or behavior.
 
