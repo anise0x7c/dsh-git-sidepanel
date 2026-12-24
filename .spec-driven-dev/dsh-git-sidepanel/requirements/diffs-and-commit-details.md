@@ -34,7 +34,19 @@ body, badges and file list below it SHALL align to the card's left edge without
 an extra indent.
 Unbranched folder chains join
 with `/`, subfolders precede files, and every folder starts expanded whenever
-details open. Activating a file row's selection control or its row surface
+details open. Each folder nesting level SHALL add the same 10-pixel step used
+elsewhere in the panel. Nested folder-tree rows SHALL show vertical indentation guide
+lines only while the mouse pointer is within the commit-details view; entering
+that section SHALL reveal every guide line inside it, marking every enclosing
+folder and running continuously through the rows that share that level.
+Connected guide segments SHALL meet without overlapping paint, keeping one
+weight across row boundaries.
+Root-level rows SHALL have no guide lines, only the current nesting level of
+the row under the pointer SHALL be highlighted more strongly than the other
+displayed lines, and that highlight SHALL stay within the hovered row's
+current parent-folder scope rather than repeating on sibling folders at the
+same column. The guide lines SHALL not intercept pointer input.
+Activating a file row's selection control or its row surface
 SHALL open that commit's diff. A commit with no changed files SHALL say so, a
 failed read SHALL offer retry, and a stale details request SHALL be reported
 instead of opening an empty view. The details card SHALL overlay the

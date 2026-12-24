@@ -25,6 +25,7 @@ import type { CommitFileRow, Failure, GraphReferences } from '../../types/domain
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
 import type { CommitSummaryPreview, LoadedCommitDetails } from '../hooks/useCommitDetails.ts'
+import { IndentGuidesProvider } from '../IndentGuides.tsx'
 import { renderFileTree } from '../rows.tsx'
 import classes from './CommitDetails.module.css'
 import { ReferenceBadge } from './graph/ReferenceBadge.tsx'
@@ -91,6 +92,7 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
   })
   const hasDetails = props.details !== null
   const files = props.files
+  const treeRef = React.useRef<HTMLDivElement | null>(null)
 
   let filesBody: React.ReactNode
   if (props.loading === true && !hasDetails) {
@@ -132,59 +134,61 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
   }
 
   return (
-    <div className={classes.commitView} data-commit={commit.oid ?? ''}>
-      <div className={cx(overlays.commitToolbar, classes.commitHeader)}>
-        <IconButton
-          label={t('commitDetails.back')}
-          title={t('commitDetails.back')}
-          onClick={props.onBack}
-        >
-          <ArrowLeftIcon size={14} />
-        </IconButton>
-        <span className={classes.commitTitle} title={subject}>
-          {subject}
-        </span>
-      </div>
-      <div className={classes.commitMeta}>
-        {author === '' ? null : <span key='author'>{author}</span>}
-        {author === '' ? null : (
-          <span key='dot' className={foundation.dot}>
-            {'\u00b7'}
-          </span>
-        )}
-        <span key='time'>{formatAgo(t, Number(commit.authoredAt) || 0)}</span>
-      </div>
-      {hash === '' ? null : (
-        <div className={classes.commitHashRow}>
-          <span className={classes.commitHash} title={hash}>
-            {hash}
+    <IndentGuidesProvider containerRef={treeRef}>
+      <div ref={treeRef} className={classes.commitView} data-commit={commit.oid ?? ''}>
+        <div className={cx(overlays.commitToolbar, classes.commitHeader)}>
+          <IconButton
+            label={t('commitDetails.back')}
+            title={t('commitDetails.back')}
+            onClick={props.onBack}
+          >
+            <ArrowLeftIcon size={14} />
+          </IconButton>
+          <span className={classes.commitTitle} title={subject}>
+            {subject}
           </span>
         </div>
-      )}
-      {body === '' ? null : <pre className={classes.commitBody}>{body}</pre>}
-      {badges.length === 0 ? null : (
-        <div className={classes.commitBadges}>
-          {badges.map((badge, index) => (
-            <ReferenceBadge
-              // biome-ignore lint/suspicious/noArrayIndexKey: the badge order is part of the key's identity.
-              key={`${badge.color}:${badge.icon}:${index}`}
-              badge={badge}
-            />
-          ))}
+        <div className={classes.commitMeta}>
+          {author === '' ? null : <span key='author'>{author}</span>}
+          {author === '' ? null : (
+            <span key='dot' className={foundation.dot}>
+              {'\u00b7'}
+            </span>
+          )}
+          <span key='time'>{formatAgo(t, Number(commit.authoredAt) || 0)}</span>
         </div>
-      )}
-      <div className={classes.commitFilesHeader}>
-        <span className={chrome.sectionTitle}>{t('commitDetails.files')}</span>
-        {files.length === 0 ? null : (
-          <span className={chrome.sectionCount}>{String(files.length)}</span>
+        {hash === '' ? null : (
+          <div className={classes.commitHashRow}>
+            <span className={classes.commitHash} title={hash}>
+              {hash}
+            </span>
+          </div>
         )}
-      </div>
-      {props.details?.truncated === true ? (
-        <div className={classes.commitNote}>
-          {t('commitDetails.truncated', { n: files.length })}
+        {body === '' ? null : <pre className={classes.commitBody}>{body}</pre>}
+        {badges.length === 0 ? null : (
+          <div className={classes.commitBadges}>
+            {badges.map((badge, index) => (
+              <ReferenceBadge
+                // biome-ignore lint/suspicious/noArrayIndexKey: the badge order is part of the key's identity.
+                key={`${badge.color}:${badge.icon}:${index}`}
+                badge={badge}
+              />
+            ))}
+          </div>
+        )}
+        <div className={classes.commitFilesHeader}>
+          <span className={chrome.sectionTitle}>{t('commitDetails.files')}</span>
+          {files.length === 0 ? null : (
+            <span className={chrome.sectionCount}>{String(files.length)}</span>
+          )}
         </div>
-      ) : null}
-      {filesBody}
-    </div>
+        {props.details?.truncated === true ? (
+          <div className={classes.commitNote}>
+            {t('commitDetails.truncated', { n: files.length })}
+          </div>
+        ) : null}
+        {filesBody}
+      </div>
+    </IndentGuidesProvider>
   )
 }

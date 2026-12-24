@@ -11,6 +11,10 @@ import type { MenuTarget, MenuTriggerFactory } from '../menu/trigger.ts'
 import chrome from '../styles/chrome.module.css'
 import { cx } from '../styles/cx.ts'
 import foundation from '../styles/foundation.module.css'
+import { IndentGuides, useIndentGuideHover } from './IndentGuides.tsx'
+
+const EMPTY_GUIDES: readonly number[] = []
+const EMPTY_GUIDE_SCOPES: readonly string[] = []
 
 /** Props of the collapsible section. */
 export interface SectionProps {
@@ -25,6 +29,15 @@ export interface SectionProps {
   readonly depth?: 0 | 1
   /** Extra left inset in pixels for a nested section header. */
   readonly indent?: number
+  /** Indentation guide line offsets relative to the header's left edge. */
+  readonly guides?: readonly number[]
+  /** Owning scope key for each guide column, parallel to `guides`. */
+  readonly guideScopes?: readonly string[]
+  /**
+   * Reach the last guided row, or a collapsed header, into the 2px gap before
+   * the next section so their guide lines join seamlessly.
+   */
+  readonly guideBridge?: boolean
   /** Whether the body is expanded. */
   readonly open: boolean
   /**
@@ -88,14 +101,23 @@ export function Section(props: SectionProps): React.ReactElement {
           'aria-haspopup': 'menu',
           title: props.menuHint,
         })
+  const guideScopes = props.guideScopes ?? EMPTY_GUIDE_SCOPES
+  const guideHover = useIndentGuideHover(props.guides ?? EMPTY_GUIDES, guideScopes)
   return (
     <section
       className={chrome.section}
       data-section={props.id}
       data-depth={String(depth)}
+      data-guide-bridge={props.guideBridge === true ? 'true' : undefined}
       aria-label={props.title}
     >
-      <div className={chrome.sectionHeader} data-section-header='' {...(menuProps ?? {})}>
+      <div
+        className={chrome.sectionHeader}
+        data-section-header=''
+        {...(menuProps ?? {})}
+        {...guideHover}
+      >
+        <IndentGuides columns={props.guides ?? []} scopes={guideScopes} />
         <button
           type='button'
           className={chrome.sectionToggle}

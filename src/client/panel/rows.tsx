@@ -14,9 +14,8 @@ import { cx } from '../styles/cx.ts'
 import foundation from '../styles/foundation.module.css'
 import type { LocaleBinder } from '../types/dsh.ts'
 import { IconButton } from './controls.tsx'
-
-/** Pixels one nesting level adds to a row's left inset. */
-export const ROW_INDENT = 14
+import { IndentGuides, useIndentGuideHover } from './IndentGuides.tsx'
+import { INDENT_STEP, ROW_BASE_INSET, rowGuideColumns } from './indent.ts'
 
 /** The fields a flat file row renders; working-tree and commit rows both fit. */
 export interface FileRowEntry {
@@ -67,6 +66,10 @@ export interface FileRowProps<Entry extends FileRowEntry = FileRowEntry> {
   readonly depth?: number
   /** Extra left inset in pixels for rows nested under a parent section. */
   readonly indent?: number
+  /** Nesting level of the enclosing hierarchy; zero for a bare folder tree. */
+  readonly guideLevel?: number
+  /** Owning scope key for each rendered guide column, outermost first. */
+  readonly guideScopes?: readonly string[]
   /** Whether to show the trailing dimmed directory; defaults to true. */
   readonly showDirectory?: boolean
 }
@@ -159,18 +162,23 @@ export function FileRow<Entry extends FileRowEntry>(
   const paddingLeft =
     props.indent === undefined && props.depth === undefined
       ? undefined
-      : `${6 + (props.indent ?? 0) + (props.depth ?? 0) * ROW_INDENT}px`
+      : `${ROW_BASE_INSET + (props.indent ?? 0) + (props.depth ?? 0) * INDENT_STEP}px`
+  const guideColumns = rowGuideColumns(props.guideLevel ?? 0, props.depth ?? 0)
+  const guideScopes = props.guideScopes ?? []
+  const guideHover = useIndentGuideHover(guideColumns, guideScopes)
   const label = `${props.t(statusKey(letter))} ${entry.path}${entry.untrackedDirectory === true ? '/' : ''}`
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the row surface is a pointer convenience; its selection button owns keyboard activation.
     // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation lives on the nested selection button.
     <div
-      className={cx(controls.row, controls.fileRow)}
+      className={cx(controls.row, controls.fileRow, controls.guideHost)}
       title={title}
       onClick={() => props.onOpen(entry)}
+      {...guideHover}
       {...rowMenuProps}
       {...(paddingLeft === undefined ? {} : { style: { paddingLeft } })}
     >
+      <IndentGuides columns={guideColumns} scopes={guideScopes} />
       <button
         type='button'
         className={controls.fileOpen}
@@ -226,6 +234,10 @@ export interface FileRowsContext<Entry extends FileRowEntry> {
   readonly menuTarget?: (entry: Entry) => MenuTarget
   /** Extra left inset shared by every row of this list. */
   readonly indent?: number
+  /** Nesting level of the enclosing hierarchy; zero for a bare folder tree. */
+  readonly guideLevel?: number
+  /** Owning scope key for each rendered guide column, outermost first. */
+  readonly guideScopes?: readonly string[]
 }
 
 /**
@@ -239,8 +251,10 @@ function fileRowElement<Entry extends FileRowEntry>(
   entry: Entry,
   context: FileRowsContext<Entry>,
   treeDepth?: number,
+  folderScopes: readonly string[] = [],
 ): React.ReactElement {
   const target = context.menuTarget === undefined ? undefined : context.menuTarget(entry)
+  const guideScopes = [...(context.guideScopes ?? []), ...folderScopes]
   return (
     <FileRow<Entry>
       key={`file:${entry.kind}:${entry.path}:${entry.x}:${entry.y}:${entry.letter ?? ''}`}
@@ -254,6 +268,8 @@ function fileRowElement<Entry extends FileRowEntry>(
       onUnstage={context.onUnstage}
       onDiscard={context.onDiscard}
       menuTrigger={context.menuTrigger}
+      guideLevel={context.guideLevel ?? 0}
+      guideScopes={guideScopes}
       {...(treeDepth === undefined ? {} : { depth: treeDepth, showDirectory: false })}
       {...(context.indent === undefined ? {} : { indent: context.indent })}
       {...(target === undefined ? {} : { menuTarget: target })}
@@ -286,18 +302,28 @@ export function FileFolderRow(props: {
   readonly onToggle: (path: string) => void
   /** Extra left inset in pixels for a tree nested under a parent section. */
   readonly indent?: number
+  /** Nesting level of the enclosing hierarchy; zero for a bare folder tree. */
+  readonly guideLevel?: number
+  /** Owning scope key for each rendered guide column, outermost first. */
+  readonly guideScopes?: readonly string[]
 }): React.ReactElement {
   const folder = props.folder
   const open = !folder.collapsed
+  const guideColumns = rowGuideColumns(props.guideLevel ?? 0, folder.depth)
+  const guideScopes = props.guideScopes ?? []
+  const guideHover = useIndentGuideHover(guideColumns, guideScopes)
   return (
     // biome-ignore lint/a11y/useSemanticElements: the folder row keeps the shared row layout.
     <div
-      className={cx(controls.row, controls.folderRow)}
+      className={cx(controls.row, controls.folderRow, controls.guideHost)}
       role='button'
       tabIndex={0}
       aria-expanded={open}
       title={folder.path}
-      style={{ paddingLeft: `${6 + (props.indent ?? 0) + folder.depth * ROW_INDENT}px` }}
+      style={{
+        paddingLeft: `${ROW_BASE_INSET + (props.indent ?? 0) + folder.depth * INDENT_STEP}px`,
+      }}
+      {...guideHover}
       onClick={() => props.onToggle(folder.path)}
       onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
@@ -305,6 +331,7 @@ export function FileFolderRow(props: {
         props.onToggle(folder.path)
       }}
     >
+      <IndentGuides columns={guideColumns} scopes={guideScopes} />
       <span className={controls.folderToggle}>
         <span className={foundation.chevron} data-open={open ? 'true' : 'false'}>
           <ChevronRightIcon size={12} />
@@ -331,16 +358,23 @@ export function renderFileTree<Entry extends FileRowEntry>(
   rows: readonly FileTreeRow<Entry>[],
   context: FileTreeContext<Entry>,
 ): React.ReactElement[] {
-  return rows.map((row) =>
-    row.type === 'folder' ? (
+  const folderPaths: string[] = []
+  return rows.map((row) => {
+    folderPaths.length = row.depth
+    const folderScopes = folderPaths.map((path) => `folder:${path}`)
+    if (row.type !== 'folder') {
+      return fileRowElement(row.entry, context, row.depth, folderScopes)
+    }
+    folderPaths[row.depth] = row.path
+    return (
       <FileFolderRow
         key={`folder:${row.path}`}
         folder={row}
         onToggle={context.onToggleFolder}
         {...(context.indent === undefined ? {} : { indent: context.indent })}
+        {...(context.guideLevel === undefined ? {} : { guideLevel: context.guideLevel })}
+        guideScopes={[...(context.guideScopes ?? []), ...folderScopes]}
       />
-    ) : (
-      fileRowElement(row.entry, context, row.depth)
-    ),
-  )
+    )
+  })
 }

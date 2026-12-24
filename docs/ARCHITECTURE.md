@@ -76,7 +76,7 @@ src/
     panel/*.ts                      pure rules: surfaces, split, scroll, autosize, change grouping,
                                     picker filter, repository tree, dialogs, preferences
                                     and `repository-selection.ts` multi-selection rules
-    panel/{controls,rows,Section,FloatingPanel,menu-popover}.tsx    shared presentational primitives
+    panel/{controls,rows,Section,IndentGuides,FloatingPanel,menu-popover}.tsx    shared presentational primitives
     diff/                           diff panel, pure line rendering, stylesheet
 scripts/
   build.ts, css-modules-plugin.ts  entry/chunk targets, chunk digest, watch/read-only check; Lightning CSS adapter

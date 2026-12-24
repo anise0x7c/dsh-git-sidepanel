@@ -21,7 +21,7 @@ import { visibleChangeGroups } from '../change-groups.ts'
 import type { CollapsedFolders } from '../change-view.ts'
 import { IconButton } from '../controls.tsx'
 import type { WorkspaceGroupLevel } from '../indent.ts'
-import { indentForLevel, indentForRow } from '../indent.ts'
+import { indentForLevel, indentForRow, sectionGuideColumns } from '../indent.ts'
 import { renderFileRows, renderFileTree } from '../rows.tsx'
 import { Section } from '../Section.tsx'
 
@@ -84,12 +84,18 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
   const t = props.t
   const headerIndent = indentForLevel(props.level)
   const fileIndent = indentForRow(props.level)
+  const headerGuides = sectionGuideColumns(props.level)
+  const sectionGuideScopes = props.level === 2 ? ['repository'] : []
   const sectionId = (mode: ChangeGroupMode): string =>
     props.sectionIdPrefix === undefined ? mode : `${props.sectionIdPrefix}:${mode}`
   const sectionOpen = (mode: ChangeGroupMode): boolean =>
     props.sectionIdPrefix === undefined
       ? props.openSections[mode] === true
       : props.openSections[sectionId(mode)] !== false
+  const headerGuideScopes = (mode: ChangeGroupMode): readonly string[] => {
+    const group = `section:${sectionId(mode)}`
+    return props.level === 2 ? ['repository', group] : [group]
+  }
   const sectionActions: Record<'merge' | 'staged' | 'changes', React.ReactNode> = {
     merge: null,
     staged:
@@ -161,6 +167,8 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
       menuTarget: (entry: ChangeRow) =>
         props.rowTarget('file', { section: mode, path: entry.path }),
       indent: fileIndent,
+      guideLevel: props.level,
+      guideScopes: headerGuideScopes(mode),
     }
     if (props.view === 'tree') {
       const tree = buildFileTree(rows, {
@@ -176,6 +184,7 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
   }
   const visible = visibleChangeGroups(props)
   const shows = (mode: ChangeGroupMode): boolean => visible.includes(mode)
+  const bridges = (mode: ChangeGroupMode): boolean => mode !== visible[visible.length - 1]
   return (
     <>
       {shows('merge') ? (
@@ -186,6 +195,9 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           indent={headerIndent}
           count={props.mergeRows.length}
           open={sectionOpen('merge')}
+          guides={headerGuides}
+          guideScopes={sectionGuideScopes}
+          guideBridge={bridges('merge')}
           retainBody={props.foldBodies}
           onToggle={() => props.onToggleSection(sectionId('merge'))}
           actions={sectionActions.merge}
@@ -204,6 +216,9 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           indent={headerIndent}
           count={props.stagedRows.length}
           open={sectionOpen('staged')}
+          guides={headerGuides}
+          guideScopes={sectionGuideScopes}
+          guideBridge={bridges('staged')}
           retainBody={props.foldBodies}
           onToggle={() => props.onToggleSection(sectionId('staged'))}
           actions={sectionActions.staged}
@@ -222,6 +237,9 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           indent={headerIndent}
           count={props.changedRows.length}
           open={sectionOpen('changes')}
+          guides={headerGuides}
+          guideScopes={sectionGuideScopes}
+          guideBridge={bridges('changes')}
           retainBody={props.foldBodies}
           onToggle={() => props.onToggleSection(sectionId('changes'))}
           actions={sectionActions.changes}

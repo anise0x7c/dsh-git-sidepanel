@@ -10,10 +10,20 @@ is the `engines.dsh` range in `package.json`.
   graph follow the active repository.
 - Collapse each repository block from its title in a multi-repository Workspace,
   and indent repository headers, change groups and file rows as distinct
-  nesting levels with a smaller step for file rows.
+  nesting levels, all using the same 10-pixel step.
 - Indent repository rows and status notes in the Repositories section with the
-  same nesting hierarchy as the Workspace, including the smaller file-row step
-  for child repositories.
+  same nesting hierarchy as the Workspace.
+- Use one 10-pixel indentation step everywhere, without separate smaller or
+  larger steps for file rows, folders or nested repositories.
+- Keep the highlighted indentation guide inside the hovered row's current
+  scope, instead of lighting up every sibling folder or change group at the
+  same column.
+- Show continuous vertical indentation guide lines while the mouse pointer is
+  inside a Repositories section, Workspace repository block or commit-details
+  view; every guide in the section is revealed, the current nesting level of
+  the row under the pointer stays highlighted, and rows directly below a title
+  remain unmarked. Connected guide segments meet without overlapping paint so
+  the line keeps a uniform weight instead of thickening at row boundaries.
 - Restore breathing gaps above the Workspace header and below the Commit graph
   header.
 - Keep the repository and branch picker in two side-by-side columns at every

@@ -22,7 +22,8 @@ import menus from '../../styles/menus.module.css'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
 import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
-import { repositoryNestingInset } from '../indent.ts'
+import { IndentGuides, useIndentGuideHover } from '../IndentGuides.tsx'
+import { repositoryGuideColumns, repositoryNestingInset } from '../indent.ts'
 import { MoreActionsMenu } from '../menu-popover.tsx'
 import type { SelectionModifier } from '../repository-selection.ts'
 import { repositoryParentId } from '../repository-tree-state.ts'
@@ -37,6 +38,8 @@ export interface RepositoryTreeRowProps {
   readonly row: RepositoryTreeRowModel
   /** Index of this row in the rendered depth-first list. */
   readonly index: number
+  /** Owning repository scope key for each rendered guide column, outermost first. */
+  readonly guideScopes: readonly string[]
   /** Every rendered row, used by arrow-key navigation. */
   readonly rows: readonly RepositoryTreeRowModel[]
   /** Whether the row is the selected repository. */
@@ -108,6 +111,8 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
   const { entry, depth, hasChildren, collapsed } = row
   const actionTabIndex = busy || !props.active ? -1 : 0
   const depthInset = repositoryNestingInset(depth)
+  const guideColumns = repositoryGuideColumns(depth, props.rowInset)
+  const guideHover = useIndentGuideHover(guideColumns, props.guideScopes)
   const icon =
     entry.kind === 'submodule' ? (
       <ArchiveIcon size={16} />
@@ -185,8 +190,9 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
     <li
       data-busy={busy ? 'true' : undefined}
       title={entry.root}
-      className={cx(controls.row, classes.repoRow)}
+      className={cx(controls.row, controls.guideHost, classes.repoRow)}
       data-depth={String(depth)}
+      {...guideHover}
       style={{
         paddingLeft: `${props.rowInset + depthInset}px`,
       }}
@@ -201,6 +207,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
         if (!busy) props.onToggleMenu(entry.repoId, true)
       }}
     >
+      <IndentGuides columns={guideColumns} scopes={props.guideScopes} />
       {hasChildren ? (
         <button
           type='button'

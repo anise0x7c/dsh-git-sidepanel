@@ -25,11 +25,24 @@ header, groups, section collapse state and actions stay independent:
 staging, unstaging, discarding, discarding all and opening a diff from a block
 SHALL target only that block's repository, and a write running for one
 repository SHALL disable change actions in the other blocks until it finishes.
-The Workspace SHALL indent each nesting level to the right. A single selected
-repository nests its change groups directly below the Workspace title, with
-file rows below their group; several selected repositories add each repository
-header as a level between the Workspace title and that repository's groups.
-File rows SHALL take a smaller indent step than the header levels above them.
+The Workspace SHALL indent each nesting level to the right by the same 10-pixel
+step, with no separate or smaller step for file rows or folders. A single
+selected repository nests its change groups directly below the Workspace
+title, with file rows one step below their group; several selected repositories
+add each repository header as a level between the Workspace title and that
+repository's groups.
+Nested rows and change-group headers SHALL show vertical indentation guide
+lines only while the mouse pointer is within the repository's Workspace block;
+entering that section SHALL reveal every guide line inside it, marking every
+enclosing level and running continuously through the rows that share that
+level. Connected guide segments SHALL meet without overlapping paint, keeping
+one weight across row boundaries. The layer directly below the Workspace title
+SHALL remain unmarked, and
+only the current nesting level of the row under the pointer SHALL be
+highlighted more strongly than the other displayed lines. That highlight SHALL
+stay within the current level's own scope — the row's parent folder, change
+group or repository — rather than repeating on sibling scopes at the same
+column. The guide lines SHALL not intercept pointer input.
 
 Every file row SHALL show the application's file-type icon for its path, the
 file name with its dimmed directory in the flat list, and a status letter for
@@ -192,4 +205,4 @@ path, never glob patterns or paths outside the repository.
 - **THEN** the single-repository tree nests Workspace title, change groups and
   file rows, the multi-repository tree nests Workspace title, repository header,
   change groups and file rows, and each deeper level starts further right with
-  file rows indented by a smaller step than header levels
+  the same 10-pixel step for every level, including file rows

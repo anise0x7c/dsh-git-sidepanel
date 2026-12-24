@@ -120,6 +120,15 @@
   top: 30px;
 }
 
+/* Nested change-group sections sit in the Workspace repository's 2px-gap
+ * rhythm. Their last guided row reaches into the gap so the line joins the
+ * next section's header without overlapping any row above it. A collapsed
+ * section has no last row, so its header makes the same bridge. */
+.section[data-guide-bridge="true"] > .sectionBody > :last-child,
+.section[data-guide-bridge="true"]:not(:has(> .sectionBody > *)) > .sectionHeader {
+  --dshgg-guide-bottom: -2px;
+}
+
 /* The nested groups stack with the pane's own 2px rhythm; the gap is
  * SECTION_GAP in split.ts. */
 .workspaceGroups {

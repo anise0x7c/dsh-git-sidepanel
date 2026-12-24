@@ -182,6 +182,38 @@
   outline-offset: -2px;
 }
 
+/* Indentation guide lines sit in the row's leading indentation space and run
+ * through every row sharing a column, so they read as continuous vertical
+ * lines while the pointer is inside the section. Adjacent rows meet at their
+ * shared edge instead of overlapping separate strokes, so the line keeps one
+ * weight across every row boundary. A section that sits in a 2px-gap rhythm
+ * lets its last row reach into that gap through --dshgg-guide-bottom. The
+ * current nesting level of the row under the pointer takes the stronger
+ * highlight. */
+.guideHost {
+  position: relative;
+  isolation: isolate;
+}
+
+.indentGuides {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.indentGuide {
+  position: absolute;
+  top: 0;
+  bottom: var(--dshgg-guide-bottom, 0px);
+  width: 1px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.indentGuideCurrent {
+  background: var(--dsw-alias-state-business-primary);
+}
+
 /* The row's own file-type glyph: a fixed square that never squeezes the name.
  * The application's icon paints itself, so this slot only supplies the fallback
  * color and the geometry. */

@@ -11,7 +11,8 @@ import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
-import { indentForLevel } from '../indent.ts'
+import { IndentGuidesProvider } from '../IndentGuides.tsx'
+import { indentForLevel, ROW_BASE_INSET } from '../indent.ts'
 import {
   rangeSelection,
   replaceSelection,
@@ -23,8 +24,6 @@ import { Section } from '../Section.tsx'
 import classes from './RepositoriesSection.module.css'
 import { RepositoryTreeRow } from './RepositoryTreeRow.tsx'
 
-/** Shared row horizontal padding before the section's nesting inset. */
-const REPO_ROW_BASE_INSET = 6
 /** Square side of the disclosure control, matching the shared row height. */
 const REPO_DISCLOSURE_SIZE = 22
 /** Gap between a disclosure control and the row's content. */
@@ -83,6 +82,7 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
   const [collapsedRoots, setCollapsedRoots] = React.useState<ReadonlySet<string>>(() => new Set())
   const [activeRepoId, setActiveRepoId] = React.useState<string | null>(props.selectedRepoId)
   const anchorRef = React.useRef<string | null>(null)
+  const viewRef = React.useRef<HTMLDivElement | null>(null)
   const selectedKeySet = new Set(props.selectedKeys)
   const rowRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
   const containsSession = props.repositories.some((entry) => entry.containsSession)
@@ -117,6 +117,13 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
       .map((entry) => entry.repoId),
   )
   const rows = buildRepositoryTree(props.repositories, { collapsed: collapsedRepoIds })
+  const repositoryScopes: (readonly string[])[] = []
+  const repositoryAncestors: string[] = []
+  for (const row of rows) {
+    repositoryAncestors.length = row.depth
+    repositoryScopes.push([...repositoryAncestors])
+    repositoryAncestors[row.depth] = `repository:${row.entry.repoId}`
+  }
   const activeKey =
     props.repositories.find((entry) => entry.repoId === props.selectedRepoId)?.root ?? null
   const activeId =
@@ -127,9 +134,9 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
         : (rows[0]?.entry.repoId ?? null)
   // Repository rows reserve the disclosure column and sit one header level
   // below the section title, matching a repository header in the Workspace.
-  const rowInset = REPO_ROW_BASE_INSET + indentForLevel(1) + REPO_DISCLOSURE_SIZE
+  const rowInset = ROW_BASE_INSET + indentForLevel(1) + REPO_DISCLOSURE_SIZE
   const disclosureInset = rowInset - REPO_DISCLOSURE_SIZE - REPO_DISCLOSURE_GAP
-  const noteIndent = REPO_ROW_BASE_INSET + indentForLevel(1)
+  const noteIndent = ROW_BASE_INSET + indentForLevel(1)
   const toggleCollapsed = (repoId: string): void => {
     const entry = props.repositories.find((candidate) => candidate.repoId === repoId)
     if (entry === undefined) return
@@ -168,74 +175,82 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
     props.onSelection(next.repoKeys, next.activeKey)
   }
   return (
-    <div
-      className={props.visible ? classes.repositoriesView : classes.repositoriesHidden}
-      {...(props.visible ? {} : { 'aria-hidden': 'true' })}
-      {...(props.visible ? {} : { 'data-view-hidden': 'true' })}
-    >
-      <Section
-        id='repositories'
-        title={t('sections.repositories')}
-        open={props.open}
-        count={props.repositories.length}
-        onToggle={props.onToggle}
+    <IndentGuidesProvider containerRef={viewRef}>
+      <div
+        ref={viewRef}
+        className={props.visible ? classes.repositoriesView : classes.repositoriesHidden}
+        {...(props.visible ? {} : { 'aria-hidden': 'true' })}
+        {...(props.visible ? {} : { 'data-view-hidden': 'true' })}
       >
-        <div className={classes.repoBody}>
-          {props.failure === null ? null : (
-            <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
-              {errorText(t, props.failure)}{' '}
-              <button type='button' className={controls.linkBtn} onClick={props.onRetry}>
-                {t('retry')}
-              </button>
-            </div>
-          )}
-          {props.loading && props.repositories.length === 0 && props.failure === null ? (
-            <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
-              {t('repositories.loading')}
-            </div>
-          ) : null}
-          {props.repositories.length > 0 && !containsSession ? (
-            <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
-              {t('repositories.discovered', { n: props.repositories.length })}
-            </div>
-          ) : null}
-          {props.truncated ? (
-            <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
-              {t('repositories.truncated')}
-            </div>
-          ) : null}
-          {props.repositories.length === 0 ? null : (
-            /* biome-ignore lint/a11y/noRedundantRoles: Safari drops implicit list semantics when list-style is none. */
-            <ul className={classes.list} role='list' aria-label={t('sections.repositories')}>
-              {rows.map((row, index) => (
-                <RepositoryTreeRow
-                  key={row.entry.repoId}
-                  t={t}
-                  row={row}
-                  index={index}
-                  rows={rows}
-                  selected={row.entry.repoId === props.selectedRepoId}
-                  checked={selectedKeySet.has(row.entry.root)}
-                  active={row.entry.repoId === activeId}
-                  busy={props.busy}
-                  rowInset={rowInset}
-                  disclosureInset={disclosureInset}
-                  syncState={props.syncActions.get(row.entry.repoId)}
-                  menuOpen={props.menuOpen}
-                  menuContent={props.menuContent}
-                  onSelect={selectRows}
-                  onSync={props.onSync}
-                  onToggleMenu={props.onToggleMenu}
-                  onToggleCollapsed={toggleCollapsed}
-                  onActivate={setActiveRepoId}
-                  onMoveActive={moveActive}
-                  registerRow={registerRow}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
-      </Section>
-    </div>
+        <Section
+          id='repositories'
+          title={t('sections.repositories')}
+          open={props.open}
+          count={props.repositories.length}
+          onToggle={props.onToggle}
+        >
+          <div className={classes.repoBody}>
+            {props.failure === null ? null : (
+              <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
+                {errorText(t, props.failure)}{' '}
+                <button type='button' className={controls.linkBtn} onClick={props.onRetry}>
+                  {t('retry')}
+                </button>
+              </div>
+            )}
+            {props.loading && props.repositories.length === 0 && props.failure === null ? (
+              <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
+                {t('repositories.loading')}
+              </div>
+            ) : null}
+            {props.repositories.length > 0 && !containsSession ? (
+              <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
+                {t('repositories.discovered', { n: props.repositories.length })}
+              </div>
+            ) : null}
+            {props.truncated ? (
+              <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
+                {t('repositories.truncated')}
+              </div>
+            ) : null}
+            {props.repositories.length === 0 ? null : (
+              <ul
+                className={classes.list}
+                // biome-ignore lint/a11y/noRedundantRoles: Safari drops implicit list semantics when list-style is none.
+                role='list'
+                aria-label={t('sections.repositories')}
+              >
+                {rows.map((row, index) => (
+                  <RepositoryTreeRow
+                    key={row.entry.repoId}
+                    t={t}
+                    row={row}
+                    index={index}
+                    guideScopes={repositoryScopes[index] ?? []}
+                    rows={rows}
+                    selected={row.entry.repoId === props.selectedRepoId}
+                    checked={selectedKeySet.has(row.entry.root)}
+                    active={row.entry.repoId === activeId}
+                    busy={props.busy}
+                    rowInset={rowInset}
+                    disclosureInset={disclosureInset}
+                    syncState={props.syncActions.get(row.entry.repoId)}
+                    menuOpen={props.menuOpen}
+                    menuContent={props.menuContent}
+                    onSelect={selectRows}
+                    onSync={props.onSync}
+                    onToggleMenu={props.onToggleMenu}
+                    onToggleCollapsed={toggleCollapsed}
+                    onActivate={setActiveRepoId}
+                    onMoveActive={moveActive}
+                    registerRow={registerRow}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        </Section>
+      </div>
+    </IndentGuidesProvider>
   )
 }

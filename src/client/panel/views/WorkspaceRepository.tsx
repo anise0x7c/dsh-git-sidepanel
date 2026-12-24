@@ -24,6 +24,7 @@ import { changeGroupSectionPrefix } from '../change-groups.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import type { ChangeViewState } from '../hooks/useChangeView.ts'
 import type { WorkspaceRepositoryView } from '../hooks/useRepositoryView.ts'
+import { IndentGuidesProvider } from '../IndentGuides.tsx'
 import { indentForLevel, workspaceGroupLevel } from '../indent.ts'
 import { ChangeGroups } from './ChangeGroups.tsx'
 import { CommitBox } from './CommitBox.tsx'
@@ -118,112 +119,115 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
   const repositoryOpen = !props.showHeader || props.openSections[sectionId] !== false
   const groupLevel = workspaceGroupLevel(props.showHeader)
   const contentIndent = indentForLevel(groupLevel)
-  const repositoryHeaderIndent = indentForLevel(1)
   const bodyId = React.useId()
+  const sectionRef = React.useRef<HTMLElement | null>(null)
   return (
-    <section
-      className={classes.repository}
-      data-workspace-repository={view.key}
-      aria-label={view.name}
-    >
-      {props.showHeader ? (
-        <div className={classes.repositoryHeader}>
-          <button
-            type='button'
-            className={classes.repositoryToggle}
-            style={{ paddingLeft: `${6 + repositoryHeaderIndent}px` }}
-            aria-expanded={repositoryOpen}
-            aria-controls={bodyId}
-            onClick={() => props.onToggleSection(sectionId)}
-          >
-            <span className={foundation.chevron} data-open={repositoryOpen ? 'true' : 'false'}>
-              <ChevronRightIcon size={12} />
-            </span>
-            <span className={classes.repositoryIcon} aria-hidden='true'>
-              {view.isActive ? <RepoSelectedIcon size={16} /> : <RepoIcon size={16} />}
-            </span>
-            <span className={classes.repositoryName}>{view.name}</span>
-            {label === '' ? null : <span className={classes.repositoryBranch}>{label}</span>}
-          </button>
-        </div>
-      ) : null}
-      <div id={bodyId} className={classes.repositoryBody} hidden={!repositoryOpen}>
-        <div className={classes.repositoryCommit} style={{ paddingLeft: `${contentIndent}px` }}>
-          <CommitBox
-            t={t}
-            message={view.message}
-            hint={t(groups.stagedRows.length > 0 ? 'commit.hint' : 'commit.hintNone')}
-            placeholder={t('commit.placeholder', { branch: label })}
-            busy={view.busy}
-            locked={locked}
-            menuOpen={props.commitMenuOpen}
-            {...(props.commitMenuOpen && props.commitMenuWrapRef !== undefined
-              ? { menuWrapRef: props.commitMenuWrapRef }
-              : {})}
-            {...(props.commitMenuOpen && props.commitMenuTriggerRef !== undefined
-              ? { menuTriggerRef: props.commitMenuTriggerRef }
-              : {})}
-            onToggleMenu={() => actions.toggleCommitMenu(view.key)}
-            onChoose={(mode) => actions.requestCommit(view.key, mode)}
-            syncCount={view.isActive ? props.activeSync.syncCount : 0}
-            onSync={props.activeSync.onSync}
-            canPush={view.isActive ? props.activeSync.canPush : view.repo?.upstream != null}
-            canSuggest={props.canSuggest}
-            suggesting={view.suggesting}
-            onChange={(text) => actions.setMessage(view.key, text)}
-            onSuggest={() => actions.suggest(view.key)}
-            onStopSuggest={() => actions.stopSuggest(view.key)}
-          />
-        </div>
-        {view.status?.untrackedCollapsed === true ? (
-          <div className={states.note} style={{ paddingLeft: `${6 + contentIndent}px` }}>
-            {t('workspace.untrackedCollapsed')}
-          </div>
-        ) : null}
-        {!view.isActive && view.failure !== null && !view.loading ? (
-          <div className={states.note} style={{ paddingLeft: `${6 + contentIndent}px` }}>
-            {errorText(t, view.failure)}{' '}
+    <IndentGuidesProvider containerRef={sectionRef}>
+      <section
+        ref={sectionRef}
+        className={classes.repository}
+        data-workspace-repository={view.key}
+        aria-label={view.name}
+      >
+        {props.showHeader ? (
+          <div className={classes.repositoryHeader}>
             <button
               type='button'
-              className={controls.linkBtn}
-              onClick={() => actions.reload(view.key)}
+              className={classes.repositoryToggle}
+              style={{ paddingLeft: `${6 + indentForLevel(1)}px` }}
+              aria-expanded={repositoryOpen}
+              aria-controls={bodyId}
+              onClick={() => props.onToggleSection(sectionId)}
             >
-              {t('retry')}
+              <span className={foundation.chevron} data-open={repositoryOpen ? 'true' : 'false'}>
+                <ChevronRightIcon size={12} />
+              </span>
+              <span className={classes.repositoryIcon} aria-hidden='true'>
+                {view.isActive ? <RepoSelectedIcon size={16} /> : <RepoIcon size={16} />}
+              </span>
+              <span className={classes.repositoryName}>{view.name}</span>
+              {label === '' ? null : <span className={classes.repositoryBranch}>{label}</span>}
             </button>
           </div>
         ) : null}
-        <ChangeGroups
-          t={t}
-          mergeRows={groups.mergeRows}
-          stagedRows={groups.stagedRows}
-          changedRows={groups.changedRows}
-          view={changeView.view}
-          sort={changeView.sort}
-          collapsedFolders={changeView.collapsedFolders}
-          onToggleFolder={changeView.toggleFolder}
-          openSections={props.openSections}
-          foldBodies={props.foldBodies}
-          busy={view.busy !== null || locked}
-          canAct={canAct}
-          onToggleSection={props.onToggleSection}
-          onStage={(entries) => actions.stage(view.key, entries)}
-          onUnstage={(entries) => actions.unstage(view.key, entries)}
-          onOpenDiff={(entry, mode) => actions.openDiff(view.key, entry, mode)}
-          onDiscard={(entry) => actions.discard(view.key, entry)}
-          onDiscardAll={() => actions.discardAll(view.key, groups.changedRows)}
-          menuTrigger={props.menuTrigger}
-          sectionTarget={props.sectionTarget}
-          rowTarget={props.rowTarget}
-          sectionIdPrefix={sectionId}
-          level={groupLevel}
-        />
-        {view.clean ? (
-          <div className={states.clean} style={{ paddingLeft: `${12 + contentIndent}px` }}>
-            <span className={states.cleanTitle}>{t('clean.title')}</span>
-            <span className={states.cleanDesc}>{t('clean.desc')}</span>
+        <div id={bodyId} className={classes.repositoryBody} hidden={!repositoryOpen}>
+          <div className={classes.repositoryCommit} style={{ paddingLeft: `${contentIndent}px` }}>
+            <CommitBox
+              t={t}
+              message={view.message}
+              hint={t(groups.stagedRows.length > 0 ? 'commit.hint' : 'commit.hintNone')}
+              placeholder={t('commit.placeholder', { branch: label })}
+              busy={view.busy}
+              locked={locked}
+              menuOpen={props.commitMenuOpen}
+              {...(props.commitMenuOpen && props.commitMenuWrapRef !== undefined
+                ? { menuWrapRef: props.commitMenuWrapRef }
+                : {})}
+              {...(props.commitMenuOpen && props.commitMenuTriggerRef !== undefined
+                ? { menuTriggerRef: props.commitMenuTriggerRef }
+                : {})}
+              onToggleMenu={() => actions.toggleCommitMenu(view.key)}
+              onChoose={(mode) => actions.requestCommit(view.key, mode)}
+              syncCount={view.isActive ? props.activeSync.syncCount : 0}
+              onSync={props.activeSync.onSync}
+              canPush={view.isActive ? props.activeSync.canPush : view.repo?.upstream != null}
+              canSuggest={props.canSuggest}
+              suggesting={view.suggesting}
+              onChange={(text) => actions.setMessage(view.key, text)}
+              onSuggest={() => actions.suggest(view.key)}
+              onStopSuggest={() => actions.stopSuggest(view.key)}
+            />
           </div>
-        ) : null}
-      </div>
-    </section>
+          {view.status?.untrackedCollapsed === true ? (
+            <div className={states.note} style={{ paddingLeft: `${6 + contentIndent}px` }}>
+              {t('workspace.untrackedCollapsed')}
+            </div>
+          ) : null}
+          {!view.isActive && view.failure !== null && !view.loading ? (
+            <div className={states.note} style={{ paddingLeft: `${6 + contentIndent}px` }}>
+              {errorText(t, view.failure)}{' '}
+              <button
+                type='button'
+                className={controls.linkBtn}
+                onClick={() => actions.reload(view.key)}
+              >
+                {t('retry')}
+              </button>
+            </div>
+          ) : null}
+          <ChangeGroups
+            t={t}
+            mergeRows={groups.mergeRows}
+            stagedRows={groups.stagedRows}
+            changedRows={groups.changedRows}
+            view={changeView.view}
+            sort={changeView.sort}
+            collapsedFolders={changeView.collapsedFolders}
+            onToggleFolder={changeView.toggleFolder}
+            openSections={props.openSections}
+            foldBodies={props.foldBodies}
+            busy={view.busy !== null || locked}
+            canAct={canAct}
+            onToggleSection={props.onToggleSection}
+            onStage={(entries) => actions.stage(view.key, entries)}
+            onUnstage={(entries) => actions.unstage(view.key, entries)}
+            onOpenDiff={(entry, mode) => actions.openDiff(view.key, entry, mode)}
+            onDiscard={(entry) => actions.discard(view.key, entry)}
+            onDiscardAll={() => actions.discardAll(view.key, groups.changedRows)}
+            menuTrigger={props.menuTrigger}
+            sectionTarget={props.sectionTarget}
+            rowTarget={props.rowTarget}
+            sectionIdPrefix={sectionId}
+            level={groupLevel}
+          />
+          {view.clean ? (
+            <div className={states.clean} style={{ paddingLeft: `${12 + contentIndent}px` }}>
+              <span className={states.cleanTitle}>{t('clean.title')}</span>
+              <span className={states.cleanDesc}>{t('clean.desc')}</span>
+            </div>
+          ) : null}
+        </div>
+      </section>
+    </IndentGuidesProvider>
   )
 }
