@@ -25,15 +25,14 @@ with a draggable and keyboard-adjustable divider and usable minimum pane
 heights. Collapsing a pane SHALL fold it to its header or headers while
 freeing its space for the other pane; the divider stays visible but inert
 until the pane expands, and the previous split and scroll positions return.
-Opening commit details SHALL overlay the split without resizing or unmounting
-either pane. Section headers SHALL stay pinned while their section scrolls,
-with at most one nested group header pinned beneath the Workspace header,
-painted opaquely over rows while keeping their controls usable. Hovering a
-row or section header SHALL highlight the whole surface, and controls inside
-it SHALL add a nested highlight; disabled controls and non-interactive status
-rows stay flat. A visible gap SHALL separate the Workspace header from the
-partition above it, and graph content SHALL start below a visible gap under
-the Commit graph header.
+Hovering, dragging or keyboard-focusing the divider SHALL highlight it without
+moving either pane. Opening commit details SHALL overlay the split without
+resizing or unmounting either pane. Section headers SHALL stay pinned while
+their section scrolls, with at most one nested group header pinned beneath the
+Workspace header, painted opaquely over rows while keeping their controls
+usable. Hovering a row or section header SHALL highlight the whole surface,
+and controls inside it SHALL add a nested highlight; disabled controls and
+non-interactive status rows stay flat.
 
 The commit message input SHALL grow with its wrapped content up to a bounded
 height and then scroll, follow width changes, and offer no manual resize

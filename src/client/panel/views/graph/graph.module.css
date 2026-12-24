@@ -40,12 +40,10 @@
   position: relative;
 }
 
-/* Keep the first commit row clear of the pinned section header. */
 .graphContent {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding-top: 6px;
 }
 
 .graphLayer {

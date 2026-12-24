@@ -161,9 +161,7 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
                 'data-disabled': 'true',
                 tabIndex: -1,
               })}
-        >
-          <span className={chrome.splitterLine} />
-        </div>
+        />
       ) : null}
       <div
         className={cx(

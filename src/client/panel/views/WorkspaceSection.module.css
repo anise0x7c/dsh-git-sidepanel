@@ -55,7 +55,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  padding: 4px 2px 0;
+  padding: 2px 2px 0 0;
 }
 
 .repositoryToggle {
@@ -64,7 +64,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 26px;
+  height: 22px;
   /* 6px base inset plus one nesting step (INDENT_STEP in indent.ts). */
   padding: 0 4px 0 16px;
   color: var(--dsw-alias-label-primary);

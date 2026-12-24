@@ -1,8 +1,8 @@
 /**
  * Horizontal nesting shared by the panel's tree-like sections: the Workspace
- * change tree and the Repositories partition. A section header sits at the
- * pane's base inset; every nesting level — repository, section header, file
- * row or folder — adds the same step.
+ * change tree and the Repositories partition. A section's padding positions
+ * its header; repository, file and folder rows add the shared nesting step,
+ * and guide columns mirror the levels.
  */
 
 /** Pixels every nesting level adds to a header, file row or folder. */
@@ -11,8 +11,8 @@ export const INDENT_STEP = 10
 /** Shared left inset of compact rows before their nesting inset. */
 export const ROW_BASE_INSET = 6
 
-/** Horizontal inset a section header adds before its nesting indent. */
-export const SECTION_HEADER_BASE_INSET = 8
+/** Fixed inset shared by the row and guide layout before nesting. */
+export const SECTION_HEADER_BASE_INSET = 6
 
 /** Header levels a change group can sit at inside the Workspace. */
 export type WorkspaceGroupLevel = 1 | 2
@@ -47,8 +47,8 @@ export function repositoryNestingInset(depth: number): number {
 
 /**
  * Left padding of one repository row, including its leading disclosure slot.
- * A top-level repository starts at the level-one header inset so its
- * disclosure control lines up with a Workspace change-group header.
+ * A top-level repository starts with the shared base inset plus one nesting
+ * step.
  * @param depth - zero-based nesting depth in the repository tree.
  * @returns pixels added to the row's left padding.
  */

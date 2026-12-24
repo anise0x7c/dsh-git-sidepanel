@@ -17,7 +17,13 @@ export const MAX_SPLIT_RATIO = 0.8
 export const SPLIT_STEP = 0.05
 
 /** Height of one section header; must match the section stylesheet. */
-export const SECTION_HEADER_HEIGHT = 30
+export const SECTION_HEADER_HEIGHT = 22
+
+/** Padding on every side of one section; must match the section stylesheet. */
+export const SECTION_PADDING = 4
+
+/** Height of one collapsed section, including its vertical padding. */
+export const COLLAPSED_SECTION_HEIGHT = SECTION_HEADER_HEIGHT + 2 * SECTION_PADDING
 
 /** Gap between stacked sections; must match the pane stylesheet. */
 export const SECTION_GAP = 2
@@ -106,22 +112,24 @@ export function allSectionsCollapsed(
 /**
  * Height a pane needs for a stack of collapsed section headers.
  * @param sections - number of headers the pane shows.
- * @returns the combined header height, including the gaps between headers.
+ * @returns the combined collapsed section height, including vertical padding
+ *   and the gaps between sections.
  */
 export function collapsedSectionHeight(sections: number): number {
   if (!Number.isFinite(sections) || sections <= 0) return 0
   const count = Math.floor(sections)
-  return count * SECTION_HEADER_HEIGHT + (count - 1) * SECTION_GAP
+  return count * COLLAPSED_SECTION_HEIGHT + (count - 1) * SECTION_GAP
 }
 
 /**
  * Height the workspace pane needs when it keeps its Workspace header and the
  * headers of every nested change group it renders.
  * @param groups - number of nested group headers below the Workspace header.
- * @returns the Workspace header plus the collapsed group-header stack.
+ * @returns the collapsed Workspace section plus the collapsed group-header
+ *   stack.
  */
 export function workspaceHeadersHeight(groups: number): number {
-  return SECTION_HEADER_HEIGHT + collapsedSectionHeight(groups)
+  return COLLAPSED_SECTION_HEIGHT + collapsedSectionHeight(groups)
 }
 
 /**
@@ -147,14 +155,14 @@ export function splitSizing(options: SplitSizingOptions): SplitSizing {
     // way. The basis stays the ratio so expanding animates from the same split.
     return {
       workspace: { flex: `1 1 ${percent}` },
-      graph: { flex: `0 0 ${SECTION_HEADER_HEIGHT}px` },
+      graph: { flex: `0 0 ${COLLAPSED_SECTION_HEIGHT}px` },
       dividerEnabled: false,
       workspaceFolded: options.workspaceCollapsed || groupsFolded,
     }
   }
   if (options.workspaceCollapsed) {
     return {
-      workspace: { flex: `0 0 ${SECTION_HEADER_HEIGHT}px` },
+      workspace: { flex: `0 0 ${COLLAPSED_SECTION_HEIGHT}px` },
       graph: { flex: '1 1 0px' },
       dividerEnabled: false,
       workspaceFolded: true,

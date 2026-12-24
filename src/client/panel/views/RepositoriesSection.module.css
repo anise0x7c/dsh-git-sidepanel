@@ -1,12 +1,12 @@
 /*
  * Repository picker shown above the Workspace and Commit graph partitions
  * inside the panel's content stage, so the details and output cards cover it
- * with the rest of that content. It sits outside the split's scrolling panes,
- * so this module repeats their inset around the notes and list. The shared row
- * primitive supplies the row layout, and the shared file-row classes supply the
- * icon slot and typography; this module adds only the bounded scrolling list,
- * the disclosure controls, the selected repository icon tone and the disabled
- * row treatment.
+ * with the rest of that content. Its root spans the full stage width; the
+ * section header, notes and shared rows own their inline spacing. The shared
+ * row primitive supplies the row layout, and the shared file-row classes
+ * supply the icon slot and typography; this module adds only the bounded
+ * scrolling list, the disclosure controls, the selected repository icon tone
+ * and the disabled row treatment.
  */
 
 .repositoriesView {
@@ -14,7 +14,6 @@
   flex: none;
   flex-direction: column;
   min-height: 0;
-  padding: 6px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l3);
 }
 
@@ -26,13 +25,11 @@
   overflow: hidden;
   visibility: hidden;
   pointer-events: none;
-  padding: 0 6px;
 }
 
-/* The wrapper above supplies the scrolling panes' outer inset to the header
- * and row boxes, the gap above the header and the divider below the section;
- * the body keeps the panes' 2-pixel rhythm and lets the notes add the same
- * 6-pixel inset they have inside a pane. */
+/* The body keeps the panes' 2-pixel rhythm; notes and repository rows add
+ * their own inline inset, and the divider below belongs to the full-width
+ * section root. */
 .repoBody {
   display: flex;
   flex: none;

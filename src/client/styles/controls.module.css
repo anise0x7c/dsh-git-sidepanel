@@ -68,7 +68,7 @@
   }
 }
 
-/* Section and row action strips fill their 30px header or 22px row. */
+/* Section and row action strips fill their 22px header or row. */
 .rowAction {
   width: 22px;
   height: 22px;
@@ -76,14 +76,14 @@
 }
 
 [data-section-actions] .iconBtn {
-  width: 30px;
-  height: 30px;
-  padding: 5px;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
 }
 
 [data-section-actions] .iconBtn svg {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
 /* The file row's 22px control keeps that full hit box; its 2px border and 2px

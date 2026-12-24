@@ -6,10 +6,10 @@
  * Every color, border, surface and focus ring comes from the host's `--dsw-*`
  * theme tokens, and text uses the host's `--dsw-font-*` scale, so the panel
  * follows light and dark themes and any user font setting exactly like DSH's
- * own sidebar surfaces. Sizes follow the host's sidebar conventions: 28px list
- * rows, 30px section headers, 0.5px hairlines, 8px inline inset, `--radius-*`.
- * The commit graph is the one exception: it reproduces Code OSS's Source
- * Control Graph, including its `scmGraph.*` palette and 22px rows.
+ * own sidebar surfaces. Sizes follow the host's sidebar conventions: 22px
+ * rows and section headers, 0.5px hairlines, per-component inline insets and
+ * `--radius-*`. The commit graph is the one exception: it reproduces Code
+ * OSS's Source Control Graph, including its `scmGraph.*` palette and 22px rows.
  */
 
 /* The panel root is deliberately global: it is the mount point the host slot
@@ -87,14 +87,15 @@
   min-height: 0;
 }
 
-/* The one scroll frame every section body, pane and overlay card uses. */
+/* The one scroll frame every section body, pane and overlay card uses. Pane
+ * sections span its full width, so headers and rows own their inline insets. */
 .scroll {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 2px;
   min-height: 0;
-  padding: 0 6px 10px;
+  padding: 0 0 10px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
