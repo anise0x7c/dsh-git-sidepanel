@@ -16,14 +16,15 @@
   padding: 6px 4px;
 }
 
-/* The section's padding insets the header on all sides; once scrolling reaches
- * the pane's top edge the header pins there. Its containing block is that one
- * section, so a header can never outlive it: the next section's header takes
- * the edge as the previous one leaves, and only one header is ever pinned. The
- * pinned header is opaque, so its own surface covers every row that slides
- * beneath it; nothing can show above it. The header owns the opaque pane
- * surface itself, because a stacking context paints its own background below
- * its negative-z-index children. Square corners keep that surface covering the
+/* The section's padding insets the header on all sides; a pane-level header
+ * pins at that resting offset and covers the strip above it, so it never
+ * shifts upward by the padding first. Its containing block is that one section,
+ * so a header can never outlive it: the next section's header takes the edge
+ * as the previous one leaves, and only one header is ever pinned. The pinned
+ * header is opaque, so its own surface covers every row that slides beneath
+ * it; nothing can show above it. The header owns the opaque pane surface
+ * itself, because a stacking context paints its own background below its
+ * negative-z-index children. Square corners keep that surface covering the
  * rows up to the edges. */
 .sectionHeader {
   position: sticky;
@@ -111,6 +112,26 @@
   z-index: 2;
 }
 
+/* Pane-level headers rest 6px below the pane edge because of the section's
+ * vertical padding. Pin them at that same offset and paint the strip above
+ * them with the header surface, so scrolling neither moves the header nor
+ * shows rows above it. The mask follows the floating tab's layer-2 paint. */
+.section[data-depth="0"] > .sectionHeader {
+  top: 6px;
+}
+
+.section[data-depth="0"] > .sectionHeader::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 0;
+  left: 0;
+  z-index: -1;
+  height: 6px;
+  background: inherit;
+  pointer-events: none;
+}
+
 .sectionBody {
   display: flex;
   flex-direction: column;
@@ -118,9 +139,9 @@
 
 /* A nested change group's header rests and pins directly below the Workspace
  * header instead of at the pane's top edge. The offset is the Workspace
- * header's height, SECTION_HEADER_HEIGHT in split.ts. */
+ * header's top inset (6px) plus its height, SECTION_HEADER_HEIGHT in split.ts. */
 .section[data-depth="1"] > .sectionHeader {
-  top: 22px;
+  top: 28px;
 }
 
 /* Nested change groups already sit inside a pane-level section. They add no

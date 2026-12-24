@@ -42,9 +42,11 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
 - Each pane-level section root carries 6-pixel vertical and 4-pixel horizontal
   padding, while the split container has no padding. Nested change-group
   sections add no padding and carry their nesting inside the section toggle, so
-  section insets never accumulate per level. Section headers and toggles use
-  the 22px row height and a bold 13px title, while rows and notes keep their
-  own inline inset. Row and guide geometry uses a shared 10-pixel nesting step.
+  section insets never accumulate per level. Pane-level headers pin at their
+  6-pixel top inset and mask the strip above them, so they do not shift before
+  sticking. Section headers and toggles use the 22px row height and a bold 13px
+  title, while rows and notes keep their own inline inset. Row and guide
+  geometry uses a shared 10-pixel nesting step.
 - The pane divider consumes one pixel in layout and carries no padding or
   margin; an out-of-flow hit area preserves its pointer target, and its
   3-pixel hover highlight paints as an overlay so panes do not move.
