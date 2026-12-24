@@ -44,7 +44,7 @@ honored by motion and progress indicators.
 
 The Workspace pane SHALL stack one repository block per selected repository in
 repository-list order, separated without hiding the single-repository block's
-branch summary or clean state. Each block's commit message input grows and
+branch summary or commit box. Each block's commit message input grows and
 scrolls independently, and each repository's change-group sections keep their
 own collapse state while a multi-repository header can fold its whole block and
 the pane itself folds to its header; the pinned group-header rule applies to

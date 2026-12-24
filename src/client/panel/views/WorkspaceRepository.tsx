@@ -1,6 +1,6 @@
 /**
  * One selected repository's Workspace block: its commit box, staged and
- * unstaged change groups, clean note and optional repository header. Every
+ * unstaged change groups and optional repository header. Every
  * callback is bound to this repository's canonical root so a commit, stage,
  * unstage, discard or suggestion applies to this repository only.
  */
@@ -147,7 +147,7 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
   const showsGroups = visibleChangeGroups(groups).length > 0
   const guidedAfter = (index: number): boolean => {
     if (!props.showHeader) return false
-    const following = [showsUntrackedNote, showsFailureNote, showsGroups, view.clean]
+    const following = [showsUntrackedNote, showsFailureNote, showsGroups]
     return following.slice(index).some((shown) => shown)
   }
   const bodyId = React.useId()
@@ -265,17 +265,6 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
             sectionIdPrefix={sectionId}
             level={groupLevel}
           />
-          {view.clean ? (
-            <GuidedBlock
-              columns={repositoryGuides}
-              scopes={repositoryGuideScopes}
-              bridge={false}
-              className={cx(states.clean, classes.repositoryClean)}
-            >
-              <span className={states.cleanTitle}>{t('clean.title')}</span>
-              <span className={states.cleanDesc}>{t('clean.desc')}</span>
-            </GuidedBlock>
-          ) : null}
         </div>
       </section>
     </IndentGuidesProvider>

@@ -409,8 +409,6 @@ export const en = {
   'status.untracked': 'Untracked',
   'status.conflict': 'Conflicted',
   'status.typeChanged': 'Type changed',
-  'clean.title': 'No changes',
-  'clean.desc': 'The working tree is clean.',
   'workspace.untrackedCollapsed':
     'Untracked folders are collapsed because the full change list is too large to read. Stage a folder to add its files, or discard the untracked files inside it.',
   'error.title': 'Git failed',

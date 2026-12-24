@@ -2,7 +2,7 @@
  * The three change groups — merge conflicts, staged files, unstaged changes —
  * as path-sorted file lists or folder trees, with their section actions. They
  * render as nested groups inside the Workspace section; the workspace view owns
- * the surrounding section and the clean-workspace text.
+ * the surrounding section and commit area.
  */
 
 import * as React from 'react'

@@ -1,7 +1,7 @@
 /*
- * Empty, clean and note states shared by the panel body, the commit graph and
- * the output card. A state is informational; it never paints the row skin or
- * takes a pointer gesture.
+ * Empty and note states shared by the panel body, the commit graph and the
+ * output card. A state is informational; it never paints the row skin or takes
+ * a pointer gesture.
  */
 
 .state {
@@ -43,25 +43,6 @@
 
 .note {
   padding: 4px 6px 8px;
-  color: var(--dsw-alias-label-tertiary);
-  font: var(--dsw-font-xxs-12);
-}
-
-.clean {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 20px 12px;
-  text-align: center;
-}
-
-.cleanTitle {
-  color: var(--dsw-alias-label-primary);
-  font: var(--dsw-font-xs-strong-13);
-}
-
-.cleanDesc {
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxs-12);
 }

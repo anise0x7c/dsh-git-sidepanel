@@ -396,8 +396,6 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'status.untracked': '未跟踪',
   'status.conflict': '有冲突',
   'status.typeChanged': '类型已更改',
-  'clean.title': '没有更改',
-  'clean.desc': '工作区是干净的。',
   'workspace.untrackedCollapsed':
     '由于完整的更改列表过大，未跟踪的文件夹已折叠显示。可暂存整个文件夹，或放弃其中的未跟踪文件。',
   'error.title': 'Git 操作失败',

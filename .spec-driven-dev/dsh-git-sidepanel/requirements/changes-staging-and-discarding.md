@@ -14,8 +14,8 @@ affect every group and file sibling, and leave tree folders name-ordered.
 When several repositories are selected, the Workspace SHALL present one block
 per selected repository in repository-list order. Each block SHALL show that
 repository's own merge, staged and unstaged groups, untracked-collapsed note,
-loading failure with retry and clean-workspace note, with at most one active
-write running across the panel. When more than one repository is selected, each
+and loading failure with retry, with at most one active write running across
+the panel. When more than one repository is selected, each
 block SHALL show a header with the repository name and its branch, detached or
 unborn label, and activating that header SHALL collapse or expand that block's
 commit box, change groups and notes without affecting other blocks; a single
@@ -96,9 +96,9 @@ SHALL remove it from the staged state without deleting or changing the working
 file, and never happens implicitly when an unstaged row is discarded. Discarding
 all SHALL apply each confirmed item's own semantics, continue past an item that
 fails, report the failure, refresh the change list, and keep completed items
-completed; cancelling runs nothing. A clean repository SHALL show localized
-clean-workspace text inside the expanded Workspace section, with no icon and no
-empty groups.
+completed; cancelling runs nothing. A clean repository SHALL show no empty
+change groups and no clean-workspace reminder inside the expanded Workspace
+section.
 
 The context command for a working-change file SHALL add one root-anchored
 literal rule to the repository's `.gitignore`, avoid duplicate rules, make an
@@ -188,7 +188,7 @@ path, never glob patterns or paths outside the repository.
 
 - **GIVEN** two repositories are selected and a write is running for the first
 - **WHEN** the user views the second repository's block
-- **THEN** its groups and clean note stay rendered, while its commit and change
+- **THEN** its workspace content stays rendered, while its commit and change
   actions are unavailable until the write finishes
 
 #### Scenario: Collapse one repository block
