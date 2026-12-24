@@ -90,9 +90,11 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
   } else {
     body = props.lines.map((entry) => (
       <div key={entry.seq} className={classes.outputLine} data-level={entry.level}>
-        <span className={classes.outputTime}>{formatLogTimestamp(entry.at)}</span>
-        <span className={classes.outputTag}>{`[${entry.level}]`}</span>
-        <span className={classes.outputScope}>{`[${entry.scope}]`}</span>
+        <span className={classes.outputMeta}>
+          <span className={classes.outputTime}>{formatLogTimestamp(entry.at)}</span>
+          <span className={classes.outputTag}>{`[${entry.level}]`}</span>
+          <span className={classes.outputScope}>{`[${entry.scope}]`}</span>
+        </span>
         <span className={classes.outputMessage}>{entry.message}</span>
       </div>
     ))

@@ -88,6 +88,9 @@ absolute repository paths, with a known repository path in failure text
 redacted; failure text SHALL also be bounded and redact URL userinfo,
 credential-like query parameters and other absolute paths. Each channel SHALL
 be bounded per Session and clear independently.
+Each log row SHALL put its timestamp, level and scope on one line and its
+message on the next line across the full content width, so narrow cards wrap
+long messages less.
 
 The output card SHALL poll only the visible channel while open and visible,
 scroll to the newest entry, offer Refresh and Clear for the visible tab, and

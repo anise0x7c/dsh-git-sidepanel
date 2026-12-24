@@ -81,32 +81,39 @@
 }
 
 .outputLine {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
+  display: block;
   padding: 0 2px;
+}
+
+.outputLine + .outputLine {
+  margin-top: 4px;
+}
+
+.outputMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .outputTime {
-  flex: none;
   color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
 .outputTag {
-  flex: none;
   color: var(--dsw-alias-label-secondary);
 }
 
 .outputScope {
-  flex: none;
   color: var(--dsw-alias-label-tertiary);
 }
 
 .outputMessage {
-  flex: 1 1 auto;
+  display: block;
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
