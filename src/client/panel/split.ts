@@ -19,10 +19,11 @@ export const SPLIT_STEP = 0.05
 /** Height of one section header; must match the section stylesheet. */
 export const SECTION_HEADER_HEIGHT = 22
 
-/** Padding on every side of one section; must match the section stylesheet. */
+/** Padding of one pane-level section on every side; nested sections add none.
+ * Must match the section stylesheet. */
 export const SECTION_PADDING = 4
 
-/** Height of one collapsed section, including its vertical padding. */
+/** Height of one collapsed pane-level section, including its vertical padding. */
 export const COLLAPSED_SECTION_HEIGHT = SECTION_HEADER_HEIGHT + 2 * SECTION_PADDING
 
 /** Gap between stacked sections; must match the pane stylesheet. */
@@ -110,15 +111,15 @@ export function allSectionsCollapsed(
 }
 
 /**
- * Height a pane needs for a stack of collapsed section headers.
+ * Height a pane needs for a stack of collapsed nested group headers. Nested
+ * sections add no padding, so each contributes only its header.
  * @param sections - number of headers the pane shows.
- * @returns the combined collapsed section height, including vertical padding
- *   and the gaps between sections.
+ * @returns the combined header height and the gaps between headers.
  */
 export function collapsedSectionHeight(sections: number): number {
   if (!Number.isFinite(sections) || sections <= 0) return 0
   const count = Math.floor(sections)
-  return count * COLLAPSED_SECTION_HEIGHT + (count - 1) * SECTION_GAP
+  return count * SECTION_HEADER_HEIGHT + (count - 1) * SECTION_GAP
 }
 
 /**

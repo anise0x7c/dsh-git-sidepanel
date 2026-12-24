@@ -39,10 +39,12 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
   padding, hover surface and focus ring; feature rows add content or graph
   geometry with `cx`. A row's selectable content uses `.rowButton` inside the
   row; buttons compose `.btn` / `.iconBtn` / `.btnPrimary`.
-- Each section root carries 4-pixel padding on all four sides, while the split
-  container has no padding. Section headers and toggles use the 22px row height
-  and a bold 13px title, while rows and notes keep their own inline inset. Row
-  and guide geometry uses a shared 10-pixel nesting step.
+- Each pane-level section root carries 4-pixel padding on all four sides, while
+  the split container has no padding. Nested change-group sections add no
+  padding and carry their nesting inside the section toggle, so section insets
+  never accumulate per level. Section headers and toggles use the 22px row
+  height and a bold 13px title, while rows and notes keep their own inline
+  inset. Row and guide geometry uses a shared 10-pixel nesting step.
 - The pane divider consumes one pixel in layout and carries no padding or
   margin; an out-of-flow hit area preserves its pointer target, and its
   3-pixel hover highlight paints as an overlay so panes do not move.

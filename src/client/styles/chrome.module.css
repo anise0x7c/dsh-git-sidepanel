@@ -11,8 +11,8 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  /* The four-sided inset separates sections; split.ts includes its vertical
-   * part in folded-pane heights. */
+  /* Pane-level sections carry the four-sided inset that separates them;
+   * split.ts includes its vertical part in folded-pane heights. */
   padding: 4px;
 }
 
@@ -63,8 +63,9 @@
 /* The toggle spans most of the header but is not marked a second time: it keeps
  * only the header's own hover surface, so hovering the title reads as hovering
  * the header rather than as a control inside it. The header's action controls
- * still add their own highlight above that surface. Nested headers pass their
- * Workspace level through the section's indent prop. */
+ * still add their own highlight above that surface. A nested header adds its
+ * Workspace level through the section's indent prop; pane-level headers leave
+ * only the 6-pixel leading inset. */
 .sectionToggle {
   display: flex;
   flex: 1;
@@ -72,6 +73,7 @@
   gap: 6px;
   min-width: 0;
   height: 22px;
+  padding: 0 0 0 calc(6px + var(--dshgg-section-indent, 0px));
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-xs-strong-13);
   font-weight: 600;
@@ -121,15 +123,20 @@
   top: 22px;
 }
 
+/* Nested change groups already sit inside a pane-level section. They add no
+ * padding of their own, so neither the shared nesting grid nor the guide line
+ * rhythm breaks; the gap between groups and the toggle indent supply spacing. */
+.section[data-depth="1"] {
+  padding: 0;
+}
+
 /* Nested change-group sections sit in the Workspace repository's 2px-gap
- * rhythm, with 4px of padding around each section. Their last guided row
- * reaches through the bottom padding, the gap and the next section's top
- * padding so the line joins the next header without overlapping any row above
- * it. A collapsed section has no last row, so its header makes the same
- * bridge. */
+ * rhythm and add no padding. Their last guided row reaches into the gap so the
+ * line joins the next header without overlapping any row above it. A collapsed
+ * section has no last row, so its header makes the same bridge. */
 .section[data-guide-bridge="true"] > .sectionBody > :last-child,
 .section[data-guide-bridge="true"]:not(:has(> .sectionBody > *)) > .sectionHeader {
-  --dshgg-guide-bottom: -10px;
+  --dshgg-guide-bottom: -2px;
 }
 
 /* The nested groups stack with the pane's own 2px rhythm; the gap is
