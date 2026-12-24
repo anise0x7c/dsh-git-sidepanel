@@ -52,7 +52,14 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
   the header above them. The repository header owns the opaque pane surface,
   following the floating tab's layer-2 paint. Section headers and toggles use
   the 22px row height and a bold 13px title, while rows and notes keep their
-  own inline inset. Row and guide geometry uses a shared 10-pixel nesting step.
+  own inline inset. Repository rows drop their trailing inset so their action
+  column shares the pane-level headers' trailing column above the same
+  reserved scrollbar gutter. Row and guide geometry uses a shared 10-pixel
+  nesting step.
+- A change group's header and file rows share one 22-pixel trailing action
+  grid: the row's status letter takes the menu trigger's column and its inline
+  actions take the group-action columns above it. Rows outside a change group,
+  such as commit-details files, keep the shared row's trailing inset.
 - The pane divider consumes one pixel in layout and carries no padding or
   margin; an out-of-flow hit area preserves its pointer target, and its
   3-pixel hover highlight paints as an overlay so panes do not move.

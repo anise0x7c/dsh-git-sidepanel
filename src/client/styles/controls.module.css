@@ -381,3 +381,20 @@
 .fileRow:focus-within .fileActions {
   opacity: 1;
 }
+
+/* A change group's header and file rows share one trailing action grid. The
+ * status letter occupies the header menu's 22px column, and the inline
+ * controls sit immediately before it under the group's actions. The negative
+ * margin cancels the row gap before the status column while keeping the row's
+ * breathing room after the file name. */
+[data-section] .fileRow {
+  padding-right: 0;
+}
+
+[data-section] .fileRow .fileActions {
+  margin-right: -6px;
+}
+
+[data-section] .fileRow .status {
+  width: 22px;
+}

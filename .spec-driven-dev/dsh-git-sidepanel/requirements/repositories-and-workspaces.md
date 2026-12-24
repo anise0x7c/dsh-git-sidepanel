@@ -111,10 +111,11 @@ Branch otherwise. A row's Sync action SHALL show the same up-arrow and
 down-arrow indicators with that repository's ahead and behind counts, omitting
 zero counts; list-only rows use the Host's counts while the selected row
 follows its live status. Activating a row action on another repository SHALL
-select that repository first. While a write runs, row selection controls and
-row actions SHALL be unavailable, while each disclosure SHALL stay available
-and keyboard-reachable so collapsing or expanding a subtree runs no Git and
-changes no selection.
+select that repository first. A repository row's trailing actions SHALL align
+with the action controls of the pane-level section headers. While a write
+runs, row selection controls and row actions SHALL be unavailable, while each
+disclosure SHALL stay available and keyboard-reachable so collapsing or
+expanding a subtree runs no Git and changes no selection.
 A row's adaptive action and divergence SHALL reflect branch, upstream and
 remote configuration changes made in the panel or by Git, while opening or
 refreshing the Repositories partition SHALL keep those row actions current

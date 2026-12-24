@@ -50,8 +50,10 @@ column. The guide lines SHALL not intercept pointer input.
 Every file row SHALL show the application's file-type icon for its path, the
 file name with its dimmed directory in the flat list, and a status letter for
 added, modified, deleted, renamed, untracked or conflicted state pinned to the
-row's trailing edge; when the application has no icon set, the plugin's document
-icon is used.
+row's trailing edge. Within a change group, the status letter SHALL occupy the
+same trailing column as the group header's menu trigger, and the row's inline
+actions SHALL sit in the columns of the group header's actions; when the
+application has no icon set, the plugin's document icon is used.
 Each file row SHALL expose one selection control carrying the row's
 status-and-path accessible name and opening the diff, with inline stage,
 unstage and discard controls as separate sibling controls that keep their own

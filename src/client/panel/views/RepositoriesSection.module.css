@@ -80,6 +80,13 @@
   border: none;
 }
 
+/* The list already reserves the same scrollbar gutter as the pane-level
+ * headers. Drop the shared row's trailing inset so each row's menu and sync
+ * controls line up with those headers' action column. */
+.list .repoRow {
+  padding-right: 0;
+}
+
 /* The repository selection button stretches across the row's content area,
  * leaving the disclosure and action controls as its siblings. */
 .repoSelect {

@@ -4,6 +4,10 @@ All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
+- Align file rows' status letter and inline actions with their change group
+  header's action grid.
+- Align repository row action buttons with the pane-level section header
+  action column.
 - Remove the separator line between repository blocks in a multi-repository
   Workspace.
 - Keep the pinned headers in a multi-repository Workspace stacked as Workspace,
