@@ -28,9 +28,15 @@ until the pane expands, and the previous split and scroll positions return.
 Hovering, dragging or keyboard-focusing the divider SHALL highlight it without
 moving either pane. Opening commit details SHALL overlay the split without
 resizing or unmounting either pane. Section headers SHALL stay pinned while
-their section scrolls, with at most one nested group header pinned beneath the
-Workspace header, painted opaquely over rows while keeping their controls
-usable. Hovering a row or section header SHALL highlight the whole surface,
+their section scrolls. In a multi-repository Workspace the repository name
+header SHALL stay pinned directly beneath the Workspace header while its block
+scrolls, and an open change group's header SHALL stay pinned beneath that
+repository header; in a single-repository Workspace the change-group header
+SHALL stay pinned directly beneath the Workspace header. Pinned headers SHALL
+paint opaquely over rows, keep their controls usable, and layer in that same
+order, so a change-group header or its open menu never covers the repository or
+Workspace header above it, and a repository header never covers the Workspace
+header. Hovering a row or section header SHALL highlight the whole surface,
 and controls inside it SHALL add a nested highlight; disabled controls and
 non-interactive status rows stay flat.
 
@@ -48,14 +54,14 @@ recent work SHALL bridge continuously. Reduced-motion preferences SHALL be
 honored by motion and progress indicators.
 
 The Workspace pane SHALL stack one repository block per selected repository in
-repository-list order, separated without hiding the single-repository block's
-branch summary or commit box. Each block's commit message input grows and
-scrolls independently, and each repository's change-group sections keep their
-own collapse state while a multi-repository header can fold its whole block and
-the pane itself folds to its header; the pinned group-header rule applies to
-the scrolling Workspace content. A repository block whose write is locked by
-another repository's running write SHALL stay in place with its draft visible
-and its controls unavailable.
+repository-list order without a separator line between blocks, without hiding
+the single-repository block's branch summary or commit box. Each block's commit
+message input grows and scrolls independently, and each repository's
+change-group sections keep their own collapse state while a multi-repository
+header can fold its whole block and the pane itself folds to its header; the
+pinned group-header rule applies to the scrolling Workspace content. A
+repository block whose write is locked by another repository's running write
+SHALL stay in place with its draft visible and its controls unavailable.
 
 Why: the sidebar is narrow and users compare changes with history side by
 side; layouts must preserve context instead of rebuilding it on every action.
@@ -84,6 +90,17 @@ behavior commitments.
   Workspace section
   - **THEN** the headers pin and mask rows as they scroll, and a collapsed pane
     folds to its headers while the divider becomes inert until expansion
+
+#### Scenario: Pinned headers follow the repository hierarchy
+
+- **GIVEN** two repositories are selected and both have staged and unstaged
+  groups open
+- **WHEN** the user scrolls the Workspace past a repository name and a change
+  group's rows
+- **THEN** the Workspace header stays at the top, that repository's name header
+  stays pinned directly beneath it, and the open change group's header stays
+  pinned beneath the repository header, with rows masked by the pinned headers
+  and no lower header or its open menu covering a header above it
 
 #### Scenario: Stacked repository blocks keep independent boxes
 

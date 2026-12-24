@@ -44,9 +44,15 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
   sections add no padding and carry their nesting inside the section toggle, so
   section insets never accumulate per level. Pane-level headers pin at their
   6-pixel top inset and mask the strip above them, so they do not shift before
-  sticking. Section headers and toggles use the 22px row height and a bold 13px
-  title, while rows and notes keep their own inline inset. Row and guide
-  geometry uses a shared 10-pixel nesting step.
+  sticking. In a multi-repository Workspace the repository header pins directly
+  below the Workspace header and its change-group headers pin below that; with
+  one repository, change groups pin directly below Workspace. Pane and
+  repository bodies are stacking contexts below their headers, so nested
+  headers and their open menus order among siblings without ever painting over
+  the header above them. The repository header owns the opaque pane surface,
+  following the floating tab's layer-2 paint. Section headers and toggles use
+  the 22px row height and a bold 13px title, while rows and notes keep their
+  own inline inset. Row and guide geometry uses a shared 10-pixel nesting step.
 - The pane divider consumes one pixel in layout and carries no padding or
   margin; an out-of-flow hit area preserves its pointer target, and its
   3-pixel hover highlight paints as an overlay so panes do not move.

@@ -191,7 +191,7 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
         <Section
           id={sectionId('merge')}
           title={t('sections.merge')}
-          depth={1}
+          depth={props.level}
           indent={headerIndent}
           count={props.mergeRows.length}
           open={sectionOpen('merge')}
@@ -212,7 +212,7 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
         <Section
           id={sectionId('staged')}
           title={t('sections.staged')}
-          depth={1}
+          depth={props.level}
           indent={headerIndent}
           count={props.stagedRows.length}
           open={sectionOpen('staged')}
@@ -233,7 +233,7 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
         <Section
           id={sectionId('changes')}
           title={t('sections.changes')}
-          depth={1}
+          depth={props.level}
           indent={headerIndent}
           count={props.changedRows.length}
           open={sectionOpen('changes')}

@@ -105,9 +105,9 @@
   gap: 0;
 }
 
-/* A header whose own dropdown is open paints above the headers that follow it.
- * Every sticky header is a stacking context at the same level, so without this
- * the next section's header would cover a menu dropped from an earlier one. */
+/* A header whose own dropdown is open paints above the headers that follow it
+ * within the same section body. Pane and repository bodies isolate their
+ * levels, so this never lifts a nested header above the header above it. */
 .sectionHeader:has([role="menu"]) {
   z-index: 2;
 }
@@ -118,6 +118,7 @@
  * shows rows above it. The mask follows the floating tab's layer-2 paint. */
 .section[data-depth="0"] > .sectionHeader {
   top: 6px;
+  z-index: 3;
 }
 
 .section[data-depth="0"] > .sectionHeader::after {
@@ -137,17 +138,33 @@
   flex-direction: column;
 }
 
-/* A nested change group's header rests and pins directly below the Workspace
- * header instead of at the pane's top edge. The offset is the Workspace
- * header's top inset (6px) plus its height, SECTION_HEADER_HEIGHT in split.ts. */
+/* A pane-level body is a stacking context below its pinned header. Nested
+ * headers and their open menus order themselves inside it, so they can never
+ * paint over the header above them. */
+.section[data-depth="0"] > .sectionBody {
+  position: relative;
+  z-index: 0;
+}
+
+/* A single repository's change-group header rests and pins directly below the
+ * Workspace header. The offset is the Workspace header's top inset (6px) plus
+ * its height, SECTION_HEADER_HEIGHT in split.ts. */
 .section[data-depth="1"] > .sectionHeader {
   top: 28px;
+}
+
+/* With several repositories a repository header sits between Workspace and its
+ * change groups. Its 24px height (the 22px row plus 2px top inset in
+ * WorkspaceSection.module.css) moves the group header below it. */
+.section[data-depth="2"] > .sectionHeader {
+  top: 52px;
 }
 
 /* Nested change groups already sit inside a pane-level section. They add no
  * padding of their own, so neither the shared nesting grid nor the guide line
  * rhythm breaks; the gap between groups and the toggle indent supply spacing. */
-.section[data-depth="1"] {
+.section[data-depth="1"],
+.section[data-depth="2"] {
   padding: 0;
 }
 

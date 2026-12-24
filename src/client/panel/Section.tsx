@@ -24,9 +24,11 @@ export interface SectionProps {
   readonly title: string
   /**
    * Nesting depth. A nested header rests and pins below its parent header
-   * instead of at the pane's top edge.
+   * instead of at the pane's top edge. Change groups are level one directly
+   * below Workspace, or level two below a repository header when several
+   * repositories share the Workspace.
    */
-  readonly depth?: 0 | 1
+  readonly depth?: 0 | 1 | 2
   /** Extra left inset in pixels for a nested section header. */
   readonly indent?: number
   /** Indentation guide line offsets relative to the header's left edge. */
@@ -90,7 +92,7 @@ export function Section(props: SectionProps): React.ReactElement {
     return () => clearTimeout(timer)
   }, [props.open, props.retainBody, bodyMounted])
   const bodyVisible = props.open === true || (bodyMounted && props.retainBody === true)
-  const depth = props.depth === 1 ? 1 : 0
+  const depth = props.depth ?? 0
   const toggleStyle =
     props.indent === undefined
       ? undefined

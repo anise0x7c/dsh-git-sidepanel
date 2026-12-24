@@ -4,6 +4,12 @@ All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
+- Remove the separator line between repository blocks in a multi-repository
+  Workspace.
+- Keep the pinned headers in a multi-repository Workspace stacked as Workspace,
+  repository name and change group, and prevent nested headers or their menus
+  from painting over the headers above them in single- and multi-repository
+  Workspaces.
 - Reserve the scrollbar gutter on the plugin's scrolling surfaces so a
   scrollbar appearing or disappearing no longer squeezes their content
   sideways.
