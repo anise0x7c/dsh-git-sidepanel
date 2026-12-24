@@ -11,9 +11,9 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  /* Pane-level sections carry the four-sided inset that separates them;
-   * split.ts includes its vertical part in folded-pane heights. */
-  padding: 4px;
+  /* Pane-level sections keep 4px side insets and add 6px above and below;
+   * split.ts includes the vertical part in folded-pane heights. */
+  padding: 6px 4px;
 }
 
 /* The section's padding insets the header on all sides; once scrolling reaches

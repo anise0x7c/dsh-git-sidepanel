@@ -19,9 +19,9 @@ export const SPLIT_STEP = 0.05
 /** Height of one section header; must match the section stylesheet. */
 export const SECTION_HEADER_HEIGHT = 22
 
-/** Padding of one pane-level section on every side; nested sections add none.
+/** Vertical padding of one pane-level section; nested sections add none.
  * Must match the section stylesheet. */
-export const SECTION_PADDING = 4
+export const SECTION_PADDING = 6
 
 /** Height of one collapsed pane-level section, including its vertical padding. */
 export const COLLAPSED_SECTION_HEIGHT = SECTION_HEADER_HEIGHT + 2 * SECTION_PADDING

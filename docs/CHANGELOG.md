@@ -6,11 +6,11 @@ is the `engines.dsh` range in `package.json`.
 ## Unreleased
 - Stop showing a clean-workspace reminder when the working tree has no changes.
 - Use compact 22-pixel section headers and toggles with bold 13-pixel titles,
-  drop the header's fixed left gutter, inset pane-level sections by 4 pixels on
-  all sides without adding padding to nested sections, remove the split's top
-  padding and the graph's top gap; the pane divider now takes a single pixel
-  with no padding or margin and shows a 3-pixel highlight line on hover, drag
-  or keyboard focus.
+  drop the header's fixed left gutter, inset pane-level sections by 6 pixels
+  vertically and 4 pixels horizontally without adding padding to nested
+  sections, remove the split's top padding and the graph's top gap; the pane
+  divider now takes a single pixel with no padding or margin and shows a
+  3-pixel highlight line on hover, drag or keyboard focus.
 - Resolve discovered repository roots and kinds through Git like Code OSS, so
   unusable `.git` metadata is no longer listed and linked worktrees and
   submodules are classified from Git's own metadata while candidate scanning
