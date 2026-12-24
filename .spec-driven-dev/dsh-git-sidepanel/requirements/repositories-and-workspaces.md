@@ -94,6 +94,11 @@ the icon's hover tooltip instead of an inline note, and SHALL select the
   when Git reports it as a work tree, a directory whose Git metadata Git cannot
   resolve SHALL NOT be listed, and an ordinary repository, a linked worktree
   and a submodule SHALL be distinguished as Git's metadata identifies them.
+  A descendant working tree whose Git directory lies in another discovered
+  repository's submodule storage SHALL NOT be listed when Git reports no
+  active superproject for it or the superproject's current `.gitmodules` does
+  not list its path, while a genuine submodule or an ordinary nested
+  repository SHALL remain listed.
   Git that cannot run SHALL fail discovery as unavailable Git rather than
   report an empty repository list. Discovery SHALL run when the panel opens, on
   manual refresh and after the panel creates or clones a repository; list-only

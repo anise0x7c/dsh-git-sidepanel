@@ -165,6 +165,24 @@ test('discovery ignores candidates whose Git metadata is not usable', async () =
   })
 })
 
+test('discovery skips stale submodule working trees no longer listed by HEAD', async () => {
+  const session = await makeTempDir(tmpRoot, 'discovery-stale-submodule')
+  const source = await createRepo('discovery-stale-source', { 'source.txt': 'source\n' })
+  const base = await initRepoAt(join(session, 'base'), { 'base.txt': 'base\n' })
+  await git(base, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sm')
+  await git(base, 'commit', '-q', '-m', 'add submodule')
+  await git(base, 'reset', '-q', '--hard', 'HEAD~1')
+  await stat(join(base, 'sm', '.git'))
+
+  await withHost(session, async (baseUrl) => {
+    const listed = ok(await call(baseUrl, 'repositories'))
+    assert.deepEqual(
+      listed.repositories.map((entry) => [entry.relativePath, entry.kind]),
+      [['base', 'repository']],
+    )
+  })
+})
+
 test('stage, unstage, commit, and undo-commit keep the index and HEAD coherent', async () => {
   const repo = await createRepo('changes', { 'alpha.txt': 'one\ntwo\n' })
   const initial = await head(repo)

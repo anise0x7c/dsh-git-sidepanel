@@ -8,6 +8,9 @@ is the `engines.dsh` range in `package.json`.
   unusable `.git` metadata is no longer listed and linked worktrees and
   submodules are classified from Git's own metadata while candidate scanning
   keeps its existing bounds.
+- Stop listing leftover submodule working trees whose module storage is no
+  longer backed by an active superproject or listed in the current
+  `.gitmodules`.
 - Select several repositories at once in the Repositories list with Ctrl/Cmd
   or Shift and manage them side by side in the Workspace, each with its own
   draft, status, suggestion and change actions, while the toolbar and commit
@@ -24,6 +27,9 @@ is the `engines.dsh` range in `package.json`.
   name start at the leading inset without extra space.
 - Show the missing-workspace repository reminder as a hover warning icon beside
   the Repositories title instead of an inline note row.
+- Extend the repository-level Workspace guide through each repository's commit
+  box and commit button in a multi-repository Workspace, connecting it into the
+  change groups below.
 - Use one 10-pixel indentation step everywhere, without separate smaller or
   larger steps for file rows, folders or nested repositories.
 - Keep the highlighted indentation guide inside the hovered row's current

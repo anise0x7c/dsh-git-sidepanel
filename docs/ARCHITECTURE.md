@@ -237,7 +237,11 @@ bookkeeping or read-result state copy; all of that stays in the model/runtime lo
    `rev-parse` calls: `--show-toplevel` reports the root and `--git-dir`, `--git-common-dir` and
    `--show-superproject-working-tree` classify it as an ordinary repository, linked worktree or
    submodule, so unusable `.git` metadata is not listed. Unavailable Git fails discovery rather than
-   returning an empty list.
+   returning an empty list. A descendant whose Git directory lies under another discovered
+   repository's `<common-git-dir>/modules/` is dropped when Git reports no active superproject or
+   when its repository-relative path is absent from that superproject's current `.gitmodules`
+   (read through `git config -z --file .gitmodules --get-regexp`), so leftover submodule working
+   trees from an earlier `HEAD` do not appear as repositories.
    Each canonical root gets an opaque `repoId`: within one plugin instance it is the authenticated,
    deterministic AES-256-GCM encryption of the Session identity and the canonical root, keyed and
    nonced by HMAC-derived subkeys of a random per-instance secret and encoded as unpadded base64url.

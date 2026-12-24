@@ -16,19 +16,42 @@ import type {
   MenuTriggerFactory,
 } from '../../menu/trigger.ts'
 import controls from '../../styles/controls.module.css'
+import { cx } from '../../styles/cx.ts'
 import foundation from '../../styles/foundation.module.css'
 import states from '../../styles/states.module.css'
 import type { ChangeEntry, RepositoryStatus } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { changeGroupSectionPrefix } from '../change-groups.ts'
+import { changeGroupSectionPrefix, visibleChangeGroups } from '../change-groups.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import type { ChangeViewState } from '../hooks/useChangeView.ts'
 import type { WorkspaceRepositoryView } from '../hooks/useRepositoryView.ts'
-import { IndentGuidesProvider } from '../IndentGuides.tsx'
-import { indentForLevel, workspaceGroupLevel } from '../indent.ts'
+import { IndentGuides, IndentGuidesProvider, useIndentGuideHover } from '../IndentGuides.tsx'
+import { indentForLevel, sectionGuideColumns, workspaceGroupLevel } from '../indent.ts'
 import { ChangeGroups } from './ChangeGroups.tsx'
 import { CommitBox } from './CommitBox.tsx'
 import classes from './WorkspaceSection.module.css'
+
+/** One repository-body block that carries the repository-level guide line. */
+function GuidedBlock(props: {
+  readonly columns: readonly number[]
+  readonly scopes: readonly string[]
+  readonly bridge: boolean
+  readonly className: string | undefined
+  readonly style?: React.CSSProperties
+  readonly children: React.ReactNode
+}): React.ReactElement {
+  const guideHover = useIndentGuideHover(props.columns, props.scopes)
+  return (
+    <div
+      className={cx(controls.guideHost, props.className, props.bridge && classes.guideBridge)}
+      style={props.style}
+      {...guideHover}
+    >
+      <IndentGuides columns={props.columns} scopes={props.scopes} />
+      {props.children}
+    </div>
+  )
+}
 
 /** Actions one repository block invokes, each already scoped by the block. */
 export interface WorkspaceRepositoryActions {
@@ -119,6 +142,16 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
   const repositoryOpen = !props.showHeader || props.openSections[sectionId] !== false
   const groupLevel = workspaceGroupLevel(props.showHeader)
   const contentIndent = indentForLevel(groupLevel)
+  const repositoryGuides = props.showHeader ? sectionGuideColumns(2) : []
+  const repositoryGuideScopes = props.showHeader ? ['repository'] : []
+  const showsUntrackedNote = view.status?.untrackedCollapsed === true
+  const showsFailureNote = !view.isActive && view.failure !== null && !view.loading
+  const showsGroups = visibleChangeGroups(groups).length > 0
+  const guidedAfter = (index: number): boolean => {
+    if (!props.showHeader) return false
+    const following = [showsUntrackedNote, showsFailureNote, showsGroups, view.clean]
+    return following.slice(index).some((shown) => shown)
+  }
   const bodyId = React.useId()
   const sectionRef = React.useRef<HTMLElement | null>(null)
   return (
@@ -151,7 +184,13 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
           </div>
         ) : null}
         <div id={bodyId} className={classes.repositoryBody} hidden={!repositoryOpen}>
-          <div className={classes.repositoryCommit} style={{ paddingLeft: `${contentIndent}px` }}>
+          <GuidedBlock
+            columns={repositoryGuides}
+            scopes={repositoryGuideScopes}
+            bridge={guidedAfter(0)}
+            className={classes.repositoryCommit}
+            style={{ paddingLeft: `${contentIndent}px` }}
+          >
             <CommitBox
               t={t}
               message={view.message}
@@ -177,14 +216,26 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
               onSuggest={() => actions.suggest(view.key)}
               onStopSuggest={() => actions.stopSuggest(view.key)}
             />
-          </div>
-          {view.status?.untrackedCollapsed === true ? (
-            <div className={states.note} style={{ paddingLeft: `${6 + contentIndent}px` }}>
+          </GuidedBlock>
+          {showsUntrackedNote ? (
+            <GuidedBlock
+              columns={repositoryGuides}
+              scopes={repositoryGuideScopes}
+              bridge={guidedAfter(1)}
+              className={states.note}
+              style={{ paddingLeft: `${6 + contentIndent}px` }}
+            >
               {t('workspace.untrackedCollapsed')}
-            </div>
+            </GuidedBlock>
           ) : null}
-          {!view.isActive && view.failure !== null && !view.loading ? (
-            <div className={states.note} style={{ paddingLeft: `${6 + contentIndent}px` }}>
+          {showsFailureNote ? (
+            <GuidedBlock
+              columns={repositoryGuides}
+              scopes={repositoryGuideScopes}
+              bridge={guidedAfter(2)}
+              className={states.note}
+              style={{ paddingLeft: `${6 + contentIndent}px` }}
+            >
               {errorText(t, view.failure)}{' '}
               <button
                 type='button'
@@ -193,7 +244,7 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
               >
                 {t('retry')}
               </button>
-            </div>
+            </GuidedBlock>
           ) : null}
           <ChangeGroups
             t={t}
@@ -221,10 +272,16 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
             level={groupLevel}
           />
           {view.clean ? (
-            <div className={states.clean} style={{ paddingLeft: `${12 + contentIndent}px` }}>
+            <GuidedBlock
+              columns={repositoryGuides}
+              scopes={repositoryGuideScopes}
+              bridge={false}
+              className={states.clean}
+              style={{ paddingLeft: `${12 + contentIndent}px` }}
+            >
               <span className={states.cleanTitle}>{t('clean.title')}</span>
               <span className={states.cleanDesc}>{t('clean.desc')}</span>
-            </div>
+            </GuidedBlock>
           ) : null}
         </div>
       </section>

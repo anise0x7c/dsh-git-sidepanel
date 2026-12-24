@@ -33,6 +33,13 @@
   min-width: 0;
 }
 
+/* Repository-body blocks meet across the body's 2px rhythm, so the
+ * repository-level guide continues through the commit area into the first
+ * change group or note below it. */
+.guideBridge {
+  --dshgg-guide-bottom: -2px;
+}
+
 .repositoryHeader {
   display: flex;
   align-items: center;

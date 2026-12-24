@@ -30,7 +30,10 @@ step, with no separate or smaller step for file rows or folders. A single
 selected repository nests its change groups directly below the Workspace
 title, with file rows one step below their group; several selected repositories
 add each repository header as a level between the Workspace title and that
-repository's groups.
+repository's groups. When several repositories share the Workspace, each
+repository's commit message, commit button and following body blocks SHALL also
+show the repository-level guide line, so the guide begins alongside the commit
+area and continues through the change groups.
 Nested rows and change-group headers SHALL show vertical indentation guide
 lines only while the mouse pointer is within the repository's Workspace block;
 entering that section SHALL reveal every guide line inside it, marking every

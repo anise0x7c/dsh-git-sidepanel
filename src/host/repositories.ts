@@ -7,14 +7,16 @@
  * way Code OSS resolves a workspace folder: Git reports the containing work
  * tree, then the Git and common directories and the superproject identify an
  * ordinary repository, a linked worktree or a submodule. Results are
- * deduplicated by canonical root and sorted by their relative path.
+ * deduplicated by canonical root and sorted by their relative path; leftover
+ * submodule working trees whose module storage no longer has an active
+ * superproject or a current `.gitmodules` entry are skipped.
  */
 import type { Dirent } from 'node:fs'
 import { lstat, readdir, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { RepositoryKind } from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
-import { findRepositoryRoot, gitFailure, runGit } from './git/exec.ts'
+import { findRepositoryRoot, gitExitCode, gitFailure, runGit } from './git/exec.ts'
 
 /** Largest number of repositories one discovery answer carries. */
 export const MAX_REPOSITORIES = 50
@@ -49,6 +51,12 @@ interface ResolvedRepository {
   readonly root: string
   /** Kind Git's metadata identifies. */
   readonly kind: RepositoryKind
+  /** Absolute Git directory owned by this work tree. */
+  readonly gitDir: string
+  /** Absolute shared Git directory holding common configuration and modules. */
+  readonly commonDir: string
+  /** Canonical superproject root Git reports, or null when none is active. */
+  readonly superProject: string | null
 }
 
 /**
@@ -104,7 +112,17 @@ async function resolveRepository(
     const commonDir = resolve(root, commonDirLine)
     const kind: RepositoryKind =
       commonDir !== gitDir ? 'worktree' : superProject !== '' ? 'submodule' : 'repository'
-    return { root, kind }
+    const superProjectRoot = superProject === '' ? null : resolve(root, superProject)
+    return {
+      root,
+      kind,
+      gitDir,
+      commonDir,
+      superProject:
+        superProjectRoot === null
+          ? null
+          : ((await canonicalDirectory(superProjectRoot)) ?? superProjectRoot),
+    }
   } catch (error) {
     if (strict) throw error
     if (
@@ -115,6 +133,38 @@ async function resolveRepository(
     }
     return null
   }
+}
+
+/**
+ * Read the submodule paths listed by one repository's current `.gitmodules`.
+ *
+ * Git's own config parser reads the file so quoting and escapes match Git;
+ * a missing `.gitmodules` lists no submodules.
+ * @param root - canonical superproject root.
+ * @returns repository-relative submodule paths with `/` separators.
+ */
+async function readSubmodulePaths(root: string): Promise<ReadonlySet<string>> {
+  const result = await runGit(root, [
+    'config',
+    '-z',
+    '--file',
+    '.gitmodules',
+    '--get-regexp',
+    '^submodule\\..*\\.path$',
+  ])
+  if (!result.ok) {
+    if (gitExitCode(result) === 1) return new Set()
+    throw gitFailure(result, 'config', undefined, root)
+  }
+  const paths = new Set<string>()
+  for (const entry of result.stdout.split('\0')) {
+    if (entry === '') continue
+    const separator = entry.indexOf('\n')
+    if (separator === -1) continue
+    const path = entry.slice(separator + 1)
+    if (path !== '') paths.add(path)
+  }
+  return paths
 }
 
 /**
@@ -173,9 +223,12 @@ export async function discoverRepositories(sessionDirectory: string): Promise<Di
 
   const repositories: DiscoveredRepository[] = []
   const seen = new Set<string>()
+  const commonDirs = new Set<string>()
+  const submodulePaths = new Map<string, ReadonlySet<string>>()
   const containing = await resolveRepository(sessionReal, true)
   if (containing !== null) {
     seen.add(containing.root)
+    commonDirs.add(containing.commonDir)
     repositories.push({
       root: containing.root,
       relativePath: relativePathOf(sessionReal, containing.root),
@@ -212,11 +265,42 @@ export async function discoverRepositories(sessionDirectory: string): Promise<Di
           const containsSession = directoryContains(resolved.root, sessionReal)
           const withinScope = containsSession || directoryContains(sessionReal, resolved.root)
           if (withinScope) {
+            let staleSubmodule = false
+            if (
+              [...commonDirs].some((commonDir) =>
+                directoryContains(join(commonDir, 'modules'), resolved.gitDir),
+              )
+            ) {
+              if (resolved.superProject === null) {
+                staleSubmodule = true
+              } else {
+                let listed = submodulePaths.get(resolved.superProject)
+                if (listed === undefined) {
+                  try {
+                    listed = await readSubmodulePaths(resolved.superProject)
+                  } catch (error) {
+                    if (
+                      error instanceof GitGraphError &&
+                      (error.code === 'git-unavailable' || error.code === 'git-cancelled')
+                    ) {
+                      throw error
+                    }
+                    listed = new Set()
+                  }
+                  submodulePaths.set(resolved.superProject, listed)
+                }
+                staleSubmodule = !listed.has(relativePathOf(resolved.superProject, resolved.root))
+              }
+            }
+            // A stale submodule's leftover working tree is not a repository
+            // of this workspace, nor a place to keep scanning.
+            if (staleSubmodule) continue
             if (repositories.length >= MAX_REPOSITORIES) {
               truncated = true
               break scan
             }
             seen.add(resolved.root)
+            commonDirs.add(resolved.commonDir)
             repositories.push({
               root: resolved.root,
               relativePath: relativePathOf(sessionReal, resolved.root),
