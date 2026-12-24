@@ -438,6 +438,7 @@
   margin: 0;
   padding: 10px 12px;
   overflow: auto;
+  scrollbar-gutter: stable;
   font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   line-height: 18px;

@@ -95,6 +95,7 @@
   min-height: 0;
   padding: 4px 0 16px;
   overflow: auto;
+  scrollbar-gutter: stable;
   font-family: var(--ds-font-family-code);
   font-size: 11px;
   line-height: 20px;

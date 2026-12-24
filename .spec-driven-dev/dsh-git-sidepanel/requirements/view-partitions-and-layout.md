@@ -34,6 +34,11 @@ usable. Hovering a row or section header SHALL highlight the whole surface,
 and controls inside it SHALL add a nested highlight; disabled controls and
 non-interactive status rows stay flat.
 
+Any scrollable panel surface SHALL keep its content width when a vertical
+scrollbar appears or disappears, including the Workspace and Commit graph
+panes, repository and branch lists, the commit message input, cards, prompts,
+menus and the diff tab.
+
 The commit message input SHALL grow with its wrapped content up to a bounded
 height and then scroll, follow width changes, and offer no manual resize
 handle. While loading, refreshing, paging or running Git, the toolbar SHALL

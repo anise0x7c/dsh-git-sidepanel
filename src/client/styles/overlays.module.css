@@ -34,6 +34,7 @@
   /* If even the wrapping footer exceeds the pane, every action stays reachable. */
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-xs-13);
   background: var(--dsw-alias-bg-layer-1);
@@ -63,6 +64,7 @@
   padding: 14px 12px;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
 }
@@ -155,6 +157,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  scrollbar-gutter: auto;
   padding-bottom: 8px;
 }
 

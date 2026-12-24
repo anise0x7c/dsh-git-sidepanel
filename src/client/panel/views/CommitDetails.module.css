@@ -64,6 +64,7 @@
   margin: 0 0 8px;
   padding: 8px 10px;
   overflow: auto;
+  scrollbar-gutter: stable;
   color: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-family-code);
   font-size: 11px;

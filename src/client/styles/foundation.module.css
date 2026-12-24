@@ -88,7 +88,9 @@
 }
 
 /* The one scroll frame every section body, pane and overlay card uses. Pane
- * sections span its full width, so headers and rows own their inline insets. */
+ * sections span its full width, so headers and rows own their inline insets.
+ * The stable gutter keeps the content width fixed whether or not a scrollbar
+ * is needed, so revealing it never squeezes the panel sideways. */
 .scroll {
   display: flex;
   flex: 1;
@@ -98,6 +100,7 @@
   padding: 0 0 10px;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 

@@ -15,6 +15,7 @@
   max-height: 320px;
   padding: 4px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   background: var(--dsw-specific-menu);
   border-radius: var(--dsw-radius-lg);
   box-shadow: var(--dsw-elevation-prominent);
@@ -143,6 +144,7 @@
 .menu.panelMenu {
   max-height: calc(100dvh - 128px);
   overflow-y: auto;
+  scrollbar-gutter: auto;
   scrollbar-width: none;
 }
 

@@ -4,6 +4,9 @@ All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
+- Reserve the scrollbar gutter on the plugin's scrolling surfaces so a
+  scrollbar appearing or disappearing no longer squeezes their content
+  sideways.
 - Stop showing a clean-workspace reminder when the working tree has no changes.
 - Use compact 22-pixel section headers and toggles with bold 13-pixel titles,
   drop the header's fixed left gutter, inset pane-level sections by 6 pixels

@@ -48,6 +48,10 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
 - The pane divider consumes one pixel in layout and carries no padding or
   margin; an out-of-flow hit area preserves its pointer target, and its
   3-pixel hover highlight paints as an overlay so panes do not move.
+- Every plugin-owned vertical scroll container reserves its gutter with
+  `scrollbar-gutter: stable`, so revealing a scrollbar never changes the
+  content width. A surface that intentionally hides its scrollbar, such as the
+  expanded panel menu, opts out with `scrollbar-gutter: auto`.
 - Cross-module context uses stable data attributes (`data-section-header`,
   `data-section-actions`) or semantic state hooks, never another module's scoped
   class. `:global(...)` is reserved for `.dshgg-root` and the host theme

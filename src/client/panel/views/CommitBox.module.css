@@ -32,6 +32,7 @@
   border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-md);
   overflow-y: auto;
+  scrollbar-gutter: stable;
   resize: none;
   outline: none;
 }
