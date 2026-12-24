@@ -13,6 +13,13 @@ is the `engines.dsh` range in `package.json`.
   nesting levels, all using the same 10-pixel step.
 - Indent repository rows and status notes in the Repositories section with the
   same nesting hierarchy as the Workspace.
+- Start first-level repository rows at the Workspace change-group header level,
+  with the disclosure chevron occupying the row's leading flow slot instead of
+  overlapping its indentation gap; nested repository guides align with each
+  ancestor's chevron, and rows without children omit the slot so their icon and
+  name start at the leading inset without extra space.
+- Show the missing-workspace repository reminder as a hover warning icon beside
+  the Repositories title instead of an inline note row.
 - Use one 10-pixel indentation step everywhere, without separate smaller or
   larger steps for file rows, folders or nested repositories.
 - Keep the highlighted indentation guide inside the hovered row's current

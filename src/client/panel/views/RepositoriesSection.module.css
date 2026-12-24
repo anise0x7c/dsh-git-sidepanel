@@ -41,6 +41,18 @@
   min-height: 0;
 }
 
+/* The warning hugs the section title and count inside the toggle; its native
+ * title carries the explanation on hover. */
+.warning {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--dsw-alias-state-warn-label);
+}
+
 .list {
   display: flex;
   flex: none;
@@ -111,19 +123,21 @@
   padding: 2px 4px;
 }
 
-/* The twisty sits in the previous nesting step, so every repository keeps the
- * shared row padding and icon alignment. Its square hit area matches the row
- * height while the glyph stays centered in the 14-pixel twisty column; the
- * hover layer is inset two pixels like the other controls inside a row. */
+/* The disclosure chevron occupies the row's leading 14-pixel flow slot at its
+ * nesting inset. The negative margins center a 22-pixel square hit area on
+ * that slot without widening the layout; the hover layer is inset two pixels
+ * like the other controls inside a row. Rows without children omit the slot so
+ * their icon and name start at the row's leading inset. */
 .disclosure {
-  position: absolute;
-  top: 0;
-  z-index: 1;
+  position: relative;
+  isolation: isolate;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 22px;
   height: 22px;
+  margin: 0 -4px;
   padding: 0;
   color: var(--dsw-alias-label-secondary);
   background: transparent;

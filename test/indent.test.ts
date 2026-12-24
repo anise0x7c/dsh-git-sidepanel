@@ -9,6 +9,7 @@ import {
   ROW_BASE_INSET,
   repositoryGuideColumns,
   repositoryNestingInset,
+  repositoryRowInset,
   rowGuideColumns,
   SECTION_HEADER_BASE_INSET,
   sectionGuideColumns,
@@ -48,8 +49,15 @@ describe('shared panel indentation hierarchy', () => {
     assert.equal(repositoryNestingInset(3) - repositoryNestingInset(2), INDENT_STEP)
   })
 
+  it('starts a repository row at the level-one header inset', () => {
+    assert.equal(repositoryRowInset(0), SECTION_HEADER_BASE_INSET + indentForLevel(1))
+    assert.equal(repositoryRowInset(1) - repositoryRowInset(0), INDENT_STEP)
+    assert.equal(repositoryRowInset(2) - repositoryRowInset(1), INDENT_STEP)
+    assert.equal(repositoryRowInset(0), SECTION_HEADER_BASE_INSET + INDENT_STEP)
+  })
+
   it('leaves rows directly under a title without ancestor guides', () => {
-    assert.deepEqual(repositoryGuideColumns(0, 40), [])
+    assert.deepEqual(repositoryGuideColumns(0), [])
     assert.deepEqual(sectionGuideColumns(0), [])
     assert.deepEqual(sectionGuideColumns(1), [])
     assert.deepEqual(rowGuideColumns(0, 0), [])
@@ -57,12 +65,12 @@ describe('shared panel indentation hierarchy', () => {
   })
 
   it('lists every ancestor column of a repository row, outermost first', () => {
-    assert.deepEqual(repositoryGuideColumns(1, 40), [40])
-    assert.deepEqual(repositoryGuideColumns(2, 40), [40, 40 + INDENT_STEP])
-    assert.deepEqual(repositoryGuideColumns(3, 40), [
-      40,
-      40 + INDENT_STEP,
-      40 + INDENT_STEP + INDENT_STEP,
+    assert.deepEqual(repositoryGuideColumns(1), [repositoryRowInset(0)])
+    assert.deepEqual(repositoryGuideColumns(2), [repositoryRowInset(0), repositoryRowInset(1)])
+    assert.deepEqual(repositoryGuideColumns(3), [
+      repositoryRowInset(0),
+      repositoryRowInset(1),
+      repositoryRowInset(2),
     ])
   })
 

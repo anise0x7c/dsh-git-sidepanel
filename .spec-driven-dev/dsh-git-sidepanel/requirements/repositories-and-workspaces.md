@@ -56,29 +56,34 @@ Home and End move to the first and last row, and the context-menu key opens
 that row's Source Control actions. Repositories that enclose others SHALL offer
 a disclosure that hides or shows their subtree without selecting it, and the
 selected repository's ancestors SHALL stay expanded so the selected row
-remains visible. Repository rows SHALL reserve a disclosure column and start one
-nesting level below the Repositories title. Every repository nesting level SHALL
-add the same 10-pixel step used by the Workspace, so direct child repositories
-sit one step below their parent repository and deeper descendants add one step
-per level, and status notes under the section SHALL follow the first level. A
-repository's disclosure control
-SHALL offer a square hit area in that column so a row's icon and name keep the
-same grid whether or not it has children. Nested repository rows SHALL show
+remains visible. Repository rows SHALL start one nesting level below the
+Repositories title at the same header level as a Workspace change-group header,
+with status notes under the section following that first level. A repository's
+disclosure chevron SHALL occupy the leading flow slot from the start of the
+row's indent rather than sitting inside the indentation gap, and SHALL keep a
+22-pixel square hit area. A repository row without children SHALL omit that
+slot entirely so its icon and name start at the row's leading inset without
+extra space. Every repository nesting level SHALL add the same 10-pixel step
+used by the Workspace, so direct child repositories sit one step below their
+parent repository and deeper descendants add one step per level.
+Nested repository rows SHALL show
 vertical indentation guide lines only while the mouse pointer is within the
 Repositories section; entering that section SHALL reveal every guide line
-inside it, marking every enclosing repository level and running continuously
-through the rows that share that level. Connected guide segments SHALL meet
+inside it, aligning each ancestor guide with that repository's disclosure
+chevron and running continuously through the rows that share that level.
+Connected guide segments SHALL meet
 without overlapping paint, keeping one weight across row boundaries. Rows
 directly under the Repositories title
 SHALL have no guide lines, only the current nesting level of the row under
 the pointer SHALL be highlighted more strongly than the other displayed lines,
 and that highlight SHALL stay within the current level's own repository scope
 rather than repeating on every repository at the same column. The guide lines
-SHALL not intercept pointer input. A Session directory that is
-not itself a
-  repository SHALL show the found count in the Repositories partition and
-  select the default repository when descendants exist; only zero repositories
-  show the empty state. Discovery SHALL include the containing repository and
+SHALL not intercept pointer input. A Session directory that is not itself a
+repository SHALL show a warning icon immediately to the right of the Repositories title and count
+while descendants exist, with the found count and the missing-workspace note in
+the icon's hover tooltip instead of an inline note, and SHALL select the
+default repository when descendants exist; only zero repositories show the
+empty state. Discovery SHALL include the containing repository and
   descendants regardless of whether the Repositories partition is shown, so a
   Session directory outside a repository directly shows the first discovered
   repository. Discovery SHALL read only the filesystem, never run Git, stay bounded, not follow

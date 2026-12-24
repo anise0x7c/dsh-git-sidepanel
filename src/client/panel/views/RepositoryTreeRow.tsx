@@ -23,7 +23,7 @@ import type { LocaleBinder } from '../../types/dsh.ts'
 import { IconButton } from '../controls.tsx'
 import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
 import { IndentGuides, useIndentGuideHover } from '../IndentGuides.tsx'
-import { repositoryGuideColumns, repositoryNestingInset } from '../indent.ts'
+import { repositoryGuideColumns, repositoryRowInset } from '../indent.ts'
 import { MoreActionsMenu } from '../menu-popover.tsx'
 import type { SelectionModifier } from '../repository-selection.ts'
 import { repositoryParentId } from '../repository-tree-state.ts'
@@ -50,10 +50,6 @@ export interface RepositoryTreeRowProps {
   readonly active: boolean
   /** Whether a write is running and selection/actions are unavailable. */
   readonly busy: boolean
-  /** Horizontal inset of top-level row padding. */
-  readonly rowInset: number
-  /** Horizontal inset of the disclosure control. */
-  readonly disclosureInset: number
   /** Adaptive sync or publish state for this row, if known. */
   readonly syncState: RepositoryRowSyncState | undefined
   /** Whether this row's actions menu is open. */
@@ -110,8 +106,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
   const { t, row, rows, index, busy } = props
   const { entry, depth, hasChildren, collapsed } = row
   const actionTabIndex = busy || !props.active ? -1 : 0
-  const depthInset = repositoryNestingInset(depth)
-  const guideColumns = repositoryGuideColumns(depth, props.rowInset)
+  const guideColumns = repositoryGuideColumns(depth)
   const guideHover = useIndentGuideHover(guideColumns, props.guideScopes)
   const icon =
     entry.kind === 'submodule' ? (
@@ -194,7 +189,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
       data-depth={String(depth)}
       {...guideHover}
       style={{
-        paddingLeft: `${props.rowInset + depthInset}px`,
+        paddingLeft: `${repositoryRowInset(depth)}px`,
       }}
       onClick={(event) => {
         if (!busy) props.onSelect(entry.repoId, selectionModifier(event))
@@ -212,7 +207,6 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
         <button
           type='button'
           className={classes.disclosure}
-          style={{ left: `${props.disclosureInset + depthInset}px` }}
           aria-label={disclosureLabel}
           aria-expanded={!collapsed}
           title={disclosureLabel}

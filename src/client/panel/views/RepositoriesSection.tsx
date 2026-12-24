@@ -6,13 +6,14 @@
 import * as React from 'react'
 import { errorText } from '../../git/format.ts'
 import { buildRepositoryTree } from '../../git/repository-tree.ts'
+import { AlertIcon } from '../../icons.tsx'
 import controls from '../../styles/controls.module.css'
 import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { RepositoryRowSyncState } from '../hooks/useRepositorySyncStates.ts'
 import { IndentGuidesProvider } from '../IndentGuides.tsx'
-import { indentForLevel, ROW_BASE_INSET } from '../indent.ts'
+import { repositoryRowInset } from '../indent.ts'
 import {
   rangeSelection,
   replaceSelection,
@@ -23,11 +24,6 @@ import { selectedRepositoryAncestors } from '../repository-tree-state.ts'
 import { Section } from '../Section.tsx'
 import classes from './RepositoriesSection.module.css'
 import { RepositoryTreeRow } from './RepositoryTreeRow.tsx'
-
-/** Square side of the disclosure control, matching the shared row height. */
-const REPO_DISCLOSURE_SIZE = 22
-/** Gap between a disclosure control and the row's content. */
-const REPO_DISCLOSURE_GAP = 2
 
 /** Props of the Repositories partition. */
 export interface RepositoriesSectionProps {
@@ -86,6 +82,10 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
   const selectedKeySet = new Set(props.selectedKeys)
   const rowRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
   const containsSession = props.repositories.some((entry) => entry.containsSession)
+  const discoveredElsewhere = props.repositories.length > 0 && !containsSession
+  const discoveredNote = discoveredElsewhere
+    ? t('repositories.discovered', { n: props.repositories.length })
+    : null
   const lockedRepoIds = selectedRepositoryAncestors(props.repositories, props.selectedRepoId)
   const lockedExpanded = new Set(
     props.repositories
@@ -132,11 +132,9 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
       : rows.find((row) => row.entry.repoId === props.selectedRepoId) !== undefined
         ? props.selectedRepoId
         : (rows[0]?.entry.repoId ?? null)
-  // Repository rows reserve the disclosure column and sit one header level
-  // below the section title, matching a repository header in the Workspace.
-  const rowInset = ROW_BASE_INSET + indentForLevel(1) + REPO_DISCLOSURE_SIZE
-  const disclosureInset = rowInset - REPO_DISCLOSURE_SIZE - REPO_DISCLOSURE_GAP
-  const noteIndent = ROW_BASE_INSET + indentForLevel(1)
+  // Notes sit at the first repository level, including the leading disclosure
+  // slot that repository rows occupy in flow.
+  const noteIndent = repositoryRowInset(0)
   const toggleCollapsed = (repoId: string): void => {
     const entry = props.repositories.find((candidate) => candidate.repoId === repoId)
     if (entry === undefined) return
@@ -187,6 +185,18 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
           title={t('sections.repositories')}
           open={props.open}
           count={props.repositories.length}
+          titleAccessory={
+            discoveredNote === null ? null : (
+              <span
+                className={classes.warning}
+                role='img'
+                aria-label={discoveredNote}
+                title={discoveredNote}
+              >
+                <AlertIcon size={18} />
+              </span>
+            )
+          }
           onToggle={props.onToggle}
         >
           <div className={classes.repoBody}>
@@ -201,11 +211,6 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
             {props.loading && props.repositories.length === 0 && props.failure === null ? (
               <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
                 {t('repositories.loading')}
-              </div>
-            ) : null}
-            {props.repositories.length > 0 && !containsSession ? (
-              <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
-                {t('repositories.discovered', { n: props.repositories.length })}
               </div>
             ) : null}
             {props.truncated ? (
@@ -232,8 +237,6 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
                     checked={selectedKeySet.has(row.entry.root)}
                     active={row.entry.repoId === activeId}
                     busy={props.busy}
-                    rowInset={rowInset}
-                    disclosureInset={disclosureInset}
                     syncState={props.syncActions.get(row.entry.repoId)}
                     menuOpen={props.menuOpen}
                     menuContent={props.menuContent}

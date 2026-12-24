@@ -49,17 +49,28 @@ export function repositoryNestingInset(depth: number): number {
 }
 
 /**
- * Horizontal offsets of the indentation guide lines for one repository row,
- * outermost first. The last offset is the row's current nesting level; rows
- * directly under a section title have no ancestor line.
+ * Left padding of one repository row, including its leading disclosure slot.
+ * A top-level repository starts at the level-one header inset so its
+ * disclosure control lines up with a Workspace change-group header.
  * @param depth - zero-based nesting depth in the repository tree.
- * @param rowInset - left padding of a top-level repository row.
+ * @returns pixels added to the row's left padding.
+ */
+export function repositoryRowInset(depth: number): number {
+  return SECTION_HEADER_BASE_INSET + indentForLevel(depth + 1)
+}
+
+/**
+ * Horizontal offsets of the indentation guide lines for one repository row,
+ * outermost first. Guide lines align with each enclosing repository's
+ * disclosure chevron; rows directly under a section title have no ancestor
+ * line.
+ * @param depth - zero-based nesting depth in the repository tree.
  * @returns guide line offsets relative to the row's left edge.
  */
-export function repositoryGuideColumns(depth: number, rowInset: number): number[] {
+export function repositoryGuideColumns(depth: number): number[] {
   const columns: number[] = []
   for (let ancestor = 0; ancestor < depth; ancestor += 1) {
-    columns.push(rowInset + repositoryNestingInset(ancestor))
+    columns.push(repositoryRowInset(ancestor))
   }
   return columns
 }

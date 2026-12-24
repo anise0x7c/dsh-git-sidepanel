@@ -49,6 +49,8 @@ export interface SectionProps {
   readonly retainBody?: boolean
   /** Optional count chip. */
   readonly count?: number | null
+  /** Optional non-interactive accessory shown directly after the title and count. */
+  readonly titleAccessory?: React.ReactNode
   /** Optional header actions. */
   readonly actions?: React.ReactNode
   /** Host trigger binding; null or absent disables the header menu. */
@@ -132,6 +134,9 @@ export function Section(props: SectionProps): React.ReactElement {
           {props.count === undefined || props.count === null ? null : (
             <span className={chrome.sectionCount}>{String(props.count)}</span>
           )}
+          {props.titleAccessory === undefined || props.titleAccessory === null
+            ? null
+            : props.titleAccessory}
         </button>
         {actions === null ? null : (
           <div className={chrome.sectionActions} data-section-actions=''>
