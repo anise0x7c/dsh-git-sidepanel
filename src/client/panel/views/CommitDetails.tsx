@@ -135,7 +135,7 @@ export function CommitDetails(props: CommitDetailsProps): React.ReactElement {
 
   return (
     <IndentGuidesProvider containerRef={treeRef}>
-      <div ref={treeRef} className={classes.commitView} data-commit={commit.oid ?? ''}>
+      <div ref={treeRef} className={classes.commitView}>
         <div className={cx(overlays.commitToolbar, classes.commitHeader)}>
           <IconButton
             label={t('commitDetails.back')}

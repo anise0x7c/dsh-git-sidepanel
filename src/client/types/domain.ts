@@ -159,6 +159,3 @@ export type RepositoryCall = <Operation extends RepositoryOperation>(
   operation: Operation,
   ...args: [...RpcArgs<RepositoryPayloads[Operation]>, options?: CallOptions]
 ) => Promise<GitGraphRpcValues[Operation]>
-
-/** Repository call alias kept for the request layer's documented name. */
-export type RpcCall = RepositoryCall

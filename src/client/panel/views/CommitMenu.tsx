@@ -40,7 +40,6 @@ export function CommitMenu(props: CommitMenuProps): React.ReactElement {
     <MenuItem
       key={action}
       label={label}
-      dataAction={action}
       disabled={disabled}
       {...(title === undefined ? {} : { title })}
       onSelect={() => props.onChoose(action)}

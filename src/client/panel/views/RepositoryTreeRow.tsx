@@ -186,7 +186,6 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
       data-busy={busy ? 'true' : undefined}
       title={entry.root}
       className={cx(controls.row, controls.guideHost, classes.repoRow)}
-      data-depth={String(depth)}
       {...guideHover}
       style={{
         paddingLeft: `${repositoryRowInset(depth)}px`,
@@ -232,7 +231,7 @@ export function RepositoryTreeRow(props: RepositoryTreeRowProps): React.ReactEle
       ) : null}
       <button
         type='button'
-        className={classes.repoSelect}
+        className={cx(controls.rowButton, classes.repoSelect)}
         aria-current={props.selected ? 'true' : undefined}
         aria-pressed={props.checked}
         aria-expanded={hasChildren ? !collapsed : undefined}

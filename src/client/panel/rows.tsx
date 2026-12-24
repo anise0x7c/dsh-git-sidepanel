@@ -181,7 +181,7 @@ export function FileRow<Entry extends FileRowEntry>(
       <IndentGuides columns={guideColumns} scopes={guideScopes} />
       <button
         type='button'
-        className={controls.fileOpen}
+        className={cx(controls.rowButton, controls.fileOpen)}
         aria-label={label}
         onClick={(event) => {
           event.stopPropagation()

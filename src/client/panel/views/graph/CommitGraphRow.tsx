@@ -91,7 +91,6 @@ export function GraphRow(props: GraphRowProps): React.ReactElement {
     <div
       className={cx(controls.row, graph.graphRow)}
       data-current={row.kind === 'HEAD' ? 'true' : undefined}
-      data-expanded={props.expanded === true ? 'true' : undefined}
       title={`${titlePrefix}${commit.shortOid} ${subject} · ${commit.author} · ${ago} · ${t('menu.hint')}`}
       {...rowProps}
     >

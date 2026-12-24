@@ -37,7 +37,8 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
   `-webkit-backdrop-filter` made the build emit only the prefixed alias.
 - Keep shared primitives shared: `.row` in `controls.module.css` owns row height,
   padding, hover surface and focus ring; feature rows add content or graph
-  geometry with `cx`. Buttons compose `.btn` / `.iconBtn` / `.btnPrimary`.
+  geometry with `cx`. A row's selectable content uses `.rowButton` inside the
+  row; buttons compose `.btn` / `.iconBtn` / `.btnPrimary`.
 - Cross-module context uses stable data attributes (`data-section-header`,
   `data-section-actions`) or semantic state hooks, never another module's scoped
   class. `:global(...)` is reserved for `.dshgg-root` and the host theme

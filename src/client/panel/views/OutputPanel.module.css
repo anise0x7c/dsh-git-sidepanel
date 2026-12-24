@@ -1,21 +1,9 @@
 /*
  * Output log card: the Git, AI commit and plugin channels behind one tabbed
- * code surface. It reuses the shared details card and header row from
- * `overlays.module.css`; this module owns the log body, tabs and the modifier
- * that turns the card into a fixed-toolbar, scrolling-body surface.
+ * code surface. It reuses the shared details card, its output modifier and the
+ * header row from `overlays.module.css`; this module owns the log body and
+ * tabs inside that card.
  */
-
-/* The output card keeps the details card's border, frosted surface and motion,
- * but it scrolls its body instead of the whole card, so its toolbar stays put
- * while the log grows. Repeating the scoped class raises specificity above the
- * base card rule, so this override survives either stylesheet being installed
- * or refreshed first. */
-:global(.dshgg-root) .outputCard.outputCard {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding-bottom: 8px;
-}
 
 .outputView {
   display: flex;

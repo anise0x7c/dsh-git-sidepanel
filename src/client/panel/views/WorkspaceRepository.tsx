@@ -37,14 +37,12 @@ function GuidedBlock(props: {
   readonly scopes: readonly string[]
   readonly bridge: boolean
   readonly className: string | undefined
-  readonly style?: React.CSSProperties
   readonly children: React.ReactNode
 }): React.ReactElement {
   const guideHover = useIndentGuideHover(props.columns, props.scopes)
   return (
     <div
       className={cx(controls.guideHost, props.className, props.bridge && classes.guideBridge)}
-      style={props.style}
       {...guideHover}
     >
       <IndentGuides columns={props.columns} scopes={props.scopes} />
@@ -159,7 +157,7 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
       <section
         ref={sectionRef}
         className={classes.repository}
-        data-workspace-repository={view.key}
+        style={{ '--dshgg-content-indent': `${contentIndent}px` } as React.CSSProperties}
         aria-label={view.name}
       >
         {props.showHeader ? (
@@ -167,7 +165,6 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
             <button
               type='button'
               className={classes.repositoryToggle}
-              style={{ paddingLeft: `${6 + indentForLevel(1)}px` }}
               aria-expanded={repositoryOpen}
               aria-controls={bodyId}
               onClick={() => props.onToggleSection(sectionId)}
@@ -189,7 +186,6 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
             scopes={repositoryGuideScopes}
             bridge={guidedAfter(0)}
             className={classes.repositoryCommit}
-            style={{ paddingLeft: `${contentIndent}px` }}
           >
             <CommitBox
               t={t}
@@ -222,8 +218,7 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
               columns={repositoryGuides}
               scopes={repositoryGuideScopes}
               bridge={guidedAfter(1)}
-              className={states.note}
-              style={{ paddingLeft: `${6 + contentIndent}px` }}
+              className={cx(states.note, classes.repositoryNote)}
             >
               {t('workspace.untrackedCollapsed')}
             </GuidedBlock>
@@ -233,8 +228,7 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
               columns={repositoryGuides}
               scopes={repositoryGuideScopes}
               bridge={guidedAfter(2)}
-              className={states.note}
-              style={{ paddingLeft: `${6 + contentIndent}px` }}
+              className={cx(states.note, classes.repositoryNote)}
             >
               {errorText(t, view.failure)}{' '}
               <button
@@ -276,8 +270,7 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
               columns={repositoryGuides}
               scopes={repositoryGuideScopes}
               bridge={false}
-              className={states.clean}
-              style={{ paddingLeft: `${12 + contentIndent}px` }}
+              className={cx(states.clean, classes.repositoryClean)}
             >
               <span className={states.cleanTitle}>{t('clean.title')}</span>
               <span className={states.cleanDesc}>{t('clean.desc')}</span>

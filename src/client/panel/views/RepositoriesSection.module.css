@@ -41,6 +41,12 @@
   min-height: 0;
 }
 
+/* Notes sit at the first repository row's nesting inset; the parent supplies
+ * the shared repository-row inset from `indent.ts`. */
+.noteIndent {
+  padding-left: var(--dshgg-note-indent);
+}
+
 /* The warning hugs the section title and count inside the toggle; its native
  * title carries the explanation on hover. */
 .warning {
@@ -76,34 +82,14 @@
   border: none;
 }
 
-/* The selectable row content is one native button inside the shared row, so
- * the disclosure and action controls stay as its siblings rather than nested
- * interactive descendants. Its focus ring stays on the row surface. */
+/* The repository selection button stretches across the row's content area,
+ * leaving the disclosure and action controls as its siblings. */
 .repoSelect {
-  display: flex;
   flex: 1 1 auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
   height: 100%;
   padding: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  background: transparent;
-  border: none;
   cursor: inherit;
   user-select: none;
-}
-
-.repoSelect:focus-visible {
-  outline: none;
-}
-
-.repoRow:has(.repoSelect:focus-visible) {
-  outline: var(--dsw-focus-ring-width) solid
-    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -2px;
 }
 
 .repoActions {

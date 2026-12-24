@@ -147,6 +147,17 @@
   }
 }
 
+/* The output card keeps the details card's border, frosted surface and motion,
+ * but it scrolls its body instead of the whole card, so its toolbar stays put
+ * while the log grows. It lives with the shared card rules so the override is
+ * resolved by source order inside this module, not by stylesheet load order. */
+:global(.dshgg-root) .outputCard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 8px;
+}
+
 /* The card's header row is shared by commit details and the output log. */
 .commitToolbar {
   display: flex;

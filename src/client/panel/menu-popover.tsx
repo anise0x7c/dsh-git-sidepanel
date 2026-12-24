@@ -276,8 +276,6 @@ export interface MenuItemProps {
   readonly disabled?: boolean
   /** Tooltip. */
   readonly title?: string
-  /** Action id read by the commit menu's tests. */
-  readonly dataAction?: string
   /** Run the row's command. */
   readonly onSelect: () => void
 }
@@ -297,7 +295,6 @@ export function MenuItem(props: MenuItemProps): React.ReactElement {
       className={menus.menuItem}
       role={radio ? 'menuitemradio' : 'menuitem'}
       {...(radio ? { 'aria-checked': props.checked === true } : {})}
-      {...(props.dataAction === undefined ? {} : { 'data-action': props.dataAction })}
       {...(props.title === undefined ? {} : { title: props.title })}
       disabled={props.disabled === true}
       onClick={() => {

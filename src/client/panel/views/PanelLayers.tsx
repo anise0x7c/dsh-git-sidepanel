@@ -7,7 +7,6 @@ import overlays from '../../styles/overlays.module.css'
 import { getDialogActivityContext } from '../FloatingPanel.tsx'
 import { promptActivityChanged } from '../focus-origin.ts'
 import { useSurfacePresence } from '../hooks/useSurfacePresence.ts'
-import outputStyles from './OutputPanel.module.css'
 
 const INACTIVE = { 'aria-hidden': 'true', inert: true } as const
 
@@ -22,11 +21,7 @@ export function PanelStage({ children, card, output }: PanelStageProps): React.R
   const presence = useSurfacePresence(
     card === null ? null : (
       <div
-        className={cx(
-          foundation.scroll,
-          overlays.commitCard,
-          output ? outputStyles.outputCard : '',
-        )}
+        className={cx(foundation.scroll, overlays.commitCard, output ? overlays.outputCard : '')}
       >
         {card}
       </div>

@@ -132,7 +132,6 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
         data-collapsed={sizing.workspaceFolded ? 'true' : undefined}
         style={bothVisible ? sizing.workspace : showWorkspace ? { flex: '1 1 0px' } : undefined}
         {...(showWorkspace ? {} : { 'aria-hidden': 'true' })}
-        {...(showWorkspace ? {} : { 'data-view-hidden': 'true' })}
       >
         {props.workspace}
       </div>
@@ -178,7 +177,6 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
         ref={props.graphRef}
         onScroll={props.onGraphScroll}
         {...(showGraph ? {} : { 'aria-hidden': 'true' })}
-        {...(showGraph ? {} : { 'data-view-hidden': 'true' })}
       >
         {props.graph}
       </div>

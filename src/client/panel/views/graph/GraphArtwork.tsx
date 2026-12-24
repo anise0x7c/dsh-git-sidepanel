@@ -77,8 +77,6 @@ export function GraphBody(props: GraphBodyProps): React.ReactElement {
               // biome-ignore lint/suspicious/noArrayIndexKey: the drawn order is the key's identity; it stays stable.
               key={`${path.color}:${path.width ?? 1}:${index}`}
               className={graph.graphEdge}
-              data-color={path.color}
-              data-width={path.width === undefined ? undefined : String(path.width)}
               d={path.d}
               style={
                 path.width === undefined
@@ -119,9 +117,7 @@ export function GraphCell(props: { geometry: GraphRowGeometry }): React.ReactEle
           // biome-ignore lint/suspicious/noArrayIndexKey: the drawn order is the key's identity; it stays stable.
           key={`node:${index}`}
           className={graph.graphNode}
-          data-shape={node.shape}
           data-paint={circle.paint}
-          data-color={node.color}
           cx={node.cx}
           cy={node.cy}
           r={circle.r}

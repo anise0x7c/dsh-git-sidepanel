@@ -195,6 +195,7 @@
 
 .pickerChip {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -207,10 +208,6 @@
   border: none;
   border-radius: var(--dsw-radius-sm);
   cursor: pointer;
-}
-
-.pickerChip {
-  flex: 0 1 auto;
 }
 
 .pickerChip:disabled {

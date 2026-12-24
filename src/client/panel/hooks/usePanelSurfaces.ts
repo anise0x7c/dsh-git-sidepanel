@@ -16,7 +16,6 @@ import { usePanelSelector } from './usePanelStore.ts'
 import type { RemoteDialogState } from './useRemoteActions.ts'
 
 export type { PanelSurfaceEvent, PanelSurfaceState }
-export type PanelPromptState = PanelPrompt
 
 type State = PanelSurfaceState
 type Event = PanelSurfaceEvent

@@ -14,9 +14,6 @@ export const ROW_BASE_INSET = 6
 /** Horizontal inset a section header adds before its nesting indent. */
 export const SECTION_HEADER_BASE_INSET = 8
 
-/** Header levels used by the Workspace hierarchy. */
-export type WorkspaceLevel = 0 | 1 | 2
-
 /** Header levels a change group can sit at inside the Workspace. */
 export type WorkspaceGroupLevel = 1 | 2
 

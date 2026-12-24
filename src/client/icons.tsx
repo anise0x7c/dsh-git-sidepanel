@@ -22,9 +22,6 @@ interface SvgIconOptions {
   readonly className?: string | undefined
 }
 
-/** A React component that draws one inline SVG icon. */
-export type IconComponent = (props: IconProps) => React.ReactElement
-
 /**
  * Build one inline SVG with the shared sizing and accessibility attributes.
  * @param size - edge length in pixels.

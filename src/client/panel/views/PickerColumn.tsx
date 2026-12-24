@@ -187,7 +187,7 @@ export function PickerColumn(props: PickerColumnProps): React.ReactElement {
             <button
               key={item.key}
               type='button'
-              className={cx(controls.row, picker.pickerRow)}
+              className={cx(controls.row, controls.rowButton, picker.pickerRow)}
               title={item.title}
               aria-current={item.current ? 'true' : undefined}
               tabIndex={ordinal === activeOrdinal ? 0 : -1}

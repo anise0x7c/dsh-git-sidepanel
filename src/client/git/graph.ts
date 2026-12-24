@@ -141,8 +141,6 @@ export interface GraphNodeCircle {
 
 /** The node of one row. */
 export interface GraphNodeGeometry {
-  /** Node shape. */
-  readonly shape: GraphNodeShape
   /** Centre x. */
   readonly cx: number
   /** Centre y. */
@@ -625,7 +623,6 @@ export function graphRowGeometry(row: GraphRow, offset = 0, expanded = false): G
     bridge: bridgePaths(input, offset),
     paths,
     node: {
-      shape,
       cx: laneX(circleIndex),
       cy: y(W),
       color: row.color,

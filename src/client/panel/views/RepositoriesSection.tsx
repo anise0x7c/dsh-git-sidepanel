@@ -8,6 +8,7 @@ import { errorText } from '../../git/format.ts'
 import { buildRepositoryTree } from '../../git/repository-tree.ts'
 import { AlertIcon } from '../../icons.tsx'
 import controls from '../../styles/controls.module.css'
+import { cx } from '../../styles/cx.ts'
 import states from '../../styles/states.module.css'
 import type { Failure, RepositoryEntry } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
@@ -178,7 +179,6 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
         ref={viewRef}
         className={props.visible ? classes.repositoriesView : classes.repositoriesHidden}
         {...(props.visible ? {} : { 'aria-hidden': 'true' })}
-        {...(props.visible ? {} : { 'data-view-hidden': 'true' })}
       >
         <Section
           id='repositories'
@@ -199,9 +199,12 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
           }
           onToggle={props.onToggle}
         >
-          <div className={classes.repoBody}>
+          <div
+            className={classes.repoBody}
+            style={{ '--dshgg-note-indent': `${noteIndent}px` } as React.CSSProperties}
+          >
             {props.failure === null ? null : (
-              <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
+              <div className={cx(states.note, classes.noteIndent)}>
                 {errorText(t, props.failure)}{' '}
                 <button type='button' className={controls.linkBtn} onClick={props.onRetry}>
                   {t('retry')}
@@ -209,12 +212,10 @@ export function RepositoriesSection(props: RepositoriesSectionProps): React.Reac
               </div>
             )}
             {props.loading && props.repositories.length === 0 && props.failure === null ? (
-              <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
-                {t('repositories.loading')}
-              </div>
+              <div className={cx(states.note, classes.noteIndent)}>{t('repositories.loading')}</div>
             ) : null}
             {props.truncated ? (
-              <div className={states.note} style={{ paddingLeft: `${noteIndent}px` }}>
+              <div className={cx(states.note, classes.noteIndent)}>
                 {t('repositories.truncated')}
               </div>
             ) : null}

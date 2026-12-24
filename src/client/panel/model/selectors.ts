@@ -37,15 +37,6 @@ export function canStartWrite(state: PanelState): boolean {
 }
 
 /**
- * Whether the selected repository may switch now.
- * @param state - current panel state.
- * @returns true while no write is running.
- */
-export function canSwitchRepository(state: PanelState): boolean {
-  return canStartWrite(state)
-}
-
-/**
  * Whether the open confirmation may be accepted now.
  * @param state - current panel state.
  * @returns true for an idle panel showing a confirmation.
@@ -87,10 +78,6 @@ export const selectWorkspaceLoading = (state: PanelState): boolean => {
 /** Select the active commit-message suggestion request, or null. */
 export const selectSuggestionActive = (state: PanelState): PendingSuggestion | null =>
   state.suggestion.active
-
-/** Select the repository whose commit action menu is open. */
-export const selectCommitMenuKey = (state: PanelState): string | null =>
-  state.workspace.commitMenuKey ?? state.repository.key
 
 /** Select the draft the open commit action menu belongs to. */
 export const selectCommitMenuMessage = (state: PanelState): string => {

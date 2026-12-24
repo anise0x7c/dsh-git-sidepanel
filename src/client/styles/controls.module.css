@@ -176,10 +176,33 @@
   }
 }
 
-.row:focus-visible {
+.row:focus-visible,
+.row:has(> .rowButton:focus-visible) {
   outline: var(--dsw-focus-ring-width) solid
     var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -2px;
+}
+
+/* The selectable content of a row is one native button inside the row, so
+ * inline action controls stay its siblings rather than nested interactive
+ * descendants. The row keeps the height, padding, hover surface and focus
+ * ring; a row kind adds only its own geometry and cursor. */
+.rowButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: none;
+}
+
+/* A picker row is itself the row button and keeps the row focus ring; only a
+ * button nested inside a row moves the ring to the row surface. */
+.row > .rowButton:focus-visible {
+  outline: none;
 }
 
 /* Indentation guide lines sit in the row's leading indentation space and run
@@ -290,36 +313,15 @@
   text-decoration: line-through;
 }
 
-/* The selectable row content is one native button inside the shared row, so
- * the inline stage, unstage and discard controls stay as its siblings rather
- * than nested interactive descendants. Its focus ring stays on the row
- * surface; the row keeps its hover and focus-within action reveal. */
+/* The file row stretches its selection button across the row's content area,
+ * leaving the inline stage, unstage and discard controls as its siblings. */
 .fileOpen {
-  display: flex;
   flex: 1 1 auto;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
   height: 100%;
   padding: 0;
   margin: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  background: transparent;
-  border: none;
   cursor: inherit;
   user-select: none;
-}
-
-.fileOpen:focus-visible {
-  outline: none;
-}
-
-.fileRow:has(.fileOpen:focus-visible) {
-  outline: var(--dsw-focus-ring-width) solid
-    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -2px;
 }
 
 /* Commit-details folder tree: a collapsed chain is one row, and every folder

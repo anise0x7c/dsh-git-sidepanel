@@ -102,7 +102,7 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: retain the existing named region and layout.
-    <div className={classes.outputView} data-output='' role='region' aria-label={title}>
+    <div className={classes.outputView} role='region' aria-label={title}>
       <div className={overlays.commitToolbar}>
         <IconButton label={t('output.back')} title={t('output.back')} onClick={props.onBack}>
           <ArrowLeftIcon size={14} />
@@ -127,7 +127,6 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
         <button
           type='button'
           className={classes.outputTab}
-          data-channel='git'
           aria-pressed={props.channel === 'git'}
           onClick={() => props.onSelectChannel('git')}
         >
@@ -136,7 +135,6 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
         <button
           type='button'
           className={classes.outputTab}
-          data-channel='commit'
           aria-pressed={props.channel === 'commit'}
           onClick={() => props.onSelectChannel('commit')}
         >
@@ -145,7 +143,6 @@ export function OutputPanel(props: OutputPanelProps): React.ReactElement {
         <button
           type='button'
           className={classes.outputTab}
-          data-channel='plugin'
           aria-pressed={props.channel === 'plugin'}
           onClick={() => props.onSelectChannel('plugin')}
         >

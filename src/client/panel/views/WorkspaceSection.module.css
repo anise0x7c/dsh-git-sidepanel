@@ -31,6 +31,17 @@
   flex: none;
   flex-direction: column;
   min-width: 0;
+  padding-left: var(--dshgg-content-indent);
+}
+
+/* Repository notes and the clean note align with the commit area and add
+ * their own leading inset, matching the previous inline padding. */
+.repositoryNote {
+  padding-left: calc(6px + var(--dshgg-content-indent));
+}
+
+.repositoryClean {
+  padding-left: calc(12px + var(--dshgg-content-indent));
 }
 
 /* Repository-body blocks meet across the body's 2px rhythm, so the
@@ -54,7 +65,8 @@
   gap: 6px;
   min-width: 0;
   height: 26px;
-  padding: 0 4px 0 6px;
+  /* 6px base inset plus one nesting step (INDENT_STEP in indent.ts). */
+  padding: 0 4px 0 16px;
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-xs-13);
   text-align: left;

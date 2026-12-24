@@ -34,7 +34,6 @@ export function ReferenceBadge(props: { badge: RefBadge }): React.ReactElement {
     <span
       className={graph.graphBadge}
       data-icon={badge.icon}
-      data-color={badge.color}
       style={{ backgroundColor: graphColorValue(badge.color) }}
       title={badge.refs.map((ref) => ref.name).join(', ')}
     >

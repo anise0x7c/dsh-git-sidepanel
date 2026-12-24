@@ -48,6 +48,8 @@ is the `engines.dsh` range in `package.json`.
 - Show the complete commit subject and full hash in commit details, place the
   hash after the author/time, list all branch and tag badges
   below the message, and align the details content to the card's left edge.
+- Simplify the sidebar DOM and stylesheet structure without changing its
+  appearance or behavior.
 
 ## 1.7.2
 - Pin changed-file status letters to the row's trailing edge, including

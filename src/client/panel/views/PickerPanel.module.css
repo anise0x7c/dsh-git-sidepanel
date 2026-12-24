@@ -103,11 +103,6 @@
 
 .pickerRow {
   width: 100%;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  background: transparent;
-  border: none;
 }
 
 .pickerRow:disabled {
