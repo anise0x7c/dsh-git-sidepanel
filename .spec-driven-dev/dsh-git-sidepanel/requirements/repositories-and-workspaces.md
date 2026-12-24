@@ -82,15 +82,22 @@ SHALL not intercept pointer input. A Session directory that is not itself a
 repository SHALL show a warning icon immediately to the right of the Repositories title and count
 while descendants exist, with the found count and the missing-workspace note in
 the icon's hover tooltip instead of an inline note, and SHALL select the
-default repository when descendants exist; only zero repositories show the
-empty state. Discovery SHALL include the containing repository and
+  default repository when descendants exist; only zero repositories show the
+  empty state. Discovery SHALL include the containing repository and
   descendants regardless of whether the Repositories partition is shown, so a
   Session directory outside a repository directly shows the first discovered
-  repository. Discovery SHALL read only the filesystem, never run Git, stay bounded, not follow
-  symbolic links, skip hidden directories, `.git` and `node_modules`, and report
-  a truncated list rather than scanning without limit. It SHALL run when the
-  panel opens, on manual refresh and after the panel creates or clones a
-  repository; list-only repositories are not watched.
+  repository. Discovery SHALL enumerate candidates from the filesystem, stay
+  bounded, not follow symbolic links, skip hidden directories, `.git` and
+  `node_modules`, and report a truncated list rather than scanning without
+  limit. It SHALL resolve the containing repository and each candidate's
+  repository root and kind through Git on the Host: a candidate counts only
+  when Git reports it as a work tree, a directory whose Git metadata Git cannot
+  resolve SHALL NOT be listed, and an ordinary repository, a linked worktree
+  and a submodule SHALL be distinguished as Git's metadata identifies them.
+  Git that cannot run SHALL fail discovery as unavailable Git rather than
+  report an empty repository list. Discovery SHALL run when the panel opens, on
+  manual refresh and after the panel creates or clones a repository; list-only
+  repositories are not watched.
 
 Every repository row SHALL open the Source Control actions for that
 repository, and an adaptive row action SHALL be present only when a branch has

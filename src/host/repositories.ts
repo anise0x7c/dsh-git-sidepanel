@@ -1,16 +1,20 @@
 /**
  * Asynchronous repository discovery for one Session directory.
  *
- * Discovery only reads the filesystem: it never runs Git. It reports the
- * repository containing the Session directory, which may sit above it, plus
- * work trees below it up to a fixed depth. Symbolic links are never followed,
- * hidden directories, `.git` and `node_modules` are pruned, and results are
+ * Candidate directories come from the filesystem: the Session directory itself
+ * plus visible, non-symlink descendants up to a fixed depth, with hidden
+ * directories, `.git` and `node_modules` pruned. Each candidate is resolved the
+ * way Code OSS resolves a workspace folder: Git reports the containing work
+ * tree, then the Git and common directories and the superproject identify an
+ * ordinary repository, a linked worktree or a submodule. Results are
  * deduplicated by canonical root and sorted by their relative path.
  */
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { lstat, readdir, realpath } from 'node:fs/promises'
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { RepositoryKind } from '../shared/git.ts'
+import { GitGraphError } from './errors.ts'
+import { findRepositoryRoot, gitFailure, runGit } from './git/exec.ts'
 
 /** Largest number of repositories one discovery answer carries. */
 export const MAX_REPOSITORIES = 50
@@ -39,49 +43,78 @@ export interface DiscoveryResult {
   readonly truncated: boolean
 }
 
-/**
- * Classify one directory's Git metadata. A `.git` directory is an ordinary
- * repository, a `.git` file whose target carries `commondir` is a linked
- * worktree, and other `.git` files under a `modules` segment are submodules.
- * Symbolic links are not followed.
- * @param directory - absolute directory to inspect.
- * @returns the repository kind, or null when the directory has no valid `.git` marker.
- */
-async function repositoryKindOf(directory: string): Promise<RepositoryKind | null> {
-  const dotGit = join(directory, '.git')
-  try {
-    const entry = await lstat(dotGit)
-    if (entry.isDirectory()) return 'repository'
-    if (!entry.isFile()) return null
-  } catch {
-    return null
-  }
-  let text: string
-  try {
-    text = await readFile(dotGit, 'utf8')
-  } catch {
-    return null
-  }
-  const match = /^gitdir:\s*(.+?)\s*$/m.exec(text)
-  if (match?.[1] === undefined) return 'repository'
-  const gitDir = resolve(directory, match[1])
-  try {
-    const commonDir = await lstat(join(gitDir, 'commondir'))
-    if (commonDir.isFile()) return 'worktree'
-  } catch {
-    // A submodule gitdir has no commondir file; fall through to its path check.
-  }
-  return gitDir.split(sep).includes('modules') ? 'submodule' : 'repository'
+/** Repository root resolved by Git, with its kind. */
+interface ResolvedRepository {
+  /** Canonical repository root reported by Git. */
+  readonly root: string
+  /** Kind Git's metadata identifies. */
+  readonly kind: RepositoryKind
 }
 
 /**
- * Whether a directory carries Git metadata, as a directory or a file (a
- * submodule or linked worktree). Symbolic links are not followed.
+ * Whether a directory carries a `.git` entry, as a directory or a regular file.
+ * This is the filesystem precheck used before Git resolves a candidate and the
+ * cheap recheck of an existing repository identity; it does not decide whether
+ * the metadata is valid. Symbolic links are not followed.
  * @param directory - absolute directory to inspect.
  * @returns true when `.git` is a directory or a regular file.
  */
 export async function isRepositoryRoot(directory: string): Promise<boolean> {
-  return (await repositoryKindOf(directory)) !== null
+  try {
+    const entry = await lstat(join(directory, '.git'))
+    return entry.isDirectory() || entry.isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Resolve one directory to the repository containing it.
+ *
+ * `git rev-parse --show-toplevel` reports the work tree root; the Git
+ * directory, common directory and superproject then classify the metadata the
+ * same way Code OSS does: a common directory different from the Git directory
+ * means a linked worktree, an otherwise equal pair with a superproject means a
+ * submodule, and the rest is an ordinary repository.
+ * @param directory - canonical directory to inspect.
+ * @param strict - whether a failure other than "not a work tree" propagates.
+ * @returns canonical root and kind, or null when the directory is not a work tree.
+ */
+async function resolveRepository(
+  directory: string,
+  strict: boolean,
+): Promise<ResolvedRepository | null> {
+  try {
+    const reportedRoot = await findRepositoryRoot(directory)
+    if (reportedRoot === null) return null
+    const root = await canonicalDirectory(reportedRoot)
+    if (root === null) return null
+    const result = await runGit(root, [
+      'rev-parse',
+      '--git-dir',
+      '--git-common-dir',
+      '--show-superproject-working-tree',
+    ])
+    if (!result.ok) throw gitFailure(result, 'rev-parse', undefined, root)
+    const [gitDirLine = '', commonDirLine = '', superProject = ''] = result.stdout
+      .split('\n')
+      .map((line) => line.trim())
+    if (gitDirLine === '' || commonDirLine === '') return null
+    const gitDir = resolve(root, gitDirLine)
+    const commonDir = resolve(root, commonDirLine)
+    const kind: RepositoryKind =
+      commonDir !== gitDir ? 'worktree' : superProject !== '' ? 'submodule' : 'repository'
+    return { root, kind }
+  } catch (error) {
+    if (strict) throw error
+    if (
+      error instanceof GitGraphError &&
+      (error.code === 'git-unavailable' || error.code === 'git-cancelled')
+    ) {
+      throw error
+    }
+    return null
+  }
 }
 
 /**
@@ -105,24 +138,6 @@ async function canonicalDirectory(directory: string): Promise<string | null> {
  */
 function relativePathOf(sessionDirectory: string, root: string): string {
   return relative(sessionDirectory, root).split(sep).join('/')
-}
-
-/**
- * Find the repository containing one directory, starting at it and walking up.
- * @param directory - canonical directory.
- * @returns canonical repository root and kind, or null when none contains it.
- */
-async function containingRepository(
-  directory: string,
-): Promise<{ root: string; kind: RepositoryKind } | null> {
-  let current = directory
-  for (;;) {
-    const kind = await repositoryKindOf(current)
-    if (kind !== null) return { root: current, kind }
-    const parent = dirname(current)
-    if (parent === current) return null
-    current = parent
-  }
 }
 
 /**
@@ -158,7 +173,7 @@ export async function discoverRepositories(sessionDirectory: string): Promise<Di
 
   const repositories: DiscoveredRepository[] = []
   const seen = new Set<string>()
-  const containing = await containingRepository(sessionReal)
+  const containing = await resolveRepository(sessionReal, true)
   if (containing !== null) {
     seen.add(containing.root)
     repositories.push({
@@ -191,20 +206,24 @@ export async function discoverRepositories(sessionDirectory: string): Promise<Di
       const childReal = await canonicalDirectory(child)
       if (childReal === null) continue
       const depth = next.depth + 1
-      const childKind = await repositoryKindOf(childReal)
-      if (childKind !== null) {
-        if (!seen.has(childReal)) {
-          if (repositories.length >= MAX_REPOSITORIES) {
-            truncated = true
-            break scan
+      if (await isRepositoryRoot(childReal)) {
+        const resolved = await resolveRepository(childReal, false)
+        if (resolved !== null && !seen.has(resolved.root)) {
+          const containsSession = directoryContains(resolved.root, sessionReal)
+          const withinScope = containsSession || directoryContains(sessionReal, resolved.root)
+          if (withinScope) {
+            if (repositories.length >= MAX_REPOSITORIES) {
+              truncated = true
+              break scan
+            }
+            seen.add(resolved.root)
+            repositories.push({
+              root: resolved.root,
+              relativePath: relativePathOf(sessionReal, resolved.root),
+              containsSession,
+              kind: resolved.kind,
+            })
           }
-          seen.add(childReal)
-          repositories.push({
-            root: childReal,
-            relativePath: relativePathOf(sessionReal, childReal),
-            containsSession: false,
-            kind: childKind,
-          })
         }
       }
       if (depth < MAX_DESCENDANT_DEPTH) pending.push({ directory: childReal, depth })

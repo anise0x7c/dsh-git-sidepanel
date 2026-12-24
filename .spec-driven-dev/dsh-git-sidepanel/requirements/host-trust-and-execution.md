@@ -3,7 +3,9 @@
 Git commands SHALL run on the Host for the repository resolved from a
 Host-assigned identity for the Session. The browser SHALL exchange structured
 status and operation payloads and SHALL never supply a trusted repository
-root; Host discovery SHALL read only the filesystem and never run Git.
+root; Host discovery SHALL enumerate its candidates from the filesystem and
+resolve repository roots and kinds only through the same controlled Host Git
+execution.
 Repository identities SHALL be scoped to their Session, opaque and unforgeable,
 and SHALL NOT be usable from another Session or another plugin instance. Every
 use SHALL recheck that the target still exists, is still a repository root and

@@ -4,6 +4,10 @@ All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
+- Resolve discovered repository roots and kinds through Git like Code OSS, so
+  unusable `.git` metadata is no longer listed and linked worktrees and
+  submodules are classified from Git's own metadata while candidate scanning
+  keeps its existing bounds.
 - Select several repositories at once in the Repositories list with Ctrl/Cmd
   or Shift and manage them side by side in the Workspace, each with its own
   draft, status, suggestion and change actions, while the toolbar and commit

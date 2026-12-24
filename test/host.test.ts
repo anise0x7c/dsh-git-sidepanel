@@ -125,6 +125,46 @@ test('discovery and status report the containing repository and changed files', 
   })
 })
 
+test('discovery classifies linked worktrees and submodules through Git', async () => {
+  const session = await makeTempDir(tmpRoot, 'discovery-kinds')
+  const source = await createRepo('discovery-submodule-source', { 'source.txt': 'source\n' })
+  const base = await initRepoAt(join(session, 'base'), { 'base.txt': 'base\n' })
+  const linked = join(session, 'linked')
+  await git(base, 'worktree', 'add', '-q', linked, '-b', 'linked-branch')
+  await git(base, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sm')
+
+  await withHost(session, async (baseUrl) => {
+    const listed = ok(await call(baseUrl, 'repositories'))
+    assert.equal(listed.truncated, false)
+    assert.deepEqual(
+      listed.repositories.map((entry) => [entry.relativePath, entry.kind]),
+      [
+        ['base', 'repository'],
+        ['base/sm', 'submodule'],
+        ['linked', 'worktree'],
+      ],
+    )
+    for (const entry of listed.repositories) assert.equal(entry.containsSession, false)
+  })
+})
+
+test('discovery ignores candidates whose Git metadata is not usable', async () => {
+  const session = await makeTempDir(tmpRoot, 'discovery-broken')
+  const valid = await initRepoAt(join(session, 'valid'), { 'valid.txt': 'valid\n' })
+  await mkdir(join(session, 'empty-git', '.git'), { recursive: true })
+  await write(session, 'bad-file/.git', 'gitdir: /nonexistent/repository\n')
+
+  await withHost(session, async (baseUrl) => {
+    const listed = ok(await call(baseUrl, 'repositories'))
+    assert.deepEqual(
+      listed.repositories.map((entry) => entry.relativePath),
+      ['valid'],
+    )
+    assert.equal(listed.repositories[0]?.root, await realpath(valid))
+    assert.equal(listed.repositories[0]?.kind, 'repository')
+  })
+})
+
 test('stage, unstage, commit, and undo-commit keep the index and HEAD coherent', async () => {
   const repo = await createRepo('changes', { 'alpha.txt': 'one\ntwo\n' })
   const initial = await head(repo)

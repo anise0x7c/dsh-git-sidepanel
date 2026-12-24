@@ -37,7 +37,7 @@ src/
                                    stage/discard, commits/refs, remotes, stashes, tags, setup
     git/{status,history,diff,ignore,sync-state,references,branches}.ts
                                    status/history/diff parsing, ignore rules, cached sync state
-    repositories.ts, repository-directory.ts    filesystem discovery and per-instance authenticated repository identities
+    repositories.ts, repository-directory.ts    filesystem candidates, Git-resolved repository roots and kinds, per-instance authenticated repository identities
     watch/{classify,registry}.ts   pure event classification and shared per-repository watchers
     output.ts, errors.ts, request-signal.ts    Session-keyed logs, typed failures, cancellation
     ai-commit-{settings,models}.ts, suggest.ts                  AI settings, model routes, prompt/streaming
@@ -230,8 +230,14 @@ bookkeeping or read-result state copy; all of that stays in the model/runtime lo
 
 1. The keyed `sidebar.right.pane.tab` Slot supplies Session identity, translation, tab-info and
    context-menu hooks. The panel gets a Session-addressed caller for `/api/dsh-git-sidepanel/rpc`.
-2. On open, `repositories` discovery returns the containing repository and bounded descendants (four
-   levels, 50 repositories / 5,000 directories; no symlinks, hidden directories, `.git` or `node_modules`).
+2. On open, `repositories` discovery returns the containing repository and bounded descendants
+   (four levels, 50 repositories / 5,000 directories; no symlinks, hidden directories, `.git` or
+   `node_modules`). Candidate directories are filesystem-only, but the repository containing the
+   Session directory and every descendant carrying a `.git` entry are resolved by controlled Git
+   `rev-parse` calls: `--show-toplevel` reports the root and `--git-dir`, `--git-common-dir` and
+   `--show-superproject-working-tree` classify it as an ordinary repository, linked worktree or
+   submodule, so unusable `.git` metadata is not listed. Unavailable Git fails discovery rather than
+   returning an empty list.
    Each canonical root gets an opaque `repoId`: within one plugin instance it is the authenticated,
    deterministic AES-256-GCM encryption of the Session identity and the canonical root, keyed and
    nonced by HMAC-derived subkeys of a random per-instance secret and encoded as unpadded base64url.
