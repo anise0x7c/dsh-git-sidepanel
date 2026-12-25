@@ -7,6 +7,9 @@ is the `engines.dsh` range in `package.json`.
 
 - Keep the addition and deletion row tint covering the whole horizontally
   scrollable diff width when a diff is wider than the pane.
+- Size the diff line-number gutters to the widest rendered line number, separate
+  the old-line gutter from the new-line gutter, and make hunk headers heavier,
+  tinted, rounded and inset.
 - Keep the source-control and diff tab icons at full size when a narrow tab
   chip truncates its title.
 - Use the Code OSS diff glyph (two side-by-side columns) as the diff tab icon.

@@ -228,6 +228,7 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
     ) : null
 
   let content: React.ReactNode
+  let gutterDigits = 0
   if (path === null) {
     content = (
       <EmptyState icon={<FileIcon size={26} />} title={t('diff.title')} desc={t('diff.pick')} />
@@ -246,13 +247,24 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
       </div>
     )
   } else {
-    content = renderDiff(t, state.diff)
+    const rendered = renderDiff(t, state.diff)
+    content = rendered.content
+    gutterDigits = rendered.gutterDigits
   }
 
   return (
     <div className={classes.diffRoot} data-dsh-git-sidepanel-diff=''>
       {header}
-      <div className={classes.diffBody}>{content}</div>
+      <div
+        className={classes.diffBody}
+        style={
+          gutterDigits > 0
+            ? ({ '--dshgg-diff-gutter-digits': String(gutterDigits) } as React.CSSProperties)
+            : undefined
+        }
+      >
+        {content}
+      </div>
     </div>
   )
 }

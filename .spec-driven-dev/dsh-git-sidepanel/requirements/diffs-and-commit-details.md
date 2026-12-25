@@ -17,6 +17,10 @@ keep only complete lines that fit within the limit.
 A diff too wide for the pane SHALL scroll horizontally, and each changed line
 SHALL paint its addition or deletion surface across the full scrollable width
 of the diff so no part of a line shows an unpainted background sideways.
+The two line-number gutters SHALL size themselves to the widest rendered line
+number while staying compact, the old-line gutter SHALL carry a trailing
+separator, and hunk headers SHALL stand out with a heavier weight, rounded
+corners and a distinct background inset from the diff edges.
 Opening another file SHALL reuse the open diff tab. A diff tab SHALL remain
 bound to the repository it was opened from when the selection or view changes,
 and SHALL show a retryable failure if that repository becomes unavailable. When
