@@ -26,8 +26,9 @@ heights. Collapsing a pane SHALL fold it to its header or headers while
 freeing its space for the other pane; the divider stays visible but inert
 until the pane expands, and the previous split and scroll positions return.
 Hovering, dragging or keyboard-focusing the divider SHALL highlight it without
-moving either pane. Opening commit details SHALL overlay the split without
-resizing or unmounting either pane. Section headers SHALL stay pinned while
+moving either pane, and the full highlight SHALL remain visible above the
+pinned section headers' masking strip. Opening commit details SHALL overlay the
+split without resizing or unmounting either pane. Section headers SHALL stay pinned while
 their section scrolls. In a multi-repository Workspace the repository name
 header SHALL stay pinned directly beneath the Workspace header while its block
 scrolls, and an open change group's header SHALL stay pinned beneath that

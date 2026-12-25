@@ -61,6 +61,8 @@ export interface SectionProps {
   readonly menuHint?: string
   /** Captured target for the header menu. */
   readonly menuTarget?: MenuTarget
+  /** Optional ref attached to the section element for guide reveal groups. */
+  readonly containerRef?: React.RefObject<HTMLElement | null>
   /** Toggle handler. */
   readonly onToggle: () => void
   /** Section body. */
@@ -109,6 +111,7 @@ export function Section(props: SectionProps): React.ReactElement {
   const guideHover = useIndentGuideHover(props.guides ?? EMPTY_GUIDES, guideScopes)
   return (
     <section
+      ref={props.containerRef}
       className={chrome.section}
       data-section={props.id}
       data-depth={String(depth)}

@@ -160,6 +160,12 @@
   top: 52px;
 }
 
+/* An open pane-level dropdown stays above the splitter highlight, which is
+ * lifted over the pinned header mask while shown. */
+.section[data-depth="0"] > .sectionHeader:has([role="menu"]) {
+  z-index: 5;
+}
+
 /* Nested change groups already sit inside a pane-level section. They add no
  * padding of their own, so neither the shared nesting grid nor the guide line
  * rhythm breaks; the gap between groups and the toggle indent supply spacing. */
@@ -373,7 +379,9 @@
 
 /* Hover, drag and keyboard focus replace the hairline with a highlight stroke.
  * The stroke is an out-of-flow overlay centered on the line and reaches one
- * pixel into each pane, so it never changes the divider's layout height. */
+ * pixel into each pane, so it never changes the divider's layout height. While
+ * shown it paints above the pinned headers' masking strip, so the strip cannot
+ * clip the stroke's lower pixel. */
 .splitter::after {
   content: "";
   position: absolute;
@@ -399,12 +407,14 @@
 
 @media (hover: hover) {
   .splitter:not([data-disabled="true"]):hover::after {
+    z-index: 4;
     opacity: 1;
   }
 }
 
 .splitter:not([data-disabled="true"])[data-dragging="true"]::after,
 .splitter:not([data-disabled="true"]):focus-visible::after {
+  z-index: 4;
   opacity: 1;
 }
 

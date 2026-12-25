@@ -35,12 +35,14 @@ repository's commit message, commit button and following body blocks SHALL also
 show the repository-level guide line, so the guide begins alongside the commit
 area and continues through the change groups.
 Nested rows and change-group headers SHALL show vertical indentation guide
-lines only while the mouse pointer is within the repository's Workspace block;
-entering that section SHALL reveal every guide line inside it, marking every
-enclosing level and running continuously through the rows that share that
-level. Connected guide segments SHALL meet without overlapping paint, keeping
-one weight across row boundaries. The layer directly below the Workspace title
-SHALL remain unmarked, and
+lines only while the mouse pointer is within the Workspace section; entering
+that section SHALL reveal every guide line inside every repository block,
+marking every enclosing level and running continuously through the rows that
+share that level. Moving between repository blocks SHALL keep the guide lines
+visible, and leaving the Workspace section SHALL hide them. Connected guide
+segments SHALL meet without overlapping paint, keeping one weight across row
+boundaries. The layer directly below the Workspace title SHALL remain unmarked,
+and
 only the current nesting level of the row under the pointer SHALL be
 highlighted more strongly than the other displayed lines. That highlight SHALL
 stay within the current level's own scope — the row's parent folder, change
@@ -211,3 +213,12 @@ path, never glob patterns or paths outside the repository.
   file rows, the multi-repository tree nests Workspace title, repository header,
   change groups and file rows, and each deeper level starts further right with
   the same 10-pixel step for every level, including file rows
+
+#### Scenario: Hovering the Workspace reveals every repository's guides
+
+- **GIVEN** a Workspace showing two selected repositories with expanded blocks
+- **WHEN** the mouse pointer enters the Workspace section and moves across its
+  title, repository gaps and both repository blocks
+- **THEN** the guide lines of both repository blocks stay visible, only the
+  current level of the hovered row is highlighted within that row's own scope,
+  and the guide lines all hide after the pointer leaves the Workspace section

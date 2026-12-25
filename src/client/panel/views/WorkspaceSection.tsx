@@ -7,6 +7,7 @@
 import * as React from 'react'
 import chrome from '../../styles/chrome.module.css'
 import type { LocaleBinder } from '../../types/dsh.ts'
+import { IndentGuidesGroupProvider } from '../IndentGuides.tsx'
 import { Section } from '../Section.tsx'
 
 /** Props of the Workspace section. */
@@ -32,16 +33,20 @@ export interface WorkspaceSectionProps {
  */
 export function WorkspaceSection(props: WorkspaceSectionProps): React.ReactElement {
   const t = props.t
+  const sectionRef = React.useRef<HTMLElement | null>(null)
   return (
-    <Section
-      id='workspace'
-      title={t('sections.workspace')}
-      open={props.open}
-      retainBody={props.retainBody}
-      onToggle={props.onToggle}
-      actions={props.scmMenu}
-    >
-      <div className={chrome.workspaceGroups}>{props.children}</div>
-    </Section>
+    <IndentGuidesGroupProvider containerRef={sectionRef}>
+      <Section
+        id='workspace'
+        title={t('sections.workspace')}
+        containerRef={sectionRef}
+        open={props.open}
+        retainBody={props.retainBody}
+        onToggle={props.onToggle}
+        actions={props.scmMenu}
+      >
+        <div className={chrome.workspaceGroups}>{props.children}</div>
+      </Section>
+    </IndentGuidesGroupProvider>
   )
 }
