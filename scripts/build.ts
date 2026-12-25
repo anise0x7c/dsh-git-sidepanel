@@ -88,8 +88,8 @@ const CLIENT_CHUNKS: readonly BrowserChunk[] = [
   {
     fileName: 'client.settings.js',
     entryPoint: 'src/client/chunks/settings.tsx',
-    componentSource: 'src/client/settings/AiCommitSettings.tsx',
-    cssSources: ['src/client/settings/AiCommitSettings.module.css'],
+    componentSource: 'src/client/settings/PluginSettings.tsx',
+    cssSources: ['src/client/settings/PluginSettings.module.css'],
   },
 ]
 

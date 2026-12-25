@@ -72,17 +72,18 @@ the same repository SHALL abort its generation and leave other drafts
 untouched.
 
 The plugin's settings page on the Plugins page SHALL configure language, model
-route, described scope and extra instructions. It SHALL preview the prompt for
+route, described scope and extra instructions, and SHALL offer an on/off switch
+for wrapping diff lines that is off by default. It SHALL preview the prompt for
 the current values one block at a time without repository content, show every
 member of short choices, mark unsaved edits and offer each field's default
 without moving focus. Only an explicit save SHALL write the profile; a saved
-change SHALL apply to the next generation without restarting the plugin or
-running Git or a model. Incomplete routes and over-limit values SHALL be
-refused while keeping edits, defaults SHALL restore only after confirmation,
-and a pending restore SHALL be cancellable with Escape or leaving the form.
-Save controls SHALL remain reachable while scrolling, Ctrl/Cmd+S SHALL save,
-and the action bar SHALL explain why saving is unavailable. A saved model the
-Host no longer lists SHALL stay visible and usable, and a Host without a
+change SHALL apply to the next generation and to open diff tabs without
+restarting the plugin or running Git or a model. Incomplete routes and over-limit
+values SHALL be refused while keeping edits, defaults SHALL restore only after
+confirmation, and a pending restore SHALL be cancellable with Escape or leaving
+the form. Save controls SHALL remain reachable while scrolling, Ctrl/Cmd+S SHALL
+save, and the action bar SHALL explain why saving is unavailable. A saved model
+the Host no longer lists SHALL stay visible and usable, and a Host without a
 settings form SHALL leave the panel usable.
 
 Why: committing is the panel's main write path, and AI assistance must be a

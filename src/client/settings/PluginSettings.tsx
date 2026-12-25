@@ -1,10 +1,11 @@
 /**
- * AI commit settings: the form the bundle row's own page shows on DSH's
- * Plugins page, the one that opens from the component's name in the bundle's
- * "Components" section.
+ * Plugin settings: the form the bundle row's own page shows on DSH's Plugins
+ * page, the one that opens from the component's name in the bundle's
+ * "Components" section. It covers the diff display preference beside the AI
+ * commit message settings.
  *
  * The page owns the title and chrome; this surface draws the form, the prompt
- * preview and the save controls. All state comes from `useAiCommitSettings`,
+ * preview and the save controls. All state comes from `usePluginSettings`,
  * so the view only renders values and forwards edits.
  *
  * The layout reads in three moves: the fields the user edits on the left, the
@@ -22,26 +23,30 @@
 import * as React from 'react'
 import { useId, useRef, useState } from 'react'
 import { cx } from '../styles/cx.ts'
-import type {
-  AiCommitPromptPreview,
-  AiCommitProviderInfo,
-  AiCommitSettings as AiCommitSettingsValue,
-} from '../types/domain.ts'
+import type { AiCommitPromptPreview, AiCommitProviderInfo } from '../types/domain.ts'
 import type { ConfigForm, LocaleBinder } from '../types/dsh.ts'
-import classes from './AiCommitSettings.module.css'
+import { FieldHead, SegmentedField, SwitchField } from './fields.tsx'
+import classes from './PluginSettings.module.css'
 import {
-  AI_COMMIT_DEFAULTS,
   type AiCommitInvalid,
   type AiCommitInvalidField,
   isDefaultField,
+  PLUGIN_SETTINGS_DEFAULTS,
+  type PluginSettings as PluginSettingsValue,
   sameField,
   storedLength,
-} from './ai-commit-settings.ts'
-import { FieldHead, SegmentedField } from './fields.tsx'
-import { type AiCommitNotice, useAiCommitSettings } from './useAiCommitSettings.ts'
+} from './plugin-settings.ts'
+import { type PluginSettingsNotice, usePluginSettings } from './usePluginSettings.ts'
 
 /** Fields that carry a note under the control. */
-type NotedField = AiCommitInvalidField | 'language' | 'preview' | 'route' | 'scope' | 'title'
+type NotedField =
+  | AiCommitInvalidField
+  | 'language'
+  | 'lineWrap'
+  | 'preview'
+  | 'route'
+  | 'scope'
+  | 'title'
 
 /** Members of the three fields that are chosen from a short list. */
 const LANGUAGES = ['auto', 'zh', 'en'] as const
@@ -55,7 +60,7 @@ const PREVIEW_TABS = ['system', 'template'] as const
 type PreviewTab = (typeof PREVIEW_TABS)[number]
 
 /** Props the row's page and the Slot registration supply. */
-export interface AiCommitSettingsProps {
+export interface PluginSettingsProps {
   /** Locale binder. */
   readonly t: LocaleBinder
   /** `page` renders the form; the row's page only asks for a summary while it has no description of its own. */
@@ -68,13 +73,13 @@ export interface AiCommitSettingsProps {
 }
 
 /**
- * Render the AI commit settings for the row's page.
+ * Render the plugin settings for the row's page.
  * @param props - locale binder, requested view and configuration form.
  * @returns the settings form, or null for a view this entry does not fill.
  */
-export function AiCommitSettings(props: AiCommitSettingsProps): React.ReactElement | null {
+export function PluginSettings(props: PluginSettingsProps): React.ReactElement | null {
   if (props.view !== 'page') return null
-  return <AiCommitSettingsForm t={props.t} settingsForm={props.settingsForm} />
+  return <PluginSettingsForm t={props.t} settingsForm={props.settingsForm} />
 }
 
 /** Props of the form itself. */
@@ -118,7 +123,7 @@ interface StatusLineProps {
   /** The field the Host would refuse, or null. */
   readonly invalid: AiCommitInvalid | null
   /** What the last successful write did, or null. */
-  readonly notice: AiCommitNotice | null
+  readonly notice: PluginSettingsNotice | null
   /** Drop the pending restore confirmation. */
   readonly onCancelReset: () => void
 }
@@ -276,14 +281,15 @@ function StatusLine(props: StatusLineProps): React.ReactElement {
  * @param props - locale binder and configuration form.
  * @returns the form element.
  */
-function AiCommitSettingsForm(props: FormProps): React.ReactElement {
+function PluginSettingsForm(props: FormProps): React.ReactElement {
   const { t, settingsForm } = props
-  const state = useAiCommitSettings({ form: settingsForm })
+  const state = usePluginSettings({ form: settingsForm })
   const id = useId()
   const [previewTab, setPreviewTab] = useState<PreviewTab>('system')
-  const controls = useRef<Partial<Record<keyof AiCommitSettingsValue, HTMLElement | null>>>({})
+  const controls = useRef<Partial<Record<keyof PluginSettingsValue, HTMLElement | null>>>({})
   const { draft, saved, invalid } = state
-  const fieldId = (name: NotedField | 'group-content' | 'group-model'): string => `${id}-${name}`
+  const fieldId = (name: NotedField | 'group-content' | 'group-diff' | 'group-model'): string =>
+    `${id}-${name}`
   const hintId = (name: NotedField): string => `${id}-${name}-hint`
   const invalidId = (name: NotedField): string => `${id}-${name}-invalid`
   const describedBy = (name: NotedField, hint = true): string | undefined => {
@@ -325,19 +331,19 @@ function AiCommitSettingsForm(props: FormProps): React.ReactElement {
   const saveBlocked = disabled || !state.dirty || invalid !== null
   const discardBlocked = disabled || !state.dirty
   const resetBlocked = disabled || (!state.overridden && !state.dirty)
-  const changed = (field: keyof AiCommitSettingsValue): boolean => !sameField(draft, saved, field)
+  const changed = (field: keyof PluginSettingsValue): boolean => !sameField(draft, saved, field)
   const controlRef =
-    <Field extends keyof AiCommitSettingsValue>(field: Field) =>
+    <Field extends keyof PluginSettingsValue>(field: Field) =>
     (node: HTMLElement | null): void => {
       controls.current[field] = node
     }
-  const resetField = <Field extends keyof AiCommitSettingsValue>(
+  const resetField = <Field extends keyof PluginSettingsValue>(
     field: Field,
   ): (() => void) | undefined =>
     disabled || isDefaultField(draft, field)
       ? undefined
       : () => {
-          const value = AI_COMMIT_DEFAULTS[field]
+          const value = PLUGIN_SETTINGS_DEFAULTS[field]
           state.setField(field, value)
           // The control that put the default back leaves with it, so the
           // keyboard moves to the field it just changed: the member that now
@@ -403,6 +409,30 @@ function AiCommitSettingsForm(props: FormProps): React.ReactElement {
 
       <div className={classes.aiBody}>
         <div className={classes.aiMain}>
+          <section className={classes.aiGroup} aria-labelledby={fieldId('group-diff')}>
+            <h5 id={fieldId('group-diff')} className={classes.aiGroupTitle}>
+              {t('settings.group.diff')}
+            </h5>
+            <div className={classes.aiCard}>
+              <SwitchField
+                labelId={fieldId('lineWrap')}
+                label={t('settings.diff.lineWrap')}
+                hintId={hintId('lineWrap')}
+                hint={t('settings.diff.lineWrap.hint')}
+                value={draft.lineWrap}
+                onText={t('settings.switch.on')}
+                offText={t('settings.switch.off')}
+                disabled={disabled}
+                changed={changed('lineWrap')}
+                changedLabel={t('settings.changed')}
+                resetLabel={t('settings.fieldReset')}
+                onReset={resetField('lineWrap')}
+                onChange={(value) => state.setField('lineWrap', value)}
+                controlRef={controlRef('lineWrap')}
+              />
+            </div>
+          </section>
+
           <section className={classes.aiGroup} aria-labelledby={fieldId('group-content')}>
             <h5 id={fieldId('group-content')} className={classes.aiGroupTitle}>
               {t('settings.group.content')}

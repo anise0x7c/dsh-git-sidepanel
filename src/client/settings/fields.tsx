@@ -1,7 +1,8 @@
 /**
- * Field primitives of the AI commit settings page: the head every field
- * shares — its label, the mark that it was edited, the control that puts its
- * default back — and the segmented choice a field of a few members uses.
+ * Field primitives of the plugin settings page: the head every field shares —
+ * its label, the mark that it was edited, the control that puts its default
+ * back — the segmented choice a field of a few members uses, and the switch a
+ * boolean field uses.
  *
  * The page composes these instead of repeating the markup, so a field reads
  * the same way wherever it sits. Both primitives are presentational: they
@@ -11,7 +12,7 @@
 
 import * as React from 'react'
 import { cx } from '../styles/cx.ts'
-import classes from './AiCommitSettings.module.css'
+import classes from './PluginSettings.module.css'
 
 /** Props of one field's head. */
 interface FieldHeadProps {
@@ -170,6 +171,86 @@ export function SegmentedField<Value extends string>(
             </span>
           </label>
         ))}
+      </div>
+      <p id={props.hintId} className={classes.aiHint}>
+        {props.hint}
+      </p>
+    </div>
+  )
+}
+
+/** Props of one boolean switch. */
+interface SwitchFieldProps {
+  /** Id of the label the switch is named by. */
+  readonly labelId: string
+  /** Visible label. */
+  readonly label: string
+  /** Id of the hint under the switch. */
+  readonly hintId: string
+  /** Hint under the switch. */
+  readonly hint: string
+  /** Whether the switch is on. */
+  readonly value: boolean
+  /** Visible text of the on state. */
+  readonly onText: string
+  /** Visible text of the off state. */
+  readonly offText: string
+  /** Whether the switch accepts input. */
+  readonly disabled: boolean
+  /** Whether the field's draft differs from what the Host holds. */
+  readonly changed: boolean
+  /** Copy of the edited mark. */
+  readonly changedLabel: string
+  /** Copy of the control that puts its default back. */
+  readonly resetLabel: string
+  /** Puts the field's default back; omitted while the field holds it. */
+  readonly onReset?: (() => void) | undefined
+  /** Report a new state. */
+  readonly onChange: (value: boolean) => void
+  /** The switch control, for the page to move the focus to it. */
+  readonly controlRef?: React.Ref<HTMLButtonElement> | undefined
+}
+
+/**
+ * Render one boolean field as a native button with the switch role, so Space
+ * and Enter toggle it, the label names it and its state is read from
+ * `aria-checked`. The visible on/off text follows the state.
+ * @param props - the label, state, copy and edit actions.
+ * @returns the switch row.
+ */
+export function SwitchField(props: SwitchFieldProps): React.ReactElement {
+  return (
+    <div className={classes.aiRow}>
+      <FieldHead
+        id={props.labelId}
+        label={props.label}
+        changed={props.changed}
+        changedLabel={props.changedLabel}
+        resetLabel={props.resetLabel}
+        onReset={props.onReset}
+        disabled={props.disabled}
+      />
+      <div className={classes.aiSwitchRow}>
+        <button
+          ref={props.controlRef}
+          type='button'
+          role='switch'
+          className={cx(
+            classes.aiSwitch,
+            props.value && classes.aiSwitchOn,
+            props.disabled && classes.aiSwitchOff,
+          )}
+          aria-checked={props.value}
+          aria-labelledby={props.labelId}
+          aria-describedby={props.hintId}
+          disabled={props.disabled}
+          onClick={() => props.onChange(!props.value)}
+        >
+          <span className={classes.aiSwitchThumb} />
+        </button>
+        <span className={classes.aiSwitchText} aria-hidden='true'>
+          {props.value ? props.onText : props.offText}
+        </span>
       </div>
       <p id={props.hintId} className={classes.aiHint}>
         {props.hint}

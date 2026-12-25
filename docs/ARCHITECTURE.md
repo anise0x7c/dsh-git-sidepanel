@@ -48,7 +48,7 @@ src/
     styles.ts, styles/              keyed stylesheet leases, shared base modules, cascade order, cx
     data/caller.ts                  only fetch layer (addressed RPC, abort/timeout)
     git/, menu/                     pure formatting/lists/trees/graph port; menu bus/anchor/actions
-    host-file-icon.tsx, icons.tsx, toast/, settings/            guarded host primitives, icons, notice store, AI settings page
+    host-file-icon.tsx, icons.tsx, toast/, settings/            guarded host primitives, icons, notice store, plugin settings page
     panel/GitPanel.tsx              Slot body; mounts the store provider and the per-feature
                                     binding providers around the narrow views
     panel/panel-feature-context.tsx one narrow context/provider/hook per feature binding
@@ -78,11 +78,13 @@ src/
     panel/{controls,rows,Section,IndentGuides,FloatingPanel,menu-popover}.tsx    shared presentational primitives
     diff/                           diff panel, pure line rendering, preview-file
                                     addressing, stylesheet
+    diff-preference.ts              profile-backed diff line-wrap preference source
 scripts/
   build.ts, css-modules-plugin.ts  entry/chunk targets, chunk digest, watch/read-only check; Lightning CSS adapter
 test/
   git-rules.test.ts                 pure Git parsing and commit-graph rules
   diff-preview.test.ts              diff file-preview address grammar
+  plugin-settings.test.ts           plugin settings rules and diff line-wrap preference
   host.test.ts                      main Host flows over the loopback route with real temporary Git repos
   safety.test.ts                    trust fence, identity scoping, Git isolation, redaction
   panel-state.test.ts               store, pure panel transitions, busy lock, switch reset
@@ -454,11 +456,13 @@ failures are recorded once per subscribed Session with known repository paths re
 whose watcher is unavailable stays on the fallback state for its current subscriptions, so later polls
 do not repeat discovery, setup or warnings until the last subscription ends.
 
-**AI commit settings.** The Host exports the loader row's schemastery `Config`; `aiCommit` resolves to a
-stable reference read once per request, so saved changes reach the next request without reapplying. The
-browser exports no `Config`. When the Host exposes `configForms`, the page registers at `plugins.row.config`
-under `<package>#<row id>`; `ai-commit-prompt` and `ai-commit-models` answer without a repository or model
-call. Streaming generation has a hard deadline and a 32,000-character output cap.
+**Plugin and AI commit settings.** The Host exports the loader row's schemastery `Config`; `aiCommit`
+resolves to a stable reference read once per request, so saved changes reach the next request without
+reapplying. The browser exports no `Config`. When the Host exposes `configForms`, the page registers at
+`plugins.row.config` under `<package>#<row id>` and edits both the `aiCommit` section and the volatile
+`diff.lineWrap` switch; open diff tabs subscribe to the same settings form through their line-wrap
+preference source. `ai-commit-prompt` and `ai-commit-models` answer without a repository or model call.
+Streaming generation has a hard deadline and a 32,000-character output cap.
 
 **Supported DSH lines.** `engines.dsh` is
 `>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`; the 0.4 branch states the

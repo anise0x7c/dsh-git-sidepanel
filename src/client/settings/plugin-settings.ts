@@ -1,15 +1,21 @@
 /**
- * Pure rules of the AI commit settings form.
+ * Pure rules of the plugin settings form.
  *
- * The form edits one configuration section, `aiCommit`, whose values arrive
- * from the Host's settings mirror. These helpers turn a mirror value into
- * complete settings, compare a draft with what is saved, and describe the
- * edits a save or a reset sends; none of them touches React or a request.
+ * The form edits the `aiCommit` section, whose values arrive from the Host's
+ * settings mirror, and the `diff.lineWrap` display preference. These helpers
+ * turn a mirror value into complete settings, compare a draft with what is
+ * saved, and describe the edits a save or a reset sends; none of them touches
+ * React or a request.
  */
+import {
+  DIFF_PREFERENCE_DEFAULTS,
+  DIFF_PREFERENCE_SECTION,
+  readDiffPreference,
+} from '../diff-preference.ts'
 import type { AiCommitLimits, AiCommitSettings } from '../types/domain.ts'
 import type { ConfigFormOp } from '../types/dsh.ts'
 
-/** Configuration section the settings live in. */
+/** Configuration section the AI commit settings live in. */
 export const AI_COMMIT_SECTION = 'aiCommit'
 
 /** Settings used for a field the mirror does not carry. */
@@ -20,6 +26,18 @@ export const AI_COMMIT_DEFAULTS: AiCommitSettings = {
   model: '',
   scope: 'all',
   instructions: '',
+}
+
+/** Settings the form edits across both configuration sections. */
+export interface PluginSettings extends AiCommitSettings {
+  /** Wrap diff lines wider than the pane instead of scrolling horizontally. */
+  readonly lineWrap: boolean
+}
+
+/** Settings used for fields the mirror does not carry. */
+export const PLUGIN_SETTINGS_DEFAULTS: PluginSettings = {
+  ...AI_COMMIT_DEFAULTS,
+  lineWrap: DIFF_PREFERENCE_DEFAULTS.lineWrap,
 }
 
 /** Limits enforced before the preview answered; the Host owns the real ones. */
@@ -46,14 +64,24 @@ export interface AiCommitInvalid {
 const LANGUAGES = ['auto', 'zh', 'en']
 const ROUTES = ['session', 'default', 'custom']
 const SCOPES = ['all', 'staged']
-const FIELDS: readonly (keyof AiCommitSettings)[] = [
+const FIELDS: readonly (keyof PluginSettings)[] = [
   'language',
   'route',
   'provider',
   'model',
   'scope',
   'instructions',
+  'lineWrap',
 ]
+const SECTION_OF: Readonly<Record<keyof PluginSettings, string>> = {
+  language: AI_COMMIT_SECTION,
+  route: AI_COMMIT_SECTION,
+  provider: AI_COMMIT_SECTION,
+  model: AI_COMMIT_SECTION,
+  scope: AI_COMMIT_SECTION,
+  instructions: AI_COMMIT_SECTION,
+  lineWrap: DIFF_PREFERENCE_SECTION,
+}
 
 /**
  * Read one enumerated field.
@@ -80,14 +108,11 @@ function textOf(value: unknown): string {
 }
 
 /**
- * Complete one settings object from a mirror value.
- *
- * The mirror projects the whole namespace, so the section sits under
- * `aiCommit`; a value of another shape yields the defaults.
+ * Complete one AI commit settings object from a mirror value.
  * @param value - namespace value, or anything else.
- * @returns complete settings.
+ * @returns complete AI commit settings.
  */
-export function settingsOf(value: unknown): AiCommitSettings {
+function aiCommitSettingsOf(value: unknown): AiCommitSettings {
   if (value === null || typeof value !== 'object') return { ...AI_COMMIT_DEFAULTS }
   const section = (value as { readonly aiCommit?: unknown }).aiCommit
   if (section === null || typeof section !== 'object') return { ...AI_COMMIT_DEFAULTS }
@@ -103,12 +128,27 @@ export function settingsOf(value: unknown): AiCommitSettings {
 }
 
 /**
+ * Complete one settings object from a mirror value.
+ *
+ * The mirror projects the whole namespace, so the sections sit under
+ * `aiCommit` and `diff`; a value of another shape yields the defaults.
+ * @param value - namespace value, or anything else.
+ * @returns complete plugin settings.
+ */
+export function settingsOf(value: unknown): PluginSettings {
+  return {
+    ...aiCommitSettingsOf(value),
+    lineWrap: readDiffPreference(value).lineWrap,
+  }
+}
+
+/**
  * Compare two settings objects field by field.
  * @param left - one settings object.
  * @param right - the other.
  * @returns true when every field matches.
  */
-export function sameSettings(left: AiCommitSettings, right: AiCommitSettings): boolean {
+export function sameSettings(left: PluginSettings, right: PluginSettings): boolean {
   return FIELDS.every((field) => sameField(left, right, field))
 }
 
@@ -119,9 +159,9 @@ export function sameSettings(left: AiCommitSettings, right: AiCommitSettings): b
  * @param field - the field to compare.
  * @returns true when the field would not be written.
  */
-export function sameField<Field extends keyof AiCommitSettings>(
-  left: AiCommitSettings,
-  right: AiCommitSettings,
+export function sameField<Field extends keyof PluginSettings>(
+  left: PluginSettings,
+  right: PluginSettings,
   field: Field,
 ): boolean {
   const value = left[field]
@@ -137,11 +177,11 @@ export function sameField<Field extends keyof AiCommitSettings>(
  * @param field - the field to check.
  * @returns true when the field still holds its default.
  */
-export function isDefaultField<Field extends keyof AiCommitSettings>(
-  draft: AiCommitSettings,
+export function isDefaultField<Field extends keyof PluginSettings>(
+  draft: PluginSettings,
   field: Field,
 ): boolean {
-  return sameField(draft, AI_COMMIT_DEFAULTS, field)
+  return sameField(draft, PLUGIN_SETTINGS_DEFAULTS, field)
 }
 
 /**
@@ -150,8 +190,8 @@ export function isDefaultField<Field extends keyof AiCommitSettings>(
  * @param draft - settings the user edited.
  * @returns one `set` operation per changed field; empty when nothing changed.
  */
-export function saveOperations(saved: AiCommitSettings, draft: AiCommitSettings): ConfigFormOp[] {
-  const next: AiCommitSettings = {
+export function saveOperations(saved: PluginSettings, draft: PluginSettings): ConfigFormOp[] {
+  const next: PluginSettings = {
     ...draft,
     provider: draft.provider.trim(),
     model: draft.model.trim(),
@@ -160,17 +200,21 @@ export function saveOperations(saved: AiCommitSettings, draft: AiCommitSettings)
   const operations: ConfigFormOp[] = []
   for (const field of FIELDS) {
     if (next[field] === saved[field]) continue
-    operations.push({ op: 'set', path: [AI_COMMIT_SECTION, field], value: next[field] })
+    operations.push({ op: 'set', path: [SECTION_OF[field], field], value: next[field] })
   }
   return operations
 }
 
 /**
- * Describe the edit that drops the section, so every field inherits again.
- * @returns one `unset` operation for the whole section.
+ * Describe the edits that drop both edited sections, so every field inherits
+ * again.
+ * @returns one `unset` operation per section the page edits.
  */
 export function resetOperations(): ConfigFormOp[] {
-  return [{ op: 'unset', path: [AI_COMMIT_SECTION] }]
+  return [
+    { op: 'unset', path: [AI_COMMIT_SECTION] },
+    { op: 'unset', path: [DIFF_PREFERENCE_SECTION] },
+  ]
 }
 
 /**

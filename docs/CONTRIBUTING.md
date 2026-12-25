@@ -53,6 +53,8 @@ and never weaken an assertion.
 - `test/host.test.ts` drives the main Host flows — discovery, status, staging, commit, history and
   diffs, branches and tags, stash, remotes, fetch/pull/push/sync, init and clone — over the loopback
   RPC route with real temporary Git repositories.
+- `test/plugin-settings.test.ts` covers the plugin settings save/reset rules and the diff line-wrap
+  preference source.
 - `test/safety.test.ts` locks down the key safety boundaries: the trust fence, Session and repository
   identity scoping, Git process isolation, option-shaped input, redaction and bounded failure text.
 - `test/support/git-repo.ts` and `test/support/host.ts` are the only shared helpers: temporary Git
@@ -65,7 +67,7 @@ pure rule; do not add UI, live-refresh, AI-commit or browser tests to the fixed 
 check the installed DSH by hand:
 
 - open the panel and check the theme and language;
-- open the Git tab, a diff tab and the AI commit settings page for the first time and confirm each
+- open the Git tab, a diff tab and the plugin settings page for the first time and confirm each
   surface requests only its own chunk on demand (not at plugin startup) and shows its localized loading
   state before the content appears;
 - make one chunk load fail (for example block or temporarily remove its file, or interrupt its request),
@@ -78,6 +80,8 @@ check the installed DSH by hand:
 - switch repositories;
 - stage, discard and commit a change;
 - view the diff and the commit graph;
+- open a long-line diff, toggle the settings page's line-wrap switch, save, and confirm the open
+  diff tab wraps and unwraps without reloading its content;
 - open the branch and remote menus and try one sync;
 - change a file outside the plugin and confirm the panel updates (use Refresh if needed).
 

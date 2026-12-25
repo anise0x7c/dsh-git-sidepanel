@@ -3,7 +3,7 @@
  *
  * Registers the two right-Sidebar tab types — the source-control panel and its
  * unified diff — the guide entry, the toggle shortcut, the context-menu
- * contribution and the AI commit settings on the bundle row's own page. The
+ * contribution and the plugin settings on the bundle row's own page. The
  * row's configuration form is also the profile record the panels store their
  * file view and display order in. `apply` owns every registration and side
  * effect (through `ctx.effect`), so the bundle factory stays side-effect free.
@@ -24,10 +24,11 @@ import {
   NS,
   ROW_CONFIG_KEY,
 } from './constants.ts'
+import { createDiffPreferenceSource } from './diff-preference.ts'
 import { GitBranchIcon } from './icons.tsx'
-import { LazyAiCommitSettings } from './lazy/AiCommitSettingsLazy.tsx'
 import { LazyDiffPanel } from './lazy/DiffPanelLazy.tsx'
 import { LazyGitPanel } from './lazy/GitPanelLazy.tsx'
+import { LazyPluginSettings } from './lazy/PluginSettingsLazy.tsx'
 import { en } from './locale/en.ts'
 import { zh } from './locale/zh.ts'
 import { resolveMenuActions } from './menu/actions.ts'
@@ -125,6 +126,9 @@ export function apply(ctx: ClientContext): void {
   const changePreference = createChangePreferenceSource()
   // One profile-backed record of the three partition visibility flags.
   const viewPreference = createViewPreferenceSource()
+  // One profile-backed record of the diff display preferences. Every open diff
+  // tab follows a saved line-wrap change without reloading its content.
+  const diffPreference = createDiffPreferenceSource()
   // One command bus connects this plugin activation's entry-owned menu
   // resolver to the panels its lazy chunk mounts. It stays in `apply` so a
   // replacement activation creates a fresh bus and old panels unsubscribe on
@@ -221,6 +225,7 @@ export function apply(ctx: ClientContext): void {
     'git-sidepanel: diff tab body',
     () => ({
       notify,
+      diffPreference,
     }),
   )
   registerPaneSlot(
@@ -304,14 +309,14 @@ export function apply(ctx: ClientContext): void {
     },
   )
 
-  // The AI commit settings are the configuration of the bundle's one row, which
+  // The plugin settings are the configuration of the bundle's one row, which
   // DSH renders on the page that opens from the component's name in the
   // bundle's "Components" section. The page declares the slot and the settings
   // domain provides the form, so both are optional here: without them the
   // registration simply never becomes active and the panel keeps working with
   // the Host's default behavior. The page's own `form` prop stays untouched:
   // the injected name is its own, so the two never collide. The same form is
-  // the profile record the panels' view and order choices are stored in.
+  // the profile record the panels' view, order and diff choices are stored in.
   withOptionalService(
     ctx,
     'configForms',
@@ -329,6 +334,10 @@ export function apply(ctx: ClientContext): void {
         viewPreference.attach(settingsForm)
         return () => viewPreference.attach(undefined)
       }, 'git-sidepanel: view visibility profile record')
+      settingsCtx.effect(() => {
+        diffPreference.attach(settingsForm)
+        return () => diffPreference.attach(undefined)
+      }, 'git-sidepanel: diff display profile record')
       settingsCtx.effect(
         () =>
           settingsCtx.slots.inject('plugins.row.config', () =>
@@ -339,10 +348,10 @@ export function apply(ctx: ClientContext): void {
                 locale: NS,
                 inject: () => ({ settingsForm }),
               },
-              LazyAiCommitSettings,
+              LazyPluginSettings,
             ),
           ),
-        'git-sidepanel: AI commit row settings page',
+        'git-sidepanel: plugin row settings page',
       )
     },
   )

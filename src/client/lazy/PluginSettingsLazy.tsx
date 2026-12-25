@@ -1,18 +1,18 @@
 /**
- * Lazy wrapper for the AI commit settings chunk.
+ * Lazy wrapper for the plugin settings chunk.
  */
 
 import * as React from 'react'
-import type { AiCommitSettingsProps } from '../settings/AiCommitSettings.tsx'
+import type { PluginSettingsProps } from '../settings/PluginSettings.tsx'
 import { ChunkBoundary, ChunkFallback, useChunk } from './chunk.tsx'
 import type { ChunkRequire } from './require.ts'
 
 declare const require: ChunkRequire
 
-/** Exports of the AI commit settings chunk. */
+/** Exports of the plugin settings chunk. */
 interface SettingsChunkModule {
   readonly CSS: string
-  readonly AiCommitSettings: React.ComponentType<AiCommitSettingsProps>
+  readonly PluginSettings: React.ComponentType<PluginSettingsProps>
 }
 
 /** Ask the module loader for the settings chunk. */
@@ -21,11 +21,11 @@ function loadSettingsChunk(): Promise<SettingsChunkModule> {
 }
 
 /**
- * Render the AI commit settings page after its chunk arrives.
- * @param props - slot props forwarded unchanged to the real settings component.
+ * Render the plugin settings page after its chunk arrives.
+ * @param props - slot props forwarded unchanged to the real settings page.
  * @returns the loading placeholder, retry state or the real settings page.
  */
-export function LazyAiCommitSettings(props: AiCommitSettingsProps): React.ReactElement {
+export function LazyPluginSettings(props: PluginSettingsProps): React.ReactElement {
   const { state, retry } = useChunk(loadSettingsChunk)
   if (state.status === 'loading') return <ChunkFallback t={props.t} failed={false} />
   if (state.status === 'failed') return <ChunkFallback t={props.t} failed onRetry={retry} />
@@ -33,7 +33,7 @@ export function LazyAiCommitSettings(props: AiCommitSettingsProps): React.ReactE
     <ChunkBoundary
       styleKey='settings'
       css={state.module.CSS}
-      component={state.module.AiCommitSettings}
+      component={state.module.PluginSettings}
       props={props}
     />
   )

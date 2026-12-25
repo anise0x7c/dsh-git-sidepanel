@@ -3,8 +3,9 @@
  */
 
 import * as React from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { bindRepository, toFailure } from '../data/caller.ts'
+import type { DiffPreferenceSource } from '../diff-preference.ts'
 import { baseName, errorText } from '../git/format.ts'
 import { ArrowUpRightIcon, FileIcon, RefreshIcon } from '../icons.tsx'
 import { menuTarget } from '../menu/trigger.ts'
@@ -33,6 +34,8 @@ export interface DiffPanelProps {
   readonly useContextMenu?: UseContextMenu
   /** Host notification callback injected by this registration's Slot face. */
   readonly notify: Notify
+  /** Profile-backed display preferences this tab follows. */
+  readonly diffPreference: DiffPreferenceSource
 }
 
 /** One phase of the diff read. */
@@ -56,6 +59,12 @@ interface DiffState {
 export function DiffPanel(props: DiffPanelProps): React.ReactElement {
   const sessionId = props.sessionId
   const t = props.t
+  const preference = useSyncExternalStore(
+    props.diffPreference.subscribe,
+    props.diffPreference.getSnapshot,
+    props.diffPreference.getSnapshot,
+  )
+  const lineWrap = preference.preference.lineWrap
   const tabInfo = props.useTabInfo()
   const tab = tabInfo.tab
   const params = tab.navigation?.params ?? {}
@@ -284,6 +293,7 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
       {header}
       <div
         className={classes.diffBody}
+        data-line-wrap={lineWrap ? 'true' : 'false'}
         style={
           gutterDigits > 0
             ? ({ '--dshgg-diff-gutter-digits': String(gutterDigits) } as React.CSSProperties)

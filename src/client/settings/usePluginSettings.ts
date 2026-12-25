@@ -1,6 +1,6 @@
 /**
- * State of the AI commit settings form: the Host's saved values, the draft
- * the user edits, the prompt preview and the model routes.
+ * State of the plugin settings form: the Host's saved values, the draft the
+ * user edits, the prompt preview and the model routes.
  *
  * The form itself only reads and writes through the Host's configuration
  * mirror, which keeps its snapshot until the Host changes it. This hook owns
@@ -23,11 +23,12 @@ import {
   AI_COMMIT_FALLBACK_LIMITS,
   type AiCommitInvalid,
   invalidReason,
+  type PluginSettings,
   resetOperations,
   sameSettings,
   saveOperations,
   settingsOf,
-} from './ai-commit-settings.ts'
+} from './plugin-settings.ts'
 
 /**
  * Session identity the settings reads carry. The settings page belongs to no
@@ -43,27 +44,27 @@ const PREVIEW_TIMEOUT_MS = 10_000
 const MODELS_TIMEOUT_MS = 10_000
 
 /** What the last write reported. */
-export type AiCommitNotice = 'reset' | 'saved'
+export type PluginSettingsNotice = 'reset' | 'saved'
 
 /** Whether the route list has settled. */
-export type AiCommitModelsStatus = 'failed' | 'loading' | 'ready'
+export type PluginSettingsModelsStatus = 'failed' | 'loading' | 'ready'
 
-/** Inputs of {@link useAiCommitSettings}. */
-export interface UseAiCommitSettingsOptions {
+/** Inputs of {@link usePluginSettings}. */
+export interface UsePluginSettingsOptions {
   /** Configuration form of the plugin's loader row. */
   readonly form: ConfigForm<unknown>
 }
 
 /** Everything the settings form renders and calls. */
-export interface AiCommitSettingsState {
+export interface PluginSettingsState {
   /** Whether the Host's values have arrived. */
   readonly status: 'loading' | 'ready' | 'unavailable'
   /** Whether the Host document accepts writes. */
   readonly writable: boolean
   /** Settings the Host holds. */
-  readonly saved: AiCommitSettings
+  readonly saved: PluginSettings
   /** Settings the user is editing. */
-  readonly draft: AiCommitSettings
+  readonly draft: PluginSettings
   /** Whether the draft differs from the saved settings. */
   readonly dirty: boolean
   /** Whether the saved settings differ from the inherited defaults. */
@@ -73,7 +74,7 @@ export interface AiCommitSettingsState {
   /** Locale key of the last failed write, or null. */
   readonly failure: string | null
   /** What the last successful write did, or null. */
-  readonly notice: AiCommitNotice | null
+  readonly notice: PluginSettingsNotice | null
   /** The field the Host would refuse, or null. */
   readonly invalid: AiCommitInvalid | null
   /** Prompt the draft produces, or null while it is unknown. */
@@ -85,11 +86,11 @@ export interface AiCommitSettingsState {
   /** Routes the Host advertises; empty when it lists none. */
   readonly providers: readonly AiCommitProviderInfo[]
   /** Whether the route list is still loading, settled, or failed. */
-  readonly modelsStatus: AiCommitModelsStatus
+  readonly modelsStatus: PluginSettingsModelsStatus
   /** Edit one field of the draft. */
-  readonly setField: <Field extends keyof AiCommitSettings>(
+  readonly setField: <Field extends keyof PluginSettings>(
     field: Field,
-    value: AiCommitSettings[Field],
+    value: PluginSettings[Field],
   ) => void
   /** Drop the draft and show the saved settings again. */
   readonly discard: () => void
@@ -99,7 +100,7 @@ export interface AiCommitSettingsState {
   readonly resetArmed: boolean
   /** Drop the pending restore confirmation without writing. */
   readonly disarmReset: () => void
-  /** Drop every saved override, so the section inherits its defaults again. */
+  /** Drop every saved override, so the edited sections inherit their defaults again. */
   readonly reset: () => void
   /** Write the draft's changed fields. */
   readonly save: () => void
@@ -126,30 +127,51 @@ async function withDeadline<Value>(operation: Promise<Value>, timeoutMs: number)
 }
 
 /**
- * Own the AI commit settings form's state.
+ * Narrow the plugin settings to the AI commit fields the prompt preview takes.
+ * @param settings - complete plugin settings.
+ * @returns the AI commit settings.
+ */
+function aiSettingsOf(settings: PluginSettings): AiCommitSettings {
+  return {
+    language: settings.language,
+    route: settings.route,
+    provider: settings.provider,
+    model: settings.model,
+    scope: settings.scope,
+    instructions: settings.instructions,
+  }
+}
+
+/**
+ * Own the plugin settings form's state.
  * @param options - the configuration form to read and write.
  * @returns the form's state and actions.
  */
-export function useAiCommitSettings(options: UseAiCommitSettingsOptions): AiCommitSettingsState {
+export function usePluginSettings(options: UsePluginSettingsOptions): PluginSettingsState {
   const { form } = options
   const call = useMemo(() => createCaller(SETTINGS_SESSION_ID), [])
   const [snapshot, setSnapshot] = useState(() => form.getSnapshot())
   const ready = snapshot.status === 'ready'
   const saved = useMemo(() => settingsOf(snapshot.value), [snapshot.value])
   const savedRef = useRef(saved)
-  const [draft, setDraft] = useState<AiCommitSettings>(saved)
+  const [draft, setDraft] = useState<PluginSettings>(saved)
+  const { language, route, provider, model, scope, instructions } = draft
+  const previewSettings = useMemo(
+    () => ({ language, route, provider, model, scope, instructions }),
+    [language, route, provider, model, scope, instructions],
+  )
   const draftRef = useRef(draft)
   useLayoutEffect(() => {
     draftRef.current = draft
   }, [draft])
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const [notice, setNotice] = useState<AiCommitNotice | null>(null)
+  const [notice, setNotice] = useState<PluginSettingsNotice | null>(null)
   const [preview, setPreview] = useState<AiCommitPromptPreview | null>(null)
   const [previewFailed, setPreviewFailed] = useState(false)
   const [resetArmed, setResetArmed] = useState(false)
   const [providers, setProviders] = useState<readonly AiCommitProviderInfo[]>([])
-  const [modelsStatus, setModelsStatus] = useState<AiCommitModelsStatus>('loading')
+  const [modelsStatus, setModelsStatus] = useState<PluginSettingsModelsStatus>('loading')
   const mounted = useRef(true)
   const previewScope = useRef(createTokenScope()).current
   const modelsScope = useRef(createTokenScope()).current
@@ -205,9 +227,9 @@ export function useAiCommitSettings(options: UseAiCommitSettingsOptions): AiComm
 
   useEffect(() => {
     if (!ready) return
-    const timer = setTimeout(() => requestPreview(draft), PREVIEW_DEBOUNCE_MS)
+    const timer = setTimeout(() => requestPreview(previewSettings), PREVIEW_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [draft, ready, requestPreview])
+  }, [previewSettings, ready, requestPreview])
 
   useEffect(() => {
     if (!ready) return
@@ -227,7 +249,7 @@ export function useAiCommitSettings(options: UseAiCommitSettingsOptions): AiComm
   }, [call, modelsScope, ready])
 
   const setField = useCallback(
-    <Field extends keyof AiCommitSettings>(field: Field, value: AiCommitSettings[Field]) => {
+    <Field extends keyof PluginSettings>(field: Field, value: PluginSettings[Field]) => {
       setDraft((current) => ({ ...current, [field]: value }))
       setFailure(null)
       setNotice(null)
@@ -287,7 +309,7 @@ export function useAiCommitSettings(options: UseAiCommitSettingsOptions): AiComm
   }
 
   const retryPreview = useCallback((): void => {
-    requestPreview(draftRef.current)
+    requestPreview(aiSettingsOf(draftRef.current))
   }, [requestPreview])
 
   const limits = preview?.limits ?? null

@@ -114,15 +114,21 @@ export const en = {
   'commit.suggestStop': 'Stop generating',
   'commit.suggestStopConfirm': 'Confirm stop',
   'commit.suggestHint':
-    'Writes a commit message from the changes with the model chosen in the plugin’s AI commit settings (Plugins → dsh-git-sidepanel)',
+    'Writes a commit message from the changes with the model chosen in the plugin’s settings (Plugins → dsh-git-sidepanel)',
   'commit.suggestUnavailable': 'Nothing to describe: make a change first.',
   'commit.suggestDone': 'Commit message generated',
   'commit.suggestUndo': 'Undo',
-  'settings.title': 'AI commit messages',
+  'settings.title': 'Source control settings',
   'settings.description':
-    'How the commit box’s AI control writes a message. Edits are previewed here but are not used until you press Save; a saved change applies to the next generation and is stored in this profile.',
+    'How diff tabs and the commit box’s AI control behave. AI edits are previewed here; nothing is used until you press Save. A saved change applies to open diff tabs and the next generation and is stored in this profile.',
+  'settings.group.diff': 'Diff',
   'settings.group.content': 'What to write',
   'settings.group.model': 'Model',
+  'settings.diff.lineWrap': 'Wrap long lines',
+  'settings.diff.lineWrap.hint':
+    'Wrap diff lines at the pane width and turn off horizontal scrolling.',
+  'settings.switch.on': 'On',
+  'settings.switch.off': 'Off',
   'settings.loading': 'Loading settings…',
   'settings.unavailable':
     'This profile does not expose the plugin’s settings; generation uses the built-in defaults.',

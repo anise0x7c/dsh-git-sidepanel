@@ -14,9 +14,14 @@ addition with its own text, even when that text begins with `--` or `++`, and
 SHALL not replace the compared file's path. Binary files SHALL be identified
 rather than rendered, and an over-large diff SHALL be marked truncated and
 keep only complete lines that fit within the limit.
-A diff too wide for the pane SHALL scroll horizontally, and each changed line
-SHALL paint its addition or deletion surface across the full scrollable width
-of the diff so no part of a line shows an unpainted background sideways.
+Without line wrapping, a diff too wide for the pane SHALL scroll horizontally,
+and each changed line SHALL paint its addition or deletion surface across the
+full scrollable width of the diff so no part of a line shows an unpainted
+background sideways. Line wrapping SHALL be off until enabled in the plugin
+settings; when it is on, long diff lines SHALL wrap at the pane width without
+horizontal scrolling, each wrapped row SHALL keep the line's addition or
+deletion surface, and an already open diff tab SHALL follow a saved change to
+the switch without reloading the diff.
 The two line-number gutters SHALL size themselves to the widest rendered line
 number while staying compact, the old-line gutter SHALL carry a trailing
 separator, and hunk headers SHALL stand out with a heavier weight, rounded
@@ -110,6 +115,14 @@ repository.
 - **THEN** the line stays in its hunk as a deletion or addition with its text
   intact, counts toward the change totals, and the diff still names the
   compared file
+
+#### Scenario: Wrap long diff lines
+
+- **GIVEN** line wrapping is enabled in the plugin settings
+- **WHEN** a diff line or hunk header is wider than the pane
+- **THEN** it wraps at the pane width with no horizontal scroll, its addition or
+  deletion surface covers every wrapped row, and changing the saved switch
+  updates an open diff tab without reloading the diff
 
 #### Scenario: Over-large diff keeps complete lines
 
