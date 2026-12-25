@@ -5,6 +5,10 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+- Redraw the light-theme hero illustrations with the host's file icons and the
+  plugin's commit-graph rendering, keep the 640×360 SVG previews for plugin
+  details and the 3:2 PNG covers for plugin markets, and show light and dark
+  theme interface screenshots in the README.
 - Show the README on the plugin details page again instead of a single preview
   image.
 - Keep the addition and deletion row tint covering the whole horizontally

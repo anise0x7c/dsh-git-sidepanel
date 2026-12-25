@@ -6,7 +6,7 @@
 
 **English** · [中文](README.zh.md)
 
-![The Source control panel in the right Sidebar, and the commit graph beside it](assets/cover.png)
+![The Source control panel in the right Sidebar, and the commit graph beside it](assets/hero.svg)
 
 A Git sidebar for the DeepSeek Harness (DSH) Web GUI, in the style of VS Code-family editors.
 
@@ -23,7 +23,13 @@ Git runs locally on the Host through argument vectors, the plugin stores no cred
 
 ## Screenshots
 
-![Whole layout](assets/full-ui-preview.png)
+Dark theme:
+
+![Whole layout, dark theme](assets/full-ui-preview-dark.png)
+
+Light theme:
+
+![Whole layout, light theme](assets/full-ui-preview-light.png)
 
 *The Source control tab in the right sidebar: workspace changes, the commit box, and a commit graph with branch and tag badges.*
 

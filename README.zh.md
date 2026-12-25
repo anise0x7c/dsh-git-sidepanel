@@ -6,7 +6,7 @@
 
 **中文** · [English](README.md)
 
-![右侧栏中的源代码管理面板，以及旁边的提交图](assets/cover.zh.png)
+![右侧栏中的源代码管理面板，以及旁边的提交图](assets/hero.zh.svg)
 
 DeepSeek Harness（DSH）Web 界面的 Git 侧栏，界面与工作流走 VS Code 系编辑器的风格。
 
@@ -23,7 +23,13 @@ Git 在 Host 本地以参数数组执行，插件不保存凭据，也不是多�
 
 ## 界面截图
 
-![整体效果](assets/full-ui-preview.png)
+暗色主题：
+
+![暗色主题下的整体效果](assets/full-ui-preview-dark.png)
+
+亮色主题：
+
+![亮色主题下的整体效果](assets/full-ui-preview-light.png)
 
 *右侧栏中的源代码管理标签页：工作区更改、提交框，以及带分支与标记徽标的提交图。*
 
