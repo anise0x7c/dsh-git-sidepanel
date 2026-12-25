@@ -5,30 +5,35 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
-- Use DSH's native switch for the diff line-wrap setting while keeping the plugin's own controls and layout
-  for the rest of the form.
-- Move the plugin settings from the component row's page into the plugin detail page's Settings tab, keeping the
-  row page as a fallback for older DSH hosts.
-- Add an optional line-wrap switch for diff tabs on the plugin Settings tab, so long diff lines can
-  wrap at the pane width instead of scrolling horizontally.
-- Redraw the light-theme hero illustrations with the host's file icons and the
-  plugin's commit-graph rendering, keep the 640×360 SVG previews for plugin
-  details and the 3:2 PNG covers for plugin markets, and show light and dark
-  theme interface screenshots in the README.
-- Show the README on the plugin details page again instead of a single preview
-  image.
-- Keep the addition and deletion row tint covering the whole horizontally
-  scrollable diff width when a diff is wider than the pane.
-- Size the diff line-number gutters to the widest rendered line number, separate
-  the old-line gutter from the new-line gutter, and make hunk headers heavier,
-  tinted, rounded and inset.
-- Keep the source-control and diff tab icons at full size when a narrow tab
-  chip truncates its title.
-- Use the Code OSS diff glyph (two side-by-side columns) as the diff tab icon.
+- Add an on/off line-wrap option for diff tabs under **Plugins → dsh-git-sidepanel
+  → Settings**. Long diff lines wrap at the pane width instead of scrolling
+  horizontally, and open diff tabs follow a saved change without reloading; the
+  option is off by default.
+- Move the plugin settings, now covering both AI commit messages and the diff
+  line-wrap option, from the component row's page to the plugin detail page's
+  Settings tab in Plugins. The form appears only for this plugin's bundle, and
+  older DSH hosts keep the component row page.
+- Add an **Open in file preview** arrow control beside the diff file name that opens
+  the compared file in the host's file preview without closing or replacing the
+  diff tab, revealing an already open preview instead of duplicating it and
+  reporting a notice when the preview cannot open.
+- Keep the addition and deletion row tint covering the full horizontally
+  scrollable width of a wide diff, size the line-number gutters to the widest
+  rendered line number with a separator between the old and new numbers, and
+  give hunk headers a heavier, tinted, rounded style inset from the diff edges.
+- Use the Code OSS side-by-side diff glyph as the diff tab icon, and keep tab
+  icons at full size when a narrow tab chip truncates only its title.
+- Reveal every repository's indentation guides while the pointer is anywhere in
+  the Workspace rather than only inside one repository block, and keep the pane
+  divider's hover, drag and keyboard highlight visible above pinned section
+  headers.
 - Remove the divider between the Repositories partition and the content panes
   below it.
-- Add an **Open in file preview** arrow control beside the diff file name that
-  opens the file in the host's file preview without replacing the diff tab.
+- Show the README on the plugin detail page again instead of a single preview
+  image, with a redrawn light-theme hero illustration (localized 640×360 SVG)
+  using the host's file icons and the plugin's commit-graph rendering, and dark
+  and light interface screenshots side by side in the README.
+- Publish the new 3:2 cover images and interface screenshots for plugin markets.
 
 ## 1.8.1
 
