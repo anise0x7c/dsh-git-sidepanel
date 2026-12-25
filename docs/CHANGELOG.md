@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.8.1
 
 Admit DSH 0.4.0-alpha.1: `engines.dsh` and the primitives peer also accept
 `>=0.4.0-alpha.1 <0.5.0-0` while keeping `>=0.3.0-rc.4 <0.4.0-0`. No runtime
