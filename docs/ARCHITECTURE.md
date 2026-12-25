@@ -459,10 +459,17 @@ browser exports no `Config`. When the Host exposes `configForms`, the page regis
 under `<package>#<row id>`; `ai-commit-prompt` and `ai-commit-models` answer without a repository or model
 call. Streaming generation has a hard deadline and a 32,000-character output cap.
 
-**Supported DSH lines.** `engines.dsh` is `>=0.3.0-rc.4 <0.4.0-0`; peer React is `^19.3.1`; the optional
-primitives peer shares the same DSH range and is declared in `dsh.client.external` so the loader orders
-its row first. JSX uses the classic `React.createElement`/`Fragment` transform. The Host reads
-projections through `getProjections`.
+**Supported DSH lines.** `engines.dsh` is
+`>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`; the 0.4 branch states the
+prerelease lower bound explicitly because SemVer excludes a prerelease unless a
+comparator names its major.minor.patch. Peer React is `^19.3.1`; the optional
+primitives peer shares the same DSH range and is declared in `dsh.client.external`
+so the loader orders its row first. The 0.4.0-alpha.1 upgrade changes Agent
+scoped dispatch, auxiliary model settings, workspace environments and Cordis
+listener and service-key forms, none of which this bundle uses; the Host and
+browser services it reads keep their contracts. JSX uses the classic
+`React.createElement`/`Fragment` transform. The Host reads projections through
+`getProjections`.
 
 ## Styles
 

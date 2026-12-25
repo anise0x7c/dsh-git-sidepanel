@@ -48,7 +48,7 @@ pnpm build
 
 点击 DSH 右侧栏的插件按钮，选择页面右上角的**添加插件**，输入 `dsh-git-sidepanel` 并确认。
 
-插件要求 DSH `>=0.3.0-rc.4 <0.4.0-0`，可在 Windows、macOS 与 Linux 的 DSH Web 界面中运行。从右侧栏的引导页打开，或在桌面应用以及 Windows/macOS 的 Web 界面中按 `Ctrl+Shift+G`（macOS 为 `Cmd+Shift+G`）；Linux 浏览器没有默认快捷键，请在 DSH 的快捷键设置中指定。
+插件要求 DSH `>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`，可在 Windows、macOS 与 Linux 的 DSH Web 界面中运行。从右侧栏的引导页打开，或在桌面应用以及 Windows/macOS 的 Web 界面中按 `Ctrl+Shift+G`（macOS 为 `Cmd+Shift+G`）；Linux 浏览器没有默认快捷键，请在 DSH 的快捷键设置中指定。
 
 ## 开发
 

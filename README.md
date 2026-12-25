@@ -48,7 +48,7 @@ Install the [dshmarket](https://github.com/dsh-market/dsh-market) plugin, then s
 
 Click the Plugins button in DSH's right sidebar, choose **Add plugin** at the top right, enter `dsh-git-sidepanel` and confirm.
 
-The plugin requires DSH `>=0.3.0-rc.4 <0.4.0-0` and runs in DSH's Web GUI on Windows, macOS and Linux. Open it from the right Sidebar guide, or press `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and on the Windows/macOS Web interface. Linux browsers have no default shortcut; assign one in DSH's keyboard settings.
+The plugin requires DSH `>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0` and runs in DSH's Web GUI on Windows, macOS and Linux. Open it from the right Sidebar guide, or press `Ctrl+Shift+G` (`Cmd+Shift+G` on macOS) in the desktop app and on the Windows/macOS Web interface. Linux browsers have no default shortcut; assign one in DSH's keyboard settings.
 
 ## Development
 
