@@ -21,6 +21,10 @@ The two line-number gutters SHALL size themselves to the widest rendered line
 number while staying compact, the old-line gutter SHALL carry a trailing
 separator, and hunk headers SHALL stand out with a heavier weight, rounded
 corners and a distinct background inset from the diff edges.
+A diff tab SHALL offer a control beside the file name that opens the compared
+file in the host's file preview without closing or replacing the diff tab,
+revealing a preview that is already open instead of duplicating it, and a
+preview that cannot open SHALL report a notice.
 Opening another file SHALL reuse the open diff tab. A diff tab SHALL remain
 bound to the repository it was opened from when the selection or view changes,
 and SHALL show a retryable failure if that repository becomes unavailable. When
@@ -79,6 +83,14 @@ repository.
 - **WHEN** the user opens a staged, unstaged, untracked or committed file
 - **THEN** the diff shows the matching comparison and commit identity, with
   line numbers and added/removed markers
+
+#### Scenario: Open the diff file in the file preview
+
+- **GIVEN** a diff tab for a changed file
+- **WHEN** the user activates the file-preview control
+- **THEN** the file opens in the host's file preview, the diff tab stays open,
+  an already-open preview is revealed instead of duplicated, and a preview
+  that cannot open reports a notice
 
 #### Scenario: Working-tree rename diff names both paths
 

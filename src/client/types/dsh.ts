@@ -149,6 +149,12 @@ export interface SidebarRightTabActions {
    * @param options - placement and navigation parameters.
    */
   openTab(kind: string, options?: SidebarRightOpenTabOptions): void
+  /**
+   * Open a resource address from this tab, revealing an opened copy by default.
+   * @param address - a `dsh-resource://` address.
+   * @param options - placement and navigation parameters.
+   */
+  openResource(address: string, options?: SidebarRightOpenTabOptions): void
   /** Close this tab. */
   close(): void
 }
@@ -171,6 +177,13 @@ export interface SidebarRightTabRecord {
 
 /** Live information shared by a tab's body and title. */
 export interface SidebarRightTabInfo {
+  /** Pane hosting this tab. */
+  readonly panel: {
+    /** Pane identity. */
+    readonly id: string
+    /** Whether the pane is a floating panel rather than the docked sidebar. */
+    readonly isFloating: boolean
+  }
   readonly tab: SidebarRightTabRecord & {
     /** Whether this tab is currently visible. */
     readonly visible: boolean

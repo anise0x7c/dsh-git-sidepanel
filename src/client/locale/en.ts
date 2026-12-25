@@ -467,6 +467,8 @@ export const en = {
   'diff.pick': 'Pick a changed file in Source control to see its diff.',
   'diff.error': 'Could not load this diff.',
   'diff.refresh': 'Reload diff',
+  'diff.openPreview': 'Open in file preview',
+  'diff.openPreviewFailed': 'Could not open this file in the file preview.',
   'time.now': 'just now',
   'time.minutes': '{n} min ago',
   'time.hours': '{n} h ago',

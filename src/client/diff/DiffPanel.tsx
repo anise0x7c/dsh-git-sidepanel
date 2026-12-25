@@ -6,17 +6,19 @@ import * as React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { bindRepository, toFailure } from '../data/caller.ts'
 import { baseName, errorText } from '../git/format.ts'
-import { FileIcon, RefreshIcon } from '../icons.tsx'
+import { ArrowUpRightIcon, FileIcon, RefreshIcon } from '../icons.tsx'
 import { menuTarget } from '../menu/trigger.ts'
 import { IconButton } from '../panel/controls.tsx'
 import { EmptyState } from '../panel/feedback.tsx'
 import { useFailureToasts } from '../panel/hooks/useFailureToasts.ts'
 import { usePanelWiring } from '../panel/menu.ts'
 import controls from '../styles/controls.module.css'
+import { cx } from '../styles/cx.ts'
 import type { Notify } from '../toast/notify.ts'
 import type { DiffResult, Failure, RepositoriesResult } from '../types/domain.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
 import classes from './DiffPanel.module.css'
+import { diffFileAddress } from './file-preview.ts'
 import { renderDiff } from './render.tsx'
 
 /** Props of the diff tab body. */
@@ -200,12 +202,37 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
             title: t('menu.hint'),
           },
         )
+  const previewRoot = repositoryKey ?? cwd
+  const canOpenPreview = path !== null && typeof tab.actions.openResource === 'function'
+  const openPreview = (): void => {
+    if (path === null) return
+    try {
+      const address = diffFileAddress(sessionId, previewRoot, path)
+      const pane = tabInfo.panel
+      tab.actions.openResource(address, pane.isFloating ? undefined : { paneId: pane.id })
+    } catch (error) {
+      console.warn('[git-sidepanel] file preview open failed', error)
+      props.notify(t('diff.openPreviewFailed'), false)
+    }
+  }
   const rawOrigPath = params.origPath
   const header =
     path !== null ? (
       <div className={classes.diffHeader} {...(headerMenu ?? {})}>
         <span className={classes.diffPath}>
-          <span className={classes.diffName}>{baseName(path)}</span>
+          <span className={classes.diffNameRow}>
+            <span className={classes.diffName}>{baseName(path)}</span>
+            {canOpenPreview ? (
+              <IconButton
+                className={cx(classes.diffPreviewButton)}
+                label={t('diff.openPreview')}
+                title={t('diff.openPreview')}
+                onClick={openPreview}
+              >
+                <ArrowUpRightIcon size={14} />
+              </IconButton>
+            ) : null}
+          </span>
           {rawOrigPath === undefined || rawOrigPath === null || rawOrigPath === '' ? null : (
             <span className={classes.diffFrom}>
               {t('diff.from', { path: String(rawOrigPath) })}

@@ -35,11 +35,27 @@
   min-width: 0;
 }
 
+.diffNameRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 20px;
+}
+
 .diffName {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   font: var(--dsw-font-xs-strong-13);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.diffNameRow .diffPreviewButton {
+  width: 20px;
+  height: 20px;
+  padding: 3px;
 }
 
 .diffFrom {

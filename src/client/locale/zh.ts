@@ -453,6 +453,8 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'diff.pick': '请在源代码管理中点击一个更改文件以查看差异。',
   'diff.error': '无法加载该差异。',
   'diff.refresh': '重新加载差异',
+  'diff.openPreview': '在文件预览中打开',
+  'diff.openPreviewFailed': '无法在文件预览中打开该文件。',
   'time.now': '刚刚',
   'time.minutes': '{n} 分钟前',
   'time.hours': '{n} 小时前',

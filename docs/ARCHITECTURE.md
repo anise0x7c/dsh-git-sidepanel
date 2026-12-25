@@ -77,11 +77,13 @@ src/
                                     picker filter, repository tree, dialogs, preferences
                                     and `repository-selection.ts` multi-selection rules
     panel/{controls,rows,Section,IndentGuides,FloatingPanel,menu-popover}.tsx    shared presentational primitives
-    diff/                           diff panel, pure line rendering, stylesheet
+    diff/                           diff panel, pure line rendering, preview-file
+                                    addressing, stylesheet
 scripts/
   build.ts, css-modules-plugin.ts  entry/chunk targets, chunk digest, watch/read-only check; Lightning CSS adapter
 test/
   git-rules.test.ts                 pure Git parsing and commit-graph rules
+  diff-preview.test.ts              diff file-preview address grammar
   host.test.ts                      main Host flows over the loopback route with real temporary Git repos
   safety.test.ts                    trust fence, identity scoping, Git isolation, redaction
   panel-state.test.ts               store, pure panel transitions, busy lock, switch reset

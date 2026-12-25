@@ -15,6 +15,8 @@ is the `engines.dsh` range in `package.json`.
 - Use the Code OSS diff glyph (two side-by-side columns) as the diff tab icon.
 - Remove the divider between the Repositories partition and the content panes
   below it.
+- Add an **Open in file preview** arrow control beside the diff file name that
+  opens the file in the host's file preview without replacing the diff tab.
 
 ## 1.8.1
 

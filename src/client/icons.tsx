@@ -70,6 +70,15 @@ export function ArrowLeftIcon(props: IconProps): React.ReactElement {
   return svgIcon(size, [<path key='a' d='M13 8H4' />, <path key='b' d='M7.5 3.5 3 8l4.5 4.5' />])
 }
 
+/** Diagonal arrow marking an action that opens the file elsewhere. */
+export function ArrowUpRightIcon(props: IconProps): React.ReactElement {
+  const size = props?.size ?? 14
+  return svgIcon(size, [
+    <path key='a' d='M4.5 11.5 11.5 4.5' />,
+    <path key='b' d='M6 4.5h5.5V10' />,
+  ])
+}
+
 /** Up arrow paired with the ahead count of a branch. */
 export function ArrowUpIcon(props: IconProps): React.ReactElement {
   const size = props?.size ?? 11
