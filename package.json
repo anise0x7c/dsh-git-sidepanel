@@ -32,13 +32,11 @@
     "locale/*.json",
     "README.md",
     "README.zh.md",
-    "docs/DETAIL.md",
-    "docs/DETAIL.zh.md",
-    "docs/preview.svg",
-    "docs/preview.zh.svg",
     "assets/cover.png",
     "assets/cover.zh.png",
     "assets/full-ui-preview.png",
+    "assets/preview.svg",
+    "assets/preview.zh.svg",
     "icon.svg"
   ],
   "engines": {

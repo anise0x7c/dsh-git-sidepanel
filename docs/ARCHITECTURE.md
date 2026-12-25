@@ -14,11 +14,10 @@
 
 `pnpm build` generates both entries, the three browser chunks and their source maps; Git ignores them.
 The npm package ships the JavaScript entries and chunks without maps or a map link, plus
-`cordis.patch.yml`, `icon.svg`, `locale/*.json`, both READMEs and their `assets/` images, the localized
-plugin detail documents, preview images and third-party notices under `docs/`, and `LICENSE`. It
-excludes source, tests, internal contributor guides (`docs/ARCHITECTURE.md`, `docs/STYLE.md`,
-`docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`, `docs/AI-DECLARATION.md`, `.spec-driven-dev/`), scripts
-and source maps.
+`cordis.patch.yml`, `icon.svg`, `locale/*.json`, both READMEs and their `assets/` images,
+`docs/THIRD-PARTY-NOTICES.md` and `LICENSE`. It excludes source, tests, internal contributor guides
+(`docs/ARCHITECTURE.md`, `docs/STYLE.md`, `docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`,
+`docs/AI-DECLARATION.md`, `.spec-driven-dev/`), scripts and source maps.
 
 ## Directory map
 

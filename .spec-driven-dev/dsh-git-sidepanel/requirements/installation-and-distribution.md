@@ -12,10 +12,9 @@ before publishing a new revision. Git SHALL not track the generated entries,
 chunks or maps, a source checkout SHALL be built before DSH loads it, and the
 published package SHALL carry the entries and chunks without source maps or a
 source-map link. The package SHALL include the user-facing READMEs, screenshots,
-localized plugin detail documents and their preview images, icon, locale
-metadata, license and third-party notices, and SHALL not include source, tests,
-source maps or internal contributor guides such as `docs/ARCHITECTURE.md`,
-`docs/STYLE.md` and `.spec-driven-dev/`.
+icon, locale metadata, license and third-party notices, and SHALL not include
+source, tests, source maps or internal contributor guides such as
+`docs/ARCHITECTURE.md`, `docs/STYLE.md` and `.spec-driven-dev/`.
 
 The Host entry SHALL take its configuration schema library from the running
 DSH host as a peer dependency rather than shipping or installing its own copy.

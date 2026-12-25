@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Git source control",
-    "description": "A Code OSS-style Git sidebar in the right Sidebar for reviewing changes, committing, inspecting diffs and managing branches, remotes and history.",
-    "detail": "docs/DETAIL.md"
+    "description": "A Code OSS-style Git sidebar in the right Sidebar for reviewing changes, committing, inspecting diffs and managing branches, remotes and history."
   }
 }

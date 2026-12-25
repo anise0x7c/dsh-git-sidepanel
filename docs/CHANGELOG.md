@@ -5,6 +5,8 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+- Show the README on the plugin details page again instead of a single preview
+  image.
 - Keep the addition and deletion row tint covering the whole horizontally
   scrollable diff width when a diff is wider than the pane.
 - Size the diff line-number gutters to the widest rendered line number, separate
