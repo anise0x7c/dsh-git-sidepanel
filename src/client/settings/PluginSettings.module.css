@@ -1,11 +1,12 @@
 /*
- * Plugin settings: the form the bundle row's page shows on DSH's Plugins page.
+ * Plugin settings: the form the bundle detail page's Settings tab shows on
+ * DSH's Plugins page, with the component row's page as the legacy placement.
  * It sits outside the sidebar panel, so nothing here is scoped to the panel
  * root, and it brings its own vocabulary instead of the panel's dialog fields:
- * the Host's own settings pages group fields into cards of rows, and this page
- * reads as one of them.
+ * the Host's own settings pages group fields into cards of rows, and this
+ * form reads as one of them.
  *
- * The page is a column of three moves — the head, the body, the action bar —
+ * The form is a column of three moves — the head, the body, the action bar —
  * and the body is one column until the page is wide enough to keep the prompt
  * preview beside the fields it follows. The form is its own inline-size
  * container, so that decision follows the width the Plugins page gives it

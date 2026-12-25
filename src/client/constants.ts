@@ -64,13 +64,13 @@ export const MENU_CONTRIBUTION_ID = 'git-sidepanel.actions'
 /**
  * Id of the bundle's row in its loader patch. The Host's settings domain
  * addresses a plugin's configuration form by that row id, so the settings
- * page asks for this namespace.
+ * form asks for this namespace.
  */
 export const CONFIG_ENTRY_ID = 'git-sidepanel'
 /**
- * Key of that row's own page on DSH's Plugins page: the package name and the
- * row id, which is the page that opens when the component's name is selected
- * in the bundle's "Components" section.
+ * Key of the legacy row configuration page on DSH's Plugins page: the package
+ * name and the row id. Hosts whose bundle page has a Settings tab use
+ * `plugins.bundle.settings` instead and never register this fallback.
  */
 export const ROW_CONFIG_KEY = `${PACKAGE_ID}#${CONFIG_ENTRY_ID}`
 

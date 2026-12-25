@@ -5,7 +5,9 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
-- Add an optional line-wrap switch for diff tabs on the plugin settings page, so long diff lines can
+- Move the plugin settings from the component row's page into the plugin detail page's Settings tab, keeping the
+  row page as a fallback for older DSH hosts.
+- Add an optional line-wrap switch for diff tabs on the plugin Settings tab, so long diff lines can
   wrap at the pane width instead of scrolling horizontally.
 - Redraw the light-theme hero illustrations with the host's file icons and the
   plugin's commit-graph rendering, keep the 640×360 SVG previews for plugin

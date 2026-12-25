@@ -74,6 +74,12 @@ export interface SlotsService {
   ): () => void
 }
 
+/** What an open Plugins detail page is about. */
+export type PluginsSubject =
+  | { readonly kind: 'bundle'; readonly pkg: { readonly name: string } }
+  | { readonly kind: 'row'; readonly pkg: { readonly name: string } }
+  | { readonly kind: 'item'; readonly id: string }
+
 /** Icon shape a tab definition may carry. */
 export interface TabIconProps {
   /** Icon edge length in pixels. */

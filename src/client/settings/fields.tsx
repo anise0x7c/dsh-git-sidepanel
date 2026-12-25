@@ -1,5 +1,5 @@
 /**
- * Field primitives of the plugin settings page: the head every field shares —
+ * Field primitives of the plugin settings form: the head every field shares —
  * its label, the mark that it was edited, the control that puts its default
  * back — the segmented choice a field of a few members uses, and the switch a
  * boolean field uses.

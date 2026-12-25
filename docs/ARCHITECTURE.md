@@ -48,7 +48,7 @@ src/
     styles.ts, styles/              keyed stylesheet leases, shared base modules, cascade order, cx
     data/caller.ts                  only fetch layer (addressed RPC, abort/timeout)
     git/, menu/                     pure formatting/lists/trees/graph port; menu bus/anchor/actions
-    host-file-icon.tsx, icons.tsx, toast/, settings/            guarded host primitives, icons, notice store, plugin settings page
+    host-file-icon.tsx, icons.tsx, toast/, settings/            guarded host primitives, icons, notice store, plugin settings form
     panel/GitPanel.tsx              Slot body; mounts the store provider and the per-feature
                                     binding providers around the narrow views
     panel/panel-feature-context.tsx one narrow context/provider/hook per feature binding
@@ -182,7 +182,7 @@ test/
   edited flag (`useScmDialog`) and the pending repository-row selection action (`useRepositoryMenu`).
   `useCommitExpansion` now only selects `expansion.expanded` and dispatches open/close/retry/clear
   intents; the obsolete `panel/hooks/guards.ts` hook module is removed (the pure `panel/async-guard.ts`
-  remains for the settings page).
+  remains for the settings form).
 - Only `data/caller.ts` calls `fetch`. The Host validates untrusted request fields at the boundary
   instead of relying on TypeScript types.
 - The trust fence, body reader, Session resolution, failure text and request-signal
@@ -431,7 +431,9 @@ right-Sidebar tab types, titles, guide entry, optional shortcut, context-menu ac
 config-form binding and the shared base stylesheet. The keyed `sidebar.right.pane.tab` bodies for Git and
 diff and the config form point at lazy wrappers rather than the real components, so startup materializes
 no panel, diff or AI-settings code. `dsh.client.immediately` stays `true`; it controls the prefetch
-phase, not whether a body is split into a lazy chunk.
+phase, not whether a body is split into a lazy chunk. The settings wrapper renders nothing for a bundle
+detail page about another bundle before it asks for its chunk, so only this plugin's own Settings tab
+materializes the form.
 
 Each lazy wrapper requests its chunk only when first mounted, using the loader-injected `require` face
 and the literal `require.async('./client.panel.js')`, `./client.diff.js` or `./client.settings.js`
@@ -458,11 +460,15 @@ do not repeat discovery, setup or warnings until the last subscription ends.
 
 **Plugin and AI commit settings.** The Host exports the loader row's schemastery `Config`; `aiCommit`
 resolves to a stable reference read once per request, so saved changes reach the next request without
-reapplying. The browser exports no `Config`. When the Host exposes `configForms`, the page registers at
-`plugins.row.config` under `<package>#<row id>` and edits both the `aiCommit` section and the volatile
-`diff.lineWrap` switch; open diff tabs subscribe to the same settings form through their line-wrap
-preference source. `ai-commit-prompt` and `ai-commit-models` answer without a repository or model call.
-Streaming generation has a hard deadline and a 32,000-character output cap.
+reapplying. The browser exports no `Config`. When the Host exposes `configForms`, the browser half
+registers the form in the bundle detail page's Settings tab through the `plugins.bundle.settings` list
+slot with the bundle subject; an older Host without that slot keeps the `plugins.row.config`
+registration under `<package>#<row id>`. A Host with the Settings tab declares both slots together and
+the form drops the row fallback, so the form appears only in the Settings tab. It edits both the
+`aiCommit` section and the volatile `diff.lineWrap` switch; open diff tabs subscribe to the same
+settings form through their line-wrap preference source. `ai-commit-prompt` and `ai-commit-models`
+answer without a repository or model call. Streaming generation has a hard deadline and a
+32,000-character output cap.
 
 **Supported DSH lines.** `engines.dsh` is
 `>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`; the 0.4 branch states the

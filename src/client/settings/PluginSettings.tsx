@@ -1,8 +1,7 @@
 /**
- * Plugin settings: the form the bundle row's own page shows on DSH's Plugins
- * page, the one that opens from the component's name in the bundle's
- * "Components" section. It covers the diff display preference beside the AI
- * commit message settings.
+ * Plugin settings: the form on the bundle detail page's Settings tab, and on
+ * the component row's own page on hosts that predate that tab. It covers the
+ * diff display preference beside the AI commit message settings.
  *
  * The page owns the title and chrome; this surface draws the form, the prompt
  * preview and the save controls. All state comes from `usePluginSettings`,
@@ -22,9 +21,10 @@
 
 import * as React from 'react'
 import { useId, useRef, useState } from 'react'
+import { showsPluginSettings } from '../settings-target.ts'
 import { cx } from '../styles/cx.ts'
 import type { AiCommitPromptPreview, AiCommitProviderInfo } from '../types/domain.ts'
-import type { ConfigForm, LocaleBinder } from '../types/dsh.ts'
+import type { ConfigForm, LocaleBinder, PluginsSubject } from '../types/dsh.ts'
 import { FieldHead, SegmentedField, SwitchField } from './fields.tsx'
 import classes from './PluginSettings.module.css'
 import {
@@ -59,26 +59,34 @@ const PREVIEW_TABS = ['system', 'template'] as const
 /** Block of the prompt preview the page shows. */
 type PreviewTab = (typeof PREVIEW_TABS)[number]
 
-/** Props the row's page and the Slot registration supply. */
+/** Props the Settings tab and the legacy row page supply. */
 export interface PluginSettingsProps {
   /** Locale binder. */
   readonly t: LocaleBinder
-  /** `page` renders the form; the row's page only asks for a summary while it has no description of its own. */
-  readonly view: 'summary' | 'page'
   /**
-   * Configuration form of the plugin's loader row. The page passes a `form`
-   * of its own, so the registration injects this under another name.
+   * Configuration form of the plugin's loader row. The legacy page passes a
+   * `form` of its own, so the registration injects this under another name.
    */
   readonly settingsForm: ConfigForm<unknown>
+  /**
+   * Subject of the open bundle detail page on hosts with the Settings tab.
+   * Absent on the legacy component row page.
+   */
+  readonly subject?: PluginsSubject
+  /**
+   * Requested view on the legacy component row page: `page` renders the form,
+   * `summary` only supplies the one-liner when the package has no description.
+   */
+  readonly view?: 'summary' | 'page'
 }
 
 /**
- * Render the plugin settings for the row's page.
- * @param props - locale binder, requested view and configuration form.
- * @returns the settings form, or null for a view this entry does not fill.
+ * Render the plugin settings for the Plugins surface that owns them.
+ * @param props - locale binder, owning surface and configuration form.
+ * @returns the settings form, or null for a surface this entry does not fill.
  */
 export function PluginSettings(props: PluginSettingsProps): React.ReactElement | null {
-  if (props.view !== 'page') return null
+  if (!showsPluginSettings(props)) return null
   return <PluginSettingsForm t={props.t} settingsForm={props.settingsForm} />
 }
 

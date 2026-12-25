@@ -16,6 +16,7 @@ import {
   saveOperations,
   settingsOf,
 } from '../src/client/settings/plugin-settings.ts'
+import { showsPluginSettings } from '../src/client/settings-target.ts'
 import type { ConfigForm, ConfigFormOp, ConfigFormSnapshot } from '../src/client/types/dsh.ts'
 
 /** Minimal in-memory configuration form for the preference source. */
@@ -110,6 +111,25 @@ describe('diff line-wrap preference', () => {
 })
 
 describe('plugin settings form rules', () => {
+  it('shows the form only on this plugin bundle page or the legacy page view', () => {
+    assert.equal(
+      showsPluginSettings({ subject: { kind: 'bundle', pkg: { name: 'dsh-git-sidepanel' } } }),
+      true,
+    )
+    assert.equal(
+      showsPluginSettings({ subject: { kind: 'bundle', pkg: { name: 'another-plugin' } } }),
+      false,
+    )
+    assert.equal(
+      showsPluginSettings({ subject: { kind: 'row', pkg: { name: 'dsh-git-sidepanel' } } }),
+      false,
+    )
+    assert.equal(showsPluginSettings({ subject: { kind: 'item', id: 'dsh-git-sidepanel' } }), false)
+    assert.equal(showsPluginSettings({ view: 'page' }), true)
+    assert.equal(showsPluginSettings({ view: 'summary' }), false)
+    assert.equal(showsPluginSettings({}), false)
+  })
+
   it('completes AI commit fields and the diff line-wrap flag from a mirror value', () => {
     assert.deepEqual(settingsOf(undefined), PLUGIN_SETTINGS_DEFAULTS)
     assert.deepEqual(

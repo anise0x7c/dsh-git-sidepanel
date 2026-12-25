@@ -112,7 +112,8 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'commit.suggesting': '正在生成…',
   'commit.suggestStop': '终止生成',
   'commit.suggestStopConfirm': '确认终止',
-  'commit.suggestHint': '用插件设置中选择的模型根据改动生成提交信息（插件 → dsh-git-sidepanel）',
+  'commit.suggestHint':
+    '用插件设置中选择的模型根据改动生成提交信息（插件 → dsh-git-sidepanel → 设置）',
   'commit.suggestUnavailable': '没有可概括的改动，先修改文件再生成。',
   'commit.suggestDone': '已生成提交信息，可继续编辑',
   'commit.suggestUndo': '撤销',

@@ -67,9 +67,9 @@ pure rule; do not add UI, live-refresh, AI-commit or browser tests to the fixed 
 check the installed DSH by hand:
 
 - open the panel and check the theme and language;
-- open the Git tab, a diff tab and the plugin settings page for the first time and confirm each
-  surface requests only its own chunk on demand (not at plugin startup) and shows its localized loading
-  state before the content appears;
+- open the Git tab, a diff tab and the plugin detail page's Settings tab for the first time and confirm
+  each surface requests only its own chunk on demand (not at plugin startup) and shows its localized
+  loading state before the content appears;
 - make one chunk load fail (for example block or temporarily remove its file, or interrupt its request),
   confirm the localized failure message and Retry button appear while other tabs, the guide entry,
   shortcuts and menus stay usable, then restore the chunk and retry;
@@ -80,7 +80,7 @@ check the installed DSH by hand:
 - switch repositories;
 - stage, discard and commit a change;
 - view the diff and the commit graph;
-- open a long-line diff, toggle the settings page's line-wrap switch, save, and confirm the open
+- open a long-line diff, toggle the Settings tab's line-wrap switch, save, and confirm the open
   diff tab wraps and unwraps without reloading its content;
 - open the branch and remote menus and try one sync;
 - change a file outside the plugin and confirm the panel updates (use Refresh if needed).

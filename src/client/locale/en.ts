@@ -114,7 +114,7 @@ export const en = {
   'commit.suggestStop': 'Stop generating',
   'commit.suggestStopConfirm': 'Confirm stop',
   'commit.suggestHint':
-    'Writes a commit message from the changes with the model chosen in the plugin’s settings (Plugins → dsh-git-sidepanel)',
+    'Writes a commit message from the changes with the model chosen on the plugin’s Settings tab (Plugins → dsh-git-sidepanel → Settings)',
   'commit.suggestUnavailable': 'Nothing to describe: make a change first.',
   'commit.suggestDone': 'Commit message generated',
   'commit.suggestUndo': 'Undo',

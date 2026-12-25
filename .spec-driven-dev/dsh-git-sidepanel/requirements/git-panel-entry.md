@@ -3,7 +3,7 @@
 The Git panel SHALL be a tab type of the right Sidebar and an entry on its
 guide page. The tab type, title, guide entry, shortcut and menu actions SHALL be
 available when the plugin starts; the Git panel body, the diff tab body and the
-plugin settings page SHALL be loaded on demand when their surface is first
+plugin settings form SHALL be loaded on demand when their surface is first
 opened, not when the plugin starts. Opening the entry SHALL show the panel for
 the current Session; choosing it while its tab is already open SHALL focus that
 tab instead of creating a duplicate.

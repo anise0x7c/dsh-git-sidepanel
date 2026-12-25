@@ -3,7 +3,7 @@
  *
  * A read that answers later than the state it belongs to must be dropped.
  * Panel reads and writes keep their bookkeeping in the read/write runtimes;
- * the settings page still uses these pure scopes, which stay directly testable
+ * the settings form still uses these pure scopes, which stay directly testable
  * without React, a DOM or a build.
  */
 

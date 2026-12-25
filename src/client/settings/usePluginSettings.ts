@@ -31,7 +31,7 @@ import {
 } from './plugin-settings.ts'
 
 /**
- * Session identity the settings reads carry. The settings page belongs to no
+ * Session identity the settings reads carry. The settings form belongs to no
  * Session, and the two operations it calls are answered before the Host
  * resolves a working directory, so the field is only a placeholder.
  */

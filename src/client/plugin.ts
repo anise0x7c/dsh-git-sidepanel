@@ -3,11 +3,12 @@
  *
  * Registers the two right-Sidebar tab types — the source-control panel and its
  * unified diff — the guide entry, the toggle shortcut, the context-menu
- * contribution and the plugin settings on the bundle row's own page. The
- * row's configuration form is also the profile record the panels store their
- * file view and display order in. `apply` owns every registration and side
- * effect (through `ctx.effect`), so the bundle factory stays side-effect free.
- * All repository work travels over the bundle's guarded Host route; the modules
+ * contribution and the plugin settings on the bundle detail page's Settings
+ * tab, with the row's own page as the fallback for older hosts. That
+ * configuration form is also the profile record the panels store their file
+ * view and display order in. `apply` owns every registration and side effect
+ * (through `ctx.effect`), so the bundle factory stays side-effect free. All
+ * repository work travels over the bundle's guarded Host route; the modules
  * under src/client/ only render and ask for it.
  */
 
@@ -22,6 +23,7 @@ import {
   MENU_CONTRIBUTION_ID,
   MENU_TARGET,
   NS,
+  PACKAGE_ID,
   ROW_CONFIG_KEY,
 } from './constants.ts'
 import { createDiffPreferenceSource } from './diff-preference.ts'
@@ -309,14 +311,18 @@ export function apply(ctx: ClientContext): void {
     },
   )
 
-  // The plugin settings are the configuration of the bundle's one row, which
-  // DSH renders on the page that opens from the component's name in the
-  // bundle's "Components" section. The page declares the slot and the settings
-  // domain provides the form, so both are optional here: without them the
-  // registration simply never becomes active and the panel keeps working with
-  // the Host's default behavior. The page's own `form` prop stays untouched:
-  // the injected name is its own, so the two never collide. The same form is
-  // the profile record the panels' view, order and diff choices are stored in.
+  // The plugin settings are the configuration of the bundle's one row. DSH
+  // 0.4 renders them as a section of the bundle detail page's Settings tab
+  // through `plugins.bundle.settings`; older hosts declare no such slot and
+  // keep the row's own configuration page through `plugins.row.config`. A
+  // host with the Settings tab declares both slots together, so the row
+  // fallback withdraws as soon as the tab registration is installed. The
+  // surfaces declare the slots and the settings domain provides the form, so
+  // both are optional here: without them no registration becomes active and
+  // the panel keeps working with the Host's default behavior. The legacy
+  // page's own `form` prop stays untouched because the injected name is its
+  // own. The same form is the profile record the panels' view, order and diff
+  // choices are stored in.
   withOptionalService(
     ctx,
     'configForms',
@@ -338,10 +344,37 @@ export function apply(ctx: ClientContext): void {
         diffPreference.attach(settingsForm)
         return () => diffPreference.attach(undefined)
       }, 'git-sidepanel: diff display profile record')
+      let bundleSettingsActive = false
+      let rowSettings: (() => void) | undefined
       settingsCtx.effect(
         () =>
-          settingsCtx.slots.inject('plugins.row.config', () =>
-            settingsCtx.slots.register(
+          settingsCtx.slots.inject('plugins.bundle.settings', () => {
+            const dispose = settingsCtx.slots.register(
+              {
+                name: 'plugins.bundle.settings',
+                id: PACKAGE_ID,
+                locale: NS,
+                inject: () => ({ settingsForm }),
+              },
+              LazyPluginSettings,
+            )
+            rowSettings?.()
+            rowSettings = undefined
+            bundleSettingsActive = true
+            return () => {
+              bundleSettingsActive = false
+              dispose()
+            }
+          }),
+        'git-sidepanel: plugin settings section',
+      )
+      settingsCtx.effect(
+        () =>
+          settingsCtx.slots.inject('plugins.row.config', () => {
+            // A host with the Settings tab declares both slots together; keep
+            // the form there and leave the component row unconfigured.
+            if (bundleSettingsActive) return () => {}
+            const dispose = settingsCtx.slots.register(
               {
                 name: 'plugins.row.config',
                 key: ROW_CONFIG_KEY,
@@ -349,8 +382,13 @@ export function apply(ctx: ClientContext): void {
                 inject: () => ({ settingsForm }),
               },
               LazyPluginSettings,
-            ),
-          ),
+            )
+            rowSettings = dispose
+            return () => {
+              if (rowSettings === dispose) rowSettings = undefined
+              dispose()
+            }
+          }),
         'git-sidepanel: plugin row settings page',
       )
     },
