@@ -29,6 +29,9 @@ CSS text plus the class map. There is no project-owned parser or scoping pass.
   beside its component and adds its `css` export to the owning chunk entry
   under `src/client/chunks/` at the cascade position it needs. Only shared
   base styles belong in `styles/index.ts`.
+- The settings form uses the host's `Switch` for its boolean field; its other
+  controls are the plugin's own primitives styled with host tokens and the
+  host settings-card material.
 - Use host tokens (`var(--dsw-*)` / `var(--ds-*)`); the one raw palette is the
   Code OSS commit-graph palette (`--dshgg-scm-*`) in `graph.module.css` with dark
   variants under `body[data-ds-dark-theme]`.

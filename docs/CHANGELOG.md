@@ -5,6 +5,8 @@ is the `engines.dsh` range in `package.json`.
 
 ## Unreleased
 
+- Use DSH's native switch for the diff line-wrap setting while keeping the plugin's own controls and layout
+  for the rest of the form.
 - Move the plugin settings from the component row's page into the plugin detail page's Settings tab, keeping the
   row page as a fallback for older DSH hosts.
 - Add an optional line-wrap switch for diff tabs on the plugin Settings tab, so long diff lines can

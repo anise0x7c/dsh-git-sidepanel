@@ -355,13 +355,15 @@ function PluginSettingsForm(props: FormProps): React.ReactElement {
           state.setField(field, value)
           // The control that put the default back leaves with it, so the
           // keyboard moves to the field it just changed: the member that now
-          // holds the default, or the control itself.
+          // holds the default, the host switch, or the control itself.
           const node = controls.current[field] ?? null
           const member =
             node === null
               ? null
               : node.querySelector<HTMLElement>(`input[value="${String(value)}"]`)
-          const target = member ?? node
+          const switchControl =
+            node === null ? null : node.querySelector<HTMLElement>('[role="switch"]')
+          const target = member ?? switchControl ?? node
           if (target !== null) target.focus()
         }
   const onBlur = (event: React.FocusEvent<HTMLElement>): void => {

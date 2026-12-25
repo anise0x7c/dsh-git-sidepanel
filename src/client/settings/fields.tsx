@@ -5,11 +5,14 @@
  * boolean field uses.
  *
  * The page composes these instead of repeating the markup, so a field reads
- * the same way wherever it sits. Both primitives are presentational: they
- * render what they are given and report edits; the page's hook owns the draft.
- * Their styles live in the page's one stylesheet.
+ * the same way wherever it sits. The boolean field renders the host's native
+ * `Switch`; the other controls stay the form's own presentational primitives
+ * styled from the host tokens. They render what they are given and report
+ * edits; the page's hook owns the draft. Their styles live in the page's one
+ * stylesheet.
  */
 
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import * as React from 'react'
 import { cx } from '../styles/cx.ts'
 import classes from './PluginSettings.module.css'
@@ -207,14 +210,14 @@ interface SwitchFieldProps {
   readonly onReset?: (() => void) | undefined
   /** Report a new state. */
   readonly onChange: (value: boolean) => void
-  /** The switch control, for the page to move the focus to it. */
-  readonly controlRef?: React.Ref<HTMLButtonElement> | undefined
+  /** The wrapper element, for the page to move the focus onto the switch. */
+  readonly controlRef?: React.Ref<HTMLDivElement> | undefined
 }
 
 /**
- * Render one boolean field as a native button with the switch role, so Space
- * and Enter toggle it, the label names it and its state is read from
- * `aria-checked`. The visible on/off text follows the state.
+ * Render one boolean field as the host's native switch with its on/off text
+ * beside it, so Space and Enter toggle it, the label names it and the theme
+ * owns its checked and focus appearance.
  * @param props - the label, state, copy and edit actions.
  * @returns the switch row.
  */
@@ -230,24 +233,14 @@ export function SwitchField(props: SwitchFieldProps): React.ReactElement {
         onReset={props.onReset}
         disabled={props.disabled}
       />
-      <div className={classes.aiSwitchRow}>
-        <button
-          ref={props.controlRef}
-          type='button'
-          role='switch'
-          className={cx(
-            classes.aiSwitch,
-            props.value && classes.aiSwitchOn,
-            props.disabled && classes.aiSwitchOff,
-          )}
-          aria-checked={props.value}
-          aria-labelledby={props.labelId}
-          aria-describedby={props.hintId}
+      <div ref={props.controlRef} className={classes.aiSwitchRow}>
+        <Switch
+          checked={props.value}
+          onChange={props.onChange}
+          label={props.label}
+          describedBy={props.hintId}
           disabled={props.disabled}
-          onClick={() => props.onChange(!props.value)}
-        >
-          <span className={classes.aiSwitchThumb} />
-        </button>
+        />
         <span className={classes.aiSwitchText} aria-hidden='true'>
           {props.value ? props.onText : props.offText}
         </span>

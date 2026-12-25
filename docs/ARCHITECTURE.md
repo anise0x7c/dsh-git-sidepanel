@@ -426,7 +426,8 @@ bounded and redacted for credentials and absolute paths.
 `window.__ModuleLoader__.load({ id, factory })` and returns `{ inject, apply }`. It registers nothing and
 touches no DOM outside `apply`; registrations use `ctx.effect` and style leases are shared across module
 replacements. The platform supplies `react`; the only other runtime external is the guarded
-`@deepseek-ai/dsh-client-ui-primitives` (file icon and native Toast wrappers). The entry registers the
+`@deepseek-ai/dsh-client-ui-primitives` (file icon, native Toast wrappers and the settings form's
+native Switch). The entry registers the
 right-Sidebar tab types, titles, guide entry, optional shortcut, context-menu actions, preference source,
 config-form binding and the shared base stylesheet. The keyed `sidebar.right.pane.tab` bodies for Git and
 diff and the config form point at lazy wrappers rather than the real components, so startup materializes
@@ -468,7 +469,8 @@ the form drops the row fallback, so the form appears only in the Settings tab. I
 `aiCommit` section and the volatile `diff.lineWrap` switch; open diff tabs subscribe to the same
 settings form through their line-wrap preference source. `ai-commit-prompt` and `ai-commit-models`
 answer without a repository or model call. Streaming generation has a hard deadline and a
-32,000-character output cap.
+32,000-character output cap. The line-wrap switch is the host's native `Switch`; the rest of the
+form keeps the plugin's own controls and layout.
 
 **Supported DSH lines.** `engines.dsh` is
 `>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`; the 0.4 branch states the
