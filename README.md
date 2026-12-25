@@ -1,8 +1,6 @@
 # dsh-git-sidepanel
 
-[![AI-DECLARATION: copilot](https://img.shields.io/badge/䷼%20AI--DECLARATION-copilot-fee2e2?labelColor=fee2e2)](https://ai-declaration.md)
-[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
-[![License: MIT](https://img.shields.io/badge/license-MIT-3da639?labelColor=555)](LICENSE)
+[![AI-DECLARATION: copilot](https://img.shields.io/badge/䷼%20AI--DECLARATION-copilot-fee2e2?labelColor=fee2e2)](https://ai-declaration.md) [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness) [![License: MIT](https://img.shields.io/badge/license-MIT-3da639?labelColor=555)](LICENSE)
 
 **English** · [中文](README.zh.md)
 
@@ -23,15 +21,9 @@ Git runs locally on the Host through argument vectors, the plugin stores no cred
 
 ## Screenshots
 
-Dark theme:
-
-![Whole layout, dark theme](assets/full-ui-preview-dark.png)
-
-Light theme:
-
-![Whole layout, light theme](assets/full-ui-preview-light.png)
-
-*The Source control tab in the right sidebar: workspace changes, the commit box, and a commit graph with branch and tag badges.*
+| Dark theme | Light theme |
+| --- | --- |
+| ![Whole layout, dark theme](assets/full-ui-preview-dark.png) | ![Whole layout, light theme](assets/full-ui-preview-light.png) |
 
 ## Install and open
 

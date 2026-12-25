@@ -23,15 +23,9 @@ Git 在 Host 本地以参数数组执行，插件不保存凭据，也不是多�
 
 ## 界面截图
 
-暗色主题：
-
-![暗色主题下的整体效果](assets/full-ui-preview-dark.png)
-
-亮色主题：
-
-![亮色主题下的整体效果](assets/full-ui-preview-light.png)
-
-*右侧栏中的源代码管理标签页：工作区更改、提交框，以及带分支与标记徽标的提交图。*
+| 暗色主题 | 亮色主题 |
+| --- | --- |
+| ![暗色主题下的整体效果](assets/full-ui-preview-dark.png) | ![亮色主题下的整体效果](assets/full-ui-preview-light.png) |
 
 ## 安装与打开
 
