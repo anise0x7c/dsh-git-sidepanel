@@ -112,6 +112,11 @@
   min-width: 0;
 }
 
+/* A squeezed chip truncates its text, never the title's icon. */
+.title > svg {
+  flex: none;
+}
+
 .titleText {
   overflow: hidden;
   white-space: nowrap;

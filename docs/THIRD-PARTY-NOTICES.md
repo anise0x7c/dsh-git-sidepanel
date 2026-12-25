@@ -71,7 +71,7 @@ SOFTWARE.
 - License: CC-BY-4.0 for the icon designs and font, MIT for the build scripts
 
 No codicon font, image or other asset file is distributed with the plugin. The
-repository, selected-repository, archive, worktree and sync icons in
+repository, selected-repository, archive, worktree, sync and diff icons in
 `src/client/icons.tsx`, plus the graph header's `repo-fetch`, `repo-pull` and
 `repo-push` glyphs, reproduce the upstream 16×16 path data inline, while the branch, remote-branch, tag,
 target, ellipsis and other glyphs are drawn after the codicon designs, with

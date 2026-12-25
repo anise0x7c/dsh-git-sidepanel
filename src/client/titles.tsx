@@ -4,7 +4,7 @@
 
 import * as React from 'react'
 import { baseName } from './git/format.ts'
-import { FileIcon, GitBranchIcon } from './icons.tsx'
+import { DiffIcon, GitBranchIcon } from './icons.tsx'
 import foundation from './styles/foundation.module.css'
 import type { LocaleBinder, TabInfoHook } from './types/dsh.ts'
 
@@ -63,7 +63,7 @@ export function DiffTabTitle(props: DiffTabTitleProps): React.ReactElement {
   const label = shortOid === '' ? name : `${name} \u00b7 ${shortOid}`
   return (
     <span className={foundation.title}>
-      <FileIcon size={14} />
+      <DiffIcon size={14} />
       <span className={foundation.titleText}>{label}</span>
     </span>
   )

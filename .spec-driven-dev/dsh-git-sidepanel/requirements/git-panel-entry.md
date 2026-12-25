@@ -22,6 +22,9 @@ follow the host, and repository, change, graph and commit-detail rows share one
 consistent compact style. Visible copy SHALL follow the user's language,
 offering English and Chinese. Controls SHALL be reachable by pointer and
 keyboard, and menu triggers SHALL expose whether their menu is open.
+When a tab chip is squeezed, its title SHALL keep its icon at full size and
+truncate only the text. The diff tab title SHALL identify the diff with a diff
+glyph rather than the file's icon.
 
 Why: the panel is a native part of DSH's right Sidebar, not a separate
 application with its own theme or vocabulary. The heavy panel, diff and settings

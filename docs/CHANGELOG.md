@@ -3,6 +3,14 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+- Keep the addition and deletion row tint covering the whole horizontally
+  scrollable diff width when a diff is wider than the pane.
+- Keep the source-control and diff tab icons at full size when a narrow tab
+  chip truncates its title.
+- Use the Code OSS diff glyph (two side-by-side columns) as the diff tab icon.
+
 ## 1.8.1
 
 Admit DSH 0.4.0-alpha.1: `engines.dsh` and the primitives peer also accept

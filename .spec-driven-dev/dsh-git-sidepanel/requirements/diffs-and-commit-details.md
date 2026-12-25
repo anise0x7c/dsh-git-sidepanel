@@ -14,6 +14,9 @@ addition with its own text, even when that text begins with `--` or `++`, and
 SHALL not replace the compared file's path. Binary files SHALL be identified
 rather than rendered, and an over-large diff SHALL be marked truncated and
 keep only complete lines that fit within the limit.
+A diff too wide for the pane SHALL scroll horizontally, and each changed line
+SHALL paint its addition or deletion surface across the full scrollable width
+of the diff so no part of a line shows an unpainted background sideways.
 Opening another file SHALL reuse the open diff tab. A diff tab SHALL remain
 bound to the repository it was opened from when the selection or view changes,
 and SHALL show a retryable failure if that repository becomes unavailable. When
