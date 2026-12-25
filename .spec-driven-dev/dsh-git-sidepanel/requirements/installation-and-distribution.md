@@ -17,6 +17,9 @@ metadata, license and third-party notices, and SHALL not include source, tests,
 source maps or internal contributor guides such as `docs/ARCHITECTURE.md`,
 `docs/STYLE.md` and `.spec-driven-dev/`.
 
+The Host entry SHALL take its configuration schema library from the running
+DSH host as a peer dependency rather than shipping or installing its own copy.
+
 The plugin SHALL ship its own license and a third-party notices document that
 names every contained or derived component, its license and copyright holder,
 with full license text where the license requires it. Source files derived

@@ -493,8 +493,9 @@ TypeScript is strict, no-emit and includes source, scripts, tests and browser TS
 esbuild targets ES2022 and emits self-contained ESM for the Host and a CJS loader wrapper for the browser
 entry and each lazy chunk. Every artifact keeps its source map beside it in the checkout, ignored by Git,
 while published artifacts strip the map link and the package excludes maps. `@deepseek-ai/schemastery` is
-the only runtime dependency and the Host entry's only non-builtin external; React and the UI primitives
-stay external on the browser half, including in chunks.
+the Host entry's only non-builtin external and is a peer dependency supplied by DSH (with a dev dependency
+for local builds and tests); React and the UI primitives stay external on the browser half, including in
+chunks.
 
 `scripts/build.ts` builds the three chunks first, validates each registration (`chunk` name, empty
 `deps`, real component and `CSS` exports, required feature sources, no repeated base CSS), and hashes

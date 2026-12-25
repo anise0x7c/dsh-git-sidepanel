@@ -30,9 +30,10 @@ not run as unverified.
   visible string through `ctx.locale.bind('gitSidepanel')` and keep both
   dictionaries and placeholders in sync.
 - Never hand-edit `index.js`, `client.js`, `client.*.js` or their maps. Keep the `./client`
-  export and `@deepseek-ai/schemastery` as the only runtime dependency (imported
-  only by `src/host/config.ts`). Do not add `GIT_*` passthrough or shell-based
-  Git calls; preserve the trust fence and existing confirmations.
+  export; `@deepseek-ai/schemastery` is a peer dependency supplied by DSH and a
+  dev dependency for local checks (imported only by `src/host/config.ts`). Do
+  not add `GIT_*` passthrough or shell-based Git calls; preserve the trust fence
+  and existing confirmations.
 - Styles are standard CSS Modules compiled by Lightning CSS through
   `scripts/css-modules-plugin.ts`: `<Component>.module.css` beside its component,
   shared primitives under `src/client/styles/`, camelCase local classes from the

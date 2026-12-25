@@ -80,11 +80,11 @@ sizes and badge layout adapted to the host's row metrics. Attribution:
 (build scripts)." Changes made: the glyphs are inline SVG rather than the
 upstream font or image assets, with host-specific sizing.
 
-## Runtime dependency (installed beside the plugin)
+## Runtime peer dependency (provided by DSH)
 
-The Host entry imports one package at runtime, and the package manager
-installs it next to the plugin. The distributed artifacts contain none of its
-code.
+The Host entry imports one package at runtime. It is declared as a peer
+dependency, so DSH provides its own copy instead of installing one beside the
+plugin. The distributed artifacts contain none of its code.
 
 - **`@deepseek-ai/schemastery`** — <https://github.com/shigma/schemastery> —
   MIT, Copyright (c) 2021-present Shigma. DSH validates a plugin's exported

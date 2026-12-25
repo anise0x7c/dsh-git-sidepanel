@@ -43,8 +43,9 @@ chunk 变化会改变写入 `client.js` 的摘要，因此陈旧页面需要重�
 - 样式使用标准 CSS Modules，由 Lightning CSS 编译；见[样式指南](STYLE.md)。`<Component>.module.css`
   与组件放在一起，共享原语在 `src/client/styles/`，通过类映射配合 `cx` 使用，使用宿主 `--dsw-*` token 与
   `.row` 几何；菜单触发器保持键盘可达。
-- 运行时依赖只保留 `@deepseek-ai/schemastery`，且只有 `src/host/config.ts` 导入它；不要改 `./client` 等入口名。
-  新增客户端 external 前先看 `engines.dsh` 与模块表上限。
+- `@deepseek-ai/schemastery` 作为 peer 依赖由 DSH 宿主提供（本地检查用 dev 依赖），且只有
+  `src/host/config.ts` 导入它；不要改 `./client` 等入口名。新增客户端 external 前先看 `engines.dsh`
+  与模块表上限。
 - 绝不在组件或 hook 的 render 体内写 ref 的 `current`；面板的读写、中止与过期应答检查由 read/write runtime 负责，不要放在 hook 中。
 
 ## 测试

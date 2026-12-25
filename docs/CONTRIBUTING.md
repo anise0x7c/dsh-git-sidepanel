@@ -38,9 +38,9 @@ User-visible behavior belongs in the [project spec](../.spec-driven-dev/dsh-git-
 - Use standard CSS Modules compiled by Lightning CSS ([style guide](STYLE.md)): keep
   `<Component>.module.css` beside its component, shared primitives under `src/client/styles/`, resolve
   classes with `cx`, use host `--dsw-*` tokens and `.row` geometry, keep menu triggers keyboard-reachable.
-- Keep `@deepseek-ai/schemastery` as the only runtime dependency, imported only by `src/host/config.ts`;
-  do not rename `./client` or other entry points. Check `engines.dsh` and module-table limits before a
-  client external.
+- Keep `@deepseek-ai/schemastery` as a peer dependency supplied by DSH (with a dev dependency for local
+  checks), imported only by `src/host/config.ts`; do not rename `./client` or other entry points. Check
+  `engines.dsh` and module-table limits before a client external.
 - Never write a ref's `current` in a component or hook render body; panel reads, writes, aborts and stale-answer checks belong to the read/write runtimes, not hooks.
 
 ## Tests

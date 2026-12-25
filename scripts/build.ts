@@ -35,7 +35,7 @@ const CLIENT_EXTERNALS = ['react', '@deepseek-ai/dsh-client-ui-primitives']
 /**
  * The one runtime package the Host entry requests. DSH reads an exported
  * `Config` through schemastery's own protocol, so the configuration schema
- * is built with it; the package manager installs it beside the plugin.
+ * is built with it; the host supplies its own copy through the peer dependency.
  */
 const HOST_EXTERNALS = ['@deepseek-ai/schemastery']
 
