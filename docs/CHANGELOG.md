@@ -3,7 +3,7 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
-## Unreleased
+## 1.8.2
 
 - Add an on/off line-wrap option for diff tabs under **Plugins → dsh-git-sidepanel
   → Settings**. Long diff lines wrap at the pane width instead of scrolling
