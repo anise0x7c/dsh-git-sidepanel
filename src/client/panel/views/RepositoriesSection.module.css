@@ -14,7 +14,6 @@
   flex: none;
   flex-direction: column;
   min-height: 0;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
 }
 
 /* Hidden partitions keep their DOM and scroll state without taking height. */
@@ -28,8 +27,7 @@
 }
 
 /* The body keeps the panes' 2-pixel rhythm; notes and repository rows add
- * their own inline inset, and the divider below belongs to the full-width
- * section root. */
+ * their own inline inset. */
 .repoBody {
   display: flex;
   flex: none;

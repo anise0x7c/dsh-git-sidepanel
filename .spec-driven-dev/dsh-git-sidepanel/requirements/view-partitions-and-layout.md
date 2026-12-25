@@ -18,7 +18,7 @@ Commit graph SHALL close its commit-details overlay. When one content
 partition remains it SHALL fill the available height without a divider; when
 all views are hidden the toolbar remains and the rest of the panel is blank.
 The Repositories partition sits above the two content panes and outside their
-split.
+split, with no divider between it and the content panes below.
 
 Workspace and Commit graph SHALL stack in two independently scrolling panes
 with a draggable and keyboard-adjustable divider and usable minimum pane

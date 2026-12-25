@@ -13,6 +13,8 @@ is the `engines.dsh` range in `package.json`.
 - Keep the source-control and diff tab icons at full size when a narrow tab
   chip truncates its title.
 - Use the Code OSS diff glyph (two side-by-side columns) as the diff tab icon.
+- Remove the divider between the Repositories partition and the content panes
+  below it.
 
 ## 1.8.1
 
