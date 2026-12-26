@@ -4,7 +4,11 @@ The commit box SHALL accept a multi-line message and commit only staged
 changes. A blank message SHALL disable every commit action. When nothing is
 staged, Commit, Commit and Push and Commit and Sync SHALL first ask whether to
 stage every change and commit them together; Amend SHALL not stage anything
-by itself. Success SHALL clear the message and refresh changes and history; a
+by itself. While a merge is in progress, those smart commit modes SHALL finish
+the merge with the current index without the stage-all question, and SHALL
+work even when conflict resolution left no diff against HEAD; the commit box
+hint SHALL say that the commit finishes the merge. Success SHALL clear the
+message and refresh changes and history; a
 failure SHALL keep the message and staged files and report Git's error. When
 the workspace is clean, the branch tracks an upstream and is ahead, the primary
 action SHALL become a Sync action naming the ahead count; it SHALL run Sync
@@ -33,13 +37,15 @@ combined actions need an upstream and explain why they are unavailable, and
 the menu closes on selection, outside press or Escape.
 
 The Workspace **Commit** submenu SHALL offer Commit, Commit Staged, Commit
-All, Undo Last Commit, Abort Rebase, the staged-only, all and signed-off
-amend variants, and the signed-off variants. All SHALL use the current
+All, Undo Last Commit, Abort Rebase, Abort Merge, the staged-only, all and
+signed-off amend variants, and the signed-off variants. All SHALL use the
+current
 message and respect an empty message or running operation; amend replaces
 HEAD, Commit All stages everything without another confirmation when no
 conflict is unresolved, Undo Last
 Commit confirms and leaves changes staged, signed-off adds Git's
-`Signed-off-by` trailer, and Abort Rebase is available only during a rebase.
+`Signed-off-by` trailer, Abort Rebase is available only during a rebase, and
+Abort Merge is available only during a merge and confirms before clearing it.
 Only the chosen variant SHALL run; success refreshes and clears where
 appropriate, and failure keeps the message and staged files.
 
@@ -118,6 +124,21 @@ receives the selected change excerpt.
   unresolved, even with other changes already staged
 - **THEN** no Git staging or commit runs, the message and staged files remain,
   and the conflict error is reported
+
+#### Scenario: Finish a merge
+
+- **GIVEN** a merge is in progress and every conflict is resolved, even when
+  the resolved tree matches HEAD
+- **WHEN** the user commits from a commit box or a smart commit mode
+- **THEN** the merge commit is created without the stage-all question, the
+  message clears, and changes and history refresh
+
+#### Scenario: Abort a merge from the Commit menu
+
+- **GIVEN** a merge is in progress
+- **WHEN** the user chooses Abort Merge and confirms
+- **THEN** the merge state and its conflict resolutions are cleared, success is
+  reported, and changes and history refresh; cancelling runs no Git
 
 #### Scenario: AI fill is guarded
 

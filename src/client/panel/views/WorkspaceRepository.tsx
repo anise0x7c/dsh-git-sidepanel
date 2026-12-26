@@ -19,7 +19,7 @@ import controls from '../../styles/controls.module.css'
 import { cx } from '../../styles/cx.ts'
 import foundation from '../../styles/foundation.module.css'
 import states from '../../styles/states.module.css'
-import type { ChangeEntry, RepositoryStatus } from '../../types/domain.ts'
+import type { ChangeEntry, ConflictResolution, RepositoryStatus } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { changeGroupSectionPrefix, visibleChangeGroups } from '../change-groups.ts'
 import type { CommitMode } from '../commit-mode.ts'
@@ -67,6 +67,10 @@ export interface WorkspaceRepositoryActions {
   readonly stage: (repoKey: string, entries: readonly ChangeEntry[]) => void
   /** Unstage entries of one repository. */
   readonly unstage: (repoKey: string, entries: readonly ChangeEntry[]) => void
+  /** Resolve one conflict path of one repository. */
+  readonly resolveConflict: (repoKey: string, path: string, resolution: ConflictResolution) => void
+  /** Ask to abort the merge in progress for one repository. */
+  readonly abortMerge: (repoKey: string) => void
   /** Ask to discard one entry of one repository. */
   readonly discard: (repoKey: string, entry: ChangeEntry) => void
   /** Ask to discard every changed entry of one repository. */
@@ -190,7 +194,13 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
             <CommitBox
               t={t}
               message={view.message}
-              hint={t(groups.stagedRows.length > 0 ? 'commit.hint' : 'commit.hintNone')}
+              hint={t(
+                view.repo?.state === 'merge'
+                  ? 'commit.hintMerge'
+                  : groups.stagedRows.length > 0
+                    ? 'commit.hint'
+                    : 'commit.hintNone',
+              )}
               placeholder={t('commit.placeholder', { branch: label })}
               busy={view.busy}
               locked={locked}
@@ -256,9 +266,13 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
             onToggleSection={props.onToggleSection}
             onStage={(entries) => actions.stage(view.key, entries)}
             onUnstage={(entries) => actions.unstage(view.key, entries)}
+            onMarkResolved={(entry) => actions.resolveConflict(view.key, entry.path, 'worktree')}
             onOpenDiff={(entry, mode) => actions.openDiff(view.key, entry, mode)}
             onDiscard={(entry) => actions.discard(view.key, entry)}
             onDiscardAll={() => actions.discardAll(view.key, groups.changedRows)}
+            {...(view.repo?.state === 'merge'
+              ? { onAbortMerge: () => actions.abortMerge(view.key) }
+              : {})}
             menuTrigger={props.menuTrigger}
             sectionTarget={props.sectionTarget}
             rowTarget={props.rowTarget}

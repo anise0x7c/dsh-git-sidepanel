@@ -4,12 +4,39 @@
  * Identifiers and names arrive validated; these functions change repository
  * state with the same Git commands and failure mapping the Host always used.
  */
+
+import type { RepositoryOperationState } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
 import { branchExists } from './branches.ts'
 import { assertNoUnmerged } from './changes.ts'
-import { gitExitCode, gitFailure, gitOrThrow, runGit } from './exec.ts'
+import { gitExitCode, gitFailure, gitOrThrow, readGitDirectory, runGit } from './exec.ts'
+import { repositoryStateAt } from './status.ts'
 
 const COMMIT_TIMEOUT_MS = 120_000
+
+/**
+ * Read the multi-step operation the repository is in the middle of.
+ * @param root - repository root.
+ * @returns the operation state, or `idle` when Git cannot name its directory.
+ */
+async function operationState(root: string): Promise<RepositoryOperationState> {
+  const gitDirectory = await readGitDirectory(root)
+  return gitDirectory === null ? 'idle' : repositoryStateAt(gitDirectory)
+}
+
+/**
+ * Refuse a branch switch while another Git operation still owns the checkout.
+ * @param root - repository root.
+ */
+async function assertSwitchable(root: string): Promise<void> {
+  const state = await operationState(root)
+  if (state === 'idle') return
+  throw new GitGraphError(
+    'operation-in-progress',
+    `A ${state} is in progress. Resolve its conflicts or abort it before switching branches.`,
+    409,
+  )
+}
 
 /**
  * Create a commit from the index, optionally staging every change first.
@@ -31,6 +58,7 @@ export async function commitChanges(
   signoff = false,
 ): Promise<string | null> {
   await assertNoUnmerged(root)
+  const state = await operationState(root)
   if (amend) {
     const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
     if (!head.ok) {
@@ -39,7 +67,9 @@ export async function commitChanges(
     }
   }
   if (stageAll) await gitOrThrow(root, ['add', '-A'])
-  if (!amend) {
+  // A merge commit may have no diff against HEAD when every conflict took
+  // OUR side, so only an ordinary commit is refused for an empty index.
+  if (!amend && state !== 'merge') {
     const staged = await runGit(root, ['diff', '--cached', '--quiet'])
     // Exit code 1 means staged differences exist; anything else is a real failure.
     if (staged.ok)
@@ -73,6 +103,7 @@ export async function commitChanges(
  * @param branch - branch name.
  */
 export async function checkoutBranch(root: string, branch: string): Promise<void> {
+  await assertSwitchable(root)
   if (!(await branchExists(root, branch))) {
     throw new GitGraphError('unknown-branch', `No local branch named "${branch}" exists.`, 404)
   }
@@ -99,6 +130,7 @@ export async function checkoutRemoteBranch(
   remote: string,
   branch: string,
 ): Promise<string> {
+  await assertSwitchable(root)
   const remoteBranch = `${remote}/${branch}`
   const exists = await runGit(root, [
     'rev-parse',
@@ -132,6 +164,7 @@ export async function checkoutRemoteBranch(
  * @param oid - full commit identifier.
  */
 export async function checkoutDetached(root: string, oid: string): Promise<void> {
+  await assertSwitchable(root)
   await gitOrThrow(root, ['switch', '--detach', '--', oid])
 }
 
@@ -142,6 +175,7 @@ export async function checkoutDetached(root: string, oid: string): Promise<void>
  * @param name - validated branch name.
  */
 export async function createBranch(root: string, oid: string, name: string): Promise<void> {
+  await assertSwitchable(root)
   await gitOrThrow(root, ['switch', '-c', name, '--', oid])
 }
 

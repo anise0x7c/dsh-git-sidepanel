@@ -4,8 +4,10 @@ The panel SHALL open a unified, line-numbered diff tab for any listed file,
 showing additions and removals and the file's path with rename information
 when applicable. A staged entry compares against the committed version, an
 unstaged entry against the index, an untracked entry shows its content as
-added lines, and a past-commit entry compares that commit with its first
-parent or with the empty tree for a root commit and identifies the commit. A
+added lines, an unresolved conflict shows the working copy including its
+conflict markers against HEAD instead of an empty diff, and a past-commit
+entry compares that commit with its first parent or with the empty tree for a
+root commit and identifies the commit. A
 staged or unstaged renamed file SHALL report its rename source and destination
 with zero changes for a pure rename or the real content changes with its
 rename information.
@@ -88,6 +90,12 @@ repository.
 - **WHEN** the user opens a staged, unstaged, untracked or committed file
 - **THEN** the diff shows the matching comparison and commit identity, with
   line numbers and added/removed markers
+
+#### Scenario: Conflict diff shows conflict markers
+
+- **WHEN** the user opens the diff of an unresolved conflict row
+- **THEN** the diff compares the working copy with HEAD and shows the conflict
+  markers and any resolution edits as added or removed lines
 
 #### Scenario: Open the diff file in the file preview
 

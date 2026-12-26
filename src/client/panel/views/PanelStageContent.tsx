@@ -8,7 +8,7 @@
 import * as React from 'react'
 import { useMemo } from 'react'
 import foundation from '../../styles/foundation.module.css'
-import type { ChangeEntry } from '../../types/domain.ts'
+import type { ChangeEntry, ConflictResolution } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import { changeGroupSectionId } from '../change-groups.ts'
 import { useInitialPanelPhase } from '../hooks/useInitialPanelPhase.ts'
@@ -130,6 +130,10 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
     unstage: (repoKey, entries) => {
       void actions.unstage(entries, repoKey)
     },
+    resolveConflict: (repoKey, path, resolution: ConflictResolution) => {
+      void actions.resolveConflict(path, resolution, repoKey)
+    },
+    abortMerge: (repoKey) => openConfirm({ kind: 'abortMerge', repoKey }),
     discard: (repoKey, entry: ChangeEntry) => openConfirm({ kind: 'discard', entry, repoKey }),
     discardAll: (repoKey, entries: readonly ChangeEntry[]) =>
       openConfirm({ kind: 'discardAll', entries, repoKey }),

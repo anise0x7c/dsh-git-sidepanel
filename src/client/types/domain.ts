@@ -40,6 +40,7 @@ export type {
   CommitDiff,
   CommitResult,
   CommitSummary,
+  ConflictResolution,
   DiffHunk,
   DiffLine,
   DiffResult,

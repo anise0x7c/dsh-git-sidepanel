@@ -1,6 +1,6 @@
 ### Requirement: Prompts, confirmations and notifications
 
-Discard, stage-all-and-commit, naming, deletion and the toolbar
+Discard, stage-all-and-commit, abort-merge, naming, deletion and the toolbar
 repository/branch picker prompts SHALL appear in one bottom-anchored floating
 surface within the Git panel, overlaying the content without resizing or
 scrolling the panes. The toolbar picker SHALL use this same surface for its

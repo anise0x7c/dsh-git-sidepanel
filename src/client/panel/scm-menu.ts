@@ -39,6 +39,8 @@ export interface ScmAvailability {
   readonly changed: boolean
   /** A rebase is in progress, so Abort Rebase applies. */
   readonly rebasing: boolean
+  /** A merge is in progress, so Abort Merge applies. */
+  readonly merging: boolean
 }
 
 /**
@@ -65,6 +67,7 @@ export function scmAvailability(input: {
     staged: counts.staged > 0,
     changed: counts.changed > 0,
     rebasing: repo?.state === 'rebase',
+    merging: repo?.state === 'merge',
   }
 }
 
@@ -86,14 +89,16 @@ export function commitModeEnabled(mode: CommitMode, availability: ScmAvailabilit
   if (commitAmends(mode)) {
     return availability.head && (mode !== 'amend-staged' || availability.staged)
   }
-  if (!availability.staged && !availability.changed) return false
+  // A merge can finish with no diff against HEAD when every conflict took OUR
+  // side; the merge commit still has to be possible.
+  if (!availability.staged && !availability.changed && !availability.merging) return false
   if (mode === 'commit-push' || mode === 'commit-sync') return availability.upstream
   // A staged variant needs both its own staged file set and, for amend, a
   // previous commit; checking only one of the two would leave a row enabled
   // that the Host must reject.
   const stagedMode =
     mode === 'commit-staged' || mode === 'amend-staged' || mode === 'signoff-staged'
-  if (stagedMode && !availability.staged) return false
+  if (stagedMode && !availability.staged && !availability.merging) return false
   return true
 }
 
@@ -113,4 +118,13 @@ export function undoCommitEnabled(availability: ScmAvailability): boolean {
  */
 export function abortRebaseEnabled(availability: ScmAvailability): boolean {
   return !availability.blocked && availability.repo && availability.rebasing
+}
+
+/**
+ * Whether Abort Merge can run now: only while a merge is in progress.
+ * @param availability - flags from {@link scmAvailability}.
+ * @returns true when the repository reports an in-progress merge.
+ */
+export function abortMergeEnabled(availability: ScmAvailability): boolean {
+  return !availability.blocked && availability.repo && availability.merging
 }

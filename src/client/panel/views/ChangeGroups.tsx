@@ -7,7 +7,7 @@
 
 import * as React from 'react'
 import { buildFileTree } from '../../git/tree.ts'
-import { MinusIcon, PlusIcon, UndoIcon } from '../../icons.tsx'
+import { CloseIcon, MinusIcon, PlusIcon, UndoIcon } from '../../icons.tsx'
 import type {
   MenuTarget,
   MenuTargetDetail,
@@ -57,6 +57,10 @@ export interface ChangeGroupsProps {
   readonly onStage: (entries: readonly ChangeEntry[]) => unknown
   /** Unstage file entries. */
   readonly onUnstage: (entries: readonly ChangeEntry[]) => unknown
+  /** Mark one conflicted row resolved with its current working copy. */
+  readonly onMarkResolved: (entry: ChangeEntry) => unknown
+  /** Abort the merge in progress; absent when no merge owns the conflicts. */
+  readonly onAbortMerge?: () => void
   /** Open the diff tab for an entry and mode. */
   readonly onOpenDiff: (entry: ChangeEntry, mode: 'staged' | 'changes') => void
   /** Ask to discard one entry. */
@@ -97,7 +101,17 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
     return props.level === 2 ? ['repository', group] : [group]
   }
   const sectionActions: Record<'merge' | 'staged' | 'changes', React.ReactNode> = {
-    merge: null,
+    merge:
+      props.onAbortMerge === undefined ? null : (
+        <IconButton
+          label={t('commit.abortMerge')}
+          title={t('commit.abortMerge')}
+          disabled={!props.canAct}
+          onClick={() => props.onAbortMerge?.()}
+        >
+          <CloseIcon size={14} />
+        </IconButton>
+      ),
     staged:
       props.stagedRows.length === 0 ? null : (
         <IconButton
@@ -161,6 +175,9 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
       },
       onUnstage: (entry: ChangeRow) => {
         void props.onUnstage([entry])
+      },
+      onMarkResolved: (entry: ChangeRow) => {
+        void props.onMarkResolved(entry)
       },
       onDiscard: (entry: ChangeRow) => props.onDiscard(entry),
       menuTrigger: props.menuTrigger,

@@ -60,9 +60,14 @@ Each file row SHALL expose one selection control carrying the row's
 status-and-path accessible name and opening the diff. File rows in the staged
 and changes groups SHALL also offer inline unstage or stage and discard
 controls as separate sibling controls that keep their own accessible names and
-disabled busy state; merge-conflict rows SHALL NOT offer inline stage, unstage
-or discard controls, and the merge group SHALL NOT offer a generic stage-all
-action. Pressing Enter or Space on the
+disabled busy state; merge-conflict rows SHALL NOT offer generic stage,
+unstage or discard controls, and the merge group SHALL NOT offer a generic
+stage-all action. A merge-conflict row SHALL offer an inline control that marks
+its current working copy resolved and context-menu actions that take the ours
+version, take the theirs version, or mark the current working copy resolved.
+While a merge is in progress, the merge group header SHALL offer an
+abort-merge action that asks for confirmation before discarding the merge and
+its conflict resolutions. Pressing Enter or Space on the
 selection control SHALL open the diff; pressing Enter or Space on an inline
 action SHALL run only that action without opening the diff, and activating an
 inline action by pointer SHALL likewise leave the diff closed. The rest of the
@@ -100,6 +105,15 @@ SHALL be reported; other non-conflicted changes in the same repository MAY
 still be staged. A commit SHALL also be refused while any conflict remains
 unresolved, including a commit that stages every change first, without
 staging, committing or losing the draft.
+Resolving a conflict SHALL replace the working copy with the chosen side or
+stage the current working copy as resolved; marking the working copy resolved
+SHALL be refused without changing the index when the file still contains
+conflict markers. The resolved path leaves the merge group, choosing a side
+that deleted the file stages that deletion, and other conflicts stay
+unresolved until they are resolved or the merge is aborted.
+Aborting a merge SHALL clear the merge state, conflict markers and conflict
+resolutions, restore the pre-merge branch state and report success; it SHALL
+be refused when no merge is in progress.
 
 Discarding unstaged changes SHALL require explicit confirmation; on
 confirmation, tracked working files return to their staged content when one
@@ -152,6 +166,22 @@ path, never glob patterns or paths outside the repository.
 - **THEN** the request fails with a reported conflict error, the index, working
   tree and HEAD remain unchanged, and only non-conflicted changes can still be
   staged
+
+#### Scenario: Resolve a conflict explicitly
+
+- **WHEN** the user takes the ours or theirs version of a conflicted file or
+  marks its current working copy resolved
+- **THEN** that file is staged as resolved and leaves the merge group, while
+  other unresolved conflicts remain until resolved or the merge is aborted;
+  marking a file that still contains conflict markers is refused without
+  changing the index
+
+#### Scenario: Abort a merge
+
+- **WHEN** the user chooses Abort Merge and confirms
+- **THEN** the merge state, conflict markers and resolutions are cleared, the
+  current branch stays checked out, and checkout is no longer blocked; cancelling
+  runs no Git
 
 #### Scenario: Discard asks first
 

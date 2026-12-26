@@ -343,6 +343,7 @@ export function usePanelRuntime(options: UsePanelRuntimeOptions): PanelRuntimeHa
     refreshAll: refresh,
     stage: actions.stage,
     unstage: actions.unstage,
+    resolveConflict: actions.resolveConflict,
     ignore: actions.ignore,
     checkout: branches.checkout,
     checkoutDetached: references.checkoutDetached,

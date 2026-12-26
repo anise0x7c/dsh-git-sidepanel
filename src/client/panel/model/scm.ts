@@ -28,6 +28,7 @@ export type ScmCommandGuard =
   | 'repository'
   | 'commit'
   | 'rebase'
+  | 'merge'
   | 'named'
   | 'head'
   | 'branch'
@@ -40,6 +41,7 @@ export function scmGuard(state: PanelState, guard: ScmCommandGuard): boolean {
   if (repo === null) return false
   if (guard === 'commit') return repo.headOid !== null
   if (guard === 'rebase') return repo.state === 'rebase'
+  if (guard === 'merge') return repo.state === 'merge'
   if (guard === 'repository') return true
   if (guard === 'named') return repo.branch !== null
   if (guard === 'head') return repo.unborn !== true && repo.headOid !== null
@@ -158,6 +160,13 @@ export function transitionScmCommand(
         { kind: 'rebase-abort' },
         { notice: { key: 'commit.abortRebaseDone' }, graph: true },
       )
+    }
+    case 'abort-merge': {
+      if (!scmGuard(state, 'merge')) return reject
+      return {
+        state: openScmConfirm(prepareScmCommand(state), { kind: 'abortMerge' }),
+        effects: [],
+      }
     }
     case 'stash':
     case 'stash-untracked':

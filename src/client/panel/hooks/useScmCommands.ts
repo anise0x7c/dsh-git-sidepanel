@@ -170,6 +170,10 @@ export function useScmCommands(options: UseScmCommandsOptions): ScmCommandsState
       case 'abortRebase':
         dispatchScm({ kind: 'abort-rebase' })
         return
+      case 'abortMerge':
+        captureConfirmOrigin()
+        dispatchScm({ kind: 'abort-merge' })
+        return
       case 'stash':
         dispatchScm({ kind: 'stash' })
         return

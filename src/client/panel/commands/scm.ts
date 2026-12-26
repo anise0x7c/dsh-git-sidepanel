@@ -68,6 +68,8 @@ export interface ScmDeclaredCommandArgs {
   readonly undoCommit: NoArgs
   /** Abort the in-progress rebase. */
   readonly abortRebase: NoArgs
+  /** Ask before aborting the in-progress merge. */
+  readonly abortMerge: NoArgs
   /** Stash the working changes. */
   readonly stash: NoArgs
   /** Stash the working changes, including untracked files. */

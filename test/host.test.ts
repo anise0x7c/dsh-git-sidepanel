@@ -348,6 +348,183 @@ test('an externally resolved conflict no longer blocks plugin commits', async ()
   assert.equal((await git(repo, 'show', 'HEAD:conflict.txt')).trim(), 'resolved')
 })
 
+test('conflict resolution takes either side or the working copy and unblocks commits', async () => {
+  for (const [resolution, expected] of [
+    ['ours', 'main\n'],
+    ['theirs', 'side\n'],
+    ['worktree', 'resolved\n'],
+  ] as const) {
+    const { repo, beforeMerge } = await createConflictRepo(`conflict-resolve-${resolution}`)
+    if (resolution === 'worktree') await write(repo, 'conflict.txt', expected)
+
+    await withHost(repo, async (base) => {
+      ok(
+        await call(base, 'resolve-conflict', {
+          path: 'conflict.txt',
+          resolution,
+        }),
+      )
+      assert.equal(await git(repo, 'ls-files', '-u'), '')
+      const status = ok(await call(base, 'status'))
+      assert.equal(
+        status.files.some((entry) => entry.conflict),
+        false,
+      )
+      if (resolution !== 'ours') {
+        const resolved = changed(status.files, 'conflict.txt')
+        assert.equal(resolved.conflict, false)
+      }
+      assert.equal(status.repo.state, 'merge')
+      assert.equal(await readFile(join(repo, 'conflict.txt'), 'utf8'), expected)
+
+      expectFailure(
+        await call(base, 'resolve-conflict', {
+          path: 'conflict.txt',
+          resolution: 'ours',
+        }),
+        409,
+        'not-unmerged',
+      )
+      expectFailure(
+        await call(base, 'resolve-conflict', {
+          path: 'conflict.txt',
+          resolution: 'other',
+        }),
+        400,
+        'bad-request',
+      )
+      ok(await call(base, 'commit', { message: `resolved with ${resolution}` }))
+    })
+
+    const parents = (await git(repo, 'rev-list', '--parents', '-n', '1', 'HEAD')).trim().split(' ')
+    assert.equal(parents.length, 3)
+    assert.equal(parents[1], beforeMerge)
+    assert.equal((await git(repo, 'show', 'HEAD:conflict.txt')).trim(), expected.trim())
+  }
+})
+
+test('conflict resolution stages deletion when the chosen side deleted the file', async () => {
+  const repo = await createRepo('conflict-delete', { 'keep.txt': 'base\n', 'gone.txt': 'base\n' })
+  await git(repo, 'checkout', '-q', '-b', 'side')
+  await write(repo, 'keep.txt', 'side\n')
+  await git(repo, 'rm', '-q', '--', 'gone.txt')
+  await git(repo, 'add', '-A')
+  await git(repo, 'commit', '-q', '-m', 'side change')
+  await git(repo, 'checkout', '-q', 'main')
+  await write(repo, 'keep.txt', 'main\n')
+  await write(repo, 'gone.txt', 'main\n')
+  await git(repo, 'add', '-A')
+  await git(repo, 'commit', '-q', '-m', 'main change')
+  await assert.rejects(git(repo, 'merge', 'side'))
+
+  await withHost(repo, async (base) => {
+    ok(
+      await call(base, 'resolve-conflict', {
+        path: 'gone.txt',
+        resolution: 'theirs',
+      }),
+    )
+    ok(
+      await call(base, 'resolve-conflict', {
+        path: 'keep.txt',
+        resolution: 'ours',
+      }),
+    )
+    const status = ok(await call(base, 'status'))
+    assert.equal(
+      status.files.some((entry) => entry.conflict),
+      false,
+    )
+    await assert.rejects(stat(join(repo, 'gone.txt')))
+    ok(await call(base, 'commit', { message: 'deleted gone.txt' }))
+  })
+
+  await assert.rejects(stat(join(repo, 'gone.txt')))
+  assert.equal((await git(repo, 'ls-tree', '--name-only', 'HEAD', '--', 'gone.txt')).trim(), '')
+  assert.equal((await git(repo, 'show', 'HEAD:keep.txt')).trim(), 'main')
+})
+
+test('conflict diffs show the working copy and its conflict markers', async () => {
+  const { repo } = await createConflictRepo('conflict-diff')
+
+  await withHost(repo, async (base) => {
+    const diff = ok(await call(base, 'diff', { path: 'conflict.txt' }))
+    assert.ok(diff.additions > 0)
+    assert.ok(diff.hunks.length > 0)
+    assert.ok(
+      diff.hunks.some((hunk) =>
+        hunk.lines.some(
+          (line) => line.text.startsWith('<<<<<<< ') || line.text.startsWith('>>>>>>> '),
+        ),
+      ),
+    )
+  })
+})
+
+test('marking a conflict resolved refuses a working copy that still has conflict markers', async () => {
+  const { repo } = await createConflictRepo('conflict-markers')
+  const index = await git(repo, 'ls-files', '--stage')
+  const content = await readFile(join(repo, 'conflict.txt'), 'utf8')
+
+  await withHost(repo, async (base) => {
+    expectFailure(
+      await call(base, 'resolve-conflict', {
+        path: 'conflict.txt',
+        resolution: 'worktree',
+      }),
+      409,
+      'conflict-markers',
+    )
+    assert.equal(await git(repo, 'ls-files', '--stage'), index)
+    assert.equal(await readFile(join(repo, 'conflict.txt'), 'utf8'), content)
+
+    await write(repo, 'conflict.txt', 'resolved\n')
+    ok(
+      await call(base, 'resolve-conflict', {
+        path: 'conflict.txt',
+        resolution: 'worktree',
+      }),
+    )
+  })
+
+  assert.equal(await git(repo, 'ls-files', '-u'), '')
+  assert.equal(await git(repo, 'show', ':conflict.txt'), 'resolved\n')
+})
+
+test('aborting a merge clears conflict state and unblocks branch checkout', async () => {
+  const { repo, beforeMerge } = await createConflictRepo('conflict-abort')
+
+  await withHost(repo, async (base) => {
+    let status = ok(await call(base, 'status'))
+    assert.equal(status.repo.state, 'merge')
+    assert.equal(status.repo.branch, 'main')
+    expectFailure(await call(base, 'checkout', { branch: 'side' }), 409, 'operation-in-progress')
+    expectFailure(
+      await call(base, 'create-branch', { oid: beforeMerge, name: 'blocked' }),
+      409,
+      'operation-in-progress',
+    )
+
+    ok(
+      await call(base, 'resolve-conflict', {
+        path: 'conflict.txt',
+        resolution: 'theirs',
+      }),
+    )
+    ok(await call(base, 'merge-abort'))
+    status = ok(await call(base, 'status'))
+    assert.equal(status.repo.state, 'idle')
+    assert.deepEqual(status.files, [])
+    assert.equal(await head(repo), beforeMerge)
+    assert.equal(await readFile(join(repo, 'conflict.txt'), 'utf8'), 'main\n')
+    expectFailure(await call(base, 'merge-abort'), 409, 'merge-not-in-progress')
+
+    ok(await call(base, 'checkout', { branch: 'side' }))
+    status = ok(await call(base, 'status'))
+    assert.equal(status.repo.branch, 'side')
+  })
+})
+
 test('discard restores tracked files and removes verified untracked files', async () => {
   const repo = await createRepo('discard', { 'tracked.txt': 'base\n' })
   await write(repo, 'tracked.txt', 'changed\n')

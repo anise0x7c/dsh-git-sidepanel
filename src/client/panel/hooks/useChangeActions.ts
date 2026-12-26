@@ -8,7 +8,7 @@
 
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
-import type { ChangeEntry, Failure, OkResult } from '../../types/domain.ts'
+import type { ChangeEntry, ConflictResolution, Failure, OkResult } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { CommitMode } from '../commit-mode.ts'
 import { selectActionFailure, selectBusyName } from '../panel-model.ts'
@@ -61,6 +61,12 @@ export interface ChangeActionsState {
   /** Unstage entries. */
   readonly unstage: (
     entries: readonly ChangeEntry[],
+    repoKey?: string,
+  ) => Promise<OkResult | undefined>
+  /** Resolve one conflict path explicitly in one repository. */
+  readonly resolveConflict: (
+    path: string,
+    resolution: ConflictResolution,
     repoKey?: string,
   ) => Promise<OkResult | undefined>
   /** Add one working-change path to the repository-root ignore file. */
@@ -124,6 +130,20 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
       }) as Promise<OkResult | undefined>,
     [runtime],
   )
+  const resolveConflict = useCallback(
+    (
+      path: string,
+      resolution: ConflictResolution,
+      repoKey?: string,
+    ): Promise<OkResult | undefined> =>
+      runtime.writes.request({
+        type: 'changes/resolve-conflict-requested',
+        path,
+        resolution,
+        ...(repoKey === undefined ? {} : { repoKey }),
+      }) as Promise<OkResult | undefined>,
+    [runtime],
+  )
   const ignore = useCallback(
     (path: string, untracked = false, repoKey?: string): Promise<OkResult | undefined> =>
       runtime.writes.request({
@@ -176,6 +196,7 @@ export function useChangeActions(options: UseChangeActionsOptions): ChangeAction
     setMessageFor,
     stage,
     unstage,
+    resolveConflict,
     ignore,
     suggestion: {
       suggesting,

@@ -86,7 +86,16 @@ const untrackedEntry: ChangeEntry = {
   untracked: true,
 }
 
-function repoStatus(root = '/work/a'): RepositoryStatus {
+const conflictEntry: ChangeEntry = {
+  kind: 'unmerged',
+  x: 'U',
+  y: 'U',
+  path: 'conflict.txt',
+  conflict: true,
+  untracked: false,
+}
+
+function repoStatus(root = '/work/a', overrides: Partial<RepositoryStatus> = {}): RepositoryStatus {
   return {
     root,
     cwd: '/work',
@@ -97,17 +106,23 @@ function repoStatus(root = '/work/a'): RepositoryStatus {
     ahead: 0,
     behind: 0,
     headOid: 'abc123',
+    ...overrides,
   }
 }
 
-function statusOf(root: string, files: readonly ChangeEntry[] = []): StatusResult {
-  return { repo: repoStatus(root), files: [...files] }
+function statusOf(
+  root: string,
+  files: readonly ChangeEntry[] = [],
+  overrides: Partial<RepositoryStatus> = {},
+): StatusResult {
+  return { repo: repoStatus(root, overrides), files: [...files] }
 }
 
 function readyState(
   files: readonly ChangeEntry[] = [],
   key = '/work/a',
   repoId = 'idA',
+  overrides: Partial<RepositoryStatus> = {},
 ): PanelState {
   let state = transitionPanel(INITIAL_PANEL_STATE, {
     type: 'repository/changed',
@@ -125,7 +140,7 @@ function readyState(
     repoKey: key,
     epoch: state.repository.epoch,
     requestId: state.status.requestId,
-    status: statusOf(key, files),
+    status: statusOf(key, files, overrides),
     done: true,
   }).state
   return state
@@ -231,6 +246,47 @@ describe('write intent model', () => {
         entries: [{ path: 'src/new-file.ts', untracked: true }],
       },
     })
+  })
+
+  it('resolves a conflict path with its chosen resolution and notice', () => {
+    for (const [resolution, noticeKey] of [
+      ['ours', 'conflict.resolvedOurs'],
+      ['theirs', 'conflict.resolvedTheirs'],
+      ['worktree', 'conflict.resolvedWorktree'],
+    ] as const) {
+      const result = transitionPanel(readyState([conflictEntry]), {
+        type: 'changes/resolve-conflict-requested',
+        path: 'conflict.txt',
+        resolution,
+      })
+      assert.equal(result.state.changes.busy?.name, 'resolveConflict')
+      assert.deepEqual(result.state.write.active?.command, {
+        kind: 'resolve-conflict',
+        path: 'conflict.txt',
+        resolution,
+      })
+      assert.deepEqual(result.state.write.active?.notice, { key: noticeKey })
+      assert.deepEqual(result.effects, [
+        {
+          type: 'write-command',
+          scope: scopeOf(result.state),
+          command: {
+            kind: 'resolve-conflict',
+            path: 'conflict.txt',
+            resolution,
+          },
+        },
+      ])
+    }
+    const emptyPath = readyState([conflictEntry])
+    assert.equal(
+      transitionPanel(emptyPath, {
+        type: 'changes/resolve-conflict-requested',
+        path: '',
+        resolution: 'ours',
+      }).state,
+      emptyPath,
+    )
   })
 
   it('clears the previous action failure on an accepted intent', () => {
@@ -358,6 +414,26 @@ describe('commit request decisions', () => {
     assert.equal(result.state.changes.actionFailure?.message, 'There are no changes to commit.')
   })
 
+  it('commits directly when a merge in progress has no diff even with no stale file rows', () => {
+    const base = withMessage(readyState([], '/work/a', 'idA', { state: 'merge' }), 'finish merge')
+    const result = transitionPanel(base, {
+      type: 'changes/commit-requested',
+      mode: 'commit',
+      nothingMessage: 'none',
+    })
+    assert.equal(result.state.surfaces.prompt, null)
+    assert.equal(result.state.changes.busy?.name, 'commit')
+    assert.equal(result.state.changes.actionFailure, null)
+    assert.deepEqual(result.state.write.active?.command, {
+      kind: 'commit',
+      mode: 'commit',
+      message: 'finish merge',
+      stageAll: false,
+      amend: false,
+      signoff: false,
+    })
+  })
+
   it('does not stage anything for amend when nothing is staged', () => {
     const base = withMessage(readyState([changedEntry]), 'fix')
     const result = transitionPanel(base, {
@@ -451,6 +527,14 @@ describe('confirmation acceptance and cancellation', () => {
         command: { kind: 'undo-commit' },
         busy: 'undo-commit',
         notice: { key: 'commit.undoDone' },
+        graph: true,
+        refreshOnFailure: false,
+      },
+      {
+        confirm: { kind: 'abortMerge' },
+        command: { kind: 'merge-abort' },
+        busy: 'merge-abort',
+        notice: { key: 'commit.abortMergeDone' },
         graph: true,
         refreshOnFailure: false,
       },
@@ -1583,6 +1667,51 @@ describe('write runtime execution and scope', () => {
       entries: [{ path: 'src/changed.ts' }],
       repoId: 'idA',
     })
+  })
+
+  it('runs conflict resolution and merge abort through their Host operations', async () => {
+    const merging = readyState([conflictEntry], '/work/a', 'idA', { state: 'merge' })
+    const fixture = createFixture(merging)
+    fixture.setHandler((op) => {
+      if (op === 'status') return Promise.resolve(statusOf('/work/a'))
+      if (op === 'history') return Promise.resolve(historyResult())
+      return Promise.resolve({ ok: true })
+    })
+    assert.deepEqual(
+      await fixture.runtime.writes.request({
+        type: 'changes/resolve-conflict-requested',
+        path: 'conflict.txt',
+        resolution: 'theirs',
+      }),
+      { ok: true },
+    )
+    assert.deepEqual(fixture.calls[0], {
+      op: 'resolve-conflict',
+      payload: { path: 'conflict.txt', resolution: 'theirs', repoId: 'idA' },
+    })
+    assert.equal(fixture.notices.at(-1)?.text, 'conflict.resolvedTheirs')
+    assert.equal(fixture.notices.at(-1)?.success, true)
+
+    const opened = transitionPanel(merging, {
+      type: 'changes/confirm-requested',
+      confirm: { kind: 'abortMerge' },
+    }).state
+    const abortFixture = createFixture(opened)
+    abortFixture.setHandler((op) => {
+      if (op === 'status') return Promise.resolve(statusOf('/work/a', [], { state: 'idle' }))
+      if (op === 'history') return Promise.resolve(historyResult())
+      return Promise.resolve({ ok: true })
+    })
+    assert.deepEqual(
+      await abortFixture.runtime.writes.request({ type: 'changes/confirm-accepted' }),
+      { ok: true },
+    )
+    assert.deepEqual(abortFixture.calls[0], {
+      op: 'merge-abort',
+      payload: { repoId: 'idA' },
+    })
+    assert.equal(abortFixture.notices.at(-1)?.text, 'commit.abortMergeDone')
+    assert.equal(abortFixture.notices.at(-1)?.success, true)
   })
 
   it('returns undefined and records actionFailure when a write fails without refreshOnFailure', async () => {

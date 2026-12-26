@@ -7,8 +7,9 @@
  */
 import { GitGraphError } from '../errors.ts'
 import { branchExists } from './branches.ts'
-import { gitExitCode, gitFailure, gitOrThrow, runGit } from './exec.ts'
+import { gitExitCode, gitFailure, gitOrThrow, readGitDirectory, runGit } from './exec.ts'
 import { checkoutBranch, checkoutDetached, createBranch } from './mutations.ts'
+import { repositoryStateAt } from './status.ts'
 
 /** Result of checking out an arbitrary reference. */
 export interface RefCheckout {
@@ -147,6 +148,19 @@ export async function rebaseRef(root: string, ref: string): Promise<void> {
  */
 export async function abortRebase(root: string): Promise<void> {
   await gitOrThrow(root, ['rebase', '--abort'])
+}
+
+/**
+ * Abort the merge in progress; a missing merge is refused before Git runs.
+ * @param root - repository root.
+ */
+export async function abortMerge(root: string): Promise<void> {
+  const gitDirectory = await readGitDirectory(root)
+  const state = gitDirectory === null ? 'idle' : repositoryStateAt(gitDirectory)
+  if (state !== 'merge') {
+    throw new GitGraphError('merge-not-in-progress', 'No merge is in progress.', 409)
+  }
+  await gitOrThrow(root, ['merge', '--abort'])
 }
 
 /**

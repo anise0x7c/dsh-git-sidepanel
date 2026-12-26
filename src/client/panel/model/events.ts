@@ -8,6 +8,7 @@ import type {
   ChangeEntry,
   CommitDetailsCommit,
   CommitFileRow,
+  ConflictResolution,
   Failure,
   GraphReferences,
   HistoryResult,
@@ -176,6 +177,15 @@ export interface StageRequestedEvent {
 export interface UnstageRequestedEvent {
   readonly type: 'changes/unstage-requested'
   readonly entries: readonly ChangeEntry[]
+  /** Target repository root; defaults to the active repository. */
+  readonly repoKey?: string
+}
+
+/** Ask to resolve one unresolved conflict path through the busy-locked write path. */
+export interface ResolveConflictRequestedEvent {
+  readonly type: 'changes/resolve-conflict-requested'
+  readonly path: string
+  readonly resolution: ConflictResolution
   /** Target repository root; defaults to the active repository. */
   readonly repoKey?: string
 }
@@ -937,6 +947,7 @@ export type ScmMenuCommand =
   | { readonly kind: 'merge'; readonly ref: string }
   | { readonly kind: 'rebase'; readonly ref: string }
   | { readonly kind: 'abort-rebase' }
+  | { readonly kind: 'abort-merge' }
   | { readonly kind: 'stash' }
   | { readonly kind: 'stash-untracked' }
   | { readonly kind: 'stash-staged' }
@@ -1010,6 +1021,7 @@ export type PanelEvent =
   | OperationFinishedEvent
   | StageRequestedEvent
   | UnstageRequestedEvent
+  | ResolveConflictRequestedEvent
   | IgnoreRequestedEvent
   | CommitRequestedEvent
   | ConfirmAcceptedEvent

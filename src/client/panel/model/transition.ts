@@ -73,6 +73,7 @@ function transitionCore(state: PanelState, event: PanelEvent): TransitionResult 
     case 'changes/show-output-requested':
     case 'changes/stage-requested':
     case 'changes/unstage-requested':
+    case 'changes/resolve-conflict-requested':
     case 'changes/ignore-requested':
     case 'changes/commit-requested':
     case 'changes/confirm-accepted':

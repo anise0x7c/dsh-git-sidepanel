@@ -167,6 +167,27 @@ export function resolveMenuActions(
           { danger: true, ...blocked },
         ),
       )
+    } else {
+      actions.push(
+        menuAction(
+          'resolve-ours',
+          t('menu.resolveOurs'),
+          command({ type: 'resolveConflict', path, resolution: 'ours' }),
+          { separatorBefore: true, ...blocked },
+        ),
+        menuAction(
+          'resolve-theirs',
+          t('menu.resolveTheirs'),
+          command({ type: 'resolveConflict', path, resolution: 'theirs' }),
+          blocked,
+        ),
+        menuAction(
+          'mark-resolved',
+          t('actions.markResolved'),
+          command({ type: 'resolveConflict', path, resolution: 'worktree' }),
+          blocked,
+        ),
+      )
     }
     actions.push(
       menuAction('ignore', t('menu.addToGitignore'), command({ type: 'ignore', path }), blocked),

@@ -7,7 +7,7 @@ import * as React from 'react'
 import { splitPath, statusKey } from '../git/format.ts'
 import type { FileTreeFolderRow, FileTreeRow } from '../git/tree.ts'
 import { HostFileIcon } from '../host-file-icon.tsx'
-import { ChevronRightIcon, MinusIcon, PlusIcon, UndoIcon } from '../icons.tsx'
+import { CheckIcon, ChevronRightIcon, MinusIcon, PlusIcon, UndoIcon } from '../icons.tsx'
 import type { MenuTarget, MenuTriggerFactory } from '../menu/trigger.ts'
 import controls from '../styles/controls.module.css'
 import { cx } from '../styles/cx.ts'
@@ -58,6 +58,8 @@ export interface FileRowProps<Entry extends FileRowEntry = FileRowEntry> {
   readonly onUnstage: (entry: Entry) => void
   /** Ask to discard the row. */
   readonly onDiscard?: (entry: Entry) => void
+  /** Mark one conflicted row resolved with its current working copy. */
+  readonly onMarkResolved?: (entry: Entry) => void
   /** Host trigger binding; null or absent disables the row menu. */
   readonly menuTrigger?: MenuTriggerFactory | null
   /** Captured menu target for this row. */
@@ -143,6 +145,22 @@ export function FileRow<Entry extends FileRowEntry>(
         </IconButton>,
       )
     }
+  } else if (props.mode === 'merge' && typeof props.onMarkResolved === 'function') {
+    actionButtons.push(
+      <IconButton
+        key='mark-resolved'
+        label={props.t('actions.markResolved')}
+        title={props.t('actions.markResolved')}
+        disabled={props.busy === true}
+        className={cx(controls.rowAction)}
+        onClick={(event) => {
+          event.stopPropagation()
+          props.onMarkResolved?.(entry)
+        }}
+      >
+        <CheckIcon size={14} />
+      </IconButton>,
+    )
   }
   const title = entry.origPath === undefined ? entry.path : `${entry.origPath} → ${entry.path}`
   const menuTrigger = typeof props.menuTrigger === 'function' ? props.menuTrigger : null
@@ -228,6 +246,8 @@ export interface FileRowsContext<Entry extends FileRowEntry> {
   readonly onUnstage: (entry: Entry) => void
   /** Ask to discard one row. */
   readonly onDiscard: (entry: Entry) => void
+  /** Mark one conflicted row resolved with its current working copy. */
+  readonly onMarkResolved?: (entry: Entry) => void
   /** Host trigger binding; null disables row menus. */
   readonly menuTrigger: MenuTriggerFactory | null
   /** Captured menu target for one row. */
@@ -267,6 +287,7 @@ function fileRowElement<Entry extends FileRowEntry>(
       onStage={context.onStage}
       onUnstage={context.onUnstage}
       onDiscard={context.onDiscard}
+      {...(context.onMarkResolved === undefined ? {} : { onMarkResolved: context.onMarkResolved })}
       menuTrigger={context.menuTrigger}
       guideLevel={context.guideLevel ?? 0}
       guideScopes={guideScopes}

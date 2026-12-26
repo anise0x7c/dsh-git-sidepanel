@@ -5,10 +5,10 @@
  * module; the RPC dispatcher only validates the non-path wire fields. Every
  * rename-aware action carries the rename source beside its target path.
  */
-import type { DiscardSide } from '../../shared/git.ts'
+import type { ConflictResolution, DiscardSide } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
 import { gitFailure, gitOrThrow, runGit } from './exec.ts'
-import { removeUntrackedPath } from './files.ts'
+import { hasOrdinaryParents, removeUntrackedPath } from './files.ts'
 import { appendGitignoreRule } from './ignore.ts'
 import { resolveRepositoryPath, resolveRepositoryPaths } from './paths.ts'
 
@@ -185,6 +185,73 @@ export async function assertNoUnmerged(root: string, paths?: readonly string[]):
     'Resolve the merge conflicts before staging, unstaging, discarding or committing.',
     409,
   )
+}
+
+/**
+ * Read the stages present for one unresolved path.
+ * @param root - repository root.
+ * @param path - validated literal repository-relative path.
+ * @returns stage numbers 1 through 3 that have an index entry.
+ */
+async function unmergedStages(root: string, path: string): Promise<Set<number>> {
+  const output = await gitOrThrow(root, ['ls-files', '-u', '-z', '--', path])
+  const stages = new Set<number>()
+  for (const record of output.split('\0')) {
+    const tab = record.indexOf('\t')
+    if (tab === -1) continue
+    const stage = Number(record.slice(0, tab).split(' ').at(-1))
+    if (stage === 1 || stage === 2 || stage === 3) stages.add(stage)
+  }
+  return stages
+}
+
+/**
+ * Resolve one unmerged path explicitly.
+ *
+ * `ours` and `theirs` take that side from the index and stage the result; when
+ * the chosen side deleted the file, the deletion is staged instead. `worktree`
+ * stages the current working copy as the resolution. Only a path that is
+ * still unmerged can be resolved, so a stale request changes nothing.
+ * @param root - repository root.
+ * @param rawPath - wire path.
+ * @param resolution - which content resolves the conflict.
+ */
+export async function resolveConflict(
+  root: string,
+  rawPath: unknown,
+  resolution: ConflictResolution,
+): Promise<void> {
+  const [path] = resolveRepositoryPaths(root, [rawPath])
+  if (path === undefined) {
+    throw new GitGraphError('bad-request', 'A file path is required.', 400)
+  }
+  const stages = await unmergedStages(root, path)
+  if (stages.size === 0) {
+    throw new GitGraphError('not-unmerged', 'This path has no unresolved conflict.', 409)
+  }
+  await hasOrdinaryParents(root, resolveRepositoryPath(root, path), path)
+  if (resolution === 'worktree') {
+    const checked = await runGit(root, ['diff', '--check', '--', path])
+    if (!checked.ok) {
+      if (checked.failure !== 'exit') throw gitFailure(checked, 'diff --check')
+      if (`${checked.stdout}\n${checked.stderr}`.includes('leftover conflict marker')) {
+        throw new GitGraphError(
+          'conflict-markers',
+          'The file still contains conflict markers. Resolve them or choose ours or theirs before marking it resolved.',
+          409,
+        )
+      }
+    }
+    await gitOrThrow(root, ['add', '-A', '--', path])
+    return
+  }
+  const stage = resolution === 'ours' ? 2 : 3
+  if (stages.has(stage)) {
+    await gitOrThrow(root, ['checkout', `--${resolution}`, '--', path])
+    await gitOrThrow(root, ['add', '-A', '--', path])
+    return
+  }
+  await gitOrThrow(root, ['rm', '--quiet', '-f', '--', path])
 }
 
 /**

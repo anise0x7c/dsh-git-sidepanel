@@ -8,6 +8,13 @@ is the `engines.dsh` range in `package.json`.
 - Refuse generic staging, unstaging, discarding and commits while a merge
   conflict is unresolved, and remove the generic stage actions from conflict
   rows and the merge group.
+- Resolve conflicts from the panel by taking the ours or theirs version or
+  marking the working copy resolved once its conflict markers are gone, and
+  abort a merge from the merge group or Commit menu. Conflict rows now show
+  their markers in diffs, and a merge can be finished even when its resolution
+  leaves no diff against HEAD.
+- Refuse branch switching while a merge, rebase or other Git operation is in
+  progress with a localized explanation instead of a raw Git failure.
 
 ## 1.8.2
 

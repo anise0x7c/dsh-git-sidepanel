@@ -115,6 +115,11 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
         return call('stage', { entries: [...command.entries] })
       case 'unstage':
         return call('unstage', { entries: [...command.entries] })
+      case 'resolve-conflict':
+        return call('resolve-conflict', {
+          path: command.path,
+          resolution: command.resolution,
+        })
       case 'ignore':
         return call('ignore', { path: command.path })
       case 'discard':
@@ -156,6 +161,8 @@ export function createPanelWriteRuntime(host: PanelWriteHost): PanelWriteRuntime
         return call('rebase', { ref: command.ref })
       case 'rebase-abort':
         return call('rebase-abort')
+      case 'merge-abort':
+        return call('merge-abort')
       case 'fetch-prune':
         return call('fetch-prune')
       case 'fetch-all':

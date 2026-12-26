@@ -23,12 +23,19 @@ import type { PluginConfig } from './config.ts'
 import type { HostContext } from './context.ts'
 import { GitGraphError } from './errors.ts'
 import { readBranches, readRemoteBranches } from './git/branches.ts'
-import { discardPaths, ignorePath, stagePaths, unstagePaths } from './git/changes.ts'
+import {
+  discardPaths,
+  ignorePath,
+  resolveConflict,
+  stagePaths,
+  unstagePaths,
+} from './git/changes.ts'
 import { cloneRepository } from './git/clone.ts'
 import { readCommitDiff, readDiff } from './git/diff.ts'
 import { readCommitDetails, readHistory } from './git/history.ts'
 import { assertNoGitMetadata, initRepository } from './git/init.ts'
 import {
+  abortMerge,
   abortRebase,
   checkoutRef,
   createBranchFrom,
@@ -87,6 +94,7 @@ import {
   cloneTargetOf,
   commitMessageOf,
   commitOf,
+  conflictResolutionOf,
   discardSideOf,
   filePathOf,
   historyOffsetOf,
@@ -139,6 +147,7 @@ const REPOSITORY_OPERATIONS = new Set([
   'stage',
   'unstage',
   'discard',
+  'resolve-conflict',
   'ignore',
   'commit',
   'checkout',
@@ -161,6 +170,7 @@ const REPOSITORY_OPERATIONS = new Set([
   'merge',
   'rebase',
   'rebase-abort',
+  'merge-abort',
   'undo-commit',
   'checkout-ref',
   'create-branch-from',
@@ -196,6 +206,7 @@ const SYNC_STATE_WRITE_OPERATIONS = new Set([
   'merge',
   'rebase',
   'rebase-abort',
+  'merge-abort',
   'undo-commit',
   'checkout-ref',
   'rename-branch',
@@ -433,6 +444,9 @@ async function dispatchInSession(
     case 'discard':
       await discardPaths(root, discardSideOf(payload.side), payload.entries)
       return { ok: true }
+    case 'resolve-conflict':
+      await resolveConflict(root, payload.path, conflictResolutionOf(payload.resolution))
+      return { ok: true }
     case 'ignore':
       await ignorePath(root, payload.path)
       return { ok: true }
@@ -532,6 +546,9 @@ async function dispatchInSession(
       return { ok: true }
     case 'rebase-abort':
       await abortRebase(root)
+      return { ok: true }
+    case 'merge-abort':
+      await abortMerge(root)
       return { ok: true }
     case 'undo-commit':
       await undoCommit(root)

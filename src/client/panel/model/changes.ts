@@ -29,6 +29,7 @@ type ChangesEvent = Extract<
       | 'changes/show-output-requested'
       | 'changes/stage-requested'
       | 'changes/unstage-requested'
+      | 'changes/resolve-conflict-requested'
       | 'changes/ignore-requested'
       | 'changes/commit-requested'
       | 'changes/confirm-accepted'
@@ -216,6 +217,28 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
         event.repoKey === undefined ? {} : { repoKey: event.repoKey },
       )
     }
+    case 'changes/resolve-conflict-requested': {
+      if (event.path === '') return { state, effects: [] }
+      const noticeKey =
+        event.resolution === 'ours'
+          ? 'conflict.resolvedOurs'
+          : event.resolution === 'theirs'
+            ? 'conflict.resolvedTheirs'
+            : 'conflict.resolvedWorktree'
+      return beginWrite(
+        state,
+        'resolveConflict',
+        {
+          kind: 'resolve-conflict',
+          path: event.path,
+          resolution: event.resolution,
+        },
+        {
+          notice: { key: noticeKey },
+          ...(event.repoKey === undefined ? {} : { repoKey: event.repoKey }),
+        },
+      )
+    }
     case 'changes/ignore-requested': {
       const untracked = event.untracked === true
       return beginWrite(
@@ -245,8 +268,9 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
           : { ...prepared, changes: { ...prepared.changes, actionFailure: null } }
       const smart = mode === 'commit' || mode === 'commit-push' || mode === 'commit-sync'
       const files = target.status?.files ?? []
+      const merging = target.status?.repo.state === 'merge'
       const targetOption = target.key === state.repository.key ? {} : { repoKey: target.key }
-      if (smart && files.filter(isStaged).length === 0) {
+      if (smart && !merging && files.filter(isStaged).length === 0) {
         if (files.length === 0) {
           return {
             state: {
@@ -318,6 +342,22 @@ export function transitionChanges(state: PanelState, event: ChangesEvent): Trans
             signoff: commitSignsOff(mode),
           },
           { graph: true, ...targetOption },
+        )
+      }
+      if (current.kind === 'abortMerge') {
+        const targetOption =
+          current.repoKey === undefined || current.repoKey === state.repository.key
+            ? {}
+            : { repoKey: current.repoKey }
+        return beginWrite(
+          closed,
+          'merge-abort',
+          { kind: 'merge-abort' },
+          {
+            notice: { key: 'commit.abortMergeDone' },
+            graph: true,
+            ...targetOption,
+          },
         )
       }
       if (current.kind === 'discard') {

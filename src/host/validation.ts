@@ -8,7 +8,12 @@
 
 import { lstatSync, realpathSync, type Stats } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { DiscardSide, InitObjectFormat, OutputChannel } from '../shared/git.ts'
+import type {
+  ConflictResolution,
+  DiscardSide,
+  InitObjectFormat,
+  OutputChannel,
+} from '../shared/git.ts'
 import { GitGraphError } from './errors.ts'
 import { gitExitCode, gitFailure, runGit } from './git/exec.ts'
 import { isOutsideRoot } from './git/paths.ts'
@@ -117,6 +122,20 @@ export function outputChannelOf(value: unknown): OutputChannel {
 export function discardSideOf(value: unknown): DiscardSide {
   if (value === 'worktree' || value === 'index') return value
   throw new GitGraphError('bad-request', 'The discard side must be "worktree" or "index".', 400)
+}
+
+/**
+ * Read how one conflict path should be resolved.
+ * @param value - untrusted wire value.
+ * @returns `ours`, `theirs`, or `worktree` for the current working copy.
+ */
+export function conflictResolutionOf(value: unknown): ConflictResolution {
+  if (value === 'ours' || value === 'theirs' || value === 'worktree') return value
+  throw new GitGraphError(
+    'bad-request',
+    'The conflict resolution must be "ours", "theirs" or "worktree".',
+    400,
+  )
 }
 
 /**

@@ -431,6 +431,35 @@ describe('SCM menu confirmations and forms', () => {
     }
   })
 
+  it('opens the abort-merge confirmation only during a merge and runs the abort after accepting', () => {
+    const idle = withMenu(baseState([]))
+    assert.equal(scm(idle, { kind: 'abort-merge' }).state, idle)
+
+    const merging = withFailure(withMenu(baseState([], { state: 'merge' })))
+    const opened = scm(merging, { kind: 'abort-merge' })
+    assert.equal(opened.state.surfaces.menu, null)
+    assert.equal(opened.state.changes.busy, null)
+    assert.equal(opened.state.changes.actionFailure, null)
+    assert.deepEqual(opened.state.surfaces.prompt, {
+      kind: 'confirm',
+      value: { kind: 'abortMerge' },
+    })
+    assert.deepEqual(opened.effects, [])
+
+    const accepted = transitionPanel(opened.state, { type: 'changes/confirm-accepted' })
+    assert.equal(accepted.state.surfaces.prompt, null)
+    assert.equal(accepted.state.changes.busy?.name, 'merge-abort')
+    assert.deepEqual(accepted.state.write.active?.command, { kind: 'merge-abort' })
+    assert.equal(accepted.state.write.active?.graph, true)
+    assert.deepEqual(accepted.effects, [
+      {
+        type: 'write-command',
+        scope: scopeOf(accepted.state),
+        command: { kind: 'merge-abort' },
+      },
+    ])
+  })
+
   it('opens Source Control forms with the current repository facts', () => {
     const repoState = baseState([], {}, '/work/a', 'idA')
     const cases: Array<{ readonly command: ScmMenuCommand; readonly value: unknown }> = [

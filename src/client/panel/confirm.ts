@@ -13,6 +13,7 @@ type ConfirmDialog =
   | { readonly kind: 'discard'; readonly entry: ChangeEntry }
   | { readonly kind: 'discardAll'; readonly entries: readonly ChangeEntry[] }
   | { readonly kind: 'undoCommit' }
+  | { readonly kind: 'abortMerge' }
   | { readonly kind: 'dropStash'; readonly ref: string }
   | { readonly kind: 'dropAllStashes'; readonly count: number }
   | { readonly kind: 'deleteTag'; readonly tag: string }
@@ -35,6 +36,7 @@ export function confirmTitle(t: LocaleBinder, confirm: ConfirmState): string {
   if (confirm.kind === 'discardAll')
     return t('confirm.discardAllTitle', { n: confirm.entries.length })
   if (confirm.kind === 'undoCommit') return t('commit.undoTitle')
+  if (confirm.kind === 'abortMerge') return t('confirm.abortMergeTitle')
   if (confirm.kind === 'dropStash') return t('stash.dropTitle', { ref: confirm.ref })
   if (confirm.kind === 'dropAllStashes') return t('stash.dropAllTitle', { n: confirm.count })
   if (confirm.kind === 'deleteTag') return t('scm.deleteTagTitle', { name: confirm.tag })
@@ -52,6 +54,7 @@ export function confirmDescription(t: LocaleBinder, confirm: ConfirmState): stri
   if (confirm.kind === 'commitAll') return ''
   if (confirm.kind === 'discardAll') return t('confirm.discardAllDesc')
   if (confirm.kind === 'undoCommit') return t('commit.undoDesc')
+  if (confirm.kind === 'abortMerge') return t('confirm.abortMergeDesc')
   if (confirm.kind === 'dropStash') return t('stash.dropDesc')
   if (confirm.kind === 'dropAllStashes') return t('stash.dropAllDesc')
   if (confirm.kind === 'deleteTag') return t('scm.deleteTagDesc')
@@ -77,6 +80,7 @@ export function confirmDescription(t: LocaleBinder, confirm: ConfirmState): stri
 export function confirmActionLabel(t: LocaleBinder, confirm: ConfirmState): string {
   if (confirm.kind === 'commitAll') return t('commit.stageAll')
   if (confirm.kind === 'undoCommit') return t('commit.undoAction')
+  if (confirm.kind === 'abortMerge') return t('confirm.abortMerge')
   if (confirm.kind === 'dropStash') return t('stash.dropAction')
   if (confirm.kind === 'dropAllStashes') return t('stash.dropAllAction')
   if (confirm.kind === 'deleteTag') return t('scm.deleteTagAction')

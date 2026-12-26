@@ -48,6 +48,8 @@ export interface UsePanelCommandsOptions {
   readonly stage: ChangeActionsState['stage']
   /** Unstage entries. */
   readonly unstage: ChangeActionsState['unstage']
+  /** Resolve one unresolved conflict path. */
+  readonly resolveConflict: ChangeActionsState['resolveConflict']
   /** Add a repository-relative path to .gitignore. */
   readonly ignore: ChangeActionsState['ignore']
   /** Check out one local branch head. */
@@ -97,6 +99,7 @@ export function usePanelCommands(options: UsePanelCommandsOptions): void {
     refreshAll,
     stage,
     unstage,
+    resolveConflict,
     ignore,
     checkout,
     checkoutDetached,
@@ -121,6 +124,7 @@ export function usePanelCommands(options: UsePanelCommandsOptions): void {
     refreshAll,
     stage,
     unstage,
+    resolveConflict,
     ignore,
     checkout,
     checkoutDetached,

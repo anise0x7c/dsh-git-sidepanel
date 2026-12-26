@@ -7,7 +7,7 @@
 import { isStaged, isUnstaged } from '../../git/format.ts'
 import type { PanelCommand } from '../../menu/bus.ts'
 import type { Notify } from '../../toast/notify.ts'
-import type { ChangeEntry, RepositoryStatus } from '../../types/domain.ts'
+import type { ChangeEntry, ConflictResolution, RepositoryStatus } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { ConfirmState } from '../confirm.ts'
 
@@ -40,6 +40,12 @@ export interface MenuCommandOptions {
   readonly stage: (entries: readonly ChangeEntry[], repoKey?: string) => Promise<unknown>
   /** Unstage entries. */
   readonly unstage: (entries: readonly ChangeEntry[], repoKey?: string) => Promise<unknown>
+  /** Resolve one unresolved conflict path. */
+  readonly resolveConflict: (
+    path: string,
+    resolution: ConflictResolution,
+    repoKey?: string,
+  ) => Promise<unknown>
   /** Add a repository-relative path to .gitignore. */
   readonly ignore: (path: string, untracked?: boolean, repoKey?: string) => Promise<unknown>
   /** Check out one local branch head. */
@@ -83,6 +89,7 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
     refreshAll,
     stage,
     unstage,
+    resolveConflict,
     ignore,
     checkout,
     checkoutDetached,
@@ -169,6 +176,20 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
       return
     }
     void ignore(entry.path, entry.untracked === true, repoKey)
+    return
+  }
+  if (command.type === 'resolveConflict') {
+    const resolution = command.resolution
+    if (resolution !== 'ours' && resolution !== 'theirs' && resolution !== 'worktree') {
+      reportStale()
+      return
+    }
+    const entry = mergeFiles.find((candidate) => candidate.path === command.path)
+    if (entry === undefined) {
+      reportStale()
+      return
+    }
+    void resolveConflict(entry.path, resolution, repoKey)
     return
   }
   if (command.type === 'checkout' && typeof command.branch === 'string' && command.branch !== '') {

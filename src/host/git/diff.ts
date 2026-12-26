@@ -9,6 +9,7 @@ import type {
   WorkingTreeDiff,
 } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
+import { unmergedPaths } from './changes.ts'
 import { gitExitCode, gitFailure, runGit } from './exec.ts'
 import { hasOrdinaryParents, readUntrackedPreview } from './files.ts'
 import { resolveRepositoryPath, resolveRepositoryPaths } from './paths.ts'
@@ -154,6 +155,10 @@ export async function readDiff(
       ],
     }
   }
+  // `git diff` prints a combined diff for an unmerged path, which the unified
+  // parser cannot represent. Comparing against HEAD keeps the working copy's
+  // conflict markers visible in the ordinary diff shape instead.
+  const conflicted = !staged && !untracked && (await unmergedPaths(root, [valid.path])).length > 0
   const diff = await runDiff(root, [
     'diff',
     '--no-color',
@@ -162,6 +167,7 @@ export async function readDiff(
     '-M',
     '--unified=3',
     ...(staged ? ['--cached'] : []),
+    ...(conflicted ? ['HEAD'] : []),
     '--',
     ...valid.paths,
   ])

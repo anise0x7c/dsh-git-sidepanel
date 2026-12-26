@@ -235,9 +235,24 @@ describe('merge conflict actions', () => {
     const ids = fileActions.map((action) => action.id)
     assert.ok(ids.includes('open'))
     assert.ok(ids.includes('ignore'))
+    assert.ok(ids.includes('resolve-ours'))
+    assert.ok(ids.includes('resolve-theirs'))
+    assert.ok(ids.includes('mark-resolved'))
     for (const id of ['stage', 'unstage', 'discard']) {
       assert.equal(ids.includes(id), false)
     }
+    const emitted: unknown[] = []
+    bus.subscribe((command) => emitted.push(command))
+    fileActions.find((action) => action.id === 'resolve-theirs')?.run?.()
+    assert.deepEqual(emitted, [
+      {
+        sessionId: 's',
+        panelId: undefined,
+        type: 'resolveConflict',
+        path: 'conflict.txt',
+        resolution: 'theirs',
+      },
+    ])
     const sectionActions = resolveMenuActions(
       { sessionId: 's', kind: 'section', section: 'merge' },
       t,

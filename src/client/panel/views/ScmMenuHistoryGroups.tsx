@@ -6,7 +6,7 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { MenuItem, MenuSeparator } from '../menu-popover.tsx'
-import { abortRebaseEnabled, undoCommitEnabled } from '../scm-menu.ts'
+import { abortMergeEnabled, abortRebaseEnabled, undoCommitEnabled } from '../scm-menu.ts'
 import { stashRows } from './ScmMenuListRows.tsx'
 import { ScmGroup } from './ScmMenuParts.tsx'
 import type { ScmMenuRowContext } from './scm-menu-types.ts'
@@ -62,6 +62,12 @@ export function scmCommitGroup(context: ScmMenuRowContext): React.ReactElement {
         label={t('commit.abortRebase')}
         disabled={!abortRebaseEnabled(availability)}
         onSelect={() => commands.run('abortRebase')}
+      />
+      <MenuItem
+        key='abort-merge'
+        label={t('commit.abortMerge')}
+        disabled={!abortMergeEnabled(availability)}
+        onSelect={() => commands.run('abortMerge')}
       />
       <MenuSeparator key='commit-sep-amend' />
       {context.commitItem('amend', t('commit.amend'))}

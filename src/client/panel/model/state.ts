@@ -12,6 +12,7 @@ import type {
   CommitDetailsCommit,
   CommitFileRow,
   CommitSummary,
+  ConflictResolution,
   DiscardEntry,
   Failure,
   FileActionEntry,
@@ -134,6 +135,11 @@ export interface WriteScope {
 export type WriteCommand =
   | { readonly kind: 'stage'; readonly entries: readonly FileActionEntry[] }
   | { readonly kind: 'unstage'; readonly entries: readonly FileActionEntry[] }
+  | {
+      readonly kind: 'resolve-conflict'
+      readonly path: string
+      readonly resolution: ConflictResolution
+    }
   | { readonly kind: 'ignore'; readonly path: string }
   | {
       readonly kind: 'discard'
@@ -157,6 +163,7 @@ export type WriteCommand =
   | { readonly kind: 'merge'; readonly ref: string }
   | { readonly kind: 'rebase'; readonly ref: string }
   | { readonly kind: 'rebase-abort' }
+  | { readonly kind: 'merge-abort' }
   | { readonly kind: 'fetch-prune' }
   | { readonly kind: 'fetch-all' }
   | { readonly kind: 'pull-from'; readonly remote: string; readonly branch: string }

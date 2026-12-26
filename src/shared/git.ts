@@ -50,6 +50,9 @@ export interface FileActionEntry {
 /** Which side of the index a discard acts on. */
 export type DiscardSide = 'worktree' | 'index'
 
+/** How one unresolved conflict path is resolved explicitly. */
+export type ConflictResolution = 'ours' | 'theirs' | 'worktree'
+
 /** One discard target: a file action plus whether Git should treat it as untracked. */
 export interface DiscardEntry extends FileActionEntry {
   /** Whether the row is an untracked working-tree file. */
@@ -609,6 +612,7 @@ export interface GitGraphRpcValues {
   stage: OkResult
   unstage: OkResult
   discard: OkResult
+  'resolve-conflict': OkResult
   ignore: OkResult
   commit: CommitResult
   checkout: CheckoutResult
@@ -637,6 +641,7 @@ export interface GitGraphRpcValues {
   merge: OkResult
   rebase: OkResult
   'rebase-abort': OkResult
+  'merge-abort': OkResult
   'undo-commit': OkResult
   'checkout-ref': CheckoutRefResult
   'create-branch-from': CheckoutResult
@@ -736,6 +741,11 @@ export interface RepositoryPayloads {
    * restores the index from HEAD and leaves the working copy untouched.
    */
   discard: { side: DiscardSide; entries: DiscardEntry[] }
+  /**
+   * Resolve one unmerged path: take its `ours` (stage 2) or `theirs` (stage 3)
+   * content and stage it, or stage the working copy as it stands.
+   */
+  'resolve-conflict': { path: string; resolution: ConflictResolution }
   ignore: { path: string }
   /**
    * `amend` replaces HEAD instead of adding a commit; `stageAll` stages first;
@@ -766,6 +776,7 @@ export interface RepositoryPayloads {
   merge: { ref: string }
   rebase: { ref: string }
   'rebase-abort': Record<never, never>
+  'merge-abort': Record<never, never>
   'undo-commit': Record<never, never>
   'checkout-ref': { ref: string }
   'create-branch-from': { source: string; name: string }

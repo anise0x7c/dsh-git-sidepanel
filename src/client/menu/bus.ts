@@ -2,11 +2,14 @@
  * Per-panel command bus: one shared subscription point for menu command dispatch.
  */
 
+import type { ConflictResolution } from '../types/domain.ts'
+
 /** Panel operation one command names; the dispatcher handles each value. */
 export type PanelCommandType =
   | 'open'
   | 'stage'
   | 'unstage'
+  | 'resolveConflict'
   | 'discard'
   | 'ignore'
   | 'stageSection'
@@ -36,6 +39,8 @@ export interface PanelCommand {
   readonly path?: string
   /** Repository-relative paths. */
   readonly paths?: readonly string[]
+  /** Explicit conflict resolution for a conflicted path. */
+  readonly resolution?: ConflictResolution
   /** A single-entry discard needs one confirmation. */
   readonly single?: boolean
   /** Full commit id for checkout, reference creation or the details view. */

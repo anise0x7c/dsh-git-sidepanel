@@ -28,12 +28,17 @@ branch onto, create branch, create branch from a ref, rename current branch,
 delete branch, delete remote branch, and publish branch. Merge and rebase
 list local and remote-tracking branches except the current one; a failed
 merge or rebase keeps the current branch and reports the failure, with
-conflicts appearing in the refreshed merge group. Deleting a branch keeps
+conflicts appearing in the refreshed merge group. An in-progress merge can be
+aborted from the merge group or Commit menu, clearing its conflict state and
+returning the branch to its pre-merge state. Deleting a branch keeps
 Git's safe deletion, remote deletion confirms first, and every form asks for
 missing input before writing. Empty names and cancellations SHALL run no Git;
 failures keep form values; success refreshes branches, summary and graph.
 Switching to another local branch marks it as current and refreshes; a
-rejected switch reports Git's message and leaves the current branch in effect.
+checkout attempted while a merge, rebase or other Git operation is in progress
+SHALL be refused with a localized explanation to resolve or abort it first,
+leaving the current branch in effect, and any other rejected switch reports
+Git's message and leaves the current branch in effect.
 
 The **Stash** submenu SHALL offer Stash, Stash (Include Untracked), Stash
 Staged, Apply Latest Stash, Apply Stash..., Pop Latest Stash, Pop Stash...,
