@@ -3,6 +3,12 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+- Refuse generic staging, unstaging, discarding and commits while a merge
+  conflict is unresolved, and remove the generic stage actions from conflict
+  rows and the merge group.
+
 ## 1.8.2
 
 - Add an on/off line-wrap option for diff tabs under **Plugins → dsh-git-sidepanel

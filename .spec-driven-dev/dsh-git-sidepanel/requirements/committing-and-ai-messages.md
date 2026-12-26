@@ -10,6 +10,10 @@ the workspace is clean, the branch tracks an upstream and is ahead, the primary
 action SHALL become a Sync action naming the ahead count; it SHALL run Sync
 without a message, offer no commit modes, and return to Commit as soon as a
 change appears.
+While any conflict remains unresolved, every commit action SHALL be refused
+before staging or committing, including a commit that stages every change
+first; the failure SHALL keep the message and staged files and report the
+conflict.
 
 Each selected repository in the Workspace SHALL have its own commit box with
 its own draft, suggestion state and locked/busy presentation. Commit, amend,
@@ -32,7 +36,8 @@ The Workspace **Commit** submenu SHALL offer Commit, Commit Staged, Commit
 All, Undo Last Commit, Abort Rebase, the staged-only, all and signed-off
 amend variants, and the signed-off variants. All SHALL use the current
 message and respect an empty message or running operation; amend replaces
-HEAD, Commit All stages everything without another confirmation, Undo Last
+HEAD, Commit All stages everything without another confirmation when no
+conflict is unresolved, Undo Last
 Commit confirms and leaves changes staged, signed-off adds Git's
 `Signed-off-by` trailer, and Abort Rebase is available only during a rebase.
 Only the chosen variant SHALL run; success refreshes and clears where
@@ -106,6 +111,13 @@ receives the selected change excerpt.
 - **WHEN** a commit or amend is rejected by Git
 - **THEN** the error is reported, the message remains and staged files stay
   staged, with no success notice
+
+#### Scenario: Unresolved conflict blocks commits
+
+- **WHEN** the user commits, amends or commits all while a conflict is
+  unresolved, even with other changes already staged
+- **THEN** no Git staging or commit runs, the message and staged files remain,
+  and the conflict error is reported
 
 #### Scenario: AI fill is guarded
 

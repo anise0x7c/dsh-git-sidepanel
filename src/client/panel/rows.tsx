@@ -110,7 +110,7 @@ export function FileRow<Entry extends FileRowEntry>(
         <MinusIcon size={14} />
       </IconButton>,
     )
-  } else {
+  } else if (props.mode === 'changes') {
     actionButtons.push(
       <IconButton
         key='stage'
@@ -126,7 +126,7 @@ export function FileRow<Entry extends FileRowEntry>(
         <PlusIcon size={14} />
       </IconButton>,
     )
-    if (props.mode !== 'merge' && typeof props.onDiscard === 'function') {
+    if (typeof props.onDiscard === 'function') {
       actionButtons.push(
         <IconButton
           key='discard'

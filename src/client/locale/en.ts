@@ -405,6 +405,8 @@ export const en = {
     'Some changes could not be discarded. The other changes were applied; review the list before retrying.',
   'error.unknownCommit': 'That commit is no longer available.',
   'error.notUntracked': 'This file is tracked or ignored. Refresh the changes before trying again.',
+  'error.conflictUnresolved':
+    'Resolve the merge conflicts before staging, discarding or committing.',
   'error.nothingToAmend': 'There is no commit to amend.',
   'error.nothingStaged': 'There is nothing staged to commit.',
   'status.modified': 'Modified',

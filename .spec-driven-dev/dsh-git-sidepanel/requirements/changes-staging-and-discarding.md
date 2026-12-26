@@ -57,9 +57,12 @@ same trailing column as the group header's menu trigger, and the row's inline
 actions SHALL sit in the columns of the group header's actions; when the
 application has no icon set, the plugin's document icon is used.
 Each file row SHALL expose one selection control carrying the row's
-status-and-path accessible name and opening the diff, with inline stage,
-unstage and discard controls as separate sibling controls that keep their own
-accessible names and disabled busy state. Pressing Enter or Space on the
+status-and-path accessible name and opening the diff. File rows in the staged
+and changes groups SHALL also offer inline unstage or stage and discard
+controls as separate sibling controls that keep their own accessible names and
+disabled busy state; merge-conflict rows SHALL NOT offer inline stage, unstage
+or discard controls, and the merge group SHALL NOT offer a generic stage-all
+action. Pressing Enter or Space on the
 selection control SHALL open the diff; pressing Enter or Space on an inline
 action SHALL run only that action without opening the diff, and activating an
 inline action by pointer SHALL likewise leave the diff closed. The rest of the
@@ -91,6 +94,12 @@ current path and a renamed file's original path, so unstaging a staged rename
 does not leave a staged deletion beside an untracked new path, staging an
 unstaged rename stages both paths, and a staged rename that was also modified
 keeps its staged state when only its unstaged changes are discarded.
+Staging, unstaging or discarding a path that is still an unresolved conflict
+SHALL be refused without changing the index or working tree, and a failure
+SHALL be reported; other non-conflicted changes in the same repository MAY
+still be staged. A commit SHALL also be refused while any conflict remains
+unresolved, including a commit that stages every change first, without
+staging, committing or losing the draft.
 
 Discarding unstaged changes SHALL require explicit confirmation; on
 confirmation, tracked working files return to their staged content when one
@@ -135,6 +144,14 @@ path, never glob patterns or paths outside the repository.
   Space
 - **THEN** the selection control opens the diff, an inline action runs only its
   own action without opening the diff, and disabled inline actions run nothing
+
+#### Scenario: Unresolved conflict refuses generic changes
+
+- **WHEN** the user tries to stage, unstage or discard a conflicted path, or
+  stage everything and commit, while the conflict is unresolved
+- **THEN** the request fails with a reported conflict error, the index, working
+  tree and HEAD remain unchanged, and only non-conflicted changes can still be
+  staged
 
 #### Scenario: Discard asks first
 

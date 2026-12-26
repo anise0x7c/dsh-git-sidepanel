@@ -244,6 +244,7 @@ export function errorText(t: LocaleBinder, failure: Failure | null | undefined):
   if (code === 'unknown-commit') return t('error.unknownCommit')
   if (code === 'not-untracked') return t('error.notUntracked')
   if (code === 'discard-partial') return t('error.discardPartial')
+  if (code === 'conflict-unresolved') return t('error.conflictUnresolved')
   if (code === 'nothing-to-amend') return t('error.nothingToAmend')
   if (code === 'nothing-staged') return t('error.nothingStaged')
   if (code === 'no-upstream') return t('remote.noUpstream')

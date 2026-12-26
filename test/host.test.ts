@@ -38,6 +38,19 @@ async function createRepo(name: string, files: Record<string, string> = {}): Pro
   return initRepoAt(await makeTempDir(tmpRoot, name), files)
 }
 
+async function createConflictRepo(name: string): Promise<{ repo: string; beforeMerge: string }> {
+  const repo = await createRepo(name, { 'conflict.txt': 'base\n', 'other.txt': 'other\n' })
+  await git(repo, 'checkout', '-q', '-b', 'side')
+  await write(repo, 'conflict.txt', 'side\n')
+  await git(repo, 'commit', '-q', '-am', 'side change')
+  await git(repo, 'checkout', '-q', 'main')
+  await write(repo, 'conflict.txt', 'main\n')
+  await git(repo, 'commit', '-q', '-am', 'main change')
+  const beforeMerge = await head(repo)
+  await assert.rejects(git(repo, 'merge', 'side'))
+  return { repo, beforeMerge }
+}
+
 async function createBare(name: string): Promise<string> {
   const directory = await makeTempDir(tmpRoot, name)
   await git(directory, 'init', '-q', '--bare', '-b', 'main')
@@ -241,6 +254,98 @@ test('refused commits report failure and leave HEAD and the worktree unchanged',
     expectFailure(amend, 409, 'nothing-to-amend')
     await assert.rejects(head(unborn))
   })
+})
+
+test('unresolved conflicts refuse generic changes without touching the repository', async () => {
+  const { repo, beforeMerge } = await createConflictRepo('conflict-guard')
+  await write(repo, 'other.txt', 'changed\n')
+  const unmerged = await git(repo, 'ls-files', '-u')
+  const index = await git(repo, 'ls-files', '--stage')
+  const conflictContent = await readFile(join(repo, 'conflict.txt'), 'utf8')
+  assert.match(conflictContent, /<<<<<<< /)
+
+  await withHost(repo, async (base) => {
+    const status = ok(await call(base, 'status'))
+    assert.equal(changed(status.files, 'conflict.txt').conflict, true)
+
+    expectFailure(
+      await call(base, 'stage', { entries: [{ path: 'conflict.txt' }] }),
+      409,
+      'conflict-unresolved',
+    )
+    expectFailure(
+      await call(base, 'stage', {
+        entries: [{ path: 'other.txt' }, { path: 'conflict.txt' }],
+      }),
+      409,
+      'conflict-unresolved',
+    )
+    expectFailure(
+      await call(base, 'unstage', { entries: [{ path: 'conflict.txt' }] }),
+      409,
+      'conflict-unresolved',
+    )
+    expectFailure(
+      await call(base, 'discard', {
+        side: 'worktree',
+        entries: [{ path: 'conflict.txt' }],
+      }),
+      409,
+      'conflict-unresolved',
+    )
+    expectFailure(
+      await call(base, 'commit', { message: 'commit conflict', stageAll: true }),
+      409,
+      'conflict-unresolved',
+    )
+    expectFailure(
+      await call(base, 'commit', { message: 'commit conflict' }),
+      409,
+      'conflict-unresolved',
+    )
+  })
+
+  assert.equal(await head(repo), beforeMerge)
+  assert.equal(await git(repo, 'ls-files', '-u'), unmerged)
+  assert.equal(await git(repo, 'ls-files', '--stage'), index)
+  assert.equal(await readFile(join(repo, 'conflict.txt'), 'utf8'), conflictContent)
+  assert.equal(await readFile(join(repo, 'other.txt'), 'utf8'), 'changed\n')
+})
+
+test('unresolved conflicts block commits but still allow staging other files', async () => {
+  const { repo } = await createConflictRepo('conflict-other')
+  await write(repo, 'other.txt', 'changed\n')
+
+  await withHost(repo, async (base) => {
+    ok(await call(base, 'stage', { entries: [{ path: 'other.txt' }] }))
+    const status = ok(await call(base, 'status'))
+    assert.equal(changed(status.files, 'other.txt').x, 'M')
+    assert.equal(changed(status.files, 'conflict.txt').conflict, true)
+    expectFailure(
+      await call(base, 'commit', { message: 'still conflicted' }),
+      409,
+      'conflict-unresolved',
+    )
+    expectFailure(
+      await call(base, 'commit', { message: 'still conflicted', stageAll: true }),
+      409,
+      'conflict-unresolved',
+    )
+  })
+
+  assert.equal(await git(repo, 'log', '-1', '--format=%s').then((out) => out.trim()), 'main change')
+})
+
+test('an externally resolved conflict no longer blocks plugin commits', async () => {
+  const { repo } = await createConflictRepo('conflict-resolved')
+  await write(repo, 'conflict.txt', 'resolved\n')
+  await git(repo, 'add', '--', 'conflict.txt')
+
+  await withHost(repo, async (base) => {
+    ok(await call(base, 'commit', { message: 'resolved conflict', stageAll: true }))
+  })
+
+  assert.equal((await git(repo, 'show', 'HEAD:conflict.txt')).trim(), 'resolved')
 })
 
 test('discard restores tracked files and removes verified untracked files', async () => {

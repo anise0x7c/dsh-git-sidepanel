@@ -201,14 +201,14 @@ export function dispatchMenuCommand(options: MenuCommandOptions, command: PanelC
     return
   }
   if (command.type === 'stage' || command.type === 'stageSection') {
-    const entries =
+    if (command.type === 'stageSection' && command.section === 'merge') {
+      reportStale()
+      return
+    }
+    const entries: readonly ChangeEntry[] =
       command.type === 'stageSection'
-        ? command.section === 'merge'
-          ? mergeFiles
-          : changedFiles
-        : files
-            .filter((entry) => matches(entry) && entry.conflict === true)
-            .concat(files.filter((entry) => matches(entry) && isUnstaged(entry)))
+        ? changedFiles
+        : files.filter((entry) => matches(entry) && isUnstaged(entry))
     if (entries.length === 0) {
       reportStale()
       return

@@ -149,6 +149,45 @@ async function restoreWorktree(root: string, paths: readonly string[]): Promise<
 }
 
 /**
+ * List requested paths that still have unmerged index entries.
+ * @param root - repository root.
+ * @param paths - validated literal repository-relative paths; omit to check the whole index.
+ * @returns unmerged paths in Git's listing order, without duplicates.
+ */
+export async function unmergedPaths(root: string, paths?: readonly string[]): Promise<string[]> {
+  const args = ['ls-files', '-u', '-z']
+  if (paths !== undefined) {
+    const unique = uniquePaths(paths)
+    if (unique.length === 0) return []
+    args.push('--', ...unique)
+  }
+  const output = await gitOrThrow(root, args)
+  const unmerged = new Set<string>()
+  for (const record of output.split('\0')) {
+    const tab = record.indexOf('\t')
+    if (tab === -1) continue
+    const path = record.slice(tab + 1)
+    if (path !== '') unmerged.add(path)
+  }
+  return [...unmerged]
+}
+
+/**
+ * Refuse a repository change before it runs when any target path is unmerged.
+ * @param root - repository root.
+ * @param paths - validated literal repository-relative paths; omit to check the whole index.
+ */
+export async function assertNoUnmerged(root: string, paths?: readonly string[]): Promise<void> {
+  const unmerged = await unmergedPaths(root, paths)
+  if (unmerged.length === 0) return
+  throw new GitGraphError(
+    'conflict-unresolved',
+    'Resolve the merge conflicts before staging, unstaging, discarding or committing.',
+    409,
+  )
+}
+
+/**
  * Stage the requested targets.
  *
  * A rename source is staged beside its target only while it is still in the
@@ -159,6 +198,7 @@ async function restoreWorktree(root: string, paths: readonly string[]): Promise<
  */
 export async function stagePaths(root: string, input: unknown): Promise<void> {
   const targets = readTargets(root, input, false)
+  await assertNoUnmerged(root, indexTargetPaths(targets))
   const inIndex = await pathsInIndex(
     root,
     targets.flatMap((target) => (target.origPath === undefined ? [] : [target.origPath])),
@@ -180,7 +220,9 @@ export async function stagePaths(root: string, input: unknown): Promise<void> {
  */
 export async function unstagePaths(root: string, input: unknown): Promise<void> {
   const targets = readTargets(root, input, false)
-  await restoreIndex(root, indexTargetPaths(targets))
+  const paths = indexTargetPaths(targets)
+  await assertNoUnmerged(root, paths)
+  await restoreIndex(root, paths)
 }
 
 /**
@@ -205,6 +247,7 @@ export async function discardPaths(root: string, side: DiscardSide, input: unkno
       400,
     )
   }
+  await assertNoUnmerged(root, indexTargetPaths(targets))
   const origPathsInIndex =
     side === 'worktree'
       ? await pathsInIndex(

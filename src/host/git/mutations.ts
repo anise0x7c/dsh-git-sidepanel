@@ -6,6 +6,7 @@
  */
 import { GitGraphError } from '../errors.ts'
 import { branchExists } from './branches.ts'
+import { assertNoUnmerged } from './changes.ts'
 import { gitExitCode, gitFailure, gitOrThrow, runGit } from './exec.ts'
 
 const COMMIT_TIMEOUT_MS = 120_000
@@ -29,6 +30,7 @@ export async function commitChanges(
   amend = false,
   signoff = false,
 ): Promise<string | null> {
+  await assertNoUnmerged(root)
   if (amend) {
     const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
     if (!head.ok) {

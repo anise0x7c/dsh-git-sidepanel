@@ -203,7 +203,6 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           actions={sectionActions.merge}
           menuTrigger={props.menuTrigger}
           menuHint={t('menu.hint')}
-          menuTarget={props.sectionTarget('merge')}
         >
           {rowsFor('merge', props.mergeRows)}
         </Section>

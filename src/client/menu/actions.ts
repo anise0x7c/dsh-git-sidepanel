@@ -152,22 +152,21 @@ export function resolveMenuActions(
           ...blocked,
         }),
       )
-    } else {
+    } else if (section === 'changes') {
       actions.push(
         menuAction('stage', t('actions.stage'), command({ type: 'stage', paths: [path] }), {
           separatorBefore: true,
           ...blocked,
         }),
       )
-      if (section !== 'merge')
-        actions.push(
-          menuAction(
-            'discard',
-            t('actions.discard'),
-            command({ type: 'discard', paths: [path], single: true }),
-            { danger: true, ...blocked },
-          ),
-        )
+      actions.push(
+        menuAction(
+          'discard',
+          t('actions.discard'),
+          command({ type: 'discard', paths: [path], single: true }),
+          { danger: true, ...blocked },
+        ),
+      )
     }
     actions.push(
       menuAction('ignore', t('menu.addToGitignore'), command({ type: 'ignore', path }), blocked),
@@ -210,16 +209,6 @@ export function resolveMenuActions(
           separatorBefore: true,
           ...blocked,
         }),
-      ]
-    }
-    if (section === 'merge') {
-      return [
-        menuAction(
-          'stage-all',
-          t('actions.stageAll'),
-          command({ type: 'stageSection', section }),
-          blocked,
-        ),
       ]
     }
     return []

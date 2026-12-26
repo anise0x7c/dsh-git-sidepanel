@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { resolveMenuActions } from '../src/client/menu/actions.ts'
+import { createCommandBus } from '../src/client/menu/bus.ts'
 import type { PanelState } from '../src/client/panel/panel-model.ts'
 import {
   canAcceptConfirm,
@@ -216,6 +218,33 @@ describe('repository switch', () => {
     assert.equal(result.state.branches, initial.branches)
     assert.equal(result.state.changeView, initial.changeView)
     assert.equal(result.effects.length, 0)
+  })
+})
+
+describe('merge conflict actions', () => {
+  it('offers no generic stage, unstage or discard on conflict rows or the merge group', () => {
+    const bus = createCommandBus()
+    const t = (key: string): string => key
+    const notify = (): void => {}
+    const fileActions = resolveMenuActions(
+      { sessionId: 's', kind: 'file', section: 'merge', path: 'conflict.txt' },
+      t,
+      notify,
+      bus,
+    )
+    const ids = fileActions.map((action) => action.id)
+    assert.ok(ids.includes('open'))
+    assert.ok(ids.includes('ignore'))
+    for (const id of ['stage', 'unstage', 'discard']) {
+      assert.equal(ids.includes(id), false)
+    }
+    const sectionActions = resolveMenuActions(
+      { sessionId: 's', kind: 'section', section: 'merge' },
+      t,
+      notify,
+      bus,
+    )
+    assert.deepEqual(sectionActions, [])
   })
 })
 

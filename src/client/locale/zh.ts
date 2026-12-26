@@ -391,6 +391,7 @@ export const zh: Record<GitGraphLocaleKey, string> = {
   'error.discardPartial': '部分更改未能放弃。其余更改已生效，请在重试前检查更改列表。',
   'error.unknownCommit': '该提交已不存在。',
   'error.notUntracked': '该文件已被跟踪或忽略，请刷新更改列表后重试。',
+  'error.conflictUnresolved': '请先解决合并冲突，再暂存、放弃或提交。',
   'error.nothingToAmend': '当前分支没有可修改的提交。',
   'error.nothingStaged': '没有已暂存的更改可提交。',
   'status.modified': '已修改',
