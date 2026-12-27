@@ -6,22 +6,21 @@ is the `engines.dsh` range in `package.json`.
 ## Unreleased
 
 - Refuse generic staging, unstaging, discarding and commits while a merge
-  conflict is unresolved, and remove the generic stage actions from conflict
-  rows and the merge group.
-- Resolve conflicts from the panel by taking the ours or theirs version or
-  marking the working copy resolved once its conflict markers are gone, and
+  conflict is unresolved; conflict rows and the merge group no longer offer
+  generic stage actions.
+- Resolve conflicts from the panel by taking the current or incoming version,
+  or mark the working copy resolved once its conflict markers are gone, and
   abort a merge from the merge group or Commit menu. Conflict rows now show
   their markers in diffs, and a merge can be finished even when its resolution
   leaves no diff against HEAD.
 - Refuse branch switching while a merge, rebase or other Git operation is in
-  progress with a localized explanation instead of a raw Git failure.
+  progress, with a localized explanation instead of a raw Git failure.
 - Show unresolved conflict diffs the Code OSS way: current-side lines and the
-  opening marker share a green surface, incoming-side lines and the closing
-  marker share a blue surface, the common ancestor uses a neutral surface, and
-  the separator line stays uncolored. Each conflict block still accepts its
-  current side, incoming side or both directly from the diff, using compact,
-  normal-weight rounded action buttons that match the hunk header's surface
-  and left inset, with a visible hover highlight, instead of text links.
+  opening marker in green, incoming-side lines and the closing marker in blue,
+  common-ancestor lines and the diff3 base marker in neutral, and the separator
+  uncolored. Each conflict block offers compact rounded buttons with a hover
+  highlight to keep the current side, incoming side or both, instead of text
+  links.
 
 ## 1.8.2
 
