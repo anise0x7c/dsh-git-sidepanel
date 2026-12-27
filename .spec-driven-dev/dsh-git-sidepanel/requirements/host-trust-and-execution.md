@@ -52,7 +52,10 @@ deletion MUST verify that the target is
 actually untracked and not ignored, refuse symbolic links, non-regular files
 and symbolic-link parent directories, and delete an untracked symbolic link
 without following or changing its target. Ignore writes MUST refuse a linked
-or non-regular `.gitignore`.
+or non-regular `.gitignore`. Conflict block resolution MUST act only on an
+ordinary working-tree file, refuse a symbolic link, non-regular file or
+symbolic-link parent before changing anything, and leave the target and index
+untouched when refused.
 
 Remote operations MUST validate every remote name and URL, reject empty,
 malformed, duplicate or option-like input before Git runs, disable terminal
@@ -123,9 +126,11 @@ guarantees.
 #### Scenario: Path and symlink safety
 
 - **WHEN** a request names a pattern-shaped filename, a double-dot-prefixed
-  filename, an escaping path or an untracked symbolic link
+  filename, an escaping path, an untracked symbolic link or a linked conflict
+  working file
 - **THEN** literal paths affect only the named file, escaping or linked
-  targets are refused, and deleting an untracked link removes only the link
+  targets are refused, deleting an untracked link removes only the link, and
+  conflict block resolution leaves the link and its target unchanged
 
 #### Scenario: Rename-aware file actions
 

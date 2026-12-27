@@ -4,9 +4,24 @@
 
 import * as React from 'react'
 import { MAX_RENDERED_DIFF_LINES } from '../constants.ts'
-import type { DiffResult } from '../types/domain.ts'
+import controls from '../styles/controls.module.css'
+import { cx } from '../styles/cx.ts'
+import type {
+  ConflictBlockChoice,
+  ConflictBlockInfo,
+  ConflictLineInfo,
+  DiffResult,
+} from '../types/domain.ts'
 import type { LocaleBinder } from '../types/dsh.ts'
 import classes from './DiffPanel.module.css'
+
+/** Interactive actions one diff body may offer. */
+export interface DiffRenderActions {
+  /** Resolve one visible conflict block with the chosen side or both sides. */
+  readonly resolveConflictBlock?: (block: ConflictBlockInfo, choice: ConflictBlockChoice) => void
+  /** Block index of a write in progress, or null when idle. */
+  readonly resolvingBlock?: number | null
+}
 
 /** Rendered diff body and the line-number gutter width it needs. */
 export interface RenderedDiff {
@@ -20,6 +35,7 @@ export interface RenderedDiff {
 type DiffBodyRow =
   | { readonly kind: 'hunk'; readonly key: string; readonly header: string }
   | { readonly kind: 'note'; readonly key: string; readonly text: string }
+  | { readonly kind: 'conflict-actions'; readonly key: string; readonly block: ConflictBlockInfo }
   | {
       readonly kind: 'line'
       readonly key: string
@@ -27,15 +43,21 @@ type DiffBodyRow =
       readonly oldNumber: string
       readonly newNumber: string
       readonly text: string
+      readonly conflict?: ConflictLineInfo
     }
 
 /**
  * Render one diff payload.
  * @param t - locale binder.
  * @param diff - parsed diff, or null before a target is chosen.
+ * @param actions - conflict block actions available while rendering.
  * @returns the diff body and the digit count its line-number gutters need.
  */
-export function renderDiff(t: LocaleBinder, diff: DiffResult | null | undefined): RenderedDiff {
+export function renderDiff(
+  t: LocaleBinder,
+  diff: DiffResult | null | undefined,
+  actions: DiffRenderActions = {},
+): RenderedDiff {
   if (diff === null || diff === undefined)
     return {
       content: <div className={classes.diffNote}>{t('diff.empty')}</div>,
@@ -63,6 +85,10 @@ export function renderDiff(t: LocaleBinder, diff: DiffResult | null | undefined)
     }
   }
   const rows: DiffBodyRow[] = []
+  const conflictBlocks =
+    'conflictBlocks' in diff && Array.isArray(diff.conflictBlocks) ? diff.conflictBlocks : []
+  const blockByIndex = new Map(conflictBlocks.map((block) => [block.index, block]))
+  const seenConflictBlocks = new Set<number>()
   let widestNumber = 0
   let rendered = 0
   let clipped = false
@@ -91,6 +117,21 @@ export function renderDiff(t: LocaleBinder, diff: DiffResult | null | undefined)
         newNumber = String(newLine)
         newLine += 1
       }
+      if (
+        line.conflict !== undefined &&
+        actions.resolveConflictBlock !== undefined &&
+        !seenConflictBlocks.has(line.conflict.block)
+      ) {
+        seenConflictBlocks.add(line.conflict.block)
+        const block = blockByIndex.get(line.conflict.block)
+        if (block !== undefined) {
+          rows.push({
+            kind: 'conflict-actions',
+            key: `conflict-actions:${index}:${lineIndex}`,
+            block,
+          })
+        }
+      }
       widestNumber = Math.max(widestNumber, oldNumber.length, newNumber.length)
       rows.push({
         kind: 'line',
@@ -99,12 +140,14 @@ export function renderDiff(t: LocaleBinder, diff: DiffResult | null | undefined)
         oldNumber,
         newNumber,
         text: line.text,
+        ...(line.conflict === undefined ? {} : { conflict: line.conflict }),
       })
       rendered += 1
     }
     if (clipped) break
   }
   if (clipped) rows.push({ kind: 'note', key: 'clipped', text: t('diff.truncated') })
+  const resolving = actions.resolvingBlock !== null && actions.resolvingBlock !== undefined
   const content = rows.map((row) => {
     if (row.kind === 'hunk')
       return (
@@ -118,8 +161,52 @@ export function renderDiff(t: LocaleBinder, diff: DiffResult | null | undefined)
           {row.text}
         </div>
       )
+    if (row.kind === 'conflict-actions') {
+      const run = (choice: ConflictBlockChoice): void => {
+        actions.resolveConflictBlock?.(row.block, choice)
+      }
+      return (
+        <fieldset
+          key={row.key}
+          className={classes.conflictActions}
+          aria-label={t('diff.conflictActions')}
+          aria-busy={resolving ? 'true' : undefined}
+        >
+          <button
+            type='button'
+            className={cx(controls.btn, classes.conflictAction)}
+            disabled={resolving}
+            onClick={() => run('ours')}
+          >
+            {t('diff.acceptOurs')}
+          </button>
+          <button
+            type='button'
+            className={cx(controls.btn, classes.conflictAction)}
+            disabled={resolving}
+            onClick={() => run('theirs')}
+          >
+            {t('diff.acceptTheirs')}
+          </button>
+          <button
+            type='button'
+            className={cx(controls.btn, classes.conflictAction)}
+            disabled={resolving}
+            onClick={() => run('both')}
+          >
+            {t('diff.acceptBoth')}
+          </button>
+        </fieldset>
+      )
+    }
     return (
-      <div key={row.key} className={classes.diffLine} data-type={row.type}>
+      <div
+        key={row.key}
+        className={classes.diffLine}
+        data-type={row.type}
+        data-conflict={row.conflict?.role}
+        data-conflict-marker={row.conflict?.marker}
+      >
         <span className={classes.gutter}>{row.oldNumber}</span>
         <span className={classes.gutter}>{row.newNumber}</span>
         <span className={classes.marker}>{row.type === ' ' ? '' : row.type}</span>

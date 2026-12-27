@@ -5,10 +5,11 @@
  * module; the RPC dispatcher only validates the non-path wire fields. Every
  * rename-aware action carries the rename source beside its target path.
  */
-import type { ConflictResolution, DiscardSide } from '../../shared/git.ts'
+import type { ConflictBlockTarget, ConflictResolution, DiscardSide } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
+import { parseConflictFile, replaceConflictBlock } from './conflict-blocks.ts'
 import { gitFailure, gitOrThrow, runGit } from './exec.ts'
-import { hasOrdinaryParents, removeUntrackedPath } from './files.ts'
+import { hasOrdinaryParents, removeUntrackedPath, rewriteTrackedTextFile } from './files.ts'
 import { appendGitignoreRule } from './ignore.ts'
 import { resolveRepositoryPath, resolveRepositoryPaths } from './paths.ts'
 
@@ -252,6 +253,45 @@ export async function resolveConflict(
     return
   }
   await gitOrThrow(root, ['rm', '--quiet', '-f', '--', path])
+}
+
+/**
+ * Replace one conflict block in the working copy with the chosen side or both
+ * sides. The index is left untouched and the path stays unresolved until it is
+ * staged or marked resolved; a stale selection changes nothing.
+ * @param root - repository root.
+ * @param rawPath - wire path.
+ * @param target - block identity the user saw and the chosen sides.
+ */
+export async function resolveConflictBlock(
+  root: string,
+  rawPath: unknown,
+  target: ConflictBlockTarget,
+): Promise<void> {
+  const [path] = resolveRepositoryPaths(root, [rawPath])
+  if (path === undefined) {
+    throw new GitGraphError('bad-request', 'A file path is required.', 400)
+  }
+  const stages = await unmergedStages(root, path)
+  if (stages.size === 0) {
+    throw new GitGraphError('not-unmerged', 'This path has no unresolved conflict.', 409)
+  }
+  await rewriteTrackedTextFile(root, path, (text) => {
+    const { blocks } = parseConflictFile(text)
+    const block = blocks[target.index]
+    if (
+      block === undefined ||
+      block.startLine !== target.startLine ||
+      block.marker !== target.marker
+    ) {
+      throw new GitGraphError(
+        'conflict-block-stale',
+        'This conflict block has changed. Refresh the diff and try again.',
+        409,
+      )
+    }
+    return replaceConflictBlock(text, block, target.choice)
+  })
 }
 
 /**

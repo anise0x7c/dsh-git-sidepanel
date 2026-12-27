@@ -1,10 +1,11 @@
 /**
  * Direct filesystem access for browser-supplied untracked paths.
  *
- * Git-backed reads and writes deliberately stay in Git. Only untracked
- * previews and deletion touch the filesystem directly, so both walk the parent
- * chain without following links. Previews read through a checked descriptor;
- * deletion unlinks the final entry without following it.
+ * Git-backed reads and writes deliberately stay in Git. Untracked previews and
+ * deletion, plus rewriting a conflict block in a tracked working file, touch
+ * the filesystem directly, so all of them walk the parent chain without
+ * following links and use a checked descriptor. Deletion unlinks the final
+ * entry without following it.
  * Node has no portable `openat`, so a malicious local process that swaps an
  * ancestor directory between the check and the operation is out of scope; the
  * repository and local account are trusted, the browser path is not.
@@ -23,6 +24,10 @@ const MAX_UNTRACKED_BYTES = 512 * 1024
 /** Open flag value, tolerating platforms without no-follow or non-blocking. */
 const DIRECT_OPEN_FLAGS =
   constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+
+/** Open flag value for rewriting one regular working-tree file in place. */
+const DIRECT_WRITE_FLAGS =
+  constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
 
 /** One direct target: its absolute path and lstat result. */
 interface DirectTarget {
@@ -197,6 +202,109 @@ export async function removeUntrackedPath(root: string, path: string): Promise<b
   if (!(await isUntrackedPath(root, path))) throw notUntracked(path)
   await unlink(target.absolute)
   return true
+}
+
+/**
+ * Open one ordinary working-tree file without following its final link.
+ * @param root - repository root.
+ * @param path - validated repository-relative path.
+ * @param flags - open flags containing the platform's no-follow option.
+ * @returns the open descriptor, or undefined for a missing target, link or non-regular entry.
+ */
+async function openOrdinaryFile(
+  root: string,
+  path: string,
+  flags: number,
+): Promise<FileHandle | undefined> {
+  const absolute = resolveRepositoryPath(root, path)
+  if (!(await hasOrdinaryParents(root, absolute, path))) return undefined
+  try {
+    if (!(await lstat(absolute)).isFile()) return undefined
+    const descriptor = await open(absolute, flags)
+    try {
+      if (!(await descriptor.stat()).isFile()) {
+        await descriptor.close()
+        return undefined
+      }
+    } catch (error) {
+      await descriptor.close().catch(() => {})
+      throw error
+    }
+    return descriptor
+  } catch (error) {
+    if (error instanceof GitGraphError) throw error
+    const code = (error as NodeJS.ErrnoException).code
+    if (isMissing(error) || code === 'ELOOP') return undefined
+    throw error
+  }
+}
+
+/**
+ * Close one descriptor without replacing the operation's own failure.
+ * @param descriptor - open descriptor.
+ * @param label - short operation description for the warning.
+ */
+async function closeDirect(descriptor: FileHandle, label: string): Promise<void> {
+  await descriptor.close().catch((error: unknown) => {
+    logWarning(
+      'files',
+      `Could not close ${label}: ${clipFailureText(
+        error instanceof Error ? error.message : String(error),
+      )}`,
+    )
+  })
+}
+
+/**
+ * Read one regular working-tree text file without following its final link.
+ * @param root - repository root.
+ * @param path - validated repository-relative path.
+ * @returns the decoded content, or undefined when the target is missing, linked or not a file.
+ */
+export async function readTrackedTextFile(root: string, path: string): Promise<string | undefined> {
+  const descriptor = await openOrdinaryFile(root, path, DIRECT_OPEN_FLAGS)
+  if (descriptor === undefined) return undefined
+  try {
+    return await descriptor.readFile('utf8')
+  } catch {
+    throw unreadable(path)
+  } finally {
+    await closeDirect(descriptor, 'a working-tree file read')
+  }
+}
+
+/**
+ * Rewrite one regular working-tree text file through a checked, no-follow
+ * descriptor. A missing target, final symbolic link or non-regular entry is
+ * refused before the transform runs; a transform failure leaves the file
+ * unchanged.
+ * @param root - repository root.
+ * @param path - validated repository-relative path.
+ * @param transform - computes the new content from the current content.
+ */
+export async function rewriteTrackedTextFile(
+  root: string,
+  path: string,
+  transform: (text: string) => string,
+): Promise<void> {
+  const descriptor = await openOrdinaryFile(root, path, DIRECT_WRITE_FLAGS)
+  if (descriptor === undefined) throw notAFile(path)
+  try {
+    const original = await descriptor.readFile('utf8')
+    const next = transform(original)
+    const bytes = Buffer.from(next, 'utf8')
+    await descriptor.truncate(0)
+    let offset = 0
+    while (offset < bytes.length) {
+      const { bytesWritten } = await descriptor.write(bytes, offset, bytes.length - offset, offset)
+      if (bytesWritten === 0) {
+        throw new GitGraphError('not-a-file', `"${path}" could not be written.`, 409)
+      }
+      offset += bytesWritten
+    }
+  } finally {
+    await closeDirect(descriptor, 'a rewritten working-tree file')
+  }
 }
 
 /**

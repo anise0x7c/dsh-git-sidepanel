@@ -3,6 +3,7 @@
  */
 import type {
   CommitDiff,
+  ConflictBlockInfo,
   DiffHunk,
   DiffLine,
   ParsedDiff,
@@ -10,8 +11,9 @@ import type {
 } from '../../shared/git.ts'
 import { GitGraphError } from '../errors.ts'
 import { unmergedPaths } from './changes.ts'
+import { parseConflictFile } from './conflict-blocks.ts'
 import { gitExitCode, gitFailure, runGit } from './exec.ts'
-import { hasOrdinaryParents, readUntrackedPreview } from './files.ts'
+import { hasOrdinaryParents, readTrackedTextFile, readUntrackedPreview } from './files.ts'
 import { resolveRepositoryPath, resolveRepositoryPaths } from './paths.ts'
 
 const MAX_DIFF_BYTES = 2 * 1024 * 1024
@@ -171,7 +173,36 @@ export async function readDiff(
     '--',
     ...valid.paths,
   ])
-  return { path: valid.path, staged, untracked: false, ...diff }
+  let conflictBlocks: ConflictBlockInfo[] | undefined
+  if (conflicted) {
+    const text = await readTrackedTextFile(root, valid.path)
+    if (text !== undefined) {
+      const parsed = parseConflictFile(text)
+      for (const hunk of diff.hunks) {
+        let newLine = hunk.newStart
+        for (const line of hunk.lines) {
+          if (line.t === '-') continue
+          const info = parsed.lineRoles.get(newLine)
+          if (info !== undefined) line.conflict = { ...info }
+          newLine += 1
+        }
+      }
+      if (parsed.blocks.length > 0) {
+        conflictBlocks = parsed.blocks.map(({ index, startLine, marker }) => ({
+          index,
+          startLine,
+          marker,
+        }))
+      }
+    }
+  }
+  return {
+    path: valid.path,
+    staged,
+    untracked: false,
+    ...diff,
+    ...(conflictBlocks === undefined ? {} : { conflictBlocks }),
+  }
 }
 
 /**

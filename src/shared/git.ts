@@ -53,6 +53,47 @@ export type DiscardSide = 'worktree' | 'index'
 /** How one unresolved conflict path is resolved explicitly. */
 export type ConflictResolution = 'ours' | 'theirs' | 'worktree'
 
+/** Which side (or sides) one conflict block keeps. */
+export type ConflictBlockChoice = 'ours' | 'theirs' | 'both'
+
+/** How one line in a conflict file belongs to its conflict block. */
+export type ConflictLineRole = 'marker' | 'ours' | 'base' | 'theirs'
+
+/** Which marker line of a conflict block a marker line is. */
+export type ConflictMarkerKind = 'open' | 'base' | 'separator' | 'close'
+
+/** Conflict block a line belongs to and the side that owns it. */
+export interface ConflictLineInfo {
+  /** Zero-based index of the conflict block in the working file. */
+  block: number
+  /** Role of the line within that block. */
+  role: ConflictLineRole
+  /** Which marker this line is; present when `role` is `'marker'`. */
+  marker?: ConflictMarkerKind
+}
+
+/** One unresolved conflict block in a working file, identified for actions. */
+export interface ConflictBlockInfo {
+  /** Zero-based index of the block in the working file. */
+  index: number
+  /** One-based line number of the opening marker. */
+  startLine: number
+  /** Opening marker line without its line ending. */
+  marker: string
+}
+
+/** One conflict block selection in a resolution request. */
+export interface ConflictBlockTarget {
+  /** Zero-based index of the block in the working file. */
+  index: number
+  /** One-based line number of the opening marker the user saw. */
+  startLine: number
+  /** Opening marker line without its line ending. */
+  marker: string
+  /** Side or sides to keep. */
+  choice: ConflictBlockChoice
+}
+
 /** One discard target: a file action plus whether Git should treat it as untracked. */
 export interface DiscardEntry extends FileActionEntry {
   /** Whether the row is an untracked working-tree file. */
@@ -430,6 +471,8 @@ export interface DiffLine {
   text: string
   /** One-based line number for an untracked file's rendered additions. */
   newLine?: number
+  /** Conflict block membership for a line present in the working file. */
+  conflict?: ConflictLineInfo
 }
 
 /** One unified-diff hunk. */
@@ -478,6 +521,11 @@ export interface WorkingTreeDiff extends ParsedDiff {
   untracked: boolean
   /** Whether the Host capped the diff size. */
   truncated: boolean
+  /**
+   * Unresolved conflict blocks the working-copy comparison contains, in file
+   * order. Present only when the working copy still has conflict markers.
+   */
+  conflictBlocks?: ConflictBlockInfo[]
 }
 
 /** Value of a `diff` operation for a file in one commit. */
@@ -613,6 +661,7 @@ export interface GitGraphRpcValues {
   unstage: OkResult
   discard: OkResult
   'resolve-conflict': OkResult
+  'resolve-conflict-block': OkResult
   ignore: OkResult
   commit: CommitResult
   checkout: CheckoutResult
@@ -746,6 +795,17 @@ export interface RepositoryPayloads {
    * content and stage it, or stage the working copy as it stands.
    */
   'resolve-conflict': { path: string; resolution: ConflictResolution }
+  /**
+   * Replace one conflict block in the working copy with the chosen side or
+   * both sides; the index is left untouched and the path stays unresolved.
+   */
+  'resolve-conflict-block': {
+    path: string
+    index: number
+    startLine: number
+    marker: string
+    choice: ConflictBlockChoice
+  }
   ignore: { path: string }
   /**
    * `amend` replaces HEAD instead of adding a commit; `stageAll` stages first;

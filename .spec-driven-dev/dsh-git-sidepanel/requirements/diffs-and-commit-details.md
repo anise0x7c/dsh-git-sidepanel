@@ -4,10 +4,14 @@ The panel SHALL open a unified, line-numbered diff tab for any listed file,
 showing additions and removals and the file's path with rename information
 when applicable. A staged entry compares against the committed version, an
 unstaged entry against the index, an untracked entry shows its content as
-added lines, an unresolved conflict shows the working copy including its
-conflict markers against HEAD instead of an empty diff, and a past-commit
-entry compares that commit with its first parent or with the empty tree for a
-root commit and identifies the commit. A
+added lines, an unresolved conflict shows the working copy against HEAD
+instead of an empty diff, with each conflict block visually grouped by side:
+current-side lines share a green surface with an opening marker in a stronger
+green, incoming-side lines share a blue surface with a closing marker in a
+stronger blue, common-ancestor lines and a diff3 base marker share a neutral
+surface, and the separator line keeps the plain diff background, and a
+past-commit entry compares that commit with its first parent or with the empty
+tree for a root commit and identifies the commit. A
 staged or unstaged renamed file SHALL report its rename source and destination
 with zero changes for a pure rename or the real content changes with its
 rename information.
@@ -32,6 +36,15 @@ A diff tab SHALL offer a control beside the file name that opens the compared
 file in the host's file preview without closing or replacing the diff tab,
 revealing a preview that is already open instead of duplicating it, and a
 preview that cannot open SHALL report a notice.
+For an unresolved working-tree conflict, each conflict block SHALL offer
+normal-weight rounded action buttons that match the hunk header's surface and
+left inset, with a visible hover highlight, to keep the current side, the
+incoming side or both sides, with both keeping the current side before the
+incoming side. Applying one SHALL replace only that block in the working copy,
+leaving the index and unresolved state untouched, and SHALL refresh the diff; a
+selection whose block is no longer the one the user saw or whose target is not
+an ordinary file SHALL be refused without changing the file. Staged and
+committed diffs SHALL NOT offer conflict block actions.
 Opening another file SHALL reuse the open diff tab. A diff tab SHALL remain
 bound to the repository it was opened from when the selection or view changes,
 and SHALL show a retryable failure if that repository becomes unavailable. When
@@ -83,7 +96,8 @@ selection; an identity obtained by rediscovery after a plugin reload is used
 only for an entry with the originating repository's canonical root; commit
 comparisons always use the first parent or the empty tree, and unavailable
 repositories fail with retry rather than falling back to another path or
-repository.
+repository. Conflict block actions rewrite the working copy only; staging the
+resolutions and completing the Git operation remain separate actions.
 
 #### Scenario: Compare the right sides
 
@@ -91,11 +105,23 @@ repository.
 - **THEN** the diff shows the matching comparison and commit identity, with
   line numbers and added/removed markers
 
-#### Scenario: Conflict diff shows conflict markers
+#### Scenario: Conflict diff shows sides and markers
 
 - **WHEN** the user opens the diff of an unresolved conflict row
-- **THEN** the diff compares the working copy with HEAD and shows the conflict
-  markers and any resolution edits as added or removed lines
+- **THEN** the diff compares the working copy with HEAD and shows each conflict
+  block's current, incoming, common-ancestor and marker lines with distinct
+  surfaces, while ordinary lines keep their addition, deletion or context
+  rendering
+
+#### Scenario: Resolve one conflict block from its diff
+
+- **GIVEN** an unresolved conflict file diff with one or more conflict blocks
+- **WHEN** the user keeps the current side, the incoming side or both sides
+  for one block
+- **THEN** only that block's markers are removed and replaced with the chosen
+  sides in the working copy, the index and unresolved state stay unchanged,
+  and the diff refreshes; a changed block or non-regular target is refused
+  without changing the file
 
 #### Scenario: Open the diff file in the file preview
 

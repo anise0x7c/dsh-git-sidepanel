@@ -15,6 +15,13 @@ is the `engines.dsh` range in `package.json`.
   leaves no diff against HEAD.
 - Refuse branch switching while a merge, rebase or other Git operation is in
   progress with a localized explanation instead of a raw Git failure.
+- Show unresolved conflict diffs the Code OSS way: current-side lines and the
+  opening marker share a green surface, incoming-side lines and the closing
+  marker share a blue surface, the common ancestor uses a neutral surface, and
+  the separator line stays uncolored. Each conflict block still accepts its
+  current side, incoming side or both directly from the diff, using compact,
+  normal-weight rounded action buttons that match the hunk header's surface
+  and left inset, with a visible hover highlight, instead of text links.
 
 ## 1.8.2
 

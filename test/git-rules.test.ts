@@ -10,6 +10,7 @@ import { parseRefs } from '../src/client/git/format.ts'
 import type { GraphCommit } from '../src/client/git/graph.ts'
 import { bindReferenceTargets, computeGraph } from '../src/client/git/graph.ts'
 import type { GraphReferences } from '../src/client/types/domain.ts'
+import { parseConflictFile, replaceConflictBlock } from '../src/host/git/conflict-blocks.ts'
 import { parseUnifiedDiff } from '../src/host/git/diff.ts'
 import { parseCommitMeta, parseHistory, parseNameStatus } from '../src/host/git/history.ts'
 import { parseStatus } from '../src/host/git/status.ts'
@@ -150,6 +151,59 @@ test('parseUnifiedDiff counts hunk lines, including header-like content', () => 
       { t: '+', text: 'extra' },
     ],
   })
+})
+
+test('parseConflictFile classifies diff3 sides and replaces only one block', () => {
+  const text = `${[
+    'header',
+    '<<<<<<< HEAD',
+    'ours',
+    '||||||| base',
+    'common',
+    '=======',
+    'theirs',
+    '>>>>>>> side',
+    'tail',
+  ].join('\r\n')}\r\n`
+  const parsed = parseConflictFile(text)
+  assert.equal(parsed.blocks.length, 1)
+  const block = parsed.blocks[0]
+  assert.ok(block)
+  assert.equal(block.index, 0)
+  assert.equal(block.startLine, 2)
+  assert.equal(block.endLine, 8)
+  assert.equal(block.marker, '<<<<<<< HEAD')
+  assert.deepEqual(
+    [...parsed.lineRoles.entries()].sort(([left], [right]) => left - right),
+    [
+      [2, { block: 0, role: 'marker', marker: 'open' }],
+      [3, { block: 0, role: 'ours' }],
+      [4, { block: 0, role: 'marker', marker: 'base' }],
+      [5, { block: 0, role: 'base' }],
+      [6, { block: 0, role: 'marker', marker: 'separator' }],
+      [7, { block: 0, role: 'theirs' }],
+      [8, { block: 0, role: 'marker', marker: 'close' }],
+    ],
+  )
+  assert.equal(replaceConflictBlock(text, block, 'ours'), 'header\r\nours\r\ntail\r\n')
+  assert.equal(replaceConflictBlock(text, block, 'theirs'), 'header\r\ntheirs\r\ntail\r\n')
+  assert.equal(replaceConflictBlock(text, block, 'both'), 'header\r\nours\r\ntheirs\r\ntail\r\n')
+})
+
+test('parseConflictFile ignores unclosed markers and keeps later blocks', () => {
+  const text = [
+    '<<<<<<< broken',
+    'no end',
+    '<<<<<<< HEAD',
+    'ours',
+    '=======',
+    'theirs',
+    '>>>>>>> side',
+  ].join('\n')
+  const parsed = parseConflictFile(text)
+  assert.equal(parsed.blocks.length, 1)
+  assert.equal(parsed.blocks[0]?.startLine, 3)
+  assert.equal(parsed.lineRoles.has(1), false)
 })
 
 test('parseNameStatus consumes original paths of renames and copies', () => {

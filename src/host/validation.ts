@@ -9,6 +9,8 @@
 import { lstatSync, realpathSync, type Stats } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type {
+  ConflictBlockChoice,
+  ConflictBlockTarget,
   ConflictResolution,
   DiscardSide,
   InitObjectFormat,
@@ -136,6 +138,83 @@ export function conflictResolutionOf(value: unknown): ConflictResolution {
     'The conflict resolution must be "ours", "theirs" or "worktree".',
     400,
   )
+}
+
+/**
+ * Read which side of one conflict block a resolution keeps.
+ * @param value - untrusted wire value.
+ * @returns `ours`, `theirs`, or `both`.
+ */
+export function conflictBlockChoiceOf(value: unknown): ConflictBlockChoice {
+  if (value === 'ours' || value === 'theirs' || value === 'both') return value
+  throw new GitGraphError(
+    'bad-request',
+    'The conflict block choice must be "ours", "theirs" or "both".',
+    400,
+  )
+}
+
+/**
+ * Read the non-negative conflict block index.
+ * @param value - untrusted wire value.
+ * @returns zero-based block index.
+ */
+function conflictBlockIndexOf(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new GitGraphError(
+      'bad-request',
+      'The conflict block index must be a non-negative integer.',
+      400,
+    )
+  }
+  return value
+}
+
+/**
+ * Read the one-based opening marker line of a conflict block.
+ * @param value - untrusted wire value.
+ * @returns one-based line number.
+ */
+function conflictBlockLineOf(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+    throw new GitGraphError(
+      'bad-request',
+      'The conflict block start line must be a positive integer.',
+      400,
+    )
+  }
+  return value
+}
+
+/**
+ * Read the opening marker line the browser saw.
+ * @param value - untrusted wire value.
+ * @returns the marker line without its line ending.
+ */
+function conflictBlockMarkerOf(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > 1000 ||
+    /[\0\r\n]/.test(value)
+  ) {
+    throw new GitGraphError('bad-request', 'The conflict marker line is not valid text.', 400)
+  }
+  return value
+}
+
+/**
+ * Read one conflict block resolution target from its wire fields.
+ * @param payload - validated request fields.
+ * @returns the typed block target.
+ */
+export function conflictBlockTargetOf(payload: Record<string, unknown>): ConflictBlockTarget {
+  return {
+    index: conflictBlockIndexOf(payload.index),
+    startLine: conflictBlockLineOf(payload.startLine),
+    marker: conflictBlockMarkerOf(payload.marker),
+    choice: conflictBlockChoiceOf(payload.choice),
+  }
 }
 
 /**

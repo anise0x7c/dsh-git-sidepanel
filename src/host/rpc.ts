@@ -27,6 +27,7 @@ import {
   discardPaths,
   ignorePath,
   resolveConflict,
+  resolveConflictBlock,
   stagePaths,
   unstagePaths,
 } from './git/changes.ts'
@@ -94,6 +95,7 @@ import {
   cloneTargetOf,
   commitMessageOf,
   commitOf,
+  conflictBlockTargetOf,
   conflictResolutionOf,
   discardSideOf,
   filePathOf,
@@ -148,6 +150,7 @@ const REPOSITORY_OPERATIONS = new Set([
   'unstage',
   'discard',
   'resolve-conflict',
+  'resolve-conflict-block',
   'ignore',
   'commit',
   'checkout',
@@ -446,6 +449,9 @@ async function dispatchInSession(
       return { ok: true }
     case 'resolve-conflict':
       await resolveConflict(root, payload.path, conflictResolutionOf(payload.resolution))
+      return { ok: true }
+    case 'resolve-conflict-block':
+      await resolveConflictBlock(root, payload.path, conflictBlockTargetOf(payload))
       return { ok: true }
     case 'ignore':
       await ignorePath(root, payload.path)

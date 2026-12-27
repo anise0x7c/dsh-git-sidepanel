@@ -36,6 +36,7 @@ src/
                                    stage/discard, commits/refs, remotes, stashes, tags, setup
     git/{status,history,diff,ignore,sync-state,references,branches}.ts
                                    status/history/diff parsing, ignore rules, cached sync state
+    git/conflict-blocks.ts         working-copy conflict parsing and block replacement
     repositories.ts, repository-directory.ts    filesystem candidates, Git-resolved repository roots and kinds, per-instance authenticated repository identities
     watch/{classify,registry}.ts   pure event classification and shared per-repository watchers
     output.ts, errors.ts, request-signal.ts    Session-keyed logs, typed failures, cancellation

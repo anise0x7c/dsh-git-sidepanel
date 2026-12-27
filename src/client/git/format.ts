@@ -247,6 +247,8 @@ export function errorText(t: LocaleBinder, failure: Failure | null | undefined):
   if (code === 'conflict-unresolved') return t('error.conflictUnresolved')
   if (code === 'conflict-markers') return t('error.conflictMarkers')
   if (code === 'not-unmerged') return t('error.notUnmerged')
+  if (code === 'conflict-block-stale') return t('error.conflictBlockStale')
+  if (code === 'not-a-file') return t('error.notAFile')
   if (code === 'merge-not-in-progress') return t('error.mergeNotInProgress')
   if (code === 'operation-in-progress') return t('error.operationInProgress')
   if (code === 'nothing-to-amend') return t('error.nothingToAmend')

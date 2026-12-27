@@ -423,6 +423,8 @@ export const en = {
   'error.conflictMarkers':
     'This file still contains conflict markers. Resolve them or choose ours or theirs before marking it resolved.',
   'error.notUnmerged': 'This file no longer has an unresolved conflict.',
+  'error.conflictBlockStale': 'This conflict block has changed. Refresh the diff and try again.',
+  'error.notAFile': 'This path is not a regular file.',
   'error.mergeNotInProgress': 'There is no merge in progress.',
   'error.operationInProgress':
     'A Git operation is still in progress. Resolve its conflicts or abort it before switching branches.',
@@ -496,6 +498,10 @@ export const en = {
   'diff.refresh': 'Reload diff',
   'diff.openPreview': 'Open in file preview',
   'diff.openPreviewFailed': 'Could not open this file in the file preview.',
+  'diff.conflictActions': 'Resolve this conflict block',
+  'diff.acceptOurs': 'Accept current',
+  'diff.acceptTheirs': 'Accept incoming',
+  'diff.acceptBoth': 'Accept both',
   'time.now': 'just now',
   'time.minutes': '{n} min ago',
   'time.hours': '{n} h ago',

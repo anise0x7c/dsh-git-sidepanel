@@ -3,10 +3,10 @@
  * repositories.
  */
 import assert from 'node:assert/strict'
-import { mkdir, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rm, stat, symlink } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { after, before, test } from 'node:test'
-import type { ChangeEntry } from '../src/shared/git.ts'
+import type { ChangeEntry, WorkingTreeDiff } from '../src/shared/git.ts'
 import { git, makeTempDir, makeTempRoot, removeTempRoot, write } from './support/git-repo.ts'
 import { call, type RpcResult, withHost } from './support/host.ts'
 
@@ -80,6 +80,12 @@ function ok<T>(reply: RpcResult<T>): T {
     assert.fail(`${reply.status} ${reply.body.error.code}: ${reply.body.error.message}`)
   }
   return reply.body.value
+}
+
+async function readWorkingDiff(base: string, path: string): Promise<WorkingTreeDiff> {
+  const diff = ok(await call(base, 'diff', { path }))
+  if ('commit' in diff) throw new Error('expected a working-tree diff')
+  return diff
 }
 
 function expectFailure(reply: RpcResult<unknown>, status: number, code: string): string {
@@ -444,20 +450,197 @@ test('conflict resolution stages deletion when the chosen side deleted the file'
   assert.equal((await git(repo, 'show', 'HEAD:keep.txt')).trim(), 'main')
 })
 
-test('conflict diffs show the working copy and its conflict markers', async () => {
+test('conflict diffs label each line with its conflict side and block', async () => {
   const { repo } = await createConflictRepo('conflict-diff')
 
   await withHost(repo, async (base) => {
-    const diff = ok(await call(base, 'diff', { path: 'conflict.txt' }))
+    const diff = await readWorkingDiff(base, 'conflict.txt')
     assert.ok(diff.additions > 0)
     assert.ok(diff.hunks.length > 0)
-    assert.ok(
-      diff.hunks.some((hunk) =>
-        hunk.lines.some(
-          (line) => line.text.startsWith('<<<<<<< ') || line.text.startsWith('>>>>>>> '),
-        ),
-      ),
+    assert.equal(diff.conflictBlocks?.length, 1)
+    const block = diff.conflictBlocks?.[0]
+    assert.ok(block)
+    assert.equal(block.index, 0)
+    assert.equal(block.startLine, 1)
+    assert.equal(block.marker, '<<<<<<< HEAD')
+    assert.deepEqual(
+      diff.hunks
+        .flatMap((hunk) => hunk.lines)
+        .filter((line) => line.conflict !== undefined)
+        .map((line) => [line.text, line.conflict?.role, line.conflict?.marker]),
+      [
+        ['<<<<<<< HEAD', 'marker', 'open'],
+        ['main', 'ours', undefined],
+        ['=======', 'marker', 'separator'],
+        ['side', 'theirs', undefined],
+        ['>>>>>>> side', 'marker', 'close'],
+      ],
     )
+  })
+})
+
+test('resolving a conflict block leaves the index alone and rejects stale selections', async () => {
+  const baseLines = Array.from({ length: 30 }, (_, index) => `line ${index + 1}`)
+  const sideLines = [...baseLines]
+  const mainLines = [...baseLines]
+  sideLines[1] = 'side 2'
+  mainLines[1] = 'main 2'
+  sideLines[12] = 'side 13'
+  mainLines[12] = 'main 13'
+  sideLines[23] = 'side 24'
+  mainLines[23] = 'main 24'
+  const baseText = `${baseLines.join('\n')}\n`
+  const sideText = `${sideLines.join('\n')}\n`
+  const mainText = `${mainLines.join('\n')}\n`
+  const repo = await createRepo('conflict-block-resolve', { 'conflict.txt': baseText })
+  await git(repo, 'checkout', '-q', '-b', 'side')
+  await write(repo, 'conflict.txt', sideText)
+  await git(repo, 'commit', '-q', '-am', 'side change')
+  await git(repo, 'checkout', '-q', 'main')
+  await write(repo, 'conflict.txt', mainText)
+  await git(repo, 'commit', '-q', '-am', 'main change')
+  await assert.rejects(git(repo, 'merge', 'side'))
+  const indexBefore = await git(repo, 'ls-files', '--stage')
+
+  await withHost(repo, async (base) => {
+    const first = await readWorkingDiff(base, 'conflict.txt')
+    assert.equal(first.conflictBlocks?.length, 3)
+    const firstBlock = first.conflictBlocks?.[0]
+    assert.ok(firstBlock)
+    const original = await readFile(join(repo, 'conflict.txt'), 'utf8')
+    expectFailure(
+      await call(base, 'resolve-conflict-block', {
+        path: 'conflict.txt',
+        index: firstBlock.index,
+        startLine: firstBlock.startLine + 1,
+        marker: firstBlock.marker,
+        choice: 'ours',
+      }),
+      409,
+      'conflict-block-stale',
+    )
+    assert.equal(await readFile(join(repo, 'conflict.txt'), 'utf8'), original)
+    expectFailure(
+      await call(base, 'resolve-conflict-block', {
+        path: 'conflict.txt',
+        index: firstBlock.index,
+        startLine: firstBlock.startLine,
+        marker: firstBlock.marker,
+        choice: 'current',
+      }),
+      400,
+      'bad-request',
+    )
+
+    ok(
+      await call(base, 'resolve-conflict-block', {
+        path: 'conflict.txt',
+        index: firstBlock.index,
+        startLine: firstBlock.startLine,
+        marker: firstBlock.marker,
+        choice: 'ours',
+      }),
+    )
+    assert.equal(await git(repo, 'ls-files', '--stage'), indexBefore)
+    assert.match(await readFile(join(repo, 'conflict.txt'), 'utf8'), /line 1\nmain 2\nline 3/)
+
+    const second = await readWorkingDiff(base, 'conflict.txt')
+    assert.equal(second.conflictBlocks?.length, 2)
+    const secondBlock = second.conflictBlocks?.[0]
+    assert.ok(secondBlock)
+    ok(
+      await call(base, 'resolve-conflict-block', {
+        path: 'conflict.txt',
+        index: secondBlock.index,
+        startLine: secondBlock.startLine,
+        marker: secondBlock.marker,
+        choice: 'theirs',
+      }),
+    )
+    assert.equal(await git(repo, 'ls-files', '--stage'), indexBefore)
+
+    const third = await readWorkingDiff(base, 'conflict.txt')
+    assert.equal(third.conflictBlocks?.length, 1)
+    const thirdBlock = third.conflictBlocks?.[0]
+    assert.ok(thirdBlock)
+    ok(
+      await call(base, 'resolve-conflict-block', {
+        path: 'conflict.txt',
+        index: thirdBlock.index,
+        startLine: thirdBlock.startLine,
+        marker: thirdBlock.marker,
+        choice: 'both',
+      }),
+    )
+    const expectedLines = [...baseLines]
+    expectedLines[1] = 'main 2'
+    expectedLines[12] = 'side 13'
+    expectedLines.splice(23, 1, 'main 24', 'side 24')
+    assert.equal(
+      await readFile(join(repo, 'conflict.txt'), 'utf8'),
+      `${expectedLines.join('\n')}\n`,
+    )
+    assert.equal(await git(repo, 'ls-files', '--stage'), indexBefore)
+    const final = await readWorkingDiff(base, 'conflict.txt')
+    assert.equal(final.conflictBlocks, undefined)
+    expectFailure(
+      await call(base, 'resolve-conflict-block', {
+        path: 'conflict.txt',
+        index: 0,
+        startLine: 1,
+        marker: '<<<<<<< HEAD',
+        choice: 'ours',
+      }),
+      409,
+      'conflict-block-stale',
+    )
+
+    ok(
+      await call(base, 'resolve-conflict', {
+        path: 'conflict.txt',
+        resolution: 'worktree',
+      }),
+    )
+    expectFailure(
+      await call(base, 'resolve-conflict-block', {
+        path: 'conflict.txt',
+        index: 0,
+        startLine: 1,
+        marker: '<<<<<<< HEAD',
+        choice: 'ours',
+      }),
+      409,
+      'not-unmerged',
+    )
+  })
+})
+
+test('resolving a conflict block refuses a linked working copy', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const { repo } = await createConflictRepo('conflict-block-symlink')
+  const outside = await makeTempDir(tmpRoot, 'conflict-symlink-target')
+  await write(outside, 'target.txt', 'outside\n')
+  const target = join(outside, 'target.txt')
+  await rm(join(repo, 'conflict.txt'))
+  await symlink(target, join(repo, 'conflict.txt'))
+
+  await withHost(repo, async (base) => {
+    const diff = await readWorkingDiff(base, 'conflict.txt')
+    assert.equal(diff.conflictBlocks, undefined)
+    expectFailure(
+      await call(base, 'resolve-conflict-block', {
+        path: 'conflict.txt',
+        index: 0,
+        startLine: 1,
+        marker: '<<<<<<< HEAD',
+        choice: 'ours',
+      }),
+      409,
+      'not-a-file',
+    )
+    assert.equal(await readFile(target, 'utf8'), 'outside\n')
+    assert.equal((await lstat(join(repo, 'conflict.txt'))).isSymbolicLink(), true)
   })
 })
 

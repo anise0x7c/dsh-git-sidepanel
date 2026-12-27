@@ -109,6 +109,15 @@
 .diffBody {
   /* Sized from the widest rendered line number by the diff renderer. */
   --dshgg-diff-gutter-width: calc(var(--dshgg-diff-gutter-digits, 1) * 1ch + 13px);
+  /* Fixed conflict hues: current is green, incoming blue, common ancestor
+   * neutral. A theme's brand accents cannot recolor one side. */
+  --dshgg-diff-conflict-current: color-mix(
+    in srgb,
+    var(--dsw-static-green-500) 74%,
+    var(--dsw-static-blue-500)
+  );
+  --dshgg-diff-conflict-incoming: var(--dsw-static-blue-450);
+  --dshgg-diff-conflict-common: var(--dsw-static-neutral-bluish-400);
   display: grid;
   flex: 1;
   grid-template-columns: minmax(max-content, 100%);
@@ -224,6 +233,111 @@
 
 .diffLine[data-type="-"] .gutter:first-child {
   box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-deleted-marker);
+}
+
+.diffLine[data-conflict] {
+  --dshgg-diff-conflict-hue: var(--dshgg-diff-conflict-common);
+  --dshgg-diff-conflict-bg: color-mix(in srgb, var(--dshgg-diff-conflict-hue) 22%, transparent);
+  --dshgg-diff-conflict-header-bg: color-mix(
+    in srgb,
+    var(--dshgg-diff-conflict-hue) 55%,
+    transparent
+  );
+}
+
+.diffLine[data-conflict="ours"],
+.diffLine[data-conflict="marker"][data-conflict-marker="open"] {
+  --dshgg-diff-conflict-hue: var(--dshgg-diff-conflict-current);
+}
+
+.diffLine[data-conflict="theirs"],
+.diffLine[data-conflict="marker"][data-conflict-marker="close"] {
+  --dshgg-diff-conflict-hue: var(--dshgg-diff-conflict-incoming);
+}
+
+.diffBody .diffLine[data-conflict][data-type] {
+  background: var(--dshgg-diff-conflict-bg);
+}
+
+.diffBody .diffLine[data-conflict][data-type] .gutter {
+  background: var(--dshgg-diff-conflict-bg);
+}
+
+.diffBody .diffLine[data-conflict][data-type] .gutter:first-child {
+  box-shadow: none;
+}
+
+.diffBody .diffLine[data-conflict][data-type] .marker {
+  color: var(--dshgg-diff-conflict-hue);
+}
+
+/* Side headers (marker lines) use the stronger surface; the separator stays
+ * on the plain diff background so the two sides read as separate blocks. */
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="open"][data-type],
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="base"][data-type],
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="close"][data-type] {
+  background: var(--dshgg-diff-conflict-header-bg);
+}
+
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="separator"][data-type] {
+  background: transparent;
+}
+
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="open"][data-type] .gutter,
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="base"][data-type] .gutter,
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="close"][data-type] .gutter {
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dshgg-diff-conflict-header-bg);
+}
+
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="separator"][data-type] .gutter {
+  background: transparent;
+}
+
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="open"][data-type] .code,
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="base"][data-type] .code,
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="close"][data-type] .code {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.diffBody .diffLine[data-conflict="marker"][data-conflict-marker="separator"][data-type] .code {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.conflictActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 26px;
+  margin: 0;
+  padding: 4px 6px 2px;
+  border: 0;
+  white-space: nowrap;
+}
+
+.diffBody[data-line-wrap="true"] .conflictActions {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+/* Compact rounded chips built from the shared button, matching the hunk
+ * header material instead of Code OSS's text links. */
+.conflictActions .conflictAction {
+  height: 22px;
+  padding: 0 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  background: var(--dsw-alias-bg-module-platform);
+  border: 0;
+}
+
+.conflictActions .conflictAction:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover-accent);
 }
 
 .diffNote {

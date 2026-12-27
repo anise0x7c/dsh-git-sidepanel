@@ -3,7 +3,7 @@
  */
 
 import * as React from 'react'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { bindRepository, toFailure } from '../data/caller.ts'
 import type { DiffPreferenceSource } from '../diff-preference.ts'
 import { baseName, errorText } from '../git/format.ts'
@@ -16,7 +16,13 @@ import { usePanelWiring } from '../panel/menu.ts'
 import controls from '../styles/controls.module.css'
 import { cx } from '../styles/cx.ts'
 import type { Notify } from '../toast/notify.ts'
-import type { DiffResult, Failure, RepositoriesResult } from '../types/domain.ts'
+import type {
+  ConflictBlockChoice,
+  ConflictBlockInfo,
+  DiffResult,
+  Failure,
+  RepositoriesResult,
+} from '../types/domain.ts'
 import type { LocaleBinder, TabInfoHook, UseContextMenu } from '../types/dsh.ts'
 import classes from './DiffPanel.module.css'
 import { diffFileAddress } from './file-preview.ts'
@@ -75,6 +81,12 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
   })
   const [state, setState] = useState<DiffState>({ phase: 'loading', diff: null, failure: null })
   const [reload, setReload] = useState(0)
+  const [pendingAction, setPendingAction] = useState<{
+    readonly id: number
+    readonly index: number
+    readonly scope: string
+  } | null>(null)
+  const actionIdRef = useRef(0)
   // Bumped by an explicit retry so a retry that fails again reports a fresh
   // notice even when the loading render never cleared the previous failure.
   const [retryGeneration, setRetryGeneration] = useState(0)
@@ -117,7 +129,20 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
   )
   const staged = params.staged === true
   const untracked = params.untracked === true
-
+  const writeScope = `${repoId ?? ''}\u0000${path ?? ''}`
+  const resolvingBlock =
+    pendingAction !== null && pendingAction.scope === writeScope ? pendingAction.index : null
+  const writeScopeRef = useRef(writeScope)
+  const mountedRef = useRef(true)
+  useLayoutEffect(() => {
+    writeScopeRef.current = writeScope
+  }, [writeScope])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   // revision and reload are refetch triggers, not reads.
   // biome-ignore lint/correctness/useExhaustiveDependencies: listed so a new revision or retry refetches.
   useEffect(() => {
@@ -224,6 +249,42 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
       props.notify(t('diff.openPreviewFailed'), false)
     }
   }
+  const resolveConflictBlock = (block: ConflictBlockInfo, choice: ConflictBlockChoice): void => {
+    if (call === null || path === null || resolvingBlock !== null) return
+    const scope = writeScope
+    const actionId = actionIdRef.current + 1
+    actionIdRef.current = actionId
+    setPendingAction({ id: actionId, index: block.index, scope })
+    void call('resolve-conflict-block', {
+      path,
+      index: block.index,
+      startLine: block.startLine,
+      marker: block.marker,
+      choice,
+    })
+      .then(() => {
+        if (!mountedRef.current || writeScopeRef.current !== scope) return
+        setReload((value) => value + 1)
+      })
+      .catch((error: unknown) => {
+        if (!mountedRef.current || writeScopeRef.current !== scope) return
+        const failure = toFailure(error)
+        props.notify(errorText(t, failure), false)
+        if (
+          failure.code === 'conflict-block-stale' ||
+          failure.code === 'not-unmerged' ||
+          failure.code === 'conflict-markers'
+        ) {
+          setReload((value) => value + 1)
+        }
+      })
+      .finally(() => {
+        if (!mountedRef.current) return
+        setPendingAction((current) =>
+          current !== null && current.id === actionId ? null : current,
+        )
+      })
+  }
   const rawOrigPath = params.origPath
   const header =
     path !== null ? (
@@ -283,7 +344,12 @@ export function DiffPanel(props: DiffPanelProps): React.ReactElement {
       </div>
     )
   } else {
-    const rendered = renderDiff(t, state.diff)
+    const canResolve = call !== null && path !== null && commit === null && !staged && !untracked
+    const rendered = renderDiff(
+      t,
+      state.diff,
+      canResolve ? { resolveConflictBlock, resolvingBlock } : {},
+    )
     content = rendered.content
     gutterDigits = rendered.gutterDigits
   }
