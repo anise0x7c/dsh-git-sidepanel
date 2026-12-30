@@ -21,6 +21,8 @@ is the `engines.dsh` range in `package.json`.
   uncolored. Each conflict block offers compact rounded buttons with a hover
   highlight to keep the current side, incoming side or both, instead of text
   links.
+- Open the plugin settings form with every section folded, unfold a section
+  from its title, and keep the diff line-wrap label and switch on one row.
 - Collapse change groups without resizing the split: collapsing all of a
   Workspace's change groups keeps the Workspace pane height, commit boxes and
   repository blocks, so Commit graph no longer expands over Workspace content;
