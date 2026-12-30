@@ -6,7 +6,7 @@
 
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'
-import { allSectionsCollapsed, DEFAULT_SPLIT_RATIO } from '../split.ts'
+import { DEFAULT_SPLIT_RATIO } from '../split.ts'
 import type { PanelViewsState, UsePanelViewsOptions } from './usePanelViews.ts'
 import { usePanelViews } from './usePanelViews.ts'
 
@@ -18,20 +18,6 @@ const INITIAL_OPEN_SECTIONS: Readonly<Record<string, boolean>> = {
   staged: true,
   changes: true,
   graph: true,
-}
-
-/** Folded state of the split panes for one set of open sections. */
-export interface PanelFoldState {
-  /** Whether the Workspace section itself is collapsed. */
-  readonly workspaceCollapsed: boolean
-  /** Whether every nested change group the workspace renders is collapsed. */
-  readonly groupsCollapsed: boolean
-  /** Whether the commit graph section is collapsed. */
-  readonly graphCollapsed: boolean
-  /** Whether the workspace body folds to its remaining headers. */
-  readonly workspaceRetainBody: boolean
-  /** Whether a group body folds to its remaining headers. */
-  readonly groupRetainBody: boolean
 }
 
 /** Section visibility and split state owned by one panel. */
@@ -50,33 +36,6 @@ export interface PanelLayoutState {
   readonly views: PanelViewsState['views']
   /** Switch one partition's visibility and remember the choice. */
   readonly toggleView: PanelViewsState['toggleView']
-}
-
-/**
- * Whether each pane folds to its headers and whether its closing rows outlive
- * its bodies while the exit animation runs. A pane folds away only when the
- * other pane is not already holding the split.
- * @param openSections - open state per section id.
- * @param changeGroups - ids of the change groups the workspace renders, in
- *   display order, as {@link visibleChangeGroups} returns them.
- * @returns folded and body-retaining state of both panes.
- */
-export function panelFoldState(
-  openSections: Readonly<Record<string, boolean>>,
-  changeGroups: readonly string[],
-): PanelFoldState {
-  const workspaceCollapsed = openSections.workspace !== true
-  const groupsCollapsed = allSectionsCollapsed(changeGroups, openSections, true)
-  const graphCollapsed = openSections.graph !== true
-  // The workspace body folds to the Workspace header alone when that section
-  // closes, and to the Workspace plus group headers when every group closes.
-  return {
-    workspaceCollapsed,
-    groupsCollapsed,
-    graphCollapsed,
-    workspaceRetainBody: workspaceCollapsed && !graphCollapsed,
-    groupRetainBody: groupsCollapsed && !graphCollapsed && !workspaceCollapsed,
-  }
 }
 
 /**

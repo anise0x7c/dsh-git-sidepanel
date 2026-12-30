@@ -21,8 +21,10 @@
 
 import * as React from 'react'
 import { useId, useRef, useState } from 'react'
+import { ChevronRightIcon } from '../icons.tsx'
 import { showsPluginSettings } from '../settings-target.ts'
 import { cx } from '../styles/cx.ts'
+import foundation from '../styles/foundation.module.css'
 import type { AiCommitPromptPreview, AiCommitProviderInfo } from '../types/domain.ts'
 import type { ConfigForm, LocaleBinder, PluginsSubject } from '../types/dsh.ts'
 import { FieldHead, SegmentedField, SwitchField } from './fields.tsx'
@@ -58,6 +60,17 @@ const PREVIEW_TABS = ['system', 'template'] as const
 
 /** Block of the prompt preview the page shows. */
 type PreviewTab = (typeof PREVIEW_TABS)[number]
+
+/** Settings sections that can be unfolded. */
+type SettingsGroup = 'diff' | 'content' | 'model' | 'preview'
+
+/** Every section starts folded so the page opens as a short outline. */
+const CLOSED_GROUPS: Record<SettingsGroup, boolean> = {
+  diff: false,
+  content: false,
+  model: false,
+  preview: false,
+}
 
 /** Props the Settings tab and the legacy row page supply. */
 export interface PluginSettingsProps {
@@ -134,6 +147,56 @@ interface StatusLineProps {
   readonly notice: PluginSettingsNotice | null
   /** Drop the pending restore confirmation. */
   readonly onCancelReset: () => void
+}
+
+/** Props of one foldable settings section. */
+interface GroupProps {
+  /** Base id of the heading and the panel it controls. */
+  readonly id: string
+  /** Id of the heading that names the section. */
+  readonly titleId: string
+  /** Visible section heading. */
+  readonly title: string
+  /** Whether the section shows its card. */
+  readonly open: boolean
+  /** Fold or unfold the section. */
+  readonly onToggle: () => void
+  /** The section's fields. */
+  readonly children: React.ReactNode
+}
+
+/**
+ * Render one foldable section: its heading is the disclosure button and its
+ * card is rendered only while the section is open, so a folded section takes
+ * no focus and no reading order.
+ * @param props - the heading, open state and fields.
+ * @returns the section with its disclosure heading.
+ */
+function SettingsGroup(props: GroupProps): React.ReactElement {
+  const panelId = `${props.id}-panel`
+  return (
+    <section className={classes.aiGroup} aria-labelledby={props.titleId}>
+      <h5 id={props.titleId} className={classes.aiGroupTitle}>
+        <button
+          type='button'
+          className={classes.aiGroupToggle}
+          aria-expanded={props.open}
+          aria-controls={panelId}
+          onClick={props.onToggle}
+        >
+          <span className={foundation.chevron} data-open={props.open ? 'true' : 'false'}>
+            <ChevronRightIcon size={12} />
+          </span>
+          <span className={classes.aiGroupLabel}>{props.title}</span>
+        </button>
+      </h5>
+      {props.open ? (
+        <div id={panelId} className={classes.aiCard}>
+          {props.children}
+        </div>
+      ) : null}
+    </section>
+  )
 }
 
 /**
@@ -294,6 +357,7 @@ function PluginSettingsForm(props: FormProps): React.ReactElement {
   const state = usePluginSettings({ form: settingsForm })
   const id = useId()
   const [previewTab, setPreviewTab] = useState<PreviewTab>('system')
+  const [openGroups, setOpenGroups] = useState<Record<SettingsGroup, boolean>>(CLOSED_GROUPS)
   const controls = useRef<Partial<Record<keyof PluginSettingsValue, HTMLElement | null>>>({})
   const { draft, saved, invalid } = state
   const fieldId = (name: NotedField | 'group-content' | 'group-diff' | 'group-model'): string =>
@@ -399,6 +463,9 @@ function PluginSettingsForm(props: FormProps): React.ReactElement {
   const tooLong = (name: AiCommitInvalidField): boolean =>
     invalid?.field === name && invalid.reason === 'long'
   const counted = storedLength(draft.instructions)
+  const toggleGroup = (group: SettingsGroup): void => {
+    setOpenGroups((current) => ({ ...current, [group]: !current[group] }))
+  }
 
   return (
     <section
@@ -419,269 +486,273 @@ function PluginSettingsForm(props: FormProps): React.ReactElement {
 
       <div className={classes.aiBody}>
         <div className={classes.aiMain}>
-          <section className={classes.aiGroup} aria-labelledby={fieldId('group-diff')}>
-            <h5 id={fieldId('group-diff')} className={classes.aiGroupTitle}>
-              {t('settings.group.diff')}
-            </h5>
-            <div className={classes.aiCard}>
-              <SwitchField
-                labelId={fieldId('lineWrap')}
-                label={t('settings.diff.lineWrap')}
-                hintId={hintId('lineWrap')}
-                hint={t('settings.diff.lineWrap.hint')}
-                value={draft.lineWrap}
-                onText={t('settings.switch.on')}
-                offText={t('settings.switch.off')}
-                disabled={disabled}
-                changed={changed('lineWrap')}
-                changedLabel={t('settings.changed')}
-                resetLabel={t('settings.fieldReset')}
-                onReset={resetField('lineWrap')}
-                onChange={(value) => state.setField('lineWrap', value)}
-                controlRef={controlRef('lineWrap')}
-              />
-            </div>
-          </section>
+          <SettingsGroup
+            id={fieldId('group-diff')}
+            titleId={fieldId('group-diff')}
+            title={t('settings.group.diff')}
+            open={openGroups.diff}
+            onToggle={() => toggleGroup('diff')}
+          >
+            <SwitchField
+              labelId={fieldId('lineWrap')}
+              label={t('settings.diff.lineWrap')}
+              hintId={hintId('lineWrap')}
+              hint={t('settings.diff.lineWrap.hint')}
+              value={draft.lineWrap}
+              onText={t('settings.switch.on')}
+              offText={t('settings.switch.off')}
+              disabled={disabled}
+              changed={changed('lineWrap')}
+              changedLabel={t('settings.changed')}
+              resetLabel={t('settings.fieldReset')}
+              onReset={resetField('lineWrap')}
+              onChange={(value) => state.setField('lineWrap', value)}
+              controlRef={controlRef('lineWrap')}
+            />
+          </SettingsGroup>
 
-          <section className={classes.aiGroup} aria-labelledby={fieldId('group-content')}>
-            <h5 id={fieldId('group-content')} className={classes.aiGroupTitle}>
-              {t('settings.group.content')}
-            </h5>
-            <div className={classes.aiCard}>
-              <SegmentedField
-                name={fieldId('language')}
-                labelId={fieldId('language')}
-                label={t('settings.language')}
-                hintId={hintId('language')}
-                hint={t('settings.language.hint')}
-                value={draft.language}
-                options={LANGUAGES.map((value) => option('language', value))}
-                disabled={disabled}
-                changed={changed('language')}
+          <SettingsGroup
+            id={fieldId('group-content')}
+            titleId={fieldId('group-content')}
+            title={t('settings.group.content')}
+            open={openGroups.content}
+            onToggle={() => toggleGroup('content')}
+          >
+            <SegmentedField
+              name={fieldId('language')}
+              labelId={fieldId('language')}
+              label={t('settings.language')}
+              hintId={hintId('language')}
+              hint={t('settings.language.hint')}
+              value={draft.language}
+              options={LANGUAGES.map((value) => option('language', value))}
+              disabled={disabled}
+              changed={changed('language')}
+              changedLabel={t('settings.changed')}
+              resetLabel={t('settings.fieldReset')}
+              onReset={resetField('language')}
+              onChange={(value) => state.setField('language', value)}
+              controlRef={controlRef('language')}
+            />
+            <SegmentedField
+              name={fieldId('scope')}
+              labelId={fieldId('scope')}
+              label={t('settings.scope')}
+              hintId={hintId('scope')}
+              hint={t('settings.scope.hint')}
+              value={draft.scope}
+              options={SCOPES.map((value) => option('scope', value))}
+              disabled={disabled}
+              changed={changed('scope')}
+              changedLabel={t('settings.changed')}
+              resetLabel={t('settings.fieldReset')}
+              onReset={resetField('scope')}
+              onChange={(value) => state.setField('scope', value)}
+              controlRef={controlRef('scope')}
+            />
+            <div className={classes.aiRow}>
+              <FieldHead
+                htmlFor={fieldId('instructions')}
+                label={t('settings.instructions')}
+                changed={changed('instructions')}
                 changedLabel={t('settings.changed')}
                 resetLabel={t('settings.fieldReset')}
-                onReset={resetField('language')}
-                onChange={(value) => state.setField('language', value)}
-                controlRef={controlRef('language')}
-              />
-              <SegmentedField
-                name={fieldId('scope')}
-                labelId={fieldId('scope')}
-                label={t('settings.scope')}
-                hintId={hintId('scope')}
-                hint={t('settings.scope.hint')}
-                value={draft.scope}
-                options={SCOPES.map((value) => option('scope', value))}
+                onReset={resetField('instructions')}
                 disabled={disabled}
-                changed={changed('scope')}
-                changedLabel={t('settings.changed')}
-                resetLabel={t('settings.fieldReset')}
-                onReset={resetField('scope')}
-                onChange={(value) => state.setField('scope', value)}
-                controlRef={controlRef('scope')}
+              >
+                <span className={classes.aiCount}>
+                  {state.limits === null
+                    ? t('settings.instructions.countUnknown', { n: counted })
+                    : t('settings.instructions.count', {
+                        n: counted,
+                        max: state.limits.instructions,
+                      })}
+                </span>
+              </FieldHead>
+              <textarea
+                id={fieldId('instructions')}
+                ref={controlRef('instructions')}
+                className={cx(classes.aiInput, classes.aiTextarea)}
+                value={draft.instructions}
+                rows={5}
+                disabled={disabled}
+                aria-describedby={describedBy('instructions')}
+                aria-invalid={tooLong('instructions') ? true : undefined}
+                onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
+                  state.setField('instructions', event.target.value)
+                }
               />
-              <div className={classes.aiRow}>
-                <FieldHead
-                  htmlFor={fieldId('instructions')}
-                  label={t('settings.instructions')}
-                  changed={changed('instructions')}
-                  changedLabel={t('settings.changed')}
-                  resetLabel={t('settings.fieldReset')}
-                  onReset={resetField('instructions')}
-                  disabled={disabled}
-                >
-                  <span className={classes.aiCount}>
-                    {state.limits === null
-                      ? t('settings.instructions.countUnknown', { n: counted })
-                      : t('settings.instructions.count', {
-                          n: counted,
-                          max: state.limits.instructions,
-                        })}
-                  </span>
-                </FieldHead>
-                <textarea
-                  id={fieldId('instructions')}
-                  ref={controlRef('instructions')}
-                  className={cx(classes.aiInput, classes.aiTextarea)}
-                  value={draft.instructions}
-                  rows={5}
-                  disabled={disabled}
-                  aria-describedby={describedBy('instructions')}
-                  aria-invalid={tooLong('instructions') ? true : undefined}
-                  onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
-                    state.setField('instructions', event.target.value)
-                  }
-                />
-                <p id={hintId('instructions')} className={classes.aiHint}>
-                  {t('settings.instructions.hint')}
-                </p>
-                {invalidNote('instructions')}
-              </div>
+              <p id={hintId('instructions')} className={classes.aiHint}>
+                {t('settings.instructions.hint')}
+              </p>
+              {invalidNote('instructions')}
             </div>
-          </section>
+          </SettingsGroup>
 
-          <section className={classes.aiGroup} aria-labelledby={fieldId('group-model')}>
-            <h5 id={fieldId('group-model')} className={classes.aiGroupTitle}>
-              {t('settings.group.model')}
-            </h5>
-            <div className={classes.aiCard}>
-              <SegmentedField
-                name={fieldId('route')}
-                labelId={fieldId('route')}
-                label={t('settings.route')}
-                hintId={hintId('route')}
-                hint={t(`settings.route.hint.${draft.route}`)}
-                value={draft.route}
-                options={ROUTES.map((value) => option('route', value))}
-                disabled={disabled}
-                changed={changed('route')}
-                changedLabel={t('settings.changed')}
-                resetLabel={t('settings.fieldReset')}
-                onReset={resetField('route')}
-                onChange={(value) => state.setField('route', value)}
-                controlRef={controlRef('route')}
-              />
-              {draft.route !== 'custom' ? null : state.modelsStatus === 'loading' ? (
-                <p className={cx(classes.aiRow, classes.aiNote)} role='status'>
-                  {t('settings.models.loading')}
-                </p>
-              ) : (
-                <div className={cx(classes.aiRow, classes.aiPair)}>
-                  {state.modelsStatus === 'failed' ? (
-                    <p className={classes.aiNote} role='status'>
-                      {t('settings.models.failed')}
+          <SettingsGroup
+            id={fieldId('group-model')}
+            titleId={fieldId('group-model')}
+            title={t('settings.group.model')}
+            open={openGroups.model}
+            onToggle={() => toggleGroup('model')}
+          >
+            <SegmentedField
+              name={fieldId('route')}
+              labelId={fieldId('route')}
+              label={t('settings.route')}
+              hintId={hintId('route')}
+              hint={t(`settings.route.hint.${draft.route}`)}
+              value={draft.route}
+              options={ROUTES.map((value) => option('route', value))}
+              disabled={disabled}
+              changed={changed('route')}
+              changedLabel={t('settings.changed')}
+              resetLabel={t('settings.fieldReset')}
+              onReset={resetField('route')}
+              onChange={(value) => state.setField('route', value)}
+              controlRef={controlRef('route')}
+            />
+            {draft.route !== 'custom' ? null : state.modelsStatus === 'loading' ? (
+              <p className={cx(classes.aiRow, classes.aiNote)} role='status'>
+                {t('settings.models.loading')}
+              </p>
+            ) : (
+              <div className={cx(classes.aiRow, classes.aiPair)}>
+                {state.modelsStatus === 'failed' ? (
+                  <p className={classes.aiNote} role='status'>
+                    {t('settings.models.failed')}
+                  </p>
+                ) : null}
+                <div className={classes.aiField}>
+                  <FieldHead
+                    htmlFor={fieldId('provider')}
+                    label={t('settings.provider')}
+                    changed={changed('provider')}
+                    changedLabel={t('settings.changed')}
+                    resetLabel={t('settings.fieldReset')}
+                    onReset={resetField('provider')}
+                    disabled={disabled}
+                  />
+                  {state.providers.length === 0 ? (
+                    <input
+                      id={fieldId('provider')}
+                      ref={controlRef('provider')}
+                      className={classes.aiInput}
+                      value={draft.provider}
+                      spellCheck={false}
+                      disabled={disabled}
+                      aria-describedby={describedBy('provider')}
+                      aria-invalid={tooLong('provider') ? true : undefined}
+                      onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                        state.setField('provider', event.target.value)
+                      }
+                    />
+                  ) : (
+                    <select
+                      id={fieldId('provider')}
+                      ref={controlRef('provider')}
+                      className={cx(classes.aiInput, classes.aiSelect)}
+                      value={draft.provider}
+                      disabled={disabled}
+                      aria-describedby={describedBy('provider', false)}
+                      onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+                        // A model belongs to its provider: switching the route starts
+                        // the model choice over instead of carrying a foreign id.
+                        state.setField('provider', event.target.value)
+                        state.setField('model', '')
+                      }}
+                    >
+                      <option value=''>{t('settings.provider.choose')}</option>
+                      {unlisted('provider', state.providers)}
+                      {state.providers.map((provider: AiCommitProviderInfo) => (
+                        <option key={provider.id} value={provider.id}>
+                          {provider.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {state.providers.length === 0 ? (
+                    <p id={hintId('provider')} className={classes.aiHint}>
+                      {t('settings.provider.hint')}
                     </p>
                   ) : null}
-                  <div className={classes.aiField}>
-                    <FieldHead
-                      htmlFor={fieldId('provider')}
-                      label={t('settings.provider')}
-                      changed={changed('provider')}
-                      changedLabel={t('settings.changed')}
-                      resetLabel={t('settings.fieldReset')}
-                      onReset={resetField('provider')}
-                      disabled={disabled}
-                    />
-                    {state.providers.length === 0 ? (
-                      <input
-                        id={fieldId('provider')}
-                        ref={controlRef('provider')}
-                        className={classes.aiInput}
-                        value={draft.provider}
-                        spellCheck={false}
-                        disabled={disabled}
-                        aria-describedby={describedBy('provider')}
-                        aria-invalid={tooLong('provider') ? true : undefined}
-                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                          state.setField('provider', event.target.value)
-                        }
-                      />
-                    ) : (
-                      <select
-                        id={fieldId('provider')}
-                        ref={controlRef('provider')}
-                        className={cx(classes.aiInput, classes.aiSelect)}
-                        value={draft.provider}
-                        disabled={disabled}
-                        aria-describedby={describedBy('provider', false)}
-                        onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
-                          // A model belongs to its provider: switching the route starts
-                          // the model choice over instead of carrying a foreign id.
-                          state.setField('provider', event.target.value)
-                          state.setField('model', '')
-                        }}
-                      >
-                        <option value=''>{t('settings.provider.choose')}</option>
-                        {unlisted('provider', state.providers)}
-                        {state.providers.map((provider: AiCommitProviderInfo) => (
-                          <option key={provider.id} value={provider.id}>
-                            {provider.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {state.providers.length === 0 ? (
-                      <p id={hintId('provider')} className={classes.aiHint}>
-                        {t('settings.provider.hint')}
-                      </p>
-                    ) : null}
-                    {invalidNote('provider')}
-                  </div>
-                  <div className={classes.aiField}>
-                    <FieldHead
-                      htmlFor={fieldId('model')}
-                      label={t('settings.model')}
-                      changed={changed('model')}
-                      changedLabel={t('settings.changed')}
-                      resetLabel={t('settings.fieldReset')}
-                      onReset={resetField('model')}
-                      disabled={disabled}
-                    />
-                    {providerModels.length === 0 ? (
-                      <input
-                        id={fieldId('model')}
-                        ref={controlRef('model')}
-                        className={classes.aiInput}
-                        value={draft.model}
-                        spellCheck={false}
-                        disabled={disabled}
-                        aria-describedby={describedBy('model')}
-                        aria-invalid={tooLong('model') ? true : undefined}
-                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                          state.setField('model', event.target.value)
-                        }
-                      />
-                    ) : (
-                      <select
-                        id={fieldId('model')}
-                        ref={controlRef('model')}
-                        className={cx(classes.aiInput, classes.aiSelect)}
-                        value={draft.model}
-                        disabled={disabled}
-                        aria-describedby={describedBy('model', false)}
-                        onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
-                          state.setField('model', event.target.value)
-                        }
-                      >
-                        <option value=''>{t('settings.model.choose')}</option>
-                        {unlisted('model', providerModels)}
-                        {providerModels.map((model) => (
-                          <option key={model.id} value={model.id}>
-                            {model.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {providerModels.length === 0 ? (
-                      <p id={hintId('model')} className={classes.aiHint}>
-                        {t('settings.model.hint')}
-                      </p>
-                    ) : null}
-                    {invalidNote('model')}
-                  </div>
+                  {invalidNote('provider')}
                 </div>
-              )}
-            </div>
-          </section>
+                <div className={classes.aiField}>
+                  <FieldHead
+                    htmlFor={fieldId('model')}
+                    label={t('settings.model')}
+                    changed={changed('model')}
+                    changedLabel={t('settings.changed')}
+                    resetLabel={t('settings.fieldReset')}
+                    onReset={resetField('model')}
+                    disabled={disabled}
+                  />
+                  {providerModels.length === 0 ? (
+                    <input
+                      id={fieldId('model')}
+                      ref={controlRef('model')}
+                      className={classes.aiInput}
+                      value={draft.model}
+                      spellCheck={false}
+                      disabled={disabled}
+                      aria-describedby={describedBy('model')}
+                      aria-invalid={tooLong('model') ? true : undefined}
+                      onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                        state.setField('model', event.target.value)
+                      }
+                    />
+                  ) : (
+                    <select
+                      id={fieldId('model')}
+                      ref={controlRef('model')}
+                      className={cx(classes.aiInput, classes.aiSelect)}
+                      value={draft.model}
+                      disabled={disabled}
+                      aria-describedby={describedBy('model', false)}
+                      onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
+                        state.setField('model', event.target.value)
+                      }
+                    >
+                      <option value=''>{t('settings.model.choose')}</option>
+                      {unlisted('model', providerModels)}
+                      {providerModels.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {providerModels.length === 0 ? (
+                    <p id={hintId('model')} className={classes.aiHint}>
+                      {t('settings.model.hint')}
+                    </p>
+                  ) : null}
+                  {invalidNote('model')}
+                </div>
+              </div>
+            )}
+          </SettingsGroup>
         </div>
 
         <aside className={classes.aiAside}>
-          <section className={classes.aiGroup} aria-labelledby={fieldId('preview')}>
-            <h5 id={fieldId('preview')} className={classes.aiGroupTitle}>
-              {t('settings.preview')}
-            </h5>
-            <div className={classes.aiCard}>
-              <PromptPreview
-                t={t}
-                id={fieldId('preview')}
-                tab={previewTab}
-                onTab={setPreviewTab}
-                preview={state.preview}
-                failed={state.previewFailed}
-                onRetry={state.retryPreview}
-              />
-            </div>
-          </section>
+          <SettingsGroup
+            id={fieldId('preview')}
+            titleId={fieldId('preview')}
+            title={t('settings.preview')}
+            open={openGroups.preview}
+            onToggle={() => toggleGroup('preview')}
+          >
+            <PromptPreview
+              t={t}
+              id={fieldId('preview')}
+              tab={previewTab}
+              onTab={setPreviewTab}
+              preview={state.preview}
+              failed={state.previewFailed}
+              onRetry={state.retryPreview}
+            />
+          </SettingsGroup>
         </aside>
       </div>
 

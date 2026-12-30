@@ -115,6 +115,28 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* Each group is a disclosure: its title is the toggle and its body is the
+ * card, which stays out of the page while the group is folded. */
+.aiGroupToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+.aiGroupLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* The card is the Host's settings card: one hairline, one fill, and rows that
  * are told apart by a hairline of their own. */
 .aiCard {
@@ -394,6 +416,30 @@
   min-width: 0;
 }
 
+/* The wrap setting keeps its label and switch on one line, with the hint
+ * still under them. */
+.aiSwitchField {
+  gap: 6px;
+}
+
+.aiSwitchLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.aiSwitchLine > .aiFieldHead {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.aiSwitchLine > .aiSwitchRow {
+  flex: none;
+  margin-left: auto;
+}
+
 .aiSwitchText {
   flex: none;
   font-size: 12px;
@@ -487,7 +533,6 @@
   gap: 8px 16px;
   padding: 12px 0;
   background: var(--dsw-alias-bg-base);
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .aiStatus {

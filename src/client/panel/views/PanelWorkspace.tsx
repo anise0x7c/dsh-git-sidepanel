@@ -9,9 +9,9 @@ import * as React from 'react'
 import type { MenuTriggerFactory } from '../../menu/trigger.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
 import type { ChangeViewState } from '../hooks/useChangeView.ts'
-import type { PanelFoldState } from '../hooks/usePanelLayout.ts'
 import type { WorkspaceRepositoryView } from '../hooks/useRepositoryView.ts'
 import type { MenuTargetFactories } from '../menu.ts'
+import type { PanelFoldState } from '../split.ts'
 import type { PanelMenuKind } from '../surfaces.ts'
 import { ScmToolbar } from './ScmToolbar.tsx'
 import type { ScmMenuRowsProps } from './scm-menu-types.ts'
@@ -90,7 +90,6 @@ export function PanelWorkspace(props: PanelWorkspaceProps): React.ReactElement {
           showHeader={props.repositories.length > 1}
           openSections={props.openSections}
           onToggleSection={props.onToggleSection}
-          foldBodies={fold.groupRetainBody}
           changeView={changeView}
           actions={props.actions}
           commitMenuOpen={props.menu === 'commit' && menuOwner === view.key}

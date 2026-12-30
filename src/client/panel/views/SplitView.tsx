@@ -1,11 +1,10 @@
 /**
  * Two vertically stacked, independently scrolling panes with a draggable
  * divider. The surrounding panel owns the ratio, so opening commit details and
- * returning keeps the user's chosen split. A workspace pane whose section is
- * collapsed, or whose nested groups are all collapsed, keeps only its headers
- * instead of a share of the split; the graph pane folds the same way. The other
+ * returning keeps the user's chosen split. A pane whose own section is
+ * collapsed keeps only its header instead of a share of the split; the other
  * pane takes the rest and the divider stays visible but inert because there is
- * no split left to move.
+ * no split left to move. Collapsing change groups never resizes the split.
  */
 
 import * as React from 'react'
@@ -32,10 +31,6 @@ export interface SplitViewProps {
   readonly label: string
   /** Divider tooltip. */
   readonly hint: string
-  /** Number of nested group headers the workspace pane renders. */
-  readonly groupSections: number
-  /** Whether every nested change group is collapsed, so the workspace keeps its headers. */
-  readonly groupsCollapsed: boolean
   /** Whether the Workspace section itself is collapsed, so its pane keeps only its header. */
   readonly workspaceCollapsed: boolean
   /** Whether the commit graph section is collapsed, so its pane keeps its header. */
@@ -80,8 +75,6 @@ export function SplitView(props: SplitViewProps): React.ReactElement {
   const sizing = splitSizing({
     ratio,
     workspaceCollapsed: props.workspaceCollapsed === true,
-    groupsCollapsed: props.groupsCollapsed === true,
-    groupSections: props.groupSections,
     graphCollapsed: props.graphCollapsed === true,
   })
   const dividerEnabled = sizing.dividerEnabled

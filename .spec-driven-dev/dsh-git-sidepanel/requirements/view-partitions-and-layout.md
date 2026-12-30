@@ -22,9 +22,13 @@ split, with no divider between it and the content panes below.
 
 Workspace and Commit graph SHALL stack in two independently scrolling panes
 with a draggable and keyboard-adjustable divider and usable minimum pane
-heights. Collapsing a pane SHALL fold it to its header or headers while
-freeing its space for the other pane; the divider stays visible but inert
-until the pane expands, and the previous split and scroll positions return.
+heights. Collapsing the Workspace section or the Commit graph section SHALL
+fold that pane to its header while freeing its space for the other pane;
+collapsing the change groups or a repository block inside Workspace SHALL
+only fold their rows and SHALL leave both panes' sizes, the commit boxes and
+the other repository blocks in place. The divider stays visible but inert
+while a pane is folded, and the previous split and scroll positions return
+when it expands.
 Hovering, dragging or keyboard-focusing the divider SHALL highlight it without
 moving either pane, and the full highlight SHALL remain visible above the
 pinned section headers' masking strip. Opening commit details SHALL overlay the
@@ -59,10 +63,11 @@ repository-list order without a separator line between blocks, without hiding
 the single-repository block's branch summary or commit box. Each block's commit
 message input grows and scrolls independently, and each repository's
 change-group sections keep their own collapse state while a multi-repository
-header can fold its whole block and the pane itself folds to its header; the
-pinned group-header rule applies to the scrolling Workspace content. A
-repository block whose write is locked by another repository's running write
-SHALL stay in place with its draft visible and its controls unavailable.
+header can fold its whole block and the pane itself folds to its header when
+the Workspace section collapses; the pinned group-header rule applies to the
+scrolling Workspace content. A repository block whose write is locked by
+another repository's running write SHALL stay in place with its draft visible
+and its controls unavailable.
 
 Why: the sidebar is narrow and users compare changes with history side by
 side; layouts must preserve context instead of rebuilding it on every action.
@@ -90,7 +95,16 @@ behavior commitments.
 - **WHEN** the user scrolls a long change group and collapses or expands the
   Workspace section
   - **THEN** the headers pin and mask rows as they scroll, and a collapsed pane
-    folds to its headers while the divider becomes inert until expansion
+    folds to its header while the divider becomes inert until expansion
+
+#### Scenario: Collapsing change groups keeps the split
+
+- **GIVEN** Workspace and Commit graph are open with commit boxes and workspace
+  rows visible
+- **WHEN** the user collapses every change group in Workspace
+- **THEN** only those groups' rows fold away, the Workspace pane keeps its
+  share of the split and its commit boxes, and Commit graph neither expands
+  into nor covers the Workspace content
 
 #### Scenario: Pinned headers follow the repository hierarchy
 

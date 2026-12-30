@@ -21,6 +21,10 @@ is the `engines.dsh` range in `package.json`.
   uncolored. Each conflict block offers compact rounded buttons with a hover
   highlight to keep the current side, incoming side or both, instead of text
   links.
+- Collapse change groups without resizing the split: collapsing all of a
+  Workspace's change groups keeps the Workspace pane height, commit boxes and
+  repository blocks, so Commit graph no longer expands over Workspace content;
+  only collapsing the Workspace section folds that pane.
 
 ## 1.8.2
 

@@ -183,8 +183,7 @@
   --dshgg-guide-bottom: -2px;
 }
 
-/* The nested groups stack with the pane's own 2px rhythm; the gap is
- * SECTION_GAP in split.ts. */
+/* The nested groups stack with the pane's own 2px rhythm. */
 .workspaceGroups {
   display: flex;
   flex-direction: column;

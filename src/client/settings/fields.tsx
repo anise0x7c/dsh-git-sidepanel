@@ -223,27 +223,29 @@ interface SwitchFieldProps {
  */
 export function SwitchField(props: SwitchFieldProps): React.ReactElement {
   return (
-    <div className={classes.aiRow}>
-      <FieldHead
-        id={props.labelId}
-        label={props.label}
-        changed={props.changed}
-        changedLabel={props.changedLabel}
-        resetLabel={props.resetLabel}
-        onReset={props.onReset}
-        disabled={props.disabled}
-      />
-      <div ref={props.controlRef} className={classes.aiSwitchRow}>
-        <Switch
-          checked={props.value}
-          onChange={props.onChange}
+    <div className={cx(classes.aiRow, classes.aiSwitchField)}>
+      <div className={classes.aiSwitchLine}>
+        <FieldHead
+          id={props.labelId}
           label={props.label}
-          describedBy={props.hintId}
+          changed={props.changed}
+          changedLabel={props.changedLabel}
+          resetLabel={props.resetLabel}
+          onReset={props.onReset}
           disabled={props.disabled}
         />
-        <span className={classes.aiSwitchText} aria-hidden='true'>
-          {props.value ? props.onText : props.offText}
-        </span>
+        <div ref={props.controlRef} className={classes.aiSwitchRow}>
+          <Switch
+            checked={props.value}
+            onChange={props.onChange}
+            label={props.label}
+            describedBy={props.hintId}
+            disabled={props.disabled}
+          />
+          <span className={classes.aiSwitchText} aria-hidden='true'>
+            {props.value ? props.onText : props.offText}
+          </span>
+        </div>
       </div>
       <p id={props.hintId} className={classes.aiHint}>
         {props.hint}

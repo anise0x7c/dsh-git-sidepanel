@@ -93,8 +93,6 @@ export interface WorkspaceRepositoryProps {
   readonly openSections: Readonly<Record<string, boolean>>
   /** Toggle one change-group section. */
   readonly onToggleSection: (id: string) => void
-  /** Keep collapsed group bodies mounted while a pane folds. */
-  readonly foldBodies: boolean
   /** File view, sort and collapsed folders. */
   readonly changeView: ChangeViewState
   /** Scoped repository actions. */
@@ -260,7 +258,6 @@ export function WorkspaceRepository(props: WorkspaceRepositoryProps): React.Reac
             collapsedFolders={changeView.collapsedFolders}
             onToggleFolder={changeView.toggleFolder}
             openSections={props.openSections}
-            foldBodies={props.foldBodies}
             busy={view.busy !== null || locked}
             canAct={canAct}
             onToggleSection={props.onToggleSection}

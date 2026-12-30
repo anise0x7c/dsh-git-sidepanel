@@ -45,8 +45,6 @@ export interface ChangeGroupsProps {
   readonly onToggleFolder: (mode: ChangeGroupMode, path: string) => void
   /** Open state per section id. */
   readonly openSections: Readonly<Record<string, boolean>>
-  /** Whether the workspace pane folds away when its last open group closes. */
-  readonly foldBodies: boolean
   /** An action is running. */
   readonly busy: boolean
   /** The repository exists and no action is running. */
@@ -215,7 +213,6 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           guides={headerGuides}
           guideScopes={sectionGuideScopes}
           guideBridge={bridges('merge')}
-          retainBody={props.foldBodies}
           onToggle={() => props.onToggleSection(sectionId('merge'))}
           actions={sectionActions.merge}
           menuTrigger={props.menuTrigger}
@@ -235,7 +232,6 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           guides={headerGuides}
           guideScopes={sectionGuideScopes}
           guideBridge={bridges('staged')}
-          retainBody={props.foldBodies}
           onToggle={() => props.onToggleSection(sectionId('staged'))}
           actions={sectionActions.staged}
           menuTrigger={props.menuTrigger}
@@ -256,7 +252,6 @@ export function ChangeGroups(props: ChangeGroupsProps): React.ReactElement {
           guides={headerGuides}
           guideScopes={sectionGuideScopes}
           guideBridge={bridges('changes')}
-          retainBody={props.foldBodies}
           onToggle={() => props.onToggleSection(sectionId('changes'))}
           actions={sectionActions.changes}
           menuTrigger={props.menuTrigger}

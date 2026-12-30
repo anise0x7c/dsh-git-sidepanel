@@ -10,10 +10,8 @@ import { useMemo } from 'react'
 import foundation from '../../styles/foundation.module.css'
 import type { ChangeEntry, ConflictResolution } from '../../types/domain.ts'
 import type { LocaleBinder } from '../../types/dsh.ts'
-import { changeGroupSectionId } from '../change-groups.ts'
 import { useInitialPanelPhase } from '../hooks/useInitialPanelPhase.ts'
 import { useMenuTargets } from '../hooks/useMenuTargets.ts'
-import { panelFoldState } from '../hooks/usePanelLayout.ts'
 import {
   usePanelHistoryView,
   useRepositoryViewData,
@@ -45,6 +43,7 @@ import {
   usePanelStoreContext,
 } from '../panel-store-context.tsx'
 import { pageGraphOnScroll } from '../scroll.ts'
+import { panelFoldState } from '../split.ts'
 import { InitialPanelState } from './InitialPanelState.tsx'
 import { PanelCards } from './PanelCards.tsx'
 import { PanelGraph } from './PanelGraph.tsx'
@@ -101,17 +100,7 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
   const refreshAll = usePanelRefreshCommand()
   const initialPhase = useInitialPanelPhase()
   const targets = useMenuTargets(sessionId, panelId)
-  const changeGroupIds = useMemo(
-    () =>
-      workspaceRepositories.flatMap((view) =>
-        view.changeGroups.map((mode) => changeGroupSectionId(view.key, mode)),
-      ),
-    [workspaceRepositories],
-  )
-  const fold = useMemo(
-    () => panelFoldState(layout.openSections, changeGroupIds),
-    [layout.openSections, changeGroupIds],
-  )
+  const fold = useMemo(() => panelFoldState(layout.openSections), [layout.openSections])
   const isOutput = card?.kind === 'output'
   const activeView = workspaceRepositories.find((view) => view.isActive)
   const ahead = activeView?.repo?.ahead ?? 0
@@ -221,8 +210,6 @@ export function PanelStageContent(props: PanelStageContentProps): React.ReactEle
           onRatioChange={layout.setSplitRatio}
           label={t('split.label')}
           hint={t('split.hint')}
-          groupSections={repoData.changeGroups.length}
-          groupsCollapsed={fold.groupsCollapsed}
           workspaceCollapsed={fold.workspaceCollapsed}
           graphCollapsed={fold.graphCollapsed}
           workspaceVisible={layout.views.workspace}
