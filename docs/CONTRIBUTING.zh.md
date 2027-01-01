@@ -14,7 +14,7 @@ issue，而不是直接交成品补丁。
 使用 Node ≥ 24.21 以及 `packageManager` 锁定的 pnpm。所有临时输出放在被忽略的 `.temp/` 下
 （缓存在 `.temp/cache/`）。在 DSH 的 Linux `workspace-write` 沙箱下，安装命令前加
 `XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`。
-若机器上还没有 pnpm，先执行一次 `npm i -g pnpm@12.26.0`。
+若机器上还没有 pnpm，先执行一次 `npm i -g pnpm@12.31.0`。
 
 ```bash
 pnpm install --frozen-lockfile

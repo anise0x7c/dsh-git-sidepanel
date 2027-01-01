@@ -15,8 +15,7 @@ export const HEALTH_PATH = '/api/dsh-git-sidepanel/health'
 
 /** One RPC response envelope plus the HTTP status. */
 export type RpcReply<T> =
-  | { ok: true; value: T }
-  | { ok: false; error: { code: string; message: string } }
+  { ok: true; value: T } | { ok: false; error: { code: string; message: string } }
 
 export interface RpcResult<T> {
   status: number

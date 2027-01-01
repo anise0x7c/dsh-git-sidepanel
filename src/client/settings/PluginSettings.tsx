@@ -42,13 +42,7 @@ import { type PluginSettingsNotice, usePluginSettings } from './usePluginSetting
 
 /** Fields that carry a note under the control. */
 type NotedField =
-  | AiCommitInvalidField
-  | 'language'
-  | 'lineWrap'
-  | 'preview'
-  | 'route'
-  | 'scope'
-  | 'title'
+  AiCommitInvalidField | 'language' | 'lineWrap' | 'preview' | 'route' | 'scope' | 'title'
 
 /** Members of the three fields that are chosen from a short list. */
 const LANGUAGES = ['auto', 'zh', 'en'] as const

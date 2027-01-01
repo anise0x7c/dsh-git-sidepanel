@@ -7,7 +7,7 @@ open an issue before adding a setting/RPC/host service, sending content off the 
 
 ## Setup and commands
 Use Node ≥ 24.21 and the pinned pnpm; keep scratch under ignored `.temp/` (`.temp/cache/` for caches).
-If pnpm is missing, install the pinned version once with `npm i -g pnpm@12.26.0`.
+If pnpm is missing, install the pinned version once with `npm i -g pnpm@12.31.0`.
 In DSH's Linux sandbox, prefix installs with `XDG_RUNTIME_DIR="$PWD/.temp/cache/runtime"`.
 
 ```bash
