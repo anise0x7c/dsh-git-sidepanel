@@ -3,6 +3,11 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+- Update the client UI primitives and accept schemastery 3.21 preview
+  releases, and refresh pnpm, Biome and other development dependencies.
+
 ## 1.8.3
 
 - Refuse generic staging, unstaging, discarding and commits while a merge
