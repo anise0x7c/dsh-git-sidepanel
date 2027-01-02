@@ -46,9 +46,9 @@ not run as unverified.
   hooks; keep menu triggers keyboard-accessible.
 - Verify changed interactions in the existing Web GUI instead of starting
   another server. When a refresh shows stale behavior, inspect the authenticated
-  `pluginEvents/follow` stream; `/plugins/events` returns 404 on DSH 0.3.0-rc.4.
-  Use `pluginInventory/list` to confirm the plugin's loaded entry. Do not log
-  repository contents or send them off the machine.
+  `pluginEvents/follow` stream. Use `pluginInventory/list` to confirm the
+  plugin's loaded entry. Do not log repository contents or send them off the
+  machine.
 
 ## Tests
 

@@ -109,9 +109,8 @@ export interface SessionProjectionSnapshot {
 }
 
 /**
- * The subset of the Session projection service the bundle reads. DSH 0.3
- * exposes the read face as `getProjections`; its deprecated `snapshot` forwarder
- * is not used.
+ * The subset of the Session projection service the bundle reads. DSH exposes
+ * the read face as `getProjections`.
  */
 export interface SessionProjectionsService {
   /** Read one projection snapshot for a Session the registry returned. */

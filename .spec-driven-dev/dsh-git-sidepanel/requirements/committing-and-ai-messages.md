@@ -83,8 +83,7 @@ the same repository SHALL abort its generation and leave other drafts
 untouched.
 
 The plugin's settings SHALL appear in the plugin detail page's Settings tab on
-DSH's Plugins page, and on a Host whose Plugins page has no Settings tab they
-SHALL stay on the component row's configuration page. The form SHALL configure
+DSH's Plugins page. The form SHALL configure
 language, model route, described scope and extra instructions, and SHALL offer
 an on/off switch for wrapping diff lines that is off by default. The form SHALL
 preview the prompt for the current values one block at a time without repository content, show every

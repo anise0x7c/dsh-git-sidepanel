@@ -67,12 +67,6 @@ export const MENU_CONTRIBUTION_ID = 'git-sidepanel.actions'
  * form asks for this namespace.
  */
 export const CONFIG_ENTRY_ID = 'git-sidepanel'
-/**
- * Key of the legacy row configuration page on DSH's Plugins page: the package
- * name and the row id. Hosts whose bundle page has a Settings tab use
- * `plugins.bundle.settings` instead and never register this fallback.
- */
-export const ROW_CONFIG_KEY = `${PACKAGE_ID}#${CONFIG_ENTRY_ID}`
 
 /**
  * Identify one mounted panel with cryptographic randomness, so tabs, frames

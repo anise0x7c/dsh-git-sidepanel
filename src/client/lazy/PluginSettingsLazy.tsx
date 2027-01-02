@@ -23,12 +23,12 @@ function loadSettingsChunk(): Promise<SettingsChunkModule> {
 
 /**
  * Render the plugin settings form after its chunk arrives, and nothing for a
- * Plugins surface that is not this plugin's own settings.
+ * bundle detail page about another bundle.
  * @param props - slot props forwarded unchanged to the real settings form.
  * @returns the loading placeholder, retry state or null for another surface.
  */
 export function LazyPluginSettings(props: PluginSettingsProps): React.ReactElement | null {
-  if (!showsPluginSettings(props)) return null
+  if (!showsPluginSettings(props.subject)) return null
   return <LazyPluginSettingsBody {...props} />
 }
 

@@ -1,30 +1,17 @@
 /**
- * Decide whether the plugin settings form belongs on the Plugins surface
- * rendering it. The bundle detail page's Settings tab passes the bundle
- * subject, so the form shows only for this plugin's own bundle; the legacy
- * row configuration page passes a view, so the form shows only in its page
- * view.
+ * Decide whether the plugin settings form belongs on the bundle detail page
+ * rendering it. The Settings tab passes the page's subject, so the form shows
+ * only for this plugin's own bundle.
  */
 
 import { PACKAGE_ID } from './constants.ts'
 import type { PluginsSubject } from './types/dsh.ts'
 
-/** Props that identify one Plugins surface rendering the settings form. */
-export interface PluginSettingsTarget {
-  /** Subject of the open bundle detail page, on hosts with the Settings tab. */
-  readonly subject?: PluginsSubject
-  /** Requested view on the legacy component row configuration page. */
-  readonly view?: 'summary' | 'page'
-}
-
 /**
- * Check whether the settings form should render on this Plugins surface.
- * @param target - the surface's identifying props.
- * @returns true when the surface belongs to this plugin's settings form.
+ * Check whether the settings form should render for this bundle subject.
+ * @param subject - subject of the open bundle detail page.
+ * @returns true when the page belongs to this plugin's bundle.
  */
-export function showsPluginSettings(target: PluginSettingsTarget): boolean {
-  if (target.subject !== undefined) {
-    return target.subject.kind === 'bundle' && target.subject.pkg.name === PACKAGE_ID
-  }
-  return target.view === 'page'
+export function showsPluginSettings(subject: PluginsSubject | undefined): boolean {
+  return subject?.kind === 'bundle' && subject.pkg.name === PACKAGE_ID
 }

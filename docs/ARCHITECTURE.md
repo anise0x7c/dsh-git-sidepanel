@@ -464,9 +464,8 @@ do not repeat discovery, setup or warnings until the last subscription ends.
 resolves to a stable reference read once per request, so saved changes reach the next request without
 reapplying. The browser exports no `Config`. When the Host exposes `configForms`, the browser half
 registers the form in the bundle detail page's Settings tab through the `plugins.bundle.settings` list
-slot with the bundle subject; an older Host without that slot keeps the `plugins.row.config`
-registration under `<package>#<row id>`. A Host with the Settings tab declares both slots together and
-the form drops the row fallback, so the form appears only in the Settings tab. It edits both the
+slot, keyed by the package id and rendered with the page's bundle subject. The form appears only for
+this plugin's bundle. It edits both the
 `aiCommit` section and the volatile `diff.lineWrap` switch; open diff tabs subscribe to the same
 settings form through their line-wrap preference source. `ai-commit-prompt` and `ai-commit-models`
 answer without a repository or model call. Streaming generation has a hard deadline and a
@@ -474,16 +473,16 @@ answer without a repository or model call. Streaming generation has a hard deadl
 form keeps the plugin's own controls and layout.
 
 **Supported DSH lines.** `engines.dsh` is
-`>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`; the 0.4 branch states the
-prerelease lower bound explicitly because SemVer excludes a prerelease unless a
-comparator names its major.minor.patch. Peer React is `^19.3.1`; the optional
-primitives peer shares the same DSH range and is declared in `dsh.client.external`
-so the loader orders its row first. The 0.4.0-alpha.1 upgrade changes Agent
-scoped dispatch, auxiliary model settings, workspace environments and Cordis
-listener and service-key forms, none of which this bundle uses; the Host and
-browser services it reads keep their contracts. JSX uses the classic
-`React.createElement`/`Fragment` transform. The Host reads projections through
-`getProjections`.
+`>=0.4.0-alpha.1 <0.5.0-0`; the lower bound states the prerelease explicitly
+because SemVer excludes a prerelease unless a comparator names its
+major.minor.patch. DSH 0.3 hosts are no longer supported. Peer React is
+`^19.3.1`; the optional primitives peer shares the same DSH range and is
+declared in `dsh.client.external` so the loader orders its row first. The
+0.4.0-alpha.1 upgrade changes Agent scoped dispatch, auxiliary model settings,
+workspace environments and Cordis listener and service-key forms, none of which
+this bundle uses; the Host and browser services it reads keep their contracts.
+JSX uses the classic `React.createElement`/`Fragment` transform. The Host reads
+projections through `getProjections`.
 
 ## Styles
 

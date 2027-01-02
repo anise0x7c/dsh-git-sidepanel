@@ -111,23 +111,12 @@ describe('diff line-wrap preference', () => {
 })
 
 describe('plugin settings form rules', () => {
-  it('shows the form only on this plugin bundle page or the legacy page view', () => {
-    assert.equal(
-      showsPluginSettings({ subject: { kind: 'bundle', pkg: { name: 'dsh-git-sidepanel' } } }),
-      true,
-    )
-    assert.equal(
-      showsPluginSettings({ subject: { kind: 'bundle', pkg: { name: 'another-plugin' } } }),
-      false,
-    )
-    assert.equal(
-      showsPluginSettings({ subject: { kind: 'row', pkg: { name: 'dsh-git-sidepanel' } } }),
-      false,
-    )
-    assert.equal(showsPluginSettings({ subject: { kind: 'item', id: 'dsh-git-sidepanel' } }), false)
-    assert.equal(showsPluginSettings({ view: 'page' }), true)
-    assert.equal(showsPluginSettings({ view: 'summary' }), false)
-    assert.equal(showsPluginSettings({}), false)
+  it('shows the form only for this plugin bundle page', () => {
+    assert.equal(showsPluginSettings({ kind: 'bundle', pkg: { name: 'dsh-git-sidepanel' } }), true)
+    assert.equal(showsPluginSettings({ kind: 'bundle', pkg: { name: 'another-plugin' } }), false)
+    assert.equal(showsPluginSettings({ kind: 'row', pkg: { name: 'dsh-git-sidepanel' } }), false)
+    assert.equal(showsPluginSettings({ kind: 'item', id: 'dsh-git-sidepanel' }), false)
+    assert.equal(showsPluginSettings(undefined), false)
   })
 
   it('completes AI commit fields and the diff line-wrap flag from a mirror value', () => {

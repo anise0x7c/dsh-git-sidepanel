@@ -1,8 +1,8 @@
 /*
  * Plugin settings: the form the bundle detail page's Settings tab shows on
- * DSH's Plugins page, with the component row's page as the legacy placement.
- * It sits outside the sidebar panel, so nothing here is scoped to the panel
- * root, and it brings its own vocabulary instead of the panel's dialog fields:
+ * DSH's Plugins page. It sits outside the sidebar panel, so nothing here is
+ * scoped to the panel root, and it brings its own vocabulary instead of the
+ * panel's dialog fields:
  * the Host's own settings pages group fields into cards of rows, and this
  * form reads as one of them.
  *

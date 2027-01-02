@@ -1,7 +1,6 @@
 /**
- * Plugin settings: the form on the bundle detail page's Settings tab, and on
- * the component row's own page on hosts that predate that tab. It covers the
- * diff display preference beside the AI commit message settings.
+ * Plugin settings: the form on the bundle detail page's Settings tab. It covers
+ * the diff display preference beside the AI commit message settings.
  *
  * The page owns the title and chrome; this surface draws the form, the prompt
  * preview and the save controls. All state comes from `usePluginSettings`,
@@ -66,25 +65,17 @@ const CLOSED_GROUPS: Record<SettingsGroup, boolean> = {
   preview: false,
 }
 
-/** Props the Settings tab and the legacy row page supply. */
+/** Props the bundle detail page's Settings tab supplies. */
 export interface PluginSettingsProps {
   /** Locale binder. */
   readonly t: LocaleBinder
   /**
-   * Configuration form of the plugin's loader row. The legacy page passes a
-   * `form` of its own, so the registration injects this under another name.
+   * Configuration form of the plugin's loader row. The slot page passes its
+   * own `form` prop, so the registration injects this under another name.
    */
   readonly settingsForm: ConfigForm<unknown>
-  /**
-   * Subject of the open bundle detail page on hosts with the Settings tab.
-   * Absent on the legacy component row page.
-   */
-  readonly subject?: PluginsSubject
-  /**
-   * Requested view on the legacy component row page: `page` renders the form,
-   * `summary` only supplies the one-liner when the package has no description.
-   */
-  readonly view?: 'summary' | 'page'
+  /** Subject of the open bundle detail page. */
+  readonly subject: PluginsSubject
 }
 
 /**
@@ -93,7 +84,7 @@ export interface PluginSettingsProps {
  * @returns the settings form, or null for a surface this entry does not fill.
  */
 export function PluginSettings(props: PluginSettingsProps): React.ReactElement | null {
-  if (!showsPluginSettings(props)) return null
+  if (!showsPluginSettings(props.subject)) return null
   return <PluginSettingsForm t={props.t} settingsForm={props.settingsForm} />
 }
 

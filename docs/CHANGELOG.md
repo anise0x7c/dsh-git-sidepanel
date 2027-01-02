@@ -3,6 +3,13 @@
 All notable changes to `dsh-git-sidepanel`. The DSH compatibility statement
 is the `engines.dsh` range in `package.json`.
 
+## Unreleased
+
+- Require DSH `>=0.4.0-alpha.1 <0.5.0-0`; DSH 0.3 hosts are no longer
+  supported.
+- Remove the legacy component row configuration page fallback; plugin settings
+  are available only on the plugin detail page's Settings tab.
+
 ## 1.8.4
 
 - Update the client UI primitives and accept schemastery 3.21 preview
